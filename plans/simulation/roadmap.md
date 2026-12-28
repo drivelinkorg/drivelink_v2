@@ -208,6 +208,8 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
 - **Acceptance:** tests of the tool: a fault that survives, a build error, a text that matches twice, a test that fails without
   the fault, and a run that is cut off each give the right answer and leave the checkout untouched. A PR that touches nothing in the catalog spends
   no time on it. The nightly run fits in 60 min.
+- **Notes from earlier phases:** SIM8 (D-50): the three faults of its [plan](phase-sim8.md#part-1-cloud-session) (storage, OTA, crash counter) become entries, each with its
+  QEMU test. The phase of the two that merges second adds them.
 
 ## SIM7 — Motor, encoder and SPI in vdev
 
@@ -230,6 +232,7 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
 - **Gate:** `ci:full` once, for the new job.
 - **Acceptance:** the four tests pass 10 times in a row in CI. The median CI time stays within D-10. A fault planted in the ESP-IDF code
   of storage, one in OTA and one in the crash counter each fail the job.
+- **Plan:** [phase-sim8.md](phase-sim8.md)
 
 ## SIM9 — Proofs for the first four areas
 

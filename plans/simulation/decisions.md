@@ -51,6 +51,10 @@ row and marks the old one "superseded by D-n".
 | D-44 | 2026-12-29 | Order | **The aux part is freed by SIM12b, not by SIM11,** after SIM11 and hw_tests T10b, which brings the wired cases into the table. The targets are counted after SIM11, so without the aux part. Changes D-42. Chosen over a SIM11 that waits for both. |
 | D-45 | 2026-12-29 | Tools | **Renode's trial is judged inside its PR:** the job repeats 14 times on fixed commits, and the user decides before the merge. Nothing reaches `main` on a no. Chosen over merging the job first and deciding after 14 nights. |
 | D-46 | 2026-12-29 | Scope | **SIM7 also brings noise and drift for the simulated IMU sensors and the full IMU checks on vdev. Recording and replaying a vdev session is dropped.** Chosen over all three and over none. |
+| D-47 | 2026-12-29 | CI | **The QEMU job is required and runs on drafts too,** on every PR that touches the S3 firmware, the four tests or the runner. No automatic retry. The host library or the CLI alone doesn't select it. Fills in D-28. Chosen over leaving it out on drafts and over a job that doesn't block a merge. |
+| D-48 | 2026-12-29 | Tools | **QEMU runs the generic S3 image only,** all four tests. The generic bench image serves the safe-mode test and is the second image of the OTA test. The XiP images stay untested in QEMU. Chosen over an extra boot of `r8-xip` and over all tests on both. |
+| D-49 | 2026-12-29 | Tools | **On the PC the QEMU tests run in WSL through `validate.py --only qemu-s3`.** CI runs the same check in the ESP-IDF container. Chosen over Docker with that image and over both. |
+| D-50 | 2026-12-29 | Evidence | **SIM8 proves its job with a temporary workflow in its PR:** ten clean runs and three planted faults, removed before the PR is ready. The faults then become entries of the catalog of D-36. Chosen over a nightly job of its own and over waiting for SIM6. |
 
 ## What these replace
 

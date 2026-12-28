@@ -60,6 +60,7 @@ what this initiative adds.
 ## Bench
 
 Only SIM10, as Part 2: the first full bench run on `main`. Wired runs need the user's yes each time.
+SIM8 has a Part 2 on the user's PC without a board.
 
 ## Related initiatives
 

@@ -19,14 +19,14 @@ and importance ratings (1–10) of the agent workflow.
 | SIM1b | Audit: simulation architecture and parity | SIM0 | 6 | 8 | merged | [#540](https://github.com/drivelinkorg/drivelink_v2/pull/540) |
 | SIM1c | Audit: external tools and trials | SIM0 | 8 | 7 | merged | [#541](https://github.com/drivelinkorg/drivelink_v2/pull/541) |
 | SIM1d | Audit report, findings settled with the user | SIM1a, SIM1b, SIM1c | 6 | 10 | merged | [#547](https://github.com/drivelinkorg/drivelink_v2/pull/547) |
-| SIM2 | Implementation plan | SIM1d | 6 | 10 | in progress | |
+| SIM2 | Implementation plan | SIM1d | 6 | 10 | merged | [#549](https://github.com/drivelinkorg/drivelink_v2/pull/549) |
 | SIM3 | Dependable tests, refused scenarios, vdev options and debug entries | SIM2 | 3 | 6 | planned | |
 | SIM4a | The device's `Link` and `CoreLink` in vdev, faults on frames | SIM3 | 8 | 9 | planned | |
 | SIM4b | The device's diagnostics reporter in vdev and native tests | SIM4a | 6 | 7 | planned | |
 | SIM5 | A clock that waits for the loops | SIM4a | 8 | 8 | planned | |
 | SIM6 | Fault catalog, its tool and CI jobs | SIM2 | 6 | 9 | planned | |
 | SIM7 | Motor, encoder and SPI types in vdev, models for both boards | SIM3 | 6 | 7 | planned | |
-| SIM8 | The S3 image in QEMU as a CI job | SIM2 | 5 | 6 | planned | |
+| SIM8 | The S3 image in QEMU as a CI job | SIM2 | 5 | 6 | in progress | |
 | SIM9 | Proofs for core services, IMU, wire library and catalog | SIM4b, SIM5, SIM6 | 6 | 9 | planned | |
 | SIM10 | New bench rule, reminder, first full bench run on `main` | SIM9, hw_tests:T10a | 5 | 10 | planned | |
 | SIM11 | Proofs for the other portable code | SIM7, SIM10 | 6 | 8 | planned | |
