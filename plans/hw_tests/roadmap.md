@@ -29,7 +29,8 @@ At most three sessions at once. A phase starts when the phases it depends on are
 - **Boards:** only one session at a time uses a board; the locks refuse the second. Sharing a
   board: T2 and T3 (H723), T5 and T6 (S3, H723), T8 and T9a (H723), T9b and T14 (H723), the
   phases of wave 7, T12 and T15 (H723).
-- T5 merges before T6, which renames the suites that T5 adds to.
+- T5 merges before T6, which renames the suites that T5 adds to. Both are built on T4's branch at the
+  same time (D-71).
 
 **Bench visits of the user**
 
@@ -152,7 +153,7 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
   - `all` runs one board after the other (D-37).
   - Removed: `--build-host`, `--ci-result`, `release-check` and the scheduled bench in docs and
     tests (D-43). The board is looked for before anything is built.
-- **Depends on:** T4.
+- **Depends on:** T4, T5 (merges first, D-71).
 - **Gate:** a table in the PR maps every old suite and case to its new group. A run stopped at
   three points restores the board. Offline tests: `--ids`, `--failed`, `--changed` and
   `everything` start no attended case without `--attended`, and an answer from an agent or a
@@ -162,6 +163,7 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
   repository archived.
 - **Coverage:** the ledger doesn't change. The checks `s3-scheduled-nightly` and
   `two-board-dispatch` are deleted as obsolete (D-43).
+- **Plan:** [phase-t6.md](phase-t6.md).
 - **Notes from earlier phases:** `hil.py reruns` (T2) counts by node ID, so a renamed case
   starts again at zero.
 
