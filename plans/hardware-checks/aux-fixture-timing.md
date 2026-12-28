@@ -6,7 +6,8 @@ phase: hw_tests:T17
 ---
 
 T17 of `hw_tests` measures the time to safe outputs at the aux's pins, without decoding the bus
-(hw_tests/D-76). The parts marked *no phase* stay open: decoded frames need a scope or an analyzer, and
+(hw_tests/D-76). The parts marked *no phase* stay open: decoded frames and the counted
+clear pulses need a scope or an analyzer, and
 the malformed reply goes to the simulation and leaves this check once that test meets
 simulation/D-5.
 
@@ -23,11 +24,12 @@ resolution. [Cases](../../docs/bench.md#aux-bench-on-the-s3-main).
 - **Wire timing** (*no phase*): cyclic and packed transfers decoded on both buses, the I2C
   HELLO duration measured, and the last valid request timed to the watchdog flag. SPI may
   show one stale reply after the trip.
-- **PWM and reversal:** unloaded servo command, stop and park timing on both
-  buses, at the expected pulse widths. On SPI, the aux missed the selected zero-duty frame (selecting it: *no phase*), and at least one
-  full PWM period at zero is captured before DIR changes. Enable and the
-  watchdog-forced interval are captured through an explicit re-arm.
-- **I2C recovery:** SDA held, SDA released during the clear, SCL held, and an
+- **PWM and servo:** unloaded servo command, stop and park timing on both
+  buses, at the expected pulse widths. Enable and the watchdog-forced interval are captured
+  through an explicit re-arm.
+- **Reversal** (*no phase*): on SPI, the aux missed the selected zero-duty frame, and at least one
+  full PWM period at zero is captured before DIR changes.
+- **I2C recovery** (*no phase*): SDA held, SDA released during the clear, SCL held, and an
   abort with both lines high. Waits are bounded, there are at most nine clear
   clocks, STOP comes when the lines permit it, and cyclic traffic resumes. Record
   clear and reopen counts and recovery times.

@@ -30,7 +30,7 @@ what this initiative adds.
   the checks deferred under D-4. Evidence of earlier runs may be read.
 - **No firmware edit under D-4 merges** before SIM2 has named that phase.
 - **Boot, update and safety code** isn't edited here (D-4). A PR that changes it keeps its bench
-  run (D-3, D-15).
+  run (D-3, D-15), except as D-24 and D-25 will allow once a phase writes them into the rule.
 - **No weaker check.** A limit or an assertion never gets looser to make a software test count. A
   bench rule changes only with the [evidence bar](design.md#5-evidence-bar) met and the user's yes.
 - **The user decides** each change to the bench rule of a PR (D-3) and each change to the

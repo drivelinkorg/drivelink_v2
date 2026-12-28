@@ -461,7 +461,7 @@ with `--allow-powered`, and the report is the same.
 
 With a programmable fixture, loopback becomes the **fixed harness between
 DriveLink and the fixture**. DriveLink's outputs go to fixture inputs, and
-fixture outputs (quadrature, I2C target, faults) go to DriveLink's inputs.
+fixture outputs (quadrature, UART, faults) go to DriveLink's inputs.
 Self-loops on DriveLink alone, an output jumpered to one of its own inputs,
 are **not built**. Two reasons:
 
@@ -486,7 +486,8 @@ Two passive loops remain:
 fallback. The reasons:
 
 - Its PIO state machines (12 on the RP2350) handle edge-accurate capture,
-  quadrature generation and I2C/SPI target emulation with bit-level faults.
+  quadrature generation and I2C/SPI target emulation with bit-level faults. (No bus target is
+  planned any more: simulation/D-31.)
 - It is 3.3 V, like the S3, and costs little.
 - USB CDC to the host.
 
@@ -498,8 +499,7 @@ The RP2350 also replaces the STM32H723 planned for aux Phase 12 (§12.5).
   `CLAUDE.md` and README.
 - A `validate.py` check, `fixture`, builds it with zero warnings, and CI
   gets a job for it.
-- Pure logic (command codec, plant model, quadrature schedule, BNO055
-  register model) builds natively with native tests.
+- Pure logic (command codec, quadrature schedule) builds natively with native tests.
 - The version follows the root `VERSION` (`tools/version.py`).
 
 ### 12.2 Host protocol
@@ -519,8 +519,8 @@ The RP2350 also replaces the STM32H723 planned for aux Phase 12 (§12.5).
 ### 12.3 Channels
 
 - **Capture.** Up to 4 simultaneous channels in Harness v1 (`GP6` `pwm`, `GP7` `dir`, `GP8` `servo`, `GP2` `loop_rx0`). Each edge is timestamped in lockstep by a shared `pio0` 5-cycle counter at `30.0 MHz` (`33.33 ns/tick`, exact `30 ticks/µs` at `150 MHz` `sys_clk`). Sample spacing during an edge handler can reach 10 clocks. The fixture expires captures at 70 s to keep each trace in a single timestamp epoch. DMA drains into per-channel 4,096-word RAM ring buffers (`FDEBUG.RXSTALL` and ring overwrites reported in `overflow_count`). Firmware reduces edges on-device into `ChannelSummary` and optionally emits `0x81` `BULK_EDGE_STREAM` chunks for host multi-channel correlation.
-- **Outputs.** Firmware-guarded GPIO read/drive (`PinPolicy` rejects driving read-only capture or reset pins inside the fixture), `150 MHz` (`6.67 ns`) `pio1` quadrature + glitch generator (1 to 1,000,000 edges/s, `20–50,000 ns` glitches, `TXSTALL` underrun detection, and automatic Hi-Z teardown on disconnect/reset/stop), and the plant emulator (D1).
-- **Bus targets.** An I2C target (BNO055 register model, faults) and a UART.
+- **Outputs.** Firmware-guarded GPIO read/drive (`PinPolicy` rejects driving read-only capture or reset pins inside the fixture), `150 MHz` (`6.67 ns`) `pio1` quadrature + glitch generator (1 to 1,000,000 edges/s, `20–50,000 ns` glitches, `TXSTALL` underrun detection, and automatic Hi-Z teardown on disconnect/reset/stop).
+- **Bus targets.** A UART (phase D). The plant emulator (D1) and the I2C target (D2) are dropped (simulation/D-31).
 - **Reset lines.** Open-drain only: DriveLink EN and GPIO0, aux EN and GPIO0.
 
 ### 12.4 Self-qualification & clock verification

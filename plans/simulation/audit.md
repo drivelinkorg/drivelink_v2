@@ -12,13 +12,14 @@ Labels as in [design §6](design.md#labels). SIM2 turns the options into phases.
 
 ## 1. In short
 
-1. **Between 13 and 26 of the 53 firmware PRs of the baseline (25 to 49 %) could go without a bench run;
+1. **Between 13 and 25 of the 53 firmware PRs of the baseline (25 to 47 %) could go without a bench run;
    10 (19 %) did.** The range follows from the bench rule more than from the simulation.
 2. **The rule for boot, update and safety code sets the ceiling.** 33 of the 53 PRs touch that code. The other
-   PRs can leave the bench, these can't. What they can get is a shorter run.
+   PRs can leave the bench. These can only with unchanged machine code (D-25) or if they merely wire modules
+   (D-24). The rest can get a shorter run.
 3. **Software tests alone free no PR.** `tools/hil.py` selects whole suites, and its case filter narrowed none
    of the 53. A selection by case (hw_tests T10a) has to come with the tests.
-4. **The portable code is ready first.** All its sources are already compiled into software tests. What is missing are
+4. **The portable code is ready first.** All 69 sources of the shared components are already compiled into software tests. What is missing are
    fault proofs, and the device's own command link in vdev.
 5. **Below the portable code, software sees little.** No ESP-IDF platform source and 23 of 61 STM32 sources run
    without a board. QEMU closes part of this gap for the S3 at low cost. Renode could for the STM32, but
@@ -54,6 +55,7 @@ Labels as in [design §6](design.md#labels). SIM2 turns the options into phases.
 | Stack marks from an emulator (HD-06, HD-22; S3-19, H7-03) | HW: perhaps. EXT: the marks can be read, but one task shows 400 B too much | No floor from an emulator. S3-19 and H7-03 stay Keep |
 | Bootloader handoff AX-16 | HW: reconsider. EXT: runs in Renode over SPI | Stays Keep until the go/no-go on Renode (D-28) |
 | HD-23, a task pinned to a stalled core | HW: an emulator could show it. EXT: not tried, and QEMU's task watchdog never fires | Open. S3-25 and S3-26 stay Keep |
+| Watchdog and crash resets | SIM: a limit of any simulation here. EXT: Renode's independent watchdog resets the H723 and the loader puts the old app back, and QEMU runs a crash loop. Only the S3's task watchdog doesn't fire | SIM's limit holds for vdev and the native tests. H7-R6, BX-09 and `h723-loop-starvation` stay Keep until the go/no-go on Renode, S3-25 without condition |
 | `s3-r2-and-no-psram` | EXT: boots without PSRAM, quad PSRAM not tried | Stays Keep |
 | Median CI time | HW: 10.4 min over 177 runs. [`hw_tests`](../hw_tests/performance-audit.md#local-against-ci): about 10 min over 66 | Different windows and rules. HW's is the baseline |
 
@@ -70,13 +72,19 @@ firmware files are free, or when its record already says that it needed no bench
 | | Baseline | 10 | 19 % | – |
 | A | The areas without a Keep case: core services, IMU, wire library, catalog | 13 | 25 % | Fault proofs, T10a |
 | B | All portable code outside the safety list (D-26) | 16 | 30 % | More proofs, the missing types in vdev |
-| C | And the component lists of the targets | 19 | 36 % | Agreement that a list only builds what other files hold |
-| D | And lines on the safety list that only wire modules (D-24) | up to 20 | 38 % | Judgment in each PR |
+| C | And the component lists of the targets | 19 | 36 % | The user's agreement that a list only builds what other files hold; open for SIM2 |
+| D | And lines on the safety list that only wire modules (D-24) | 20 | 38 % | Judgment in each PR |
 | E | Everything outside the safety list, drivers too | 23 | 43 % | Proof for drivers, which no tool gives today (F-8, F-13) |
-| F | And the wiring lines | up to 26 | 49 % | As D and E |
+| F | And the wiring lines | 25 | 47 % | As D and E |
 
-- **Realistic range: 30 to 38 %** (B to D). E and F are ceilings. D and F count every change of a `main.cpp`
-  or build file as wiring, so they are upper bounds.
+- **Realistic range: 30 to 38 %** (B to D). E and F are ceilings. For D and F the changes of `main.cpp` and build
+  files were read: 304 and 330 only wire modules, 334 also changes the F411's transport and doesn't count.
+- **What the freed PRs would have missed.** The bench runs of four of them met a defect or an unexplained failure:
+  390 (from C on) HD-23, 405 and 477 (from E on) HD-27 and HD-29, and 334 HD-19, which F leaves out. HD-23
+  delays commands during a stall and wasn't caused by 390, so without that run it would have waited for the full
+  bench run on `main`. None of the PRs that A and B newly free met anything.
+- The script counts SIM1a's list and whole areas. The additions of D-24 (`diag_table.cpp`, the flags) and the
+  platform files inside the four areas change none of these counts.
 - **Second main number (D-27).** Today's rule selects a median of 20 bench minutes for each PR, from 9 to 29
   (*estimate*: the mean time of each suite, builds and failed runs included; wired aux sessions come on top and aren't selected
   by path).
@@ -116,7 +124,9 @@ measure against effort, with portable code first (D-33).
 - **Not worth pursuing:** the tools that EXT rejects, among them upstream QEMU, ESP-IDF's Linux target and Zephyr's
   `native_sim`.
 - **New controllers (D-12):** a new MCU gets its portable part for free and starts with no software test of its
-  platform (SF-16). No emulator covers all three example families. Options 2 to 5 help every family, 6 and 9 one each.
+  platform (SF-16). No emulator runs all three example families today: LabWired
+  lists them, but none was tried. Options 2, 3 and 5 help every family, 4 needs models for each, and 6 and 9 serve one
+  each.
 
 ## 6. What stays on hardware
 
@@ -124,7 +134,7 @@ measure against effort, with portable code first (D-33).
 |---|---|
 | Signals and wiring | AX-02, BX-03, `s3-main-aux-i2c-400khz` |
 | Timing at the pin and clocks | S3-F4 to S3-F6, S3-21, H7-02, `aux-fixture-timing` |
-| Peripherals, watchdogs, ROM | S3-25, H7-R5, H7-R6, AX-13, AX-19, BX-09, BX-10 |
+| Peripherals, watchdogs, ROM | S3-25, H7-R5, AX-13, AX-19, BX-10; H7-R6 and BX-09 until the go/no-go on Renode |
 | Flash and power loss | H7-R7, AX-18, `h723-install-power-cut` |
 | Stacks of the real image | S3-19, H7-03 |
 | Motors, servos, sensors, robot | AX-07, AX-08, RO-01, `bno055-calibration`, `mpu6050-breakout` |
@@ -166,10 +176,11 @@ described there. Not merged as a tool.
 FOUR = {'CORE', 'SENS', 'PROTO', 'CAT'}
 PORTABLE = re.compile(r'^(firmware/components/(?!.*/backend/)|protocol/|hwcaps/|aux_controller/common/|vendor/xio_fusion/)')
 LISTS = re.compile(r'^firmware/targets/.*CMakeLists\.txt$')            # component lists of the targets
-WIRING = re.compile(r'(^|/)(main\.cpp|CMakeLists\.txt)$')              # upper bound: as if each such change only wired modules
+WIRING = re.compile(r'(^|/)(main\.cpp|CMakeLists\.txt)$')
+NOT_WIRING = {334}                                                    # read by hand: its main.cpp does more than wire modules
 def share(name, free, wiring=False):
     """PRs whose changed files are all free; then together with those that needed no bench run by their record."""
-    ok = {n for n, (_, _, d) in got.items() if all(wiring and WIRING.search(f) or area(f) != 'BUS' and free(f) for f in d if area(f))}
+    ok = {n for n, (_, _, d) in got.items() if all(wiring and n not in NOT_WIRING and WIRING.search(f) or area(f) != 'BUS' and free(f) for f in d if area(f))}
     print('SHARE', name, len(ok), 'with the record', len(ok | NOT_NEEDED), f'{len(ok | NOT_NEEDED) / len(got):.0%}', sorted(ok - NOT_NEEDED))
 portable = lambda f: area(f) in FOUR or PORTABLE.match(f)
 share('A four areas', lambda f: area(f) in FOUR)
@@ -195,7 +206,7 @@ SHARE B portable code 10 with the record 16 30% [316, 324, 326, 380, 389, 404]
 SHARE C and component lists 14 with the record 19 36% [316, 324, 326, 329, 335, 380, 389, 390, 404]
 SHARE D and wiring lines 15 with the record 20 38% [304, 316, 324, 326, 329, 335, 380, 389, 390, 404]
 SHARE E all but the list 20 with the record 23 43% [299, 316, 324, 326, 329, 335, 380, 389, 390, 391, 404, 405, 477]
-SHARE F all but the list, wiring lines 23 with the record 26 49% [299, 304, 316, 324, 326, 329, 330, 334, 335, 380, 389, 390, 391, 404, 405, 477]
+SHARE F all but the list, wiring lines 22 with the record 25 47% [299, 304, 316, 324, 326, 329, 330, 335, 380, 389, 390, 391, 404, 405, 477]
 MINUTES selected for a PR: median 20 lowest 9 highest 29
 LIST touched, first and second half [(27, 19), (26, 14)]
 ```

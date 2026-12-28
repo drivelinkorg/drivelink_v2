@@ -138,7 +138,7 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
     vanishes at each reboot, so it must open the port again (D-66). `open_cdc` in
     `smoke_h723_cdc.py` opens it without DTR.
   - T4: `hil.py affected --board h723` doesn't match `coverage.toml` or a shared case file such as
-    `test_core.py` before T10. Name the H723 suite in the PR when a gap goes.
+    `test_core.py` before T10a. Name the H723 suite in the PR when a gap goes.
 
 ## T6 — Names, list and events
 
@@ -202,7 +202,7 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
   - T4: `test_h723.py` and `test_h723_pins.py` leave `BOARD_FILES` in `test_markers_unit.py` once
     their cases have merged.
   - T4: `hil.py affected --board h723` doesn't match `coverage.toml` or a shared case file before
-    T10. Name the H723 suite in the PR when a gap goes.
+    T10a. Name the H723 suite in the PR when a gap goes.
   - T4: the limits of design §3 (stack floor, tolerances, timer width) aren't in the adapters yet.
     They move there with the shared case that needs them.
 
@@ -303,15 +303,17 @@ the runner for the pairs of harness A (D-50), so T12 waits for it with removing 
     the user's yes (D-49), with a restore and a recovery that first turn the outputs off and ask
     for the supply to be cut. `motor`, `servo` and `reversal` move as attended cases. `agent` and
     `ros` don't move: vdev covers them once it has an aux layout in their tests (D-77).
-  - Then `main`, the report and the recovery file of `aux_hil_bench.py` go (D-17).
-- **Depends on:** T11, `static_analysis` Q8.
+  - Then `main`, the report and the recovery file of `aux_hil_bench.py` go (D-17). They wait for the vdev tests of
+    `agent` and `ros`: if those haven't merged, the script stays for these two cases alone, and its end moves
+    to the PR that brings the tests.
+- **Depends on:** T11, `static_analysis` Q8. For the end of the script also the phase of `simulation` that brings
+  an aux layout to the agent and ROS tests; SIM2 names it.
 - **Gate:** the pass criteria of the four checks below. Offline tests of the powered path,
   also for a run that is killed. No document or skill names the old command line.
 - **Bench:** harness B, then C with the S3 aux and with the F411, external pull-ups for 400 kHz,
   no supply. **User:** rewire in one session, confirm each, hold the lines when asked.
 - **Coverage:** the ledger holds every case of the old script but `agent` and `ros`, which it lists as
-  retired with the vdev tests that replace them. Without those tests the two cases stay in the old
-  script (D-77). Old and new once for the pairs that Q8 didn't compare. Closes `s3-main-aux-pair`, `h723-s3-aux-shared-runtime`,
+  retired once the vdev tests that replace them have merged (D-77). Old and new once for the pairs that Q8 didn't compare. Closes `s3-main-aux-pair`, `h723-s3-aux-shared-runtime`,
   `s3-main-aux-i2c-400khz` and the rest of `aux-closed-loop-disarmed`. A part that can't run
   stays in its check. The powered cases first run with a supply in T18.
 
@@ -383,8 +385,8 @@ The fixture doesn't decode the aux buses (D-76). Timing inside the frames is lef
   waveform verdict of `watchdog`, `link-loss` and `reset`, "not measured" until now, comes from it.
   Malformed and cut replies are injected in the simulation instead (simulation/D-30).
 - **Depends on:** T15.
-- **Gate:** the parts of `aux-fixture-timing`, `f411-aux-timing` and `h723-aux-fault-injection` that these checks
-  give to this phase.
+- **Gate:** in `aux-fixture-timing` and `f411-aux-timing` every part that isn't marked *no phase*; in
+  `h723-aux-fault-injection` the waveform limits of `request-cut`.
 - **Bench:** harness A, and C for the S3 main. **User:** the capture wires, by the pin plan of T9a, and
   rewire for C.
 - **Coverage:** closes those parts. The others stay open without a phase.

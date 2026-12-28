@@ -29,7 +29,8 @@ auxes.
 **Out of scope:**
 
 - Hardware runs of any kind, and changes that need hardware qualification beyond D-4.
-- Edits to boot, update and safety code (D-4), and changes to their bench rule (D-3).
+- Edits to boot, update and safety code (D-4), and changes to their bench rule (D-3) beyond
+  D-24 and D-25.
 - The runner, the fixture and ST-Link: `hw_tests` and `hil_automation` own them (D-2).
 - A simulator for end users (D-6), paid or cloud tools (D-9).
 - Changes to the wire or a safety rule. If the audit finds a reason for one, it asks.
@@ -116,7 +117,7 @@ Every hardware case and every open hardware check gets one class:
 - **Keep** needs one of these reasons, with evidence: silicon or peripheral behavior, real timing,
   electrical or wiring, flash and power loss, generated code or SDK, physical plant or sensor, a
   person's judgment.
-- **Boot, update and safety** (D-3, D-15). A PR that changes such code keeps its bench run. The cases
+- **Boot, update and safety** (D-3, D-15). A PR that changes such code keeps its bench run, except as D-24 and D-25 say. The cases
   are never classed Replace. Where software can give the same verdict, the class is Reduce: the case
   leaves the PR part of the other areas once it meets the evidence bar, and stays in the PRs that change
   such code and in the full bench run. The [list of paths and cases](audit-hardware-tests.md#3-boot-update-and-safety)
@@ -163,8 +164,9 @@ SIM1d settled the safety list, the split of areas, the emulators and the planned
 
 | Topic | Known so far |
 |---|---|
-| Targets for the main measure and the bench length, limits for the guards | Realistic share 30 to 38 % ([audit §4](audit.md#4-how-far-the-main-measure-can-go)) |
+| Targets for the main measure and the bench length, limits for the guards | Realistic share 30 to 38 %, 30 % without the component lists ([audit §4](audit.md#4-how-far-the-main-measure-can-go)) |
 | Which areas and portable parts lose the bench run, in which order | First core services, IMU, wire library and catalog, then the other portable code |
+| Whether the component lists in the targets' build files count as portable code | D-26 keeps targets on the bench, and D-24 frees such lines only on the safety list. Three PRs of the baseline depend on it (step C of the [audit](audit.md#4-how-far-the-main-measure-can-go)) |
 | How a fault proof is made, stored and repeated | Option 3 of the [audit](audit.md#5-options) |
 | How the wording of the new rule reads in `CLAUDE.md` and `docs/development.md`, and which phase writes it | D-24 to D-26; the table belongs to hw_tests T10a |
 | The full bench run on `main` (D-3): content, how the user sees that one is due, what happens after it finds a defect | Nothing |

@@ -20,7 +20,7 @@ what this initiative adds.
   documents only for the topic at hand. They describe `d5d388d0`: check a fact before
   relying on it.
 - [docs/bench.md](../../docs/bench.md): the sections for the boards of the phase.
-- Phases that plan or change the fixture (T9a, T11, T15 to T17): the
+- Phases that plan or change the fixture (T9a, T11, T15, T17): the
   [fixture rules](../../fixture/CLAUDE.md) and its
   [protocol](../../fixture/docs/protocol.md).
 
