@@ -308,17 +308,19 @@ class RunTest(Folder):
         return self.main(name, answers=answers, built=(name,))[:2]
 
     def test_complexity_is_only_reported_where_it_is_not_split_yet(self):
-        self.HOST = ('host/gui/backend/e.cpp',)
-        code, out = self.complexity(*self.HOST)
+        with mock.patch.object(tidy, 'NOT_SPLIT_YET', ('protocol/',)):
+            code, out = self.complexity('protocol/src/a.cpp')
         self.assertEqual(code, 0)
-        self.assertIn("    host/gui/backend/e.cpp:3: function 'f' has 80", out)
+        self.assertIn("    protocol/src/a.cpp:3: function 'f' has 80", out)
         self.assertIn('no findings', out)
 
     def test_complexity_fails_everywhere_else(self):
-        code, out = self.complexity('host/cli/src/c.cpp')
-        self.assertEqual(code, 1)
-        self.assertIn(f"host/cli/src/c.cpp:3: {tidy.COMPLEXITY}: function 'f' has 80", out)
-        self.assertNotIn('fail nothing yet', out)
+        self.assertEqual(tidy.NOT_SPLIT_YET, ())
+        for name in ('protocol/src/a.cpp', 'host/cli/src/c.cpp'):
+            code, out = self.complexity(name)
+            self.assertEqual(code, 1)
+            self.assertIn(f"{name}:3: {tidy.COMPLEXITY}: function 'f' has 80", out)
+            self.assertNotIn('fail nothing yet', out)
 
     def test_the_folders_not_split_yet_are_folders_that_are_analysed(self):
         for folder in tidy.NOT_SPLIT_YET:

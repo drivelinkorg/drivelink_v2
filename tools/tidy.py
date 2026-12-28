@@ -60,10 +60,8 @@ SOURCES = ('.c', '.cc', '.cpp', '.cxx')
 # Not our product code: generated headers, tests (static_analysis/D-16), build folders.
 LEFT_OUT = frozenset({'build', 'gen', 'test', 'tests'})
 COMPLEXITY = 'readability-function-cognitive-complexity'
-# Where functions above the limit are not split yet, so it only reports them. The phase that
-# splits them removes the folder here (static_analysis/D-67).
-NOT_SPLIT_YET = ('host/ros/',                                                # Q7d
-                 'host/gui/')                                                # Q7e
+# Every folder of Q7 has been split, so the limit blocks everywhere (static_analysis/D-67).
+NOT_SPLIT_YET = ()
 
 
 class TidyError(Exception):

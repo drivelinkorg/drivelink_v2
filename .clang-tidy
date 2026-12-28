@@ -39,3 +39,5 @@ CheckOptions:
   bugprone-unused-return-value.AllowCastToVoid: true
   readability-function-cognitive-complexity.Threshold: 75
   readability-function-cognitive-complexity.DescribeBasicIncrements: false
+  # A macro's expansion isn't our code: rclcpp's logging macros added up to 583 to one function (static_analysis/D-73).
+  readability-function-cognitive-complexity.IgnoreMacros: true

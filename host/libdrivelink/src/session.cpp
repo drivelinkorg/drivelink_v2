@@ -37,6 +37,9 @@ std::atomic<uint64_t> next_clock_generation{1};
 constexpr unsigned kDefaultBaud=921600;
 // How long an answer may take at one rate while the rate is searched.
 constexpr std::chrono::milliseconds kDetectWait{200};
+#ifdef _WIN32
+constexpr std::chrono::milliseconds kHeldPortWait{1500}; // for a port that another process just closed
+#endif
 // The operation running on this service thread, owned by its job. It must be
 // trivially destructible: MinGW frees a thread's emulated TLS before it runs
 // the thread_local destructors, so an owning pointer here is read after free.
@@ -371,8 +374,9 @@ struct Session::Impl
 #ifdef _WIN32
             // Some USB-UART drivers briefly retain exclusive ownership after
             // the preceding CLI exits. Retrying open is safe: no request has
-            // been sent, and this wait is bounded by the session timeout.
-            const auto open_deadline = std::chrono::steady_clock::now() + options.timeout;
+            // been sent. A missing port is waited for as long as the session
+            // timeout; a held one longer if that is short.
+            const auto open_start = std::chrono::steady_clock::now();
             auto transient_open_error = [&]
             {
                 // Serial CreateFile errors are Win32 codes, not Asio's
@@ -380,7 +384,9 @@ struct Session::Impl
                 return ec.category() == asio::error::get_system_category() &&
                        (ec.value() == ERROR_ACCESS_DENIED || ec.value() == ERROR_FILE_NOT_FOUND);
             };
-            while (transient_open_error() && std::chrono::steady_clock::now() < open_deadline)
+            while (transient_open_error() &&
+                   std::chrono::steady_clock::now() - open_start <
+                       (ec.value() == ERROR_ACCESS_DENIED ? std::max(options.timeout, kHeldPortWait) : options.timeout))
             {
                 std::this_thread::sleep_for(std::chrono::milliseconds(25));
                 (void)serial.open(endpoint.substr(9), ec);
@@ -469,9 +475,14 @@ struct Session::Impl
         // still be on their way.
         sequence=static_cast<unsigned>(monotonicUs()%256);
         const auto deadline=std::chrono::steady_clock::now()+options.detect_timeout;
-        for(;;) {
+        // The first rate is almost always right, so no answer there more likely
+        // means a lost frame than a wrong rate. The first round asks it twice: the
+        // other rates take longer than the 1 s command watchdog (hw_tests/D-58).
+        rates.insert(rates.begin(),rates.front());
+        for(bool first=true;;first=false) {
             bool any=false;
-            for(const auto rate:rates) {
+            for(size_t i=first ? 0 : 1;i<rates.size();++i) {
+                const auto rate=rates[i];
                 const auto left=std::chrono::duration_cast<std::chrono::milliseconds>(deadline-std::chrono::steady_clock::now());
                 if(left.count()<=0) {throw detectError(ErrorKind::Timeout,"no device answered at any baud rate");}
                 asio::error_code ec;

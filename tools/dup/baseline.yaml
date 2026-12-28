@@ -2760,9 +2760,6 @@ groups:
       - firmware/test/native/tests/test_core_safety.cpp
       - firmware/test/native/tests/test_firmware_link.cpp
       - firmware/test/native/tests/test_usb_lifecycle.cpp
-      - host/gui/app/main.cpp
-      - host/gui/app/main.cpp
-      - host/gui/app/main.cpp
       - host/gui/tests/test_backend.cpp
       - host/gui/tests/test_backend.cpp
       - host/gui/tests/test_backend.cpp
@@ -2786,18 +2783,15 @@ groups:
       - "1f19ac9ec1066fd5"
       - "34ccd8da048914cb"
       - "46c048e009afc1b5"
-      - "5b31ae9827e472bd"
       - "6e69373412b2c4f1"
       - "703b892cd77e3d17"
       - "714c243fd488ff4b"
       - "8cd1d8957622c2b7"
       - "9194337040024c6a"
-      - "945c5d8345430c0e"
       - "94a113bca0061936"
       - "c44887af6c22c36c"
       - "d0e74676a5e76144"
       - "da99853371bc85ef"
-      - "dfb5eaee32c056a2"
       - "e39db4925a631446"
     category: coincidental
     reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
@@ -4146,6 +4140,15 @@ groups:
     category: coincidental
     reason: "Caption texts with their own visibility, text and objectName; a part would take as many properties as it saves lines."
   - kind: renamed
+    tokens: 59
+    files:
+      - host/gui/app/screenshots.hpp
+      - host/gui/app/screenshots.hpp
+    keys:
+      - "af4e7350b54fbe3a"
+    category: coincidental
+    reason: "Lists of member functions without arguments; each line declares another stage."
+  - kind: renamed
     tokens: 51
     files:
       - host/gui/backend/aux_status_model.cpp
@@ -4238,15 +4241,6 @@ groups:
     category: coincidental
     reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (code_duplication/D-39), so the lists match in shape only."
   - kind: renamed
-    tokens: 93
-    files:
-      - host/gui/backend/connection.cpp
-      - host/gui/backend/connection.cpp
-    keys:
-      - "166fd866c8b92405"
-    category: coincidental
-    reason: "One-line forwarders, each to its own operation."
-  - kind: renamed
     tokens: 68
     files:
       - host/gui/backend/connection.cpp
@@ -4255,24 +4249,6 @@ groups:
       - "37f467c8d4783f33"
     category: coincidental
     reason: "Reports the running and the next link settings field by field; the fields are the protocol's."
-  - kind: renamed
-    tokens: 62
-    files:
-      - host/gui/backend/connection.cpp
-      - host/gui/backend/connection.cpp
-    keys:
-      - "680de3ace2eddc6f"
-    category: disproportionate-cost
-    reason: "The statistics and command setups start with the same session capture and pending flags; their records, retries and errors differ, and the async pattern stays as written (threading model)."
-  - kind: renamed
-    tokens: 59
-    files:
-      - host/gui/backend/connection.cpp
-      - host/gui/backend/connection.cpp
-    keys:
-      - "9f38b5822308adf1"
-    category: disproportionate-cost
-    reason: "The statistics and command setups start with the same session capture and pending flags; their records, retries and errors differ, and the async pattern stays as written (threading model)."
   - kind: renamed
     tokens: 60
     files:
@@ -4283,21 +4259,48 @@ groups:
     category: disproportionate-cost
     reason: "The statistics and command setups start with the same session capture and pending flags; their records, retries and errors differ, and the async pattern stays as written (threading model)."
   - kind: renamed
+    tokens: 89
+    files:
+      - host/gui/backend/connection.cpp
+      - host/gui/backend/connection.cpp
+    keys:
+      - "c6f6e8a98c9c9a75"
+    category: coincidental
+    reason: "One-line forwarders, each to its own operation."
+  - kind: renamed
+    tokens: 56
+    files:
+      - host/gui/backend/connection.cpp
+      - host/gui/backend/connection_loop_stats.cpp
+    keys:
+      - "1d4a2af2cbb3ccc8"
+    category: disproportionate-cost
+    reason: "The statistics and command setups start with the same session capture and pending flags; their records, retries and errors differ, and the async pattern stays as written (threading model)."
+  - kind: renamed
+    tokens: 62
+    files:
+      - host/gui/backend/connection.cpp
+      - host/gui/backend/connection_loop_stats.cpp
+    keys:
+      - "4ed9490e8a09ad20"
+    category: disproportionate-cost
+    reason: "The statistics and command setups start with the same session capture and pending flags; their records, retries and errors differ, and the async pattern stays as written (threading model)."
+  - kind: renamed
+    tokens: 52
+    files:
+      - host/gui/backend/connection.cpp
+      - host/gui/backend/connection_ota.cpp
+    keys:
+      - "8f8c079b55c47ac9"
+    category: disproportionate-cost
+    reason: "Each asynchronous operation's completion checks the window and the context on the GUI thread before its own work. The guard is two lines and the rest differs; a wrapper would change how completions are dispatched, and the threading model stays as it is."
+  - kind: renamed
     tokens: 84
     files:
       - host/gui/backend/connection.cpp
       - host/gui/backend/connection_ota.cpp
     keys:
       - "c8b6583244f8af46"
-    category: disproportionate-cost
-    reason: "Each asynchronous operation's completion checks the window and the context on the GUI thread before its own work. The guard is two lines and the rest differs; a wrapper would change how completions are dispatched, and the threading model stays as it is."
-  - kind: exact
-    tokens: 51
-    files:
-      - host/gui/backend/connection.cpp
-      - host/gui/backend/connection_tune.cpp
-    keys:
-      - "d5a058016425238f"
     category: disproportionate-cost
     reason: "Each asynchronous operation's completion checks the window and the context on the GUI thread before its own work. The guard is two lines and the rest differs; a wrapper would change how completions are dispatched, and the threading model stays as it is."
   - kind: renamed
@@ -4330,12 +4333,12 @@ groups:
     category: coincidental
     reason: "An include list (or a header's opening comment and includes); the files include what each needs."
   - kind: renamed
-    tokens: 92
+    tokens: 79
     files:
       - host/gui/backend/connection.cpp
       - host/gui/tests/test_backend.cpp
     keys:
-      - "758032c8cf9ff53f"
+      - "8dcdf8a9fe3f0886"
     category: coincidental
     reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
@@ -4486,13 +4489,13 @@ groups:
       - "4bade1ae99005187"
     category: coincidental
     reason: "Two short setters per update kind, on different jobs with different conditions"
-  - kind: renamed
-    tokens: 64
+  - kind: exact
+    tokens: 51
     files:
-      - host/gui/backend/connection_layout.cpp
+      - host/gui/backend/connection_close.cpp
       - host/gui/backend/connection_tune.cpp
     keys:
-      - "91e7422ba491d951"
+      - "d5a058016425238f"
     category: disproportionate-cost
     reason: "Each asynchronous operation's completion checks the window and the context on the GUI thread before its own work. The guard is two lines and the rest differs; a wrapper would change how completions are dispatched, and the threading model stays as it is."
   - kind: renamed
@@ -4521,27 +4524,9 @@ groups:
       - host/gui/backend/connection_live.cpp
       - host/gui/backend/connection_monitor.cpp
     keys:
-      - "3275e37ed5bfe680"
+      - "d1557c3f6e382a60"
     category: disproportionate-cost
     reason: "Each asynchronous operation's completion checks the window and the context on the GUI thread before its own work. The guard is two lines and the rest differs; a wrapper would change how completions are dispatched, and the threading model stays as it is."
-  - kind: renamed
-    tokens: 61
-    files:
-      - host/gui/backend/connection_live.cpp
-      - host/gui/backend/connection_monitor.cpp
-    keys:
-      - "581646a23d48dee5"
-    category: disproportionate-cost
-    reason: "The opening of two session jobs (live group, Monitor groups): each sets its own pending flags and result type, so a shared helper would take as many parameters as it saves lines."
-  - kind: exact
-    tokens: 53
-    files:
-      - host/gui/backend/connection_monitor.cpp
-      - host/gui/backend/connection_monitor.cpp
-    keys:
-      - "d9be85f25b6a2504"
-    category: disproportionate-cost
-    reason: "Two clear passes over owned groups with different records and outcomes; the match and slot rules are already shared in connection_internal.hpp."
   - kind: renamed
     tokens: 92
     files:
@@ -4947,14 +4932,23 @@ groups:
     category: test-arrange
     reason: "Two cases connect, inspect an image and wait; each checks something else on the way"
   - kind: renamed
-    tokens: 97
+    tokens: 69
     files:
       - host/gui/tests/test_backend.cpp
       - host/gui/tests/test_backend.cpp
     keys:
-      - "008053141767e571"
+      - "2459d6c3e5159901"
     category: test-arrange
-    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
+    reason: "Each case starts its own link trial from outside the window."
+  - kind: renamed
+    tokens: 79
+    files:
+      - host/gui/tests/test_backend.cpp
+      - host/gui/tests/test_backend.cpp
+    keys:
+      - "296424e403197797"
+    category: test-arrange
+    reason: "Each case connects to its own simulated device and collects its messages."
   - kind: exact
     tokens: 52
     files:
@@ -5055,6 +5049,15 @@ groups:
     category: test-arrange
     reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
+    tokens: 53
+    files:
+      - host/gui/tests/test_backend.cpp
+      - host/gui/tests/test_backend.cpp
+    keys:
+      - "e8f6057b037d14f5"
+    category: test-arrange
+    reason: "Each case connects to its own simulated device and collects its messages."
+  - kind: renamed
     tokens: 55
     files:
       - host/gui/tests/test_backend.cpp
@@ -5064,11 +5067,22 @@ groups:
     category: test-arrange
     reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
-    tokens: 71
+    tokens: 53
     files:
       - host/gui/tests/test_backend.cpp
       - host/gui/tests/test_backend.cpp
     keys:
+      - "f6c98688c7003eef"
+    category: test-arrange
+    reason: "Each case disconnects the window and then talks to the device through its own session."
+  - kind: renamed
+    tokens: 71
+    files:
+      - host/gui/tests/test_backend.cpp
+      - host/gui/tests/test_backend.cpp
+      - host/gui/tests/test_backend.cpp
+    keys:
+      - "09709894f6934a57"
       - "f07d9fc9dc2444ae"
     category: test-arrange
     reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
@@ -5222,6 +5236,15 @@ groups:
       - "c078dfbadb1c1b15"
     category: test-arrange
     reason: "Both Shell cases lay out one mock PWM, open the Shell and connect before what they check; the shared parts are already Fixture::configure and ShellWindow."
+  - kind: exact
+    tokens: 55
+    files:
+      - host/gui/tests/test_monitor.cpp
+      - host/gui/tests/test_monitor.cpp
+    keys:
+      - "df73830d69f53b91"
+    category: test-arrange
+    reason: "Each case connects to its own simulated device with one more module."
   - kind: renamed
     tokens: 95
     files:
@@ -5353,15 +5376,6 @@ groups:
       - "4e6b05515087c34c"
     category: test-arrange
     reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
-  - kind: renamed
-    tokens: 60
-    files:
-      - host/gui/tests/test_tune.cpp
-      - host/gui/tests/test_tune.cpp
-    keys:
-      - "5116cc56666eff3d"
-    category: test-arrange
-    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: exact
     tokens: 67
     files:
@@ -5369,6 +5383,15 @@ groups:
       - host/gui/tests/test_tune.cpp
     keys:
       - "543a443419d7dd64"
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
+  - kind: renamed
+    tokens: 57
+    files:
+      - host/gui/tests/test_tune.cpp
+      - host/gui/tests/test_tune.cpp
+    keys:
+      - "6a7fa8186b210e62"
     category: test-arrange
     reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: exact

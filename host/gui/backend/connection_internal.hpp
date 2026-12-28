@@ -1,5 +1,5 @@
 #pragma once
-// Shared by the LocalConnection sources (connection.cpp, connection_ota.cpp);
+// Shared by the LocalConnection sources (connection.cpp, connection_*.cpp);
 // not part of the backend's interface.
 #include "connection.hpp"
 #include <drivelink/buffers.hpp>
@@ -94,6 +94,12 @@ template<class C,class F> auto withRetry(const C &c,F &&f) {
         catch(const Error &e) {if(!withdrawn(e) || attempt>=3 || c->retired) {throw;}}
     }
 }
+inline QString formatLink(const LinkSettings &l) {
+    if(!l.uart()) {return QCoreApplication::translate("LocalConnection","USB CDC");}
+    return QStringLiteral("%1 baud · TX %2 / RX %3").arg(l.baud).arg(l.tx_pin).arg(l.rx_pin);
+}
+// A change of transport moves the host: the trial is confirmed from the new one.
+inline bool transportChange(const LinkSettings &a,const LinkSettings &b) {return a.transport!=b.transport;}
 } // namespace detail
 using namespace detail;
 struct LocalConnection::Context {
