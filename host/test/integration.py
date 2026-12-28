@@ -15,7 +15,7 @@ import time
 from bench import Device, Vdev, wait_watchdog
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'firmware/test/uart_comm'))
-from protocol import CORE_PROTOCOL_VERSION
+from protocol import CORE_PROTOCOL_VERSION, UartCommProto, encode_frame
 
 
 def check_module_types(cli, expected):
@@ -25,6 +25,83 @@ def check_module_types(cli, expected):
     assert sorted(builtins) == sorted(services), types
     actual = sorted((item['type'], item['name']) for item in types if item['name'] not in services)
     assert actual == expected, (actual, expected)
+
+
+class RawConnection:
+    """A TCP connection to vdev that sends and reads single frames, for what the CLI cannot send."""
+
+    in_waiting = 0  # with read(), what UartCommProto needs of a serial port
+
+    def __init__(self, endpoint):
+        address, port = endpoint.removeprefix('tcp://').rsplit(':', 1)
+        self._socket = socket.create_connection((address, int(port)), timeout=3)
+        self._decoder = UartCommProto(self)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self._socket.close()
+
+    def read(self, size):
+        return self._socket.recv(size)
+
+    def send(self, *frames):
+        """Send (kind, payload) frames in one write, so vdev reads them in this order without a gap."""
+        self._socket.sendall(b''.join(encode_frame(kind, payload) for kind, payload in frames))
+
+    def reply(self, kind, timeout=5):
+        """The payload of the next frame of `kind`."""
+        deadline = time.monotonic() + timeout
+        while (remaining := deadline - time.monotonic()) > 0:
+            received, payload = self._decoder.read_frame(remaining)
+            if received == kind:
+                return payload
+        raise AssertionError(f'no frame of type {kind:#x} within {timeout} s')
+
+
+def check_scenarios(path):
+    """vdev confirms only the scenario actions that ran, and refuses a delayed ARM that a DISARM passed."""
+    core_command, fast_disarm, core_response, system, arm, disarm = 0x01, 0x03, 0x41, 1, 2, 3
+    busy, disarm_raced, invalid_argument, no_command_group = 5, 42, 1, 41
+    with tempfile.TemporaryDirectory(prefix='drivelink-scenario-') as directory:
+        control = Path(directory) / 'scenario'
+        with Vdev(path, '--scenario-file', control) as vdev:
+            sequence = itertools.count(1)
+            for action, reason in (('nonsense', 'unknown action'), ('drop-set-replies 1', 'unknown action'),
+                                   ('drop-set-reply', 'bad arguments'), ('drop-set-reply 33', 'bad arguments'),
+                                   ('slow 1001', 'bad arguments'), ('slow 5x', 'bad arguments'),
+                                   ('slow 100 200', 'bad arguments'), ('drop-set-reply 1.9', 'bad arguments'),
+                                   ('fault now', 'bad arguments'), ('loop-stall 0 8s', 'bad arguments'),
+                                   ('loop-stall 9 100', 'bad arguments'),
+                                   ('wires 64 1', 'bad arguments'), ('imu-motion fast', 'bad arguments'),
+                                   ('i2c-fail 0 0x28 nak 1', 'bad arguments'), ('i2c-unplug 0 0x30', 'bad arguments'),
+                                   ('i2c-hold 8 on', 'bad arguments'), ('i2c-hold 0 on off', 'bad arguments'),
+                                   ('aux-outputs', 'bad arguments'), ('aux-outputs 77', 'bad arguments')):
+                try:
+                    vdev.scenario(control, next(sequence), action)
+                except AssertionError as error:
+                    assert reason in str(error), (action, error)
+                else:
+                    raise AssertionError(f'vdev confirmed the scenario {action!r}')
+
+            vdev.scenario(control, next(sequence), 'slow 300')
+            with RawConnection(vdev.endpoint) as raw:
+                def answer(seq, *frames):
+                    raw.send(*frames)
+                    while (reply := raw.reply(core_response))[1] != seq:
+                        pass
+                    return reply[2:6]
+
+                arm_request = [(core_command, bytes([CORE_PROTOCOL_VERSION, seq, system, arm])) for seq in (1, 2, 4)]
+                # Without a DISARM the delayed ARM gets as far as the missing command group.
+                assert answer(1, arm_request[0]) == bytes([system, arm, invalid_argument, no_command_group])
+                disarm_request = (fast_disarm, bytes([CORE_PROTOCOL_VERSION, 3, system, disarm]))
+                assert answer(2, arm_request[1], disarm_request) == bytes([system, arm, busy, disarm_raced])
+                # A DISARM sent as an ordinary command isn't delayed either.
+                disarm_request = (core_command, bytes([CORE_PROTOCOL_VERSION, 5, system, disarm]))
+                assert answer(4, arm_request[2], disarm_request) == bytes([system, arm, busy, disarm_raced])
+    print('PASS refused scenario actions, and a delayed ARM that a DISARM passed')
 
 
 def main():
@@ -81,6 +158,7 @@ def main():
         expected_version = os.environ.get('DRIVELINK_EXPECTED_VDEV_VERSION')
         if expected_version:
             assert info['firmware_version'] == expected_version, (info['firmware_version'], expected_version)
+        assert cli('diag-info')['firmware_version'] == info['firmware_version']
         expected_build_id = os.environ.get('DRIVELINK_EXPECTED_VDEV_BUILD_ID')
         if expected_build_id:
             elf_sha256 = cli('ota-status')['elf_sha256']
@@ -91,28 +169,12 @@ def main():
                                     capture_output=True, text=True, timeout=10, check=True)
         assert 'samples' in human_time.stdout and 'mapped_' not in human_time.stdout and 'mapping_' not in human_time.stdout
         assert len(cli('time-sync','1')['samples']) >= 3
-        sys.path.insert(0, str(Path(__file__).resolve().parents[2]/'firmware/test/uart_comm'))
-        from protocol import encode_frame, UartCommProto
         # Invalid pings are dropped; the first time reply must be the valid
         # one, and scanning its CRC proves the queued TX patch was finalized.
-        address,port=cli.endpoint[6:].rsplit(':',1)
-        with socket.create_connection((address,int(port)), timeout=3) as raw:
-            raw.sendall(encode_frame(2,b'\x01')+encode_frame(2,struct.pack('<BH',2,77))+
-                        encode_frame(2,struct.pack('<BH',1,78)))
-            class Wire:
-                in_waiting=0
-                def read(self, n):
-                    return raw.recv(n)
-            decoder=UartCommProto(Wire())
-            deadline=time.monotonic()+3
-            while time.monotonic()<deadline:
-                kind,payload=decoder.read_frame(max(.01,deadline-time.monotonic()))
-                if kind==0x42:
-                    version,ident,rx,tx=struct.unpack('<BHQQ',payload)
-                    assert (version,ident)==(1,78) and tx>=rx
-                    break
-            else:
-                raise AssertionError('no valid time reply after invalid requests')
+        with RawConnection(cli.endpoint) as raw:
+            raw.send((2, b'\x01'), (2, struct.pack('<BH', 2, 77)), (2, struct.pack('<BH', 1, 78)))
+            version,ident,rx,tx=struct.unpack('<BHQQ', raw.reply(0x42))
+            assert (version,ident)==(1,78) and tx>=rx
         rejected=next(e for e in cli('diag-entries') if e['source']==4 and e['code']==0x106)
         assert rejected['count']>=2, rejected
         time_check = subprocess.run([sys.executable, str(Path(__file__).with_name('time_smoke.py')),
@@ -389,6 +451,7 @@ def main():
             for model in ('bno055', 'mpu6050'):
                 imu_smoke(args.cli, vdev.endpoint, modules='sim', model=model, missing_sensor=True, scenario=scenario)
     print('PASS imu.i2c on the simulated sensors: both models, recovery, faults and a missing sensor')
+    check_scenarios(args.vdev)
     # GET_INFO reports the image name and the pin groups PSRAM keeps closed.
     for psram, image, closed in (('quad', 'esp32s3-r8-xip', 2), ('none', 'esp32s3-r2-xip', 0),
                                  ('not-found', 'esp32s3', 2)):

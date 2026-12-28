@@ -53,7 +53,7 @@ class Vdev:
         return self._lines.get(timeout=timeout)
 
     def scenario(self, path, sequence, action):
-        """Publish a scenario instruction and wait for vdev to apply it."""
+        """Publish a scenario instruction and wait for vdev to apply it. Fails at once if vdev refuses it."""
         replacement = path.with_suffix('.new')
         replacement.write_text(f'{sequence} {action}\n', encoding='ascii')
 
@@ -77,6 +77,8 @@ class Vdev:
                 break
             if line == expected:
                 return
+            if line is not None and line.startswith(f'REFUSED {sequence} '):
+                raise AssertionError(f'vdev refused the scenario {action!r}: {line}')
             if line is None:
                 break
         raise AssertionError(f'vdev did not acknowledge {expected}')

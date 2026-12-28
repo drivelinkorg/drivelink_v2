@@ -401,20 +401,33 @@ struct Server
             peer->send(msg::kDiagEvent, reply.data(), n);
         }
     }
-    void receive(Peer &from, const p::Scanner::Frame &frame,bool delay=true)
+    // Whether a core command is `family`'s `op` (its payload's bytes 2 and 3).
+    static bool isCommand(const p::Scanner::Frame &frame, p::defs::Family family, auto op)
+    {
+        return frame.len>=4 && frame.payload[2]==static_cast<uint8_t>(family) &&
+            frame.payload[3]==static_cast<uint8_t>(op);
+    }
+    // `arrival`, set when the scenario "slow" held the frame back: the disarm generation
+    // when it arrived, as CoreLink takes it before its queue.
+    void receive(Peer &from, const p::Scanner::Frame &frame,std::optional<uint32_t> arrival={})
     {
         if(link_stalled) {return;}
-        if(delay && slow_ms && (frame.msg_type==msg::kCoreCommand || frame.msg_type==msg::kDiagQuery)) {
+        // Like CoreLink, run a DISARM at once, also one sent as an ordinary command.
+        const bool delayed=(frame.msg_type==msg::kCoreCommand && !isCommand(frame,p::defs::Family::System,p::defs::SystemOp::Disarm)) ||
+            frame.msg_type==msg::kDiagQuery;
+        if(!arrival && slow_ms && delayed) {
             if(from.delayed>=4) {from.close();return;}
             ++from.delayed;
             auto owner=from.shared_from_this();auto delay_timer=std::make_shared<asio::steady_timer>(io);
             delay_timer->expires_after(std::chrono::milliseconds(slow_ms));
             Bytes payload(frame.payload,frame.payload+frame.len);const auto type=frame.msg_type;
-            const auto generation=from.generation;
-            delay_timer->async_wait([this,owner,delay_timer,payload=std::move(payload),type,generation](auto ec) {
+            const auto generation=from.generation;const auto disarms=core->disarmGeneration();
+            delay_timer->async_wait([this,owner,delay_timer,payload=std::move(payload),type,generation,disarms](auto ec) {
                 --owner->delayed;
+                // A closed connection's command executes nothing. No other connection guard is
+                // needed: this thread also closes connections, so none closes during handle().
                 if(!ec && !owner->closed && owner->generation==generation && !stopping) {
-                    receive(*owner,{type,payload.size(),payload.data()},false);
+                    receive(*owner,{type,payload.size(),payload.data()},disarms);
                 }
             });
             return;
@@ -445,11 +458,7 @@ struct Server
                 p::core_wire::response(w,h,core::Result::Busy,core::Detail::StagingBusy);
                 from.send(msg::kCoreResponse,reply.data(),w.size());return;
             }
-            // Whether the command is `family`'s `op` (its payload's bytes 2 and 3).
-            const auto is=[&](p::defs::Family family, auto op) {
-                return frame.len>=4 && frame.payload[2]==static_cast<uint8_t>(family) &&
-                    frame.payload[3]==static_cast<uint8_t>(op);
-            };
+            const auto is=[&](p::defs::Family family, auto op) {return isCommand(frame,family,op);};
             // Counts a scenario's request, and loses it (neither applied nor answered) while its drops last.
             const auto requestLost=[](bool matches, uint64_t &requests, unsigned &drops) {
                 if(!matches) {return false;}
@@ -475,7 +484,7 @@ struct Server
             // and a SAVE still running then has no end line.
             if (trace_save) { reportTestState("SAVE start"); }
             const auto started = trace_save ? core_os::nowUs() : 0;
-            const auto n = commands->handle({frame.payload, frame.len}, reply);
+            const auto n = commands->handle({frame.payload, frame.len}, reply, {}, arrival);
             const auto save_us = trace_save ? core_os::nowUs() - started : 0;
             const bool arm=is(p::defs::Family::System, p::defs::SystemOp::Arm) && n>4 &&
                 reply[4]==static_cast<uint8_t>(core::Result::Ok);
@@ -524,7 +533,7 @@ struct Server
                 info.records_dropped = diag->dropped;
                 info.events_tx_dropped = diag->tx_dropped;
                 info.version = drivelink::vdev::version();
-                info.version_len = 10;
+                info.version_len = std::string_view(info.version).size();
                 n = dp::encodeInfoBody(info, bytes.data(), bytes.size());
                 result = dp::ResultCode::Ok;
             }
@@ -584,6 +593,8 @@ struct Server
         out=static_cast<unsigned>(value);
         return true;
     }
+    // Whether no text is left. An action checks it before it runs, so one that vdev read only partly is refused.
+    static bool atEnd(std::istream &in) {std::string rest;return !(in>>rest);}
     void scenario()
     {
         const auto now=core_os::nowUs();
@@ -595,11 +606,17 @@ struct Server
         std::istringstream command(line.data());uint64_t sequence=0;std::string action;
         if(!(command>>sequence>>action) || sequence<=scenario_sequence) {return;}
         scenario_sequence=sequence;
-        if(!setDrops(action,command) && !i2cAction(action,command)) {runAction(action,command);}
-        std::cout<<"SCENARIO "<<sequence<<' '<<action<<std::endl;
+        auto outcome=setDrops(action,command);
+        if(outcome==Outcome::Unknown) {outcome=i2cAction(action,command);}
+        if(outcome==Outcome::Unknown) {outcome=runAction(action,command);}
+        std::cout<<(outcome==Outcome::Ran?"SCENARIO ":"REFUSED ")<<sequence<<' '<<action
+                 <<(outcome==Outcome::Ran?"":outcome==Outcome::Unknown?": unknown action":": bad arguments")<<std::endl;
     }
+    // What became of a scenario action. Only one that ran is confirmed with SCENARIO.
+    enum class Outcome {Unknown,Refused,Ran};
+    static Outcome ranIf(bool valid) {return valid?Outcome::Ran:Outcome::Refused;}
     // drop-*: how many of the next requests or replies of one kind get lost.
-    bool setDrops(std::string_view action, std::istream &command)
+    Outcome setDrops(std::string_view action, std::istream &command)
     {
         struct Drops {std::string_view action;unsigned &left;unsigned max=32;};
         const Drops all[]={
@@ -614,69 +631,91 @@ struct Server
             {"drop-confirm-reply",drop_confirm_reply},
         };
         const auto drops=std::ranges::find(all,action,&Drops::action);
-        if(drops==std::end(all)) {return false;}
-        unsigned n=0;if(command>>n && n<=drops->max) {drops->left=n;}
-        return true;
+        if(drops==std::end(all)) {return Outcome::Unknown;}
+        unsigned n=0;
+        if(!number(command,n) || !atEnd(command) || n>drops->max) {return Outcome::Refused;}
+        drops->left=n;
+        return Outcome::Ran;
     }
     // The simulated I2C buses and the sensors on them.
-    static bool i2cAction(std::string_view action, std::istream &command)
+    static Outcome i2cAction(std::string_view action, std::istream &command)
     {
-        if(action=="imu-motion") {float rate=0;if(command>>rate && std::isfinite(rate) && std::fabs(rate)<=20.F) {vdev::i2c::setMotionRate(rate);}}
-        else if(action=="i2c-fail") {
+        if(action=="imu-motion") {
+            float rate=0;
+            return ranIf(command>>rate && atEnd(command) && std::isfinite(rate) && std::fabs(rate)<=20.F && vdev::i2c::setMotionRate(rate));
+        }
+        if(action=="i2c-fail") {
             unsigned unit=0,address=0,count=0;std::string kind;
-            if(number(command,unit) && number(command,address) && command>>kind && (kind=="nack" || kind=="timeout") && number(command,count)) {
-                vdev::i2c::fail(unit,address,kind=="timeout",count);
-            }
+            return ranIf(number(command,unit) && number(command,address) && command>>kind && (kind=="nack" || kind=="timeout") &&
+                         number(command,count) && atEnd(command) && vdev::i2c::fail(unit,address,kind=="timeout",count));
         }
-        else if(action=="i2c-unplug" || action=="i2c-replug" || action=="imu-reset") {
+        if(action=="i2c-unplug" || action=="i2c-replug" || action=="imu-reset") {
+            using vdev::i2c::Sensor;
+            const auto hook=action=="i2c-unplug"?Sensor::Unplug:action=="i2c-replug"?Sensor::Replug:Sensor::Reset;
             unsigned unit=0,address=0;
-            if(number(command,unit) && number(command,address)) {
-                using vdev::i2c::Sensor;
-                vdev::i2c::sensor(action=="i2c-unplug"?Sensor::Unplug:action=="i2c-replug"?Sensor::Replug:Sensor::Reset,unit,address);
-            }
+            return ranIf(number(command,unit) && number(command,address) && atEnd(command) && vdev::i2c::sensor(hook,unit,address));
         }
-        else if(action=="i2c-hold") {
+        if(action=="i2c-hold") {
             unsigned unit=0;std::string state;
-            if(number(command,unit) && command>>state && (state=="on" || state=="off")) {vdev::i2c::hold(unit,state=="on");}
+            return ranIf(number(command,unit) && command>>state && atEnd(command) && (state=="on" || state=="off") && vdev::i2c::hold(unit,state=="on"));
         }
-        else {return false;}
-        return true;
+        return Outcome::Unknown;
     }
-    void runAction(std::string_view action, std::istream &command)
+    Outcome runAction(std::string_view action, std::istream &command)
     {
-        if(action=="fault") {core_os::raiseDiag(p::defs::diag::codes::core::kLoopStalled,0);}
-        else if(action=="fault-clear") {core_os::clearDiag(p::defs::diag::codes::core::kLoopStalled,0);}
-        else if(action=="stall") {link_stalled=true;}
-        else if(action=="resume") {link_stalled=false;}
-        else if(action=="slow") {unsigned ms=0;if(command>>ms && ms<=1000) {slow_ms=ms;}}
-        else if(action=="loop-stall") {
+        if(action=="slow") {
+            unsigned ms=0;
+            if(!number(command,ms) || !atEnd(command) || ms>1000) {return Outcome::Refused;}
+            slow_ms=ms;return Outcome::Ran;
+        }
+        if(action=="loop-stall") {
             // Busy-wait one tick of a running loop (the bench stall, without its
             // wire gate): its sources age and its subscriptions pause.
             unsigned loop=0,ms=0;
-            if(command>>loop>>ms && ms>=1 && ms<=10000) {if(auto *l=core->findLoop(uint8_t(loop))) {l->benchStall(ms*1000U);}}
+            const bool valid=number(command,loop) && number(command,ms) && atEnd(command) && loop<=255 && ms>=1 && ms<=10000;
+            auto *target=valid?core->findLoop(uint8_t(loop)):nullptr;
+            if(!target) {return Outcome::Refused;}
+            target->benchStall(ms*1000U);return Outcome::Ran;
         }
-        else if(action=="wires") {unsigned tx=0,rx=0;if(command>>tx>>rx && tx<64 && rx<64) {wire_tx=tx;wire_rx=rx;}}
-        else if(action=="aux-outputs") {writeAuxOutputs(command);}
-        else if(action=="stats") {writeStats();}
-        else if(action=="reboot") {
-            if(peer) {peer->recoverPty();}
-            boot();
+        if(action=="wires") {
+            unsigned tx=0,rx=0;
+            if(!number(command,tx) || !number(command,rx) || !atEnd(command) || tx>=64 || rx>=64) {return Outcome::Refused;}
+            wire_tx=tx;wire_rx=rx;return Outcome::Ran;
         }
+        if(action=="aux-outputs") {return ranIf(writeAuxOutputs(command));}
+        // The others take no arguments.
+        struct Plain {std::string_view action;void (*run)(Server &);};
+        static constexpr Plain all[]={
+            {"fault",[](Server &) {core_os::raiseDiag(p::defs::diag::codes::core::kLoopStalled,0);}},
+            {"fault-clear",[](Server &) {core_os::clearDiag(p::defs::diag::codes::core::kLoopStalled,0);}},
+            {"stall",[](Server &s) {s.link_stalled=true;}},
+            {"resume",[](Server &s) {s.link_stalled=false;}},
+            {"stats",[](Server &s) {s.writeStats();}},
+            {"reboot",[](Server &s) {if(s.peer) {s.peer->recoverPty();}s.boot();}},
+        };
+        const auto plain=std::ranges::find(all,action,&Plain::action);
+        if(plain==std::end(all)) {return Outcome::Unknown;}
+        if(!atEnd(command)) {return Outcome::Refused;}
+        plain->run(*this);
+        return Outcome::Ran;
     }
     // The answers of `aux-outputs NODE` and `stats` go to a file beside the scenario file.
     std::ofstream statsFile() const {return std::ofstream(scenario_file.string()+".stats",std::ios::trunc);}
-    void writeAuxOutputs(std::istream &command) const
+    // False without such a simulated aux.
+    bool writeAuxOutputs(std::istream &command) const
     {
         unsigned node = 0;
-        auto output = statsFile();
-        if (command >> node && node <= 255U) {
-            for (uint8_t channel = 0; channel < 2; ++channel) {
-                mod_bus::sim::SimChannelState state;
-                if (mod_bus::sim::simChannel(static_cast<uint8_t>(node), channel, state) && state.open) {
-                    output << state.motor_magnitude << ' ' << state.driver_enabled << '\n';
-                }
-            }
+        if (!number(command, node) || !atEnd(command) || node > 255U) { return false; }
+        bool found = false;
+        std::ostringstream lines;
+        for (uint8_t channel = 0; channel < 2; ++channel) {
+            mod_bus::sim::SimChannelState state;
+            if (!mod_bus::sim::simChannel(static_cast<uint8_t>(node), channel, state)) { continue; }
+            found = true;
+            if (state.open) { lines << state.motor_magnitude << ' ' << state.driver_enabled << '\n'; }
         }
+        if (found) { statsFile() << lines.str(); }
+        return found;
     }
     void writeStats() const
     {
