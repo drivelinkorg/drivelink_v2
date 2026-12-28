@@ -1324,7 +1324,7 @@ jobs:
     name: ${{ github.event.action == 'labeled' && !startsWith(github.event.label.name, 'ci:') && 'No CI for this label' || github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'ci:affected') && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 'Draft checks' || github.event_name == 'pull_request' && github.event.pull_request.base.ref != 'main' && 'Checks passed, base is not main' || 'CI passed' }}
     needs: [changes, images-build, images, host-windows-tests, host-windows-package, host-linux-tests, agent,
             ros, linux-package, linux-install, ros-deb, apt-repo, apt-install, firmware, aux-s3,
-            firmware-package, fw-h723, fixture, guide-preview, hil-unit, dup, lint, codeql, layers,
+            firmware-package, fw-h723, fixture, guide-preview, hil-unit, vscode, dup, lint, codeql, layers,
             clang-tidy, clang-tidy-host, clang-tidy-ros, native-tests, tools-linux, tools-windows, docs]
     if: always()
     runs-on: ubuntu-latest
@@ -1365,10 +1365,10 @@ jobs:
   # Release with the firmware, the Windows installer and the Linux .deb.
   release:
     name: GitHub Release
-    if: always() && !failure() && !cancelled() && needs.host-windows-tests.result == 'success' && needs.host-windows-package.result == 'success' && needs.host-linux-tests.result == 'success' && needs.agent.result == 'success' && needs.ros.result == 'success' && needs.linux-package.result == 'success' && needs.linux-install.result == 'success' && needs.ros-deb.result == 'success' && needs.apt-repo.result == 'success' && needs.apt-install.result == 'success' && needs.firmware.result == 'success' && needs.aux-s3.result == 'success' && needs.firmware-package.result == 'success' && needs.fw-h723.result == 'success' && needs.fixture.result == 'success' && needs.guide-preview.result == 'success' && needs.hil-unit.result == 'success' && needs.dup.result == 'success' && needs.lint.result == 'success' && needs.codeql.result == 'success' && needs.layers.result == 'success' && needs.clang-tidy.result == 'success' && needs.clang-tidy-host.result == 'success' && needs.clang-tidy-ros.result == 'success' && needs.native-tests.result == 'success' && needs.tools-linux.result == 'success' && needs.tools-windows.result == 'success' && needs.docs.result == 'success' && startsWith(github.ref, 'refs/tags/v')
+    if: always() && !failure() && !cancelled() && needs.host-windows-tests.result == 'success' && needs.host-windows-package.result == 'success' && needs.host-linux-tests.result == 'success' && needs.agent.result == 'success' && needs.ros.result == 'success' && needs.linux-package.result == 'success' && needs.linux-install.result == 'success' && needs.ros-deb.result == 'success' && needs.apt-repo.result == 'success' && needs.apt-install.result == 'success' && needs.firmware.result == 'success' && needs.aux-s3.result == 'success' && needs.firmware-package.result == 'success' && needs.fw-h723.result == 'success' && needs.fixture.result == 'success' && needs.guide-preview.result == 'success' && needs.hil-unit.result == 'success' && needs.vscode.result == 'success' && needs.dup.result == 'success' && needs.lint.result == 'success' && needs.codeql.result == 'success' && needs.layers.result == 'success' && needs.clang-tidy.result == 'success' && needs.clang-tidy-host.result == 'success' && needs.clang-tidy-ros.result == 'success' && needs.native-tests.result == 'success' && needs.tools-linux.result == 'success' && needs.tools-windows.result == 'success' && needs.docs.result == 'success' && startsWith(github.ref, 'refs/tags/v')
     needs: [host-windows-tests, host-windows-package, host-linux-tests, agent, ros, linux-package,
             linux-install, ros-deb, apt-repo, apt-install, firmware, aux-s3, firmware-package, fw-h723,
-            fixture, guide-preview, hil-unit, dup, lint, codeql, layers, clang-tidy, clang-tidy-host,
+            fixture, guide-preview, hil-unit, vscode, dup, lint, codeql, layers, clang-tidy, clang-tidy-host,
             clang-tidy-ros, native-tests, tools-linux, tools-windows, docs]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -1547,6 +1547,45 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install pytest==9.0.3
       - run: python tools/validate.py --only hil-unit
+
+  # The extension of the test panel, also in a real VS Code without a screen (hw_tests/D-92). The runner there is a fake.
+  vscode:
+    name: VS Code extension
+    needs: [changes]
+    if: fromJSON(needs.changes.outputs.run).jobs['vscode']
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: npm --prefix .vscode/extensions/drivelink-tests ci
+      - name: Read the version of VS Code
+        id: version
+        run: |
+          set -eu
+          echo "vscode=$(jq -er .config.vscode .vscode/extensions/drivelink-tests/package.json)" >> "$GITHUB_OUTPUT"
+      - name: Restore VS Code
+        id: download
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/vscode-test
+          key: vscode-linux-x64-${{ steps.version.outputs.vscode }}
+      - run: python tools/validate.py --only vscode
+      - name: Save VS Code
+        if: steps.download.outputs.cache-hit != 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/vscode-test
+          key: vscode-linux-x64-${{ steps.version.outputs.vscode }}
 
   # The tests of the scripts and generators, on both systems they run on.
   tools-linux:

@@ -130,7 +130,7 @@ class WorkflowCacheTest(unittest.TestCase):
                 self.assertIn("always() && !startsWith(github.ref, 'refs/tags/v')", stats_steps[0].get('if', ''), job)
                 self.assertIn('GITHUB_STEP_SUMMARY', stats_steps[0].get('run', ''), job)
                 self.assertIn(' -s', stats_steps[0].get('run', ''), job)
-            else:
+            elif job != 'vscode':  # which saves its download of VS Code
                 self.assertEqual(saves, [], f'non-compiling job {job} should not save caches')
 
         self.assertEqual(ccache_jobs, self.EXPECTED_CCACHE_JOBS)
@@ -246,7 +246,7 @@ class WorkflowCacheTest(unittest.TestCase):
     def test_tag_builds_disable_caches_and_document_toolcache_exceptions(self):
         # Every compiler/FetchContent cache restore/save and GHCR image job must be off on v* tags;
         # only the two documented toolcache exceptions (windows-qt and setup-node npm) use actions/cache.
-        toolcache_exceptions = {'guide-preview', 'apt-publish'}
+        toolcache_exceptions = {'guide-preview', 'apt-publish', 'vscode'}
         for job, spec in self.jobs.items():
             steps = spec.get('steps', [])
             if not isinstance(steps, list):

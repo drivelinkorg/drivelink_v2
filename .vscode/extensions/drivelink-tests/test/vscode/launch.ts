@@ -9,9 +9,16 @@ import { setTimeout } from 'node:timers/promises';
 
 import { runTests } from '@vscode/test-electron';
 
-const VERSION = '1.151.1'; // CI's cache key and docs/development.md name it too
 const EXTENSION = join(import.meta.dirname, '..', '..');
 const ROOT = join(EXTENSION, '..', '..', '..');
+const { config } = JSON.parse(readFileSync(join(EXTENSION, 'package.json'), 'utf8')) as { config: { vscode: string } };
+
+// From a terminal of VS Code these reach the one started here, and it would run as plain Node or join the first.
+for (const name of Object.keys(process.env)) {
+  if (name === 'ELECTRON_RUN_AS_NODE' || name.startsWith('VSCODE_')) {
+    delete process.env[name];
+  }
+}
 
 const folder = mkdtempSync(join(tmpdir(), 'dl-'));
 const workspace = join(folder, 'workspace');
@@ -29,7 +36,7 @@ const calls = (): Record<string, unknown>[] => readFileSync(join(tools, 'calls.j
 
 try {
   await runTests({
-    version: VERSION,
+    version: config.vscode,
     cachePath: join(ROOT, 'build', 'vscode-test'),
     extensionDevelopmentPath: EXTENSION,
     extensionTestsPath: join(import.meta.dirname, 'suite.ts'),

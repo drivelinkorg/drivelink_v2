@@ -145,7 +145,7 @@ HANDBOOK_GUIDE_INPUTS = (
 TOOLS_INPUTS = (
     'tools', *(f':(exclude)tools/tests/{folder}' for folder in ('dup', 'hil', 'repo')),
     # the CI workflows and actions, the editor tasks, and the docs the tools quote or check
-    '.github', '.vscode', 'docs/development.md', 'docs/setup.md', 'docs/workspace.example.toml', 'guide/.nvmrc',
+    '.github', ':(glob).vscode/*.json', f'{plans.VSCODE_EXTENSION}/package.json', 'docs/development.md', 'docs/setup.md', 'docs/workspace.example.toml', 'guide/.nvmrc',
     # what the generators read and write
     'protocol/defs', 'protocol/include/drivelink/protocol/gen', 'host/data', 'hwcaps', 'docs/protocol', 'docs/boards',
     *(path for path in HANDBOOK_GUIDE_INPUTS if not path.startswith('tools/')),
@@ -179,6 +179,10 @@ CHECKS = [
                          # H723 pin test the WeAct board, its MCU and the vendor pin data
                          'hwcaps/defs/boards', 'hwcaps/defs/mcus', 'tools/hwcaps/stm32_xml.py',
                          'vendor/stm32_open_pin_data')),
+    config.Check('vscode', 'the VS Code extension of the hardware tests: types, tests in Node, and one in a real VS Code '
+                 'against a fake runner', plans.plan_vscode,
+                 inputs=(plans.VSCODE_EXTENSION, 'tools/tests/hil/events.jsonl', 'tools/tests/hil/list.json',
+                         *VALIDATE_INPUTS)),
     # Its component test reads the scanned files of every folder, docs and .github included.
     config.Check('dup', 'duplication gate: jscpd against tools/dup/baseline.yaml, and its tests', plans.plan_dup,
                  reads_docs=True, reads_also=config.NOT_CODE, inputs=DUP_INPUTS, toolchain=('dup.jscpd',)),

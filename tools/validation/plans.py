@@ -18,6 +18,9 @@ AUX_S3_I2C = ['-B', 'build/i2c', '-D', 'SDKCONFIG=build/i2c/sdkconfig',
 AUX_S3_I2C_100KHZ = ['-B', 'build/i2c_100khz', '-D', 'SDKCONFIG=build/i2c_100khz/sdkconfig',
                      '-D', 'SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.board_i2c;sdkconfig.i2c_100khz']
 
+VSCODE_EXTENSION = '.vscode/extensions/drivelink-tests'
+VSCODE_SETUP = f'npm --prefix {VSCODE_EXTENSION} ci'
+
 ROS_PHASES = [
     ('superbuild (agent, vdev, cli)', 'superbuild', 'build'),
     ('colcon build', 'build', 'build'),
@@ -279,6 +282,24 @@ def plan_tools(_jobs):
     """The tests of the scripts and generators, several files at a time (tools/unit_tests.py)."""
     toolchains.need_yaml()
     return [config.Step('script and generator tests', [config.python(), 'tools/unit_tests.py'])]
+
+
+def plan_vscode(_jobs):
+    """The extension of the test panel: its types, its tests in Node, and one in a real VS Code against a fake runner
+    (hw_tests/D-92). VS Code is downloaded once, into build/vscode-test."""
+    toolchains.need('node')
+    folder = config.ROOT / VSCODE_EXTENSION
+    if not (folder / 'node_modules').is_dir():
+        raise config.Unavailable(f'the npm dependencies of the VS Code extension are missing; run: {VSCODE_SETUP}')
+    screen = []
+    if not config.WINDOWS and sys.platform != 'darwin' and not os.environ.get('DISPLAY'):
+        toolchains.need('xvfb-run')
+        screen = ['xvfb-run', '-a']
+    return [
+        config.Step('types', ['node', 'node_modules/typescript/bin/tsc'], folder),
+        config.Step('tests in Node', ['node', '--test', 'test/*.test.ts'], folder),
+        config.Step('test in VS Code', [*screen, 'node', 'test/vscode/launch.ts'], folder),
+    ]
 
 
 def plan_native(jobs):

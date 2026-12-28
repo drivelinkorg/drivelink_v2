@@ -92,6 +92,9 @@
     "test": "node --test \"test/*.test.ts\"",
     "test:vscode": "node test/vscode/launch.ts"
   },
+  "config": {
+    "vscode": "1.151.1"
+  },
   "devDependencies": {
     "@types/node": "22.20.8",
     "@types/vscode": "1.150.0",

@@ -41,6 +41,7 @@ CI_JOBS = {
                                    inputs=('tools/apt_repo.py', 'tools/package_fw.py', 'guide/screenshots.json'),
                                    pr_checks=False, draft=False),
     'hil-unit': config.CiJob(('hil-unit',)),
+    'vscode': config.CiJob(('vscode',)),
     'dup': config.CiJob(('dup',)),
     'lint': config.CiJob(('lint',)),
     'codeql': config.CiJob(('codeql',)),
