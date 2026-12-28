@@ -1345,6 +1345,14 @@ def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == ['_slot-flash']:
         return slot_flash(argv[1:])
+    if argv[:1] == ['_check-config']:   # validate.py's fw-s3-bench
+        try:
+            check_config(*argv[1:])
+        except (config.Failed, OSError) as error:
+            print(f'FAIL {error}')
+            return 1
+        print(f'PASS the {argv[2]} {argv[1]} image settings are on')
+        return 0
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest='mode', required=True)
     for mode, help_text in [('bench', 'build isolated bench firmware and flash'),

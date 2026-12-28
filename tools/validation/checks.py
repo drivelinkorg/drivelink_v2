@@ -38,6 +38,20 @@ FW_PROJECT_INPUTS = (
     *IMU_FUSION_INPUTS, *VALIDATE_INPUTS,
 )
 FW_APP_INPUTS = (*FW_PROJECT_INPUTS, f':(exclude){config.FW_S3}/notices')
+FW_BENCH_BUILD = f'{config.FW_S3}/build_bench'  # bench_fw.py's folder of the generic bench image
+# What the smoke tests in QEMU read: the S3 images, the runner, and the four scripts with the modules
+# they load. The host library and the CLI, which they also use, are left out on purpose
+# (simulation/D-47): a change to those alone has its own tests, and would run this job on every host PR.
+QEMU_S3_INPUTS = (
+    *FW_APP_INPUTS, 'tools/package_fw.py', 'tools/package_common.py', 'tools/bench_fw.py',
+    'tools/qemu_s3.py', 'tools/qemu_s3.json', 'tools/pinned_download.py',
+    'host/test/hardware_smoke.py', 'host/test/capture_smoke.py', 'host/test/motor_smoke.py',
+    'host/test/ota_smoke.py', 'host/test/ota_fixture.py',
+    *(f'host/test/bench/{module}.py' for module in (
+        '__init__', 'boards', 'cli', 'console', 'endpoints', 'evidence', 'feed', 'fixture', 'h723_pins', 'inventory',
+        'layout', 'lock', 'ota_return', 'stacks', 'vdev', 'wait')),
+    'firmware/test/uart_comm/smoke_core_firmware.py', 'firmware/test/uart_comm/protocol.py',
+)
 # What the H723 loader and app builds read. fw_update is the loader's update engine and the
 # app's OTA backend; the stamper runs as a post-build step. The app also compiles core, diag
 # and the module types it registers.
@@ -351,7 +365,17 @@ CHECKS = [
                  inputs=(*FW_PROJECT_INPUTS, 'LICENSE', 'NOTICE', 'tools/package_fw.py',
                          'tools/package_common.py', 'tools/version.py'),
                  locks=tuple(s3_images.build_dir(image, config.FW_S3).as_posix() for image in s3_images.IMAGES),
+                 artifacts_dir='build/firmware', artifacts_glob='drivelink-firmware-*/*',
                  toolchain=IDF_TOOLS),
+    config.Check('fw-s3-bench', 'ESP32-S3 generic bench image build (tools/bench_fw.py bench), zero warnings',
+                 plans.plan_fw_bench,
+                 build_dir=config.ROOT / FW_BENCH_BUILD, inputs=(*FW_APP_INPUTS, 'tools/bench_fw.py'),
+                 locks=(FW_BENCH_BUILD,), artifacts_dir=FW_BENCH_BUILD, artifacts_glob='*.bin',
+                 toolchain=IDF_TOOLS),
+    config.Check('qemu-s3', "four smoke tests on the generic ESP32-S3 images in Espressif's QEMU, tools/qemu_s3.py "
+                 '(through WSL on Windows)', plans.plan_qemu_s3,
+                 inputs=QEMU_S3_INPUTS, after=('fw-s3-package', 'fw-s3-bench'),
+                 locks=('linux-deps', FW_BENCH_BUILD)),
     config.Check('fw-h723', 'STM32H723 loader and firmware builds, zero warnings',
                  plans.plan_fw_h723,
                  build_dir=config.ROOT / config.FW_H723 / 'build',

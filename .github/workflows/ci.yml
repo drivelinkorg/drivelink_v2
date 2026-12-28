@@ -961,9 +961,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The three firmware images build in firmware-package.
+          # The three release images build in firmware-package.
           - name: firmware/test/uart_comm
             check: fw-s3-hil-app
+          - name: generic bench image
+            check: fw-s3-bench
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -988,6 +990,18 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           . "$IDF_PATH/export.sh"
           python3 tools/validate.py --only ${{ matrix.check }}
+      # For qemu-s3. Never released: the release job takes only drivelink-*.
+      - name: Upload the bench image's flash parts
+        if: matrix.check == 'fw-s3-bench'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: s3-bench-image
+          path: |
+            firmware/targets/esp32s3/build_bench/flasher_args.json
+            firmware/targets/esp32s3/build_bench/*.bin
+            firmware/targets/esp32s3/build_bench/bootloader/bootloader.bin
+            firmware/targets/esp32s3/build_bench/partition_table/partition-table.bin
+          if-no-files-found: error
       - name: Compiler cache stats
         if: ${{ always() && !startsWith(github.ref, 'refs/tags/v') }}
         shell: bash
@@ -1133,6 +1147,95 @@ jobs:
         with:
           path: ${{ steps.ccache.outputs.dir }}
           key: ${{ steps.ccache.outputs.key }}
+
+  # Four smoke tests on the images of the two jobs above, in Espressif's QEMU
+  # (docs/qemu.md). The container has the libraries that QEMU loads.
+  qemu-s3:
+    name: ESP32-S3 images in QEMU (smoke tests)
+    needs: [changes, firmware, firmware-package]
+    if: fromJSON(needs.changes.outputs.run).jobs['qemu-s3']
+    runs-on: ubuntu-latest
+    container: espressif/idf:v5.5.2
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compiler cache
+        id: ccache
+        uses: ./.github/actions/ccache
+        with:
+          job: qemu-s3
+          os: idf-v5.5.2
+          arch: amd64
+          toolchain: cli-debug
+          max-size: 300M
+      - name: Restore FetchContent cache
+        id: deps-cache
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/drivelink-deps
+          key: deps-idf-v5.5.2-amd64-${{ needs.changes.outputs.deps_key }}
+      - name: Download the release image
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: drivelink-firmware
+          path: build/firmware
+      - name: Download the bench image
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: s3-bench-image
+          path: firmware/targets/esp32s3/build_bench
+      - name: Build the CLI (warnings are errors), run the smoke tests in QEMU
+        shell: bash
+        env:
+          DRIVELINK_DEPS_CACHE: ${{ !startsWith(github.ref, 'refs/tags/v') && format('{0}/drivelink-deps', runner.temp) || '' }}
+        run: |
+          set -eo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          . "$IDF_PATH/export.sh"
+          python3 tools/validate.py --only qemu-s3
+      - name: Upload what the failed tests left
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qemu-s3-failures
+          path: |
+            build/qemu-s3/
+            build/validate/
+          if-no-files-found: ignore
+      - name: Compiler cache stats
+        if: ${{ always() && !startsWith(github.ref, 'refs/tags/v') }}
+        shell: bash
+        run: |
+          if [ -n "${DRIVELINK_CCACHE_BIN:-}" ] && [ -x "$DRIVELINK_CCACHE_BIN" ]; then
+            "$DRIVELINK_CCACHE_BIN" -c
+            stats=$("$DRIVELINK_CCACHE_BIN" -s)
+            printf '%s\n' "$stats"
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              {
+                echo "### Compiler cache (\`ccache -s\`)"
+                echo
+                echo '```'
+                printf '%s\n' "$stats"
+                echo '```'
+                echo
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+      - name: Save compiler cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.ccache.outputs.dir }}
+          key: ${{ steps.ccache.outputs.key }}
+      - name: Save FetchContent cache
+        if: steps.deps-cache.outputs.cache-hit != 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/drivelink-deps
+          key: deps-idf-v5.5.2-amd64-${{ needs.changes.outputs.deps_key }}
 
   fw-h723:
     name: STM32H723 firmware and loader (Arm GCC 14.3.1)
@@ -1324,7 +1427,7 @@ jobs:
     name: ${{ github.event.action == 'labeled' && !startsWith(github.event.label.name, 'ci:') && 'No CI for this label' || github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'ci:affected') && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 'Draft checks' || github.event_name == 'pull_request' && github.event.pull_request.base.ref != 'main' && 'Checks passed, base is not main' || 'CI passed' }}
     needs: [changes, images-build, images, host-windows-tests, host-windows-package, host-linux-tests, agent,
             ros, linux-package, linux-install, ros-deb, apt-repo, apt-install, firmware, aux-s3,
-            firmware-package, fw-h723, fixture, guide-preview, hil-unit, dup, lint, codeql, layers,
+            firmware-package, qemu-s3, fw-h723, fixture, guide-preview, hil-unit, dup, lint, codeql, layers,
             clang-tidy, clang-tidy-host, clang-tidy-ros, native-tests, tools-linux, tools-windows, docs]
     if: always()
     runs-on: ubuntu-latest
@@ -1365,9 +1468,9 @@ jobs:
   # Release with the firmware, the Windows installer and the Linux .deb.
   release:
     name: GitHub Release
-    if: always() && !failure() && !cancelled() && needs.host-windows-tests.result == 'success' && needs.host-windows-package.result == 'success' && needs.host-linux-tests.result == 'success' && needs.agent.result == 'success' && needs.ros.result == 'success' && needs.linux-package.result == 'success' && needs.linux-install.result == 'success' && needs.ros-deb.result == 'success' && needs.apt-repo.result == 'success' && needs.apt-install.result == 'success' && needs.firmware.result == 'success' && needs.aux-s3.result == 'success' && needs.firmware-package.result == 'success' && needs.fw-h723.result == 'success' && needs.fixture.result == 'success' && needs.guide-preview.result == 'success' && needs.hil-unit.result == 'success' && needs.dup.result == 'success' && needs.lint.result == 'success' && needs.codeql.result == 'success' && needs.layers.result == 'success' && needs.clang-tidy.result == 'success' && needs.clang-tidy-host.result == 'success' && needs.clang-tidy-ros.result == 'success' && needs.native-tests.result == 'success' && needs.tools-linux.result == 'success' && needs.tools-windows.result == 'success' && needs.docs.result == 'success' && startsWith(github.ref, 'refs/tags/v')
+    if: always() && !failure() && !cancelled() && needs.host-windows-tests.result == 'success' && needs.host-windows-package.result == 'success' && needs.host-linux-tests.result == 'success' && needs.agent.result == 'success' && needs.ros.result == 'success' && needs.linux-package.result == 'success' && needs.linux-install.result == 'success' && needs.ros-deb.result == 'success' && needs.apt-repo.result == 'success' && needs.apt-install.result == 'success' && needs.firmware.result == 'success' && needs.aux-s3.result == 'success' && needs.firmware-package.result == 'success' && needs.qemu-s3.result == 'success' && needs.fw-h723.result == 'success' && needs.fixture.result == 'success' && needs.guide-preview.result == 'success' && needs.hil-unit.result == 'success' && needs.dup.result == 'success' && needs.lint.result == 'success' && needs.codeql.result == 'success' && needs.layers.result == 'success' && needs.clang-tidy.result == 'success' && needs.clang-tidy-host.result == 'success' && needs.clang-tidy-ros.result == 'success' && needs.native-tests.result == 'success' && needs.tools-linux.result == 'success' && needs.tools-windows.result == 'success' && needs.docs.result == 'success' && startsWith(github.ref, 'refs/tags/v')
     needs: [host-windows-tests, host-windows-package, host-linux-tests, agent, ros, linux-package,
-            linux-install, ros-deb, apt-repo, apt-install, firmware, aux-s3, firmware-package, fw-h723,
+            linux-install, ros-deb, apt-repo, apt-install, firmware, aux-s3, firmware-package, qemu-s3, fw-h723,
             fixture, guide-preview, hil-unit, dup, lint, codeql, layers, clang-tidy, clang-tidy-host,
             clang-tidy-ros, native-tests, tools-linux, tools-windows, docs]
     runs-on: ubuntu-latest

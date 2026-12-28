@@ -26,11 +26,13 @@ CI_JOBS = {
     'ros-deb': config.CiJob(('ros-deb',), draft=False),
     'apt-repo': config.CiJob(('apt-repo',), needs=('linux-package', 'ros-deb'), draft=False),
     'apt-install': config.CiJob(('ros-deb-install',), needs=('apt-repo',), draft=False),
-    # The firmware images build in firmware-package, so fw-s3 and its XiP
+    # The release images build in firmware-package, so fw-s3 and its XiP
     # siblings stay local.
-    'firmware': config.CiJob(('fw-s3-hil-app',)),
+    'firmware': config.CiJob(('fw-s3-hil-app', 'fw-s3-bench')),
     'aux-s3': config.CiJob(('aux-s3',)),
     'firmware-package': config.CiJob(('fw-s3-package',)),
+    # Runs the images of the two jobs above, also on a draft (simulation/D-47).
+    'qemu-s3': config.CiJob(('qemu-s3',), needs=('firmware', 'firmware-package')),
     # The F411 aux image uses the same Arm toolchain, so it builds in this job.
     'fw-h723': config.CiJob(('fw-h723', 'fw-h723-package', 'aux-f411')),
     'fixture': config.CiJob(('fixture',)),

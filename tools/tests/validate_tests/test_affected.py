@@ -164,22 +164,23 @@ class AffectedTest(unittest.TestCase):
     def test_firmware_app_selects_the_firmware_builds(self):
         selected_checks, jobs, _ = self.change('firmware/targets/esp32s3/main/app.cpp')
         self.assertEqual(selected_checks, ['gen', 'dup', 'lint', 'layers', 'fw-s3', 'fw-s3-r8-xip', 'fw-s3-r2-xip',
-                                           'fw-s3-package'])
-        # firmware-package builds and packages all three images; firmware (the
-        # HIL test app) does not build the firmware app.
-        self.assertEqual(running(jobs), {'native-tests', 'dup', 'lint', 'layers', 'firmware-package'})
+                                           'fw-s3-package', 'fw-s3-bench', 'qemu-s3'])
+        # firmware-package builds and packages the three release images, firmware
+        # the bench image, and qemu-s3 runs the generic ones.
+        self.assertEqual(running(jobs), {'native-tests', 'dup', 'lint', 'layers', 'firmware-package', 'firmware', 'qemu-s3'})
 
     def test_s3_partition_table_also_selects_hil_unit(self):
         selected_checks, _, _ = self.change('firmware/targets/esp32s3/partitions.csv')
         self.assertEqual(selected_checks, ['gen', 'tools', 'hil-unit', 'layers', 'fw-s3', 'fw-s3-r8-xip',
-                                           'fw-s3-r2-xip', 'fw-s3-package'])
+                                           'fw-s3-r2-xip', 'fw-s3-package', 'fw-s3-bench', 'qemu-s3'])
 
     def test_the_image_table_selects_every_s3_image_build(self):
         selected_checks, _, _ = self.change('tools/s3_images.py')
         # hil-unit too: bench_fw.py checks each image's settings with it; guide: its
         # download links name each image's zip.
         self.assertEqual(selected_checks, ['gen', 'tools', 'hil-unit', 'dup', 'lint', 'codeql', 'guide', 'fw-s3',
-                                           'fw-s3-r8-xip', 'fw-s3-r2-xip', 'fw-s3-package'])
+                                           'fw-s3-r8-xip', 'fw-s3-r2-xip', 'fw-s3-package', 'fw-s3-bench',
+                                           'qemu-s3'])
 
     def test_s3_notices_select_the_package_but_not_the_app(self):
         selected_checks, _, _ = self.change('firmware/targets/esp32s3/notices/notices.json')
@@ -553,7 +554,7 @@ class AffectedTest(unittest.TestCase):
         everything = ci_affected.ci_jobs(EVERYTHING, pr=True, draft=True)
         self.assertEqual(running(everything), {
             'native-tests', 'docs', 'dup', 'lint', 'codeql', 'layers', 'hil-unit', 'tools-linux', 'tools-windows', 'host-linux-tests', 'agent',
-            'firmware', 'firmware-package', 'aux-s3', 'fw-h723', 'fixture', 'clang-tidy',
+            'firmware', 'firmware-package', 'qemu-s3', 'aux-s3', 'fw-h723', 'fixture', 'clang-tidy',
             'clang-tidy-host', 'clang-tidy-ros'})
         for job, spec in ci_affected.CI_JOBS.items():
             if spec.draft:
@@ -696,8 +697,8 @@ class AffectedGitTest(unittest.TestCase):
         self.change('firmware/targets/esp32s3/main/app.cpp')
         result, err = run_cli('base')
         self.assertEqual(result['checks'], ['gen', 'dup', 'lint', 'layers', 'fw-s3', 'fw-s3-r8-xip', 'fw-s3-r2-xip',
-                                           'fw-s3-package'])
-        self.assertFalse(result['jobs']['firmware'])
+                                           'fw-s3-package', 'fw-s3-bench', 'qemu-s3'])
+        self.assertFalse(result['jobs']['aux-s3'])
         self.assertTrue(result['jobs']['firmware-package'])
         self.assertFalse(result['jobs']['agent'])
         self.assertEqual(result['arches'], ['amd64'])
@@ -908,9 +909,9 @@ class CiJobsTest(unittest.TestCase):
         self.assertEqual(in_ci, set(EVERYTHING)
                          - {'ros-jazzy', 'fw-s3', 'fw-s3-r8-xip', 'fw-s3-r2-xip'})
 
-    def test_firmware_matrix_drops_fw(self):
+    def test_the_firmware_matrix_leaves_the_release_images_to_firmware_package(self):
         include = self.jobs['firmware']['strategy']['matrix']['include']
-        self.assertEqual([entry['check'] for entry in include], ['fw-s3-hil-app'])
+        self.assertEqual([entry['check'] for entry in include], ['fw-s3-hil-app', 'fw-s3-bench'])
 
     def test_matrix_jobs_read_dynamic_matrices_and_apt_repo_reads_arches(self):
         for job in ci_affected.CI_MATRICES:
