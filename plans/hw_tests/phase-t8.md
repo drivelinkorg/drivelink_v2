@@ -10,16 +10,31 @@ inventory. Part 2 is the bench, with `/bench-run` on the bench PC.
 **No firmware, wire or fixture change.** If a case shows that the firmware is wrong, stop and ask. No limit
 is loosened to make a case pass: a limit that differs between the boards is adapter data with its reason.
 
-**Beside other phases.** T3, T7, T9a and T10a run at the same time. Merge `origin/main` before Part 1 ends and
-again before the PR is ready.
+**Beside other phases.** T3, T7, T9a and T10a run at the same time and may merge in any order. Merge `origin/main`
+before Part 1 ends and again before the PR is ready. Of two PRs that meet, the one that merges second adapts.
 
 - **T3** ([its PR](https://github.com/drivelinkorg/drivelink_v2/pull/520)) changes `tools/hil.py`, `tools/bench_fw.py` and
   `host/test/bench/cli.py`: keep changes there small.
+- **T3 and T9a** also change the restore and `recover` in `tools/hil.py`: T3 adds the ST-Link rescue as the last step, T9a asks
+  before the fixture's reset pulse. Step 5 changes the same functions. After taking in either, run the interrupted-run tests of all
+  of them together. A cut-off OTA must come back over USB alone: without a confirmation, a pulse or a rescue.
+- **T9a** changes the layout of the bench file. If it is on `main`:
+  - The roles of step 4 go to `[boards.<name>.harness.roles]` on both mains, and `aux_roles` stand in `[harness.a.h723]`.
+  - The pins of a wired harness are no longer unconnected. GPIO conformance picks from the pins that the loader leaves, not
+    from the list in the file.
+  - `aux_bus_bench.py` refuses pins of a wired harness. The new form of `run` keeps that refusal.
+  - `--confirm-pins` is gone. B6 needs a stored confirmation (`hil.py confirm`) in its place.
+- **T7** reads `full_only`, a boolean on each case of `list --json`, to leave these cases out of a group in the panel. Keep
+  that name. If T7 is on `main` before this PR merges, this PR adds the profile "Run long" to the extension, which starts the
+  same selection with `--long`, and records `list.json` again. Otherwise T7's PR adds it.
+- **SIM3** of `simulation` changes `imu_smoke.py`, `integration.py` and `bench/vdev.py`. Step 1 changes the first of them too.
+- **Recordings** (`events.jsonl`, `list.json`): in a merge conflict record them again, never merge by hand.
 - **T10a** rewrites `tools/hilrun/changed.py` with a table of code areas, `tools/hilrun/areas.toml`, and leaves the case files, the
-  ledger and `selection.by_groups` to this phase. If it merges first, the H723's short list in step 6 (D-85) isn't
-  needed. Put the new, merged and renamed checklist IDs into its table instead, and let `--changed` take the generic
-  set of D-82 from the marker. If this phase merges first, T10a does that.
-- **Decision numbers:** T10a has D-78 and D-79. If D-80 to D-85 are taken on `main` by then, renumber those of this PR.
+  ledger and `selection.by_groups` to this phase. If it merges first, leave out the `--changed` part of step 6 with its
+  comparison over 50 PRs, and take D-85 out of this PR. Put the new, merged and renamed checklist IDs into its table instead,
+  and let `--changed` take the generic set of D-82 from the marker. If this phase merges first, T10a does that.
+- **Decision numbers:** T10a has D-78 and D-79, T9a D-86 to D-90, T7 D-91 to D-93. If D-80 to D-85 are taken on `main` by
+  then, renumber those of this PR.
 
 ## Part 1: steps
 
@@ -74,8 +89,8 @@ them.
 4. **Pins and buses on the H723** (D-80).
    - **One role set** for the bare bus cases on both mains: `aux_sclk`, `aux_mosi`, `aux_miso`, `aux_cs0`, `aux_sda`,
      `aux_scl`, `aux_boot0`, `aux_nrst`. `aux_spi_boot0` and `aux_i2c_boot0` become `aux_boot0`, because the two layouts
-     run one after the other. `aux_servo` goes: `pwm_pin` of the aux servo is a pin number of the aux, not of the main. The case passes a constant. `test_imu.py` uses
-     `aux_sda` and `aux_scl`, and `imu_sda` and `imu_scl` go.
+     run one after the other. `aux_servo` goes: `pwm_pin` of the aux servo is a pin number of the aux, not of the main. The
+     case passes a constant. `test_imu.py` uses `aux_sda` and `aux_scl`, and `imu_sda` and `imu_scl` go.
    - The H723's bare roles are in `[boards.h723.harness.roles]`. The table `aux_roles` keeps meaning harness A.
 
      | Role | H723 pin | |
@@ -93,8 +108,8 @@ them.
    - `HIL-AUX-BARE`, `HIL-IMU-MISSING`, `S5-1-FUNCTION` (servo) and `HIL-CONFORMANCE-GPIO` lose their H723 gap.
    - **GPIO conformance:** the adapter picks pins and units for a module type from the declared unconnected pins. The S3
      keeps its order and units. The H723 needs a PWM pin with its timer, a servo pin, an encoder pair, SPI and I2C pins,
-     found through `h723_pins`. Too few pins defer the case with the type named, as now. The refusal
-     "the H723 runs pinless conformance only" goes.
+     found through `h723_pins`. It uses the pins that the inventory gives a drive case, not the raw list. Too few pins defer
+     the case with the type named, as now. The refusal "the H723 runs pinless conformance only" goes.
    - `servo_smoke` takes the unit from the caller, as `motor_smoke` does. The no-motor case becomes one shared case,
      `HIL-MOTOR-FUNCTION`, and `test_h723_pins.py` keeps only the shared-timer case (`shared-timers`).
    - `docs/bench.example.toml`: the new roles on both boards, commented as the present ones are.
@@ -124,11 +139,12 @@ them.
    - **`generic=True`** in the marker: `HIL-CORE-SMOKE`, `HIL-CORE-LAYOUT`, `HIL-IDENTITY`, `HIL-STACK-NORMAL`,
      `HIL-CLOCK`, `HIL-CAPTURE-MOCK` and `HIL-OTA`. Only these run on `generic`, by `everything`, `--generic` and
      `--changed`. No wired case does.
-   - **`list`** and its JSON show both markers. The date when a group last passed leaves the full-only cases out,
-     and `everything` counts them. If a reader would break, raise the JSON's version.
-   - **`--changed` on the H723:** full-only cases and `HIL-OTA` come only when a short list of their own code changed.
-     The other new cases join the present rules. The smokes and case files that the H723 now runs join `H723_PATHS`.
-     The S3's rules select what they do today, apart from `generic`.
+   - **`list`** and its JSON show both markers, as the booleans `full_only` and `generic` of each case. The date when a group
+     last passed leaves the full-only cases out, and `everything` counts them. If a reader would break, raise the JSON's
+     version.
+   - **`--changed` on the H723,** only while T10a isn't on `main`: full-only cases and `HIL-OTA` come only when a short list
+     of their own code changed. The other new cases join the present rules. The smokes and case files that the H723 now runs
+     join `H723_PATHS`. The S3's rules select what they do today, apart from `generic`.
    - Tests: `test_selection.py`, `test_changed.py`, `test_list.py`, `test_events.py` (the recorded stream). The PR
      shows the old and the new selection for both boards: one path of every pattern, and the last 50 merged PRs. Every
      difference has its reason.
@@ -142,8 +158,8 @@ them.
    - `docs/bench.md` (roles and pins, images, OTA, conformance by hand, times), `docs/development.md` (`--long`, depth),
      the READMEs of `host/test`, `host/test/hil`, `host/test/bench`, `tools/hilrun` and the H723 target,
      `other_checks.toml`, and the check `q1-lint-script-paths`, which names `h723_conformance.py`.
-   - Notes in the roadmap: T7 (the new fields of `list --json`), T9a (the bare bus roles, `PE12` to `PE14`), T9b (which bus cases
-     run beside harness A), T10a (both markers, the H723's short list), T14 (the fixture cases no longer run on `generic`).
+   - Notes in the roadmap: T9b (which bus cases run beside harness A) and T14 (the fixture cases no longer run on `generic`).
+     T7, T9a and T10a run beside this phase and wouldn't read one: what they need is above.
 
 ## Estimated times
 
@@ -165,13 +181,15 @@ The affected CI jobs; no `ci:full`. Label the draft `ci:affected` when Part 1 is
 ## Part 2: bench
 
 S3 and H723, no motor or driver supply. Nothing new is wired. Both boards sit on the fixture, so B6 needs the
-user's yes; the runs of unwired groups don't.
+user's yes; the runs of unwired groups don't. The parallel phases share the boards: one session at a time on a board, and
+no other Part 2 between B1 and B4, so that old and new are compared on the same bench.
 
-- **B0. Inventory.** The user looks at the H723: nothing in the TFT header, and `PE12`, `PE13`, `PE14`, `PB11`, `PC3`,
-  `PC4`, `PC5` and `PA5` free. Then set the roles of step 4 on both boards. On the S3: `aux_boot0` on 14,
-  `aux_nrst` on 15. `hil.py list` then defers no T8 case for a missing role. While harness A isn't wired, take its
-  `aux_roles` out, or leave them: they don't overlap.
-- **B1. Old cases,** once, from a checkout of `main` as it was before this PR, with the same firmware source:
+- **B0. Inventory.** Use the layout that this branch reads: with T9a on `main`, its new file. The user looks at the H723:
+  nothing in the TFT header, and `PE12`, `PE13`, `PE14`, `PB11`, `PC3`, `PC4`, `PC5` and `PA5` free. Then set the roles of
+  step 4 on both boards. On the S3: `aux_boot0` on 14, `aux_nrst` on 15. `hil.py list` then defers no T8 case for a missing
+  role. While harness A isn't wired, take its `aux_roles` out, or leave them: they don't overlap.
+- **B1. Old cases,** once, from a checkout of `main` as it was before this PR, with the same firmware source and a bench file
+  in the layout which that checkout reads (`DRIVELINK_BENCH_INVENTORY`):
   `run h723 core clock outputs`, `h723_conformance.py`, `aux_bus_bench.py --main h723`, `run s3 core clock buses`.
   The old aux script takes the pins of harness A, which must be free.
 - **B2. H723,** twice: `run h723 core safety outputs buses clock update`, once more with the full-only cases by `--ids`.
@@ -180,7 +198,7 @@ user's yes; the runs of unwired groups don't.
   record doesn't name the loop, the gap stays with that reason and `HIL-WATCHDOG` as cover; that is no firmware change.
 - **B4. `--long`,** once on each board: `run s3 clock --long` and `run h723 clock --long`. Same verdict as with 75 s.
 - **B5. Cut-off OTA:** stop the runner during the OTA case on the H723, and on the S3 on `generic`, then `hil.py recover`.
-- **B6. Both `everything`,** timed, with `--confirm-pins` after the user's yes.
+- **B6. Both `everything`,** timed, after the user's yes: with `--confirm-pins`, or with T9a's confirmation.
 - **B7. Close:** compare old and new in the PR, log the runs, look for open checks that they proved.
 
 Each new case is also shown to fail once without what it proves, where that takes no firmware edit: the stall case without
