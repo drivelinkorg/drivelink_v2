@@ -131,7 +131,12 @@ export class Panel implements vscode.Disposable {
         await this.load();
       }
       const nodes = (items: readonly vscode.TestItem[] = []): Node[] => items.flatMap(({ id }) => this.nodes.get(id) ?? []);
-      await this.run(request, select(this.boards, request.include && nodes(request.include), nodes(request.exclude)));
+      const include = request.include && nodes(request.include);
+      if (include?.length !== request.include?.length) { // `select` must see all that was clicked
+        void vscode.window.showWarningMessage('The list of the tests has changed. Refresh the panel and run it again.');
+        return;
+      }
+      await this.run(request, select(this.boards, include, nodes(request.exclude)));
     });
   }
 

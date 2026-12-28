@@ -137,16 +137,17 @@ agent prepares each step and checks the board and the reports.
 - **B3, a group:** `core` on the S3, about 8 minutes: "skip" starts nothing; "start" runs the same cases as
   `hil.py run s3 core`, also with T8's full-only cases on `main`.
 - **B4, stop** in a case that has changed the layout. The run ends after the restore. The board is on its image and layout,
-  disarmed, without a recovery record.
+  disarmed, without a recovery record. VS Code ends a stopped test run after 10 s: a longer restore shows in a second
+  one, "Restoring the board", and Run is refused until it ends.
 - **B5, close VS Code** in such a case, once by closing the window and once by ending the extension host's process. The
   runner restores the board both times.
 - **B6, a failure:** an uncommitted wrong assertion in a short case. It fails twice and shows its line. Then "Run Failed"
   picks it, and passes once the assertion is right again.
 - **B7, an attended case:** an uncommitted case that asks two questions through `person`. Its group leaves it out. Picked itself, it asks;
-  Cancel stops the run and restores the board.
+  Cancel stops the run and restores the board. Picked together with another case, it isn't started.
 - **B8, wired cases:** `measured` on the S3. Cancel starts nothing; "Run without them" reports all nine as not run.
   With T9a on `main`: the same through the runner's question, with nothing confirmed.
-- **B9, buttons:** Run Changed, Bench Status, and Recover without a pending recovery. Run Everything only up to its dialog, then
+- **B9, buttons:** all five are in the title of the panel and in the command palette. Run Changed, Bench Status, and Recover without a pending recovery. Run Everything only up to its dialog, then
   Cancel.
 
 Each run gets its row in the [hardware log](../hardware-log.md). The stops and the made-up cases share one row.
