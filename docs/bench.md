@@ -354,10 +354,12 @@ turn) and the [groups](../host/test/hil/README.md#groups) of cases to run:
   `generic` is the normal firmware on the generic S3 image. Every run restores
   the r8-xip normal image.
 - **`everything`** runs each case on its own image, then the cases marked `generic` again
-  on generic: hardware smoke, core layout, identity, stacks, clock, OTA and capture (hw_tests/D-82). `bench` and `hil-app` are not rebuilt on generic.
+  on generic: hardware smoke, core layout, identity, stacks, clock, OTA and capture
+  (hw_tests/D-82). `bench` and `hil-app` are not rebuilt on generic.
 - **`--changed`** stays on r8-xip unless a change touches what differs between the
-  images (`GENERIC_PATHS` in `tools/hilrun/changed.py`). Then the
-  marked cases also run on generic, and `list --changed` shows them.
+  images (`GENERIC_PATHS` in `tools/hilrun/changed.py`). Then the marked
+  cases also run on generic, and `list --changed` shows them. On the H723 it takes the full-only
+  cases and the OTA case only when their own code changed (`H723_OWN_CODE`, hw_tests/D-85).
   `--generic` asks for the same in a run of groups.
 - **The wired cases** (`measured`, with `bench-stall` `EN` recovery on `normal` and
   `bench`) need the tag `fixture`. With it, missing fixture ports, identity mismatches, missing
@@ -407,9 +409,10 @@ Select the WeAct with the target `h723`.
 
 | Group | Cases and needs |
 |---|---|
-| `core`, `clock` | Pinless cases, and the GPIO conformance on the pins in `unconnected`. It finds pins and units for each module type itself |
+| `core`, `clock` | Pinless cases, and the GPIO conformance on the pins in `unconnected`. It finds pins and units for each module type itself. A clock case watches the clock for 75 s, at idle and again under traffic |
 | `outputs`, `buses` | Bare cases on the roles in `[boards.h723.harness.roles]`: STM32 pin names that must also be in `unconnected` ([example](bench.example.toml)). The inventory refuses the WeAct's own pins (`bench.h723_pins.BOARD_PINS`), but for `PE12` to `PE14` on the TFT header. Declare those only with nothing plugged into it (hw_tests/D-80). A case with missing roles is deferred |
-| `safety` | The safety smoke on the normal image. On the `bench` image (`--startup-test crash`): safe mode, BenchCrash, BenchStall, the watchdog and the loop attribution |
+| `safety` | The safety smoke on the normal image. On the `bench` image (`--startup-test crash`): safe mode, BenchCrash, BenchStall, the watchdog, the motor and stall case, and the loop attribution |
+| `update` | The [OTA case](#s3-images). It installs an update and rolls it back over USB alone |
 | `measured` | `test_h723_fixture.py` measures `[boards.h723.harness.fixture_roles]` on Fixture Protocol v4. Those six pins stay separate from `roles` and `unconnected`. The shared-timer case also needs bare `dir_b` declared unconnected. For each approved run pass `--confirm-pins` to `tools/hil.py run` or direct pytest; without it they don't run |
 | `recovery` | [Recovery through the fixture](#h723-recovery-through-the-fixture). Needs only `[boards.h723.fixture]`, and `--confirm-pins`. These cases install updates, so they run after all others, in a pytest session of their own |
 
@@ -873,7 +876,7 @@ Use pinless types only (the mocks and `controller.cascade_pid`).
   `heap-stats` (free, minimum, largest block) and check it again after a USB
   restart and after SAVE and REVERT.
 - **Pinless conformance:**
-  `python host/test/hil/h723_conformance.py --port COMn --out <file>`. Mock
+  `python tools/hil.py run h723 core --only test_conformance_pinless`. Mock
   layouts must survive SAVE, reboot, REVERT and FACTORY_RESET as documented.
 - **USB-loss DISARM (multi_controller/D-114):**
   1. Stage a mock actuator with `watchdog_ms` 1000 and a command group. Close
@@ -887,7 +890,7 @@ Use pinless types only (the mocks and `controller.cascade_pid`).
      `WatchdogTimeout` (code 261), with no reset. A watchdog expiry would show
      `WatchdogTimeout` or a reset instead.
   4. If Windows sends neither a suspend nor a bus reset, stop and ask.
-- **Time:** run `host/test/time_smoke.py` idle and under traffic and keep the
+- **Time:** run `python tools/hil.py run h723 clock --long` and keep the
   raw reports. If it misses its criteria, stop and ask (multi_controller/D-77).
 - **By the runner:** `run h723 safety` covers the next two checks
   (`test_core.py::test_smoke_safety_bench` and `test_loop_attribution`).

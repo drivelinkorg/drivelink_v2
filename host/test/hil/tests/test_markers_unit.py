@@ -15,9 +15,11 @@ from bench.groups import GROUPS
 from bench.ledger import load_ledger, problems
 
 HIL_DIR = Path(__file__).resolve().parents[1]
-# Files for one board. The cases in them that aren't about a capability of the H723 merge with their
-# S3 twins in phases T8 and T14 of hw_tests; the ledger's gaps name them.
-BOARD_FILES = {'test_h723.py', 'test_h723_pins.py', 'test_h723_fixture.py', 'test_h723_recovery.py'}
+# Files for one board. CAPABILITY_FILES hold only cases about something that no other main has: the USB link
+# and timers with several channels. The fixture cases merge with their S3 twins in phase T14 of hw_tests; the
+# ledger's gaps name them.
+CAPABILITY_FILES = {'test_h723.py', 'test_h723_pins.py'}
+BOARD_FILES = CAPABILITY_FILES | {'test_h723_fixture.py', 'test_h723_recovery.py'}
 
 
 class ThirdMain(Board):
@@ -57,6 +59,12 @@ def test_a_new_main_gets_every_shared_case(cases):
     for board in ADAPTERS.values():
         reasons = {exclusion(board, case, load_ledger()) for case in bench} - {None}
         assert not [reason for reason in reasons if 'has no image' in reason]
+
+
+def test_a_file_for_one_board_holds_only_cases_about_its_capabilities(cases):
+    found = [case for case in cases if case['nodeid'].split('::')[0] in CAPABILITY_FILES]
+    assert {case['nodeid'].split('::')[0] for case in found} == CAPABILITY_FILES
+    assert all(case['capabilities'] for case in found)
 
 
 def board_names(source):

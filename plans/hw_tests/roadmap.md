@@ -253,6 +253,9 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
   lines; confirm. The fixture's firmware keeps the new pins as inputs until T11 and T15.
 - **Coverage:** the ledger gains the aux cases with their old names. The H723 rows of
   `aux-closed-loop-disarmed` are done except the S3 aux on SPI.
+- **Notes from earlier phases:** T8: the bare bus and IMU cases of the H723 run on pins of their own (D-80),
+  on SPI4 and I2C2; harness A has SPI2 and I2C1. They run while harness A is wired, as long as the TFT
+  header stays empty. `aux_hil_bench.py --case bare` still uses harness A's pins, so it needs them free.
 
 ## T10a — Selection by case, unwired
 
@@ -379,7 +382,8 @@ the runner for the pairs of harness A (D-50), so T12 waits for it with removing 
 - **Coverage:** the old files go only after both boards are requalified. Closes
   `s3-fixture-suite` if Q8 has not.
 - **Notes from earlier phases:** T4: the gaps marked T14 in `host/test/hil/coverage.toml` pair the
-  `C2B-*` and `M10B-*` IDs. `C2B-RESET` has no twin on the H723.
+  `C2B-*` and `M10B-*` IDs. `C2B-RESET` has no twin on the H723. T8: the fixture cases no longer run on
+  `generic` (D-82), and a wired case can't be marked `generic`.
 
 ## T15 — The fixture holds aux lines
 

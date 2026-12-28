@@ -908,6 +908,8 @@ Verify the selected board's identity, ports and unloaded wiring before starting.
   (default `origin/main`, plus uncommitted changes with `--worktree`). When
   no hardware test needs them, it prints the reason and exits 0 without a
   run folder or log row. A git error exits 3, so name the groups instead.
+- **`--long`** runs each clock case for 180 s instead of 75 s (hw_tests/D-32). It selects no other cases:
+  those that a run of groups leaves out come with `everything` or `--ids`.
 - **Wired cases** need `--confirm-pins` ([wired runs](bench.md#wired-runs)), and cases that need
   a person `--attended`.
 - **`--json` and `--events`** are for other programs: the

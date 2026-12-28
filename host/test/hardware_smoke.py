@@ -1,4 +1,4 @@
-"""CLI smoke against main firmware on a bare ESP32. Temporary mocks only.
+"""CLI smoke against main firmware on a bare main board. Temporary mocks only.
 
 Refuses pending edits and restores the original configured layout and system
 params. Never factory-resets or creates real motor or IMU instances.

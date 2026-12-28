@@ -263,8 +263,6 @@ so a killed run can be restored from that record.
   applies `BENCH_EXCLUSIONS`, and the GPIO conformance runs on the declared
   unconnected pins. The bare pin, servo, bus and IMU cases are the S3's, on the roles in
   `[boards.<h723>.harness.roles]`. `test_h723_pins.py` adds outputs that share a timer.
-- **Direct run.** `h723_conformance.py --port COMn` runs pinless conformance
-  without pytest.
 - **Recovery cases.** `run h723 recovery --confirm-pins` runs `test_h723_recovery.py`: the
   fixture resets the WeAct through its NRST and reads the loader LED to check
   installs and rollbacks interrupted by a reset, the erased-app and
