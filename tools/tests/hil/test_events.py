@@ -12,6 +12,7 @@ import re
 import subprocess
 import sys
 import threading
+import time
 import unittest
 from unittest.mock import Mock, patch
 
@@ -105,6 +106,72 @@ class EventsTests(unittest.TestCase):
         with self.assertRaisesRegex(Stopped, 'the client closed stdout'):
             client.events.check()
 
+    def test_a_closed_stdout_of_a_terminal_run_stops_it_too(self):
+        broken = Mock(write=Mock(side_effect=BrokenPipeError))
+        with patch.object(sys, 'stdout', broken), event_stream(False) as events:
+            print('a line of a board adapter')
+            events.note('nobody reads this')
+        self.assertEqual(events.stopped, 'stdout was closed')
+
+    def test_a_character_that_a_windows_pipe_cannot_show_is_replaced(self):
+        raw = io.BytesIO()
+        with patch.object(sys, 'stdout', io.TextIOWrapper(raw, encoding='cp1252', newline='\n')), event_stream(False) as events:
+            events.note('0 → 1')
+            shown = raw.getvalue()
+        self.assertEqual(shown, b'0 ? 1\n')
+
+    def test_ctrl_c_closes_an_open_question(self):
+        client = Client()
+        with patch.object(client.events._changed, 'wait', side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            client.events.ask('attended', 'Ready?', ('yes',))
+        self.assertEqual([event['event'] for event in client.lines], ['question', 'question-closed'])
+        self.assertIsNone(client.lines[-1]['choice'])
+        client.events._take('{"answer": 1, "choice": "yes"}')
+        self.assertIn('no open question', client.of('error')[0]['text'])
+
+    @unittest.skipIf(os.name == 'nt', 'needs a pseudoterminal')
+    def test_what_was_typed_before_a_question_is_no_answer_to_it(self):
+        ours, theirs = os.openpty()
+        self.addCleanup(os.close, ours)
+        with os.fdopen(theirs) as terminal, patch.object(sys, 'stdin', terminal), redirect_stdout(io.StringIO()) as shown:
+            os.write(ours, b'yes\n')
+            type_no = threading.Thread(target=lambda: (self.wait_for(shown, 'Is the LED on?'), os.write(ours, b'no\n')))
+            type_no.start()
+            self.assertEqual(Events().ask('attended', 'Is the LED on?', ('yes', 'no')), ('no', 'terminal'))
+            type_no.join()
+
+    @staticmethod
+    def wait_for(shown, text):
+        while text not in shown.getvalue():
+            time.sleep(.01)
+
+    @staticmethod
+    def own_process(script):
+        return subprocess.Popen([sys.executable, '-c', script, str(hil.ROOT / 'tools'), str(hil.HOST_TEST)],
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+    def test_a_client_that_stops_reading_holds_up_neither_the_run_nor_a_stop(self):
+        script = '''if True:
+            import sys
+            sys.path[:0] = [sys.argv[1], sys.argv[2]]
+            from hilrun import events as module
+            module.CLOSE_S = .1
+            with module.event_stream(True) as events:
+                for number in range(5000):  # more than a pipe holds
+                    events.note(f'{number:0100}')
+                while not events.stopped:
+                    pass
+                sys.stderr.write(events.stopped)
+            '''
+        process = self.own_process(script)
+        self.addCleanup(process.stdout.close)
+        self.addCleanup(process.kill)
+        process.stdin.write('{"stop": true}\n')
+        process.stdin.flush()
+        self.assertEqual(process.wait(30), 0)
+        with process.stdin, process.stderr:
+            self.assertEqual(process.stderr.read(), 'the client asked for it')
+
     def test_at_a_terminal_a_question_takes_a_line_and_the_end_of_the_input_is_a_stop(self):
         with patch.object(sys, 'stdin', io.StringIO('perhaps\nyes\n')), redirect_stdout(io.StringIO()) as shown:
             events = Events()
@@ -134,8 +201,7 @@ class EventsTests(unittest.TestCase):
                 events.emit('end', code=0)
             print('after')
             '''
-        process = subprocess.Popen([sys.executable, '-c', script, str(hil.ROOT / 'tools'), str(hil.HOST_TEST)],
-                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        process = self.own_process(script)
         lines = []
         for line in process.stdout:
             if line == 'after\n':
@@ -162,6 +228,7 @@ class RunTests(FolderTest):
         (self.folder / 'cli.exe').touch()
         self.board = {'elf_sha256': 'n' * 64, 'running_slot': 0}
         self.flashed = []
+        self.fails = lambda node: None  # called when a case has started; may raise what ends the session
         self.outcomes = {}  # node -> the outcomes of its attempts, where they aren't all passed
         self.sessions = 0
 
@@ -182,6 +249,7 @@ class RunTests(FolderTest):
             began = 1_800_000_000 + 10 * self.sessions
             self.sessions += 1
             link.handle(dict(event='case-start', node=node, time=began), lambda: True)
+            self.fails(node)
             if node == P:
                 reply = link.handle(dict(event='question', node=node, id=1, text='Is the LED on?', choices=['yes', 'no']),
                                     lambda: True)
@@ -375,6 +443,41 @@ class RunTests(FolderTest):
                          (2, 'stopped', 'the client closed stdout'))
         self.assertTrue(report['restore']['bench_refused'])
 
+    def test_a_closed_stdout_of_a_terminal_run_still_gets_the_board_restored(self):
+        client = Client()
+        lines = []
+
+        def write(text):
+            lines.append(text)
+            if B in text:
+                raise BrokenPipeError
+            return len(text)
+
+        client.events.stream = None
+        client.events.terminal = Mock(write=write)
+        code, report = self.start(client)
+        self.assertEqual((code, report['verdict'], report['run']['stopped']['reason']), (2, 'stopped', 'stdout was closed'))
+        self.assertTrue(report['restore']['bench_refused'])
+        self.assertFalse(recovery_path(self.folder / 'bench.lock').exists())
+
+    def test_a_session_that_ends_badly_closes_its_case_and_keeps_the_others(self):
+        for error, verdict, code in ((subprocess.TimeoutExpired('pytest', 1800), 'error', 3),
+                                     (KeyboardInterrupt(), 'stopped', 3), (None, 'error', 3)):
+            def fails(node, error=error):
+                if node == B:
+                    raise error or SystemExit(1)
+
+            self.fails = fails
+            client = Client()
+            with self.subTest(error=error):
+                found, report = self.start(client)
+                self.assertEqual((found, report['verdict']), (code, 'error'))
+                self.assertEqual([row['verdict'] for row in report['tests'][:3]], ['pass', verdict, 'pending'])
+                self.assertEqual([event['case'] for event in client.of('case-start')],
+                                 [event['case'] for event in client.of('case-result')])
+                self.assertEqual(client.of('case-result')[-1]['verdict'], verdict)
+                self.assertTrue(report['restore']['bench_refused'])
+
     def test_a_long_unwired_run_asks_first(self):
         self.keep(smoke=100, capture=100, stall=20)
         client = Client(on=lambda event, client: event['event'] == 'question' and client.answer(event, 'skip'))
@@ -388,6 +491,12 @@ class RunTests(FolderTest):
         self.assertEqual(self.start(client, ['safety'])[0], 0)  # short
         self.assertEqual(client.of('question'), [])
 
+    def test_many_cases_without_a_known_time_are_a_long_run_too(self):
+        many = [case(f'test_{number}.py::test_a') for number in range(31)]
+        client = Client(on=lambda event, client: event['event'] == 'question' and client.answer(event, 'skip'))
+        self.assertEqual(self.start(client, ['core'], cases=many), (2, None))
+        self.assertIn(' plus 31 cases without a known time. Start it?', client.of('question')[0]['text'])
+
     def test_an_error_before_the_run_is_an_event_too(self):
         client = Client()
         code, report = self.start(client, ['nightly'])
@@ -398,11 +507,12 @@ class RunTests(FolderTest):
     def test_only_a_terminal_or_the_extension_may_start_attended_cases(self):
         def run(*options, terminal=False):
             argv = ['run', 's3', 'core', '--attended', '--inventory', str(EXAMPLE), '--lock-path', str(self.folder / 'l'), *options]
-            errors = io.StringIO()
+            shown = io.StringIO()  # either as events or as the message of the command
             with patch.object(hil, 'is_terminal', return_value=terminal), patch.object(hil, 'run_selected', return_value=0) as run, \
-                    patch.object(hil, 'event_stream', side_effect=lambda *args: event_stream(False)), redirect_stderr(errors):
+                    patch.object(hil, 'event_stream', side_effect=lambda *args: event_stream(False)), redirect_stderr(shown), \
+                    redirect_stdout(shown):
                 code = hil.main(argv)
-            self.assertEqual('needs a person' in errors.getvalue(), not run.called)
+            self.assertEqual('needs a person' in shown.getvalue(), not run.called)
             return code
 
         self.assertEqual(run(), 3)  # an agent, a script or a pipe

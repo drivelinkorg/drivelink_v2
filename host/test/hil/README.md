@@ -97,10 +97,10 @@ Every object has `v` (1, changed when a reader would break), `event` and `time` 
 | `question-closed` | `id`, `choice` and `by`; both null when the run stopped first |
 | `phase` | `target`, `phase` (`preflight`, `build`, `flash`, `test`, `rerun`, `restore`), `image` or null, `text` |
 | `case-start` | `case`, `attempt` (2 for the rerun of a failure) |
-| `case-result` | `case`, `attempt`, `verdict` (`pass`, `fail`, `error`, `deferred`, `stopped`), `final` (false when a rerun follows), `started`, `ended`, `duration_s` without `waiting_s`, `message`, `file` and `line` of a failure, `evidence` (paths) |
+| `case-result` | `case`, `attempt`, `verdict` (`pass`, `fail`, `error`, `deferred`, `stopped`), `final` (false for a first failure, which is rerun unless the run ends before that), `started`, `ended`, `duration_s` without `waiting_s`, `message`, `file` and `line` of a failure, `evidence` (paths) |
 | `note`, `error` | `text` |
 | `run-end` | For each board: `target`, `verdict`, `report` (path), `restored` (null when the run never touched the board), `stopped` (null, or `reason`, `phase`, `image`, `case`, `time`) |
-| `end` | `code`, the exit code. Always the last event |
+| `end` | `code`, the exit code. Always the last event. Wrong arguments give none: they end the command with a message on stderr and exit code 2 |
 
 A case ID is `TARGET NODE@IMAGE`. The start of a stream, shortened:
 
@@ -123,12 +123,16 @@ bench, with both kinds of question, a rerun and a case that didn't run. A test k
   the questions of attended cases.
 - **A line that is neither** gives an `error` event and changes nothing. So does an answer to a question that
   isn't open, or that isn't one of its choices.
+- **A client that stops reading** holds nothing up: the run goes on, and a stop still works.
 - **A stop** interrupts the running case, whose fixtures restore the layout, and starts no other. During a build
   or a flash it takes effect when that step has ended. A restore is never cut short. A case that hasn't ended
   30 s later is killed, and the restore repairs the layout from the case's record. The run ends with the
   verdict `stopped` and exit code 2, unless a case failed before. The case that was cut off is `stopped`
   too, and counts neither as a run nor as a failure.
-- **`long-run`** comes before an unwired run that is expected to take more than five minutes (hw_tests/D-39).
+- **A crash, a time limit or Ctrl+C** closes the running case (`error`, or `stopped` after Ctrl+C) and an open
+  question too.
+- **`long-run`** comes before an unwired run that is expected to take more than five minutes (hw_tests/D-39). A
+  case without a known time counts for ten seconds.
 
 ## Attended cases
 

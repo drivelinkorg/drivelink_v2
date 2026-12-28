@@ -40,6 +40,7 @@ from bench.lock import (FIXTURE_LOCK_ENV, FIXTURE_OWNER_ENV, OWNER_ENV, BenchLoc
                         bench_lock_path, board_lock_path, fixture_lock_path, read_lock, recovery_path,
                         require_recovered, resource_lock_path)
 from bench.ota_return import bring_back, is_home
+from bench.runner import wait_for_child
 from bench.safety import check_identity, checked_board, snapshot_board, verify_snapshot
 from bench.uart_hil import open_ready
 from hilrun import child, history, listing
@@ -54,6 +55,7 @@ EXIT = {'pass': 0, 'pass-after-rerun': 0, 'fail': 1, 'pending': 2, 'deferred': 2
 WORST = (0, 2, 1, 3)  # exit codes, the worst last: a run of two boards ends with the worst one
 INTERRUPTED = 'interrupted'  # the error of a run that Ctrl+C ended
 LONG_RUN_S = 300  # a client is asked before a longer run (hw_tests/D-39)
+UNTIMED_S = 10  # what a case without a known time counts for there
 ERRORS = (OSError, ValueError, RuntimeError, KeyError, TypeError, AssertionError, config.Unavailable,
           subprocess.SubprocessError)  # that end a command with a message and exit code 3
 RESET_NOTE = ('The loader was holding; the fixture double NRST brought it into ROM DFU '
@@ -361,7 +363,7 @@ class Run:
                 port=ports['fixture'],
             )
         cli, self.probes = cli_defaults(args)
-        # Recovery needs this exact CLI: the nightly may rebuild the checkout it came from.
+        # Recovery needs this exact CLI: a later run may rebuild the checkout it came from.
         self.cli = retain_cli(cli, self.directory)
         self.inventory = inventory
         self.device = device_for(board, self.cli, ports['main'], self.directory / 'runner-cli.jsonl')
@@ -523,23 +525,30 @@ class Run:
         # The recovery cases run several installs each, near-capacity one included.
         timeout = 3 * 3600 if recovery_group else 1800
         session = Session(self.events, self.kind, self.directory, batch, rows)
-        code = invoke(argv, batch / 'pytest.log', timeout=timeout, env=env, link=session.link())
-        stopped = self.events.stopped
+        try:
+            code = invoke(argv, batch / 'pytest.log', timeout=timeout, env=env, link=session.link())
+            stopped = self.events.stopped
+            if not stopped and not all((batch / file).is_file() for file in ('session.json', 'junit.xml')):
+                raise RuntimeError(f'{name}: pytest infrastructure failed (exit {code}); see {batch}')
+        except BaseException as exc:
+            # What the cases did before a crash, a timeout or Ctrl+C still counts.
+            cut_off = (('stopped', 'the run was interrupted') if isinstance(exc, KeyboardInterrupt)
+                       else ('error', 'its pytest session failed'))
+            self.add_attempts(mode, rows, session.attempts_so_far(*cut_off))
+            raise
         if stopped:
-            attempts = session.attempts_so_far()
             self.at['case'] = session.running
-        elif not (batch / 'session.json').is_file() or not (batch / 'junit.xml').is_file():
-            raise RuntimeError(f'{name}: pytest infrastructure failed (exit {code}); see {batch}')
-        else:
-            attempts = session.attempts()
-        for row in rows:
-            if row['id'] in attempts:
-                self.add_attempt(mode, row, attempts[row['id']])
+        self.add_attempts(mode, rows, session.attempts_so_far() if stopped else session.attempts())
         verdicts = {row['verdict'] for row in rows}
         if 'error' in verdicts or not stopped and (code not in (0, 1) or session.guard_errors or 'pending' in verdicts):
             raise RuntimeError(f'{name}: setup, cleanup or evidence failed; see {batch}')
         if stopped and any(row['id'] not in session.ended for row in rows):
             raise Stopped(stopped)
+
+    def add_attempts(self, mode, rows, attempts):
+        for row in rows:
+            if row['id'] in attempts:
+                self.add_attempt(mode, row, attempts[row['id']])
 
     def add_attempt(self, mode, row, attempt):
         row['attempts'].append(attempt)
@@ -560,11 +569,11 @@ class Run:
                 minimum[task] = min(minimum.get(task, free), free)
 
     def restore(self):
-        self.phase('restore', 'Restoring normal firmware and verifying the saved board state', 'normal')
         restore = self.report['restore']
         restore.update(attempted=True, image='normal', image_verified=False, layout_verified=False,
                        disarmed=False, bench_refused=False)
         try:
+            self.phase('restore', 'Restoring normal firmware and verifying the saved board state', 'normal')
             # Only a run that holds the fixture for recovery cases may pulse NRST.
             reset = (self.fixture_lock is not None
                      and any(self.board.is_recovery(row['id']) and row['verdict'] != 'deferred'
@@ -826,13 +835,13 @@ def run(args):
     if not (args.groups or args.ids or args.failed or args.changed is not None):
         print_groups()
         return EXIT['deferred']
-    if args.attended and not person_present(args):
-        print('ERROR --attended needs a person: start the run at a terminal, or from the DriveLink extension of VS Code. '
-              'Nothing was started.', file=sys.stderr)
-        return EXIT['error']
+    person = not args.attended or person_present(args)
     code = EXIT['error']
     with event_stream(args.events, args.client) as events:
         try:
+            if not person:
+                raise ValueError('--attended needs a person: start the run at a terminal, or from the DriveLink extension '
+                                 'of VS Code. Nothing was started')
             code = run_selected(args, events)
         except ERRORS as exc:
             if not args.events:
@@ -916,10 +925,11 @@ def make_plan(args, chosen):
 
 def start_long_run(args, plan, events):
     """Ask the client before an unwired run that takes long (hw_tests/D-39). A terminal run just starts."""
-    if (not args.events or plan['expected_s'] <= LONG_RUN_S
+    if (not args.events or plan['expected_s'] + UNTIMED_S * plan['untimed'] <= LONG_RUN_S
             or any(case['wired'] and not case['reasons'] for case in plan['cases'])):
         return True
-    choice, _ = events.ask(LONG_RUN, f"This run takes about {listing.duration(plan['expected_s'])}. Start it?",
+    untimed = f" plus {plan['untimed']} cases without a known time" if plan['untimed'] else ''
+    choice, _ = events.ask(LONG_RUN, f"This run takes about {listing.duration(plan['expected_s'])}{untimed}. Start it?",
                            ('start', 'skip'))
     return choice == 'start'
 
@@ -1029,6 +1039,7 @@ def recover_board(kind, lock_path):
         if not directory.is_dir():
             raise ValueError(f'the run folder {directory} is gone, and the recovery record at {guard} needs its firmware '
                              'and snapshot; put the folder back')
+        wait_for_child(directory)
         inventory = load_inventory(record['inventory'], record.get('board'))
         if (inventory.sha256 != record['inventory_sha'] or inventory.unattended_pin_reasons(())
                 or inventory.main.kind != kind or record.get('kind', DEFAULT_KIND) != kind):
@@ -1237,8 +1248,10 @@ def status(args):
         return status_all(args)
     kind = selected_kind(args)
     lock = BenchLock(board_lock_path(kind, args.lock_path))
-    latest = next((path for path in sorted(lock.path.parent.glob('*/report.json'), reverse=True)
-                   if read_json(path)['run'].get('board_kind', DEFAULT_KIND) == kind), None)
+    # aux_hil_bench.py keeps its reports, without a `run`, in the same place.
+    runs = ((path, read_json(path).get('run'))
+            for path in sorted(lock.path.parent.glob('*/report.json'), reverse=True))
+    latest = next((path for path, run in runs if run and run.get('board_kind', DEFAULT_KIND) == kind), None)
     state = {'latest': str(latest) if latest else None, 'board_kind': kind, 'last_passed': last_passes(kind, args.lock_path)}
     owner = read_lock(lock.path)
     state['lock'] = owner.to_dict() if owner else None

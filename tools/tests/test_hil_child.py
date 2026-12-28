@@ -2,6 +2,8 @@
 
 Here and not in tools/tests/hil, so that CI runs it on Windows too.
 """
+from contextlib import redirect_stdout
+import io
 import os
 from pathlib import Path
 import signal
@@ -17,6 +19,7 @@ from unittest.mock import patch
 TOOLS = Path(__file__).resolve().parents[1]
 HOST_TEST = TOOLS.parent / 'host' / 'test'
 sys.path[:0] = [str(TOOLS), str(HOST_TEST)]
+from bench.runner import wait_for_child
 from hilrun import child
 
 WAIT_S = 30  # for something that takes well under a second on a free machine
@@ -201,6 +204,33 @@ class ChildTests(unittest.TestCase):
         until(lambda: 'interrupted' in events.read_text(encoding='utf-8'))
         self.assertIn('restored', events.read_text(encoding='utf-8'))
         until(self.log_is_closed)
+
+    def test_recover_waits_for_the_child_of_a_killed_runner(self):
+        batch = self.folder / 'normal-initial'
+        batch.mkdir()
+        argv = [*self.script('''
+            def restore():
+                time.sleep(1)
+                (folder / 'back').touch()
+            case(lambda: time.sleep(600), restore)
+            ''')[:-1], str(batch)]
+        with (self.folder / 'log').open('w') as log:
+            process = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=log, stderr=log,
+                                       env={**os.environ, 'PYTHONPATH': str(HOST_TEST)})
+        try:
+            events = batch / 'events.jsonl'
+            until(lambda: events.is_file() and 'running' in events.read_text(encoding='utf-8'))
+            with redirect_stdout(io.StringIO()) as shown, self.assertRaisesRegex(RuntimeError, 'still uses the board'):
+                wait_for_child(self.folder, timeout=.3)
+            process.stdin.close()  # as the end of the runner does
+            with redirect_stdout(shown):
+                wait_for_child(self.folder, timeout=WAIT_S)
+            self.assertTrue((batch / 'back').is_file())
+        finally:
+            process.kill()
+            process.wait()
+        self.assertIn('Waiting for process ', shown.getvalue())
+        wait_for_child(self.folder, timeout=0)  # none is left
 
     @unittest.skipIf(os.name == 'nt', 'a console Ctrl+C would reach the test runner too')
     def test_ctrl_c_in_the_runner_lets_the_child_restore(self):

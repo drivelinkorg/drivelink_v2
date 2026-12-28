@@ -1,4 +1,5 @@
 """`hil.py list` and the last passes in `status`, from made-up reports and without a board, a lock or an inventory."""
+import argparse
 from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
@@ -157,6 +158,16 @@ class ListTests(FolderTest):
                              dict(core='2026-12-20 at 11111111, 7 commits back', measured='never'))
         with patch.object(hil, 'collect', side_effect=RuntimeError('pytest is missing')):
             self.assertEqual(hil.last_passes(S3, self.folder / 'bench.lock'), {'not read': 'pytest is missing'})
+
+    def test_status_passes_over_the_reports_of_other_programs(self):
+        self.keep('2026-12-20', OLD, (A, 'normal', 'pass', 10))
+        (self.folder / 'z-aux').mkdir()
+        (self.folder / 'z-aux' / 'report.json').write_text('{"verdict": "pass"}', encoding='utf-8')
+        args = argparse.Namespace(all=False, target='s3', lock_path=self.folder / 'bench.lock',
+                                  inventory=self.folder / 'missing.toml')
+        with patch.object(hil, 'collect', return_value=self.cases), redirect_stdout(io.StringIO()) as shown:
+            self.assertEqual(hil.status(args), 2)
+        self.assertNotIn('z-aux', json.loads(shown.getvalue())['latest'])
 
 
 if __name__ == '__main__':

@@ -18,6 +18,9 @@ import signal
 import threading
 import time
 
+CHILD_LOCK = 'child.lock'  # beside the child's events; it holds this for as long as it lives
+CHILD_GONE_S = 120  # for the child of a killed runner to put the board back
+
 _link: RunnerLink | None = None  # of this process
 
 
@@ -53,6 +56,43 @@ def read_lines(descriptor):
         yield pending.decode('utf-8', 'replace')
 
 
+def _hold(stream):
+    """Lock an open file until it is closed, which the end of the process does too. Raises OSError if it is held."""
+    if os.name == 'nt':
+        import msvcrt
+
+        stream.seek(1 << 20)  # behind the text, which a held range makes unreadable
+        msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
+    else:
+        import fcntl
+
+        fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+def wait_for_child(directory, timeout=CHILD_GONE_S):
+    """Wait until no pytest child of this run is left.
+
+    One whose runner was killed ends by itself, but first it restores the layout and still uses the board.
+    """
+    deadline = time.monotonic() + timeout
+    for path in Path(directory).glob(f'*/{CHILD_LOCK}'):
+        waited = False
+        while True:
+            with path.open('r+b') as stream:
+                try:
+                    _hold(stream)
+                    break
+                except OSError:
+                    pass
+            pid = path.read_text(encoding='utf-8')
+            if time.monotonic() > deadline:
+                raise RuntimeError(f'process {pid} of the killed run still uses the board; end it, then recover again')
+            if not waited:
+                print(f'Waiting for process {pid} of the killed run, which puts the board back', flush=True)
+                waited = True
+            time.sleep(.1)
+
+
 class RunnerLink:
     def __init__(self, path):
         self.path = Path(path)
@@ -69,6 +109,10 @@ class RunnerLink:
         """Listen for the runner. In the main thread, which a stop interrupts."""
         global _link
         _link = self
+        self._lock = self.path.with_name(CHILD_LOCK).open('w', encoding='utf-8')
+        self._lock.write(str(os.getpid()))
+        self._lock.flush()
+        _hold(self._lock)
         signal.signal(signal.SIGINT, self._on_interrupt)
         threading.Thread(target=self._listen, args=(take_stdin() if descriptor is None else descriptor,),
                          daemon=True).start()

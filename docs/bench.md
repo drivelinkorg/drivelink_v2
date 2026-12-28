@@ -374,9 +374,12 @@ turn) and the [groups](../host/test/hil/README.md#groups) of cases to run:
   started, also after a failure. [Recovery](#recovery-record) does the same after
   a run that was cut off.
 
-**Before a `v*` tag,** run `python tools/hil.py run all everything` from a clean checkout
-of that commit on the bench PC, a manual step that no workflow runs. `list` then shows
-what hasn't passed at that commit.
+**Before a `v*` tag,** run `python tools/hil.py run all everything --confirm-pins` from a
+clean checkout of that commit on the bench PC, a manual step that no workflow runs.
+Connect both mains and check the wiring first ([wired runs](#wired-runs)):
+`all` skips a main that isn't connected, and without the option the wired cases don't run.
+Exit code 0 shows neither, so check with `list` afterwards: what it shows for either main as
+never passed, failed last or passed at an older commit is still open.
 
 ### H723 runs
 
@@ -458,6 +461,8 @@ If restoration fails, keep the board unloaded and run `python tools/hil.py recov
 restores each board that has a pending record, or only the target you name. The printed command
 also names the lock, for a run with an override. It:
 
+- waits up to two minutes for the pytest process of a killed runner, which ends by itself but
+  puts the layout back first, and refuses while that process still runs;
 - refuses when the run folder is gone, or its `host-cli/` copy is missing or changed;
 - revalidates the saved board and image, restores normal firmware and checks
   the layout;

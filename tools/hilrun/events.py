@@ -12,6 +12,7 @@ import datetime
 import io
 import json
 import os
+import queue
 import sys
 import threading
 
@@ -23,6 +24,7 @@ VERSION = 1  # of the events
 LONG_RUN = 'long-run'  # the kinds of questions
 ATTENDED = 'attended'
 POLL_S = .2
+CLOSE_S = 10  # for a client to read the last events
 
 
 class Stopped(Exception):
@@ -30,10 +32,11 @@ class Stopped(Exception):
 
 
 class Events:
-    """The events of one `run`. With an unbuffered binary `stream` they go there as JSON, else to stdout as text."""
+    """The events of one `run`. With a `stream` each goes there as a line of JSON, else to stdout as text."""
 
     def __init__(self, stream=None, client=None):
         self.stream, self.client = stream, client
+        self.terminal = None  # where the text goes, instead of to `sys.stdout`
         self.questions = []  # every question with its answer, for the report
         self.stopped = None  # why the run has to stop
         self._open = None  # the question that waits for its answer
@@ -45,14 +48,18 @@ class Events:
             if self.stream is None:
                 text = as_text(event, fields)
                 if text:
-                    print(text, flush=True)
+                    self._print(text)
                 return
-            line = json.dumps(dict(v=VERSION, event=event, time=_now(), **fields)).encode() + b'\n'
             try:
-                while line:
-                    line = line[self.stream.write(line):]
+                self.stream.write(json.dumps(dict(v=VERSION, event=event, time=_now(), **fields)).encode() + b'\n')
             except OSError:
                 self.stop('the client closed stdout')
+
+    def _print(self, text):
+        try:
+            print(text, file=self.terminal, flush=True)
+        except OSError:
+            self.stop('stdout was closed')
 
     def note(self, text):
         self.emit('note', text=text)
@@ -76,19 +83,22 @@ class Events:
             question = dict(id=len(self.questions) + 1, kind=kind, text=text, choices=list(choices), case=case)
             record = dict(question, asked=_now(), answered=None, choice=None, by=None)
             self.questions.append(record)
-            self.emit('question', **question)
             if self.stream is None:
-                choice, by = self._from_terminal(choices), 'terminal'
-            else:
-                self._open = record
-                while record['choice'] is None and not self.stopped and alive():
-                    self._changed.wait(POLL_S)
-                self._open, choice, by = None, record['choice'], self.client or 'client'
-            if choice is None:
-                by = None
-            record.update(answered=choice and _now(), choice=choice, by=by)
-            self.emit('question-closed', id=question['id'], choice=choice, by=by)
-            return choice, by
+                drop_typed_ahead()
+            self.emit('question', **question)
+            try:
+                if self.stream is None:
+                    record['choice'] = self._from_terminal(choices)
+                else:
+                    self._open = record
+                    while record['choice'] is None and not self.stopped and alive():
+                        self._changed.wait(POLL_S)
+            finally:  # after Ctrl+C too
+                self._open = None
+                if record['choice'] is not None:
+                    record.update(answered=_now(), by='terminal' if self.stream is None else self.client or 'client')
+                self.emit('question-closed', id=question['id'], choice=record['choice'], by=record['by'])
+            return record['choice'], record['by']
 
     def _from_terminal(self, choices):
         while True:
@@ -98,7 +108,7 @@ class Events:
                 return None
             if line.strip() in choices:
                 return line.strip()
-            print(f'Type one of: {", ".join(choices)}', flush=True)
+            self._print(f'Type one of: {", ".join(choices)}')
 
     def listen(self, descriptor):
         """Take the client's lines until its stdin closes, which is a stop too."""
@@ -131,8 +141,50 @@ def _now():
     return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='milliseconds')
 
 
+def drop_typed_ahead():
+    """Forget what was typed at the terminal before a question: it can't be an answer to it."""
+    if not sys.stdin.isatty():
+        return
+    if os.name == 'nt':
+        import msvcrt
+
+        while msvcrt.kbhit():
+            msvcrt.getwch()
+    else:
+        import termios
+
+        termios.tcflush(sys.stdin, termios.TCIFLUSH)
+
+
+class Writer:
+    """Writes to the client from a thread of its own: one that stops reading holds up neither the run nor a stop."""
+
+    def __init__(self, descriptor, failed):
+        self._lines = queue.SimpleQueue()
+        self._thread = threading.Thread(target=self._write_all, args=(descriptor, failed), daemon=True)
+        self._thread.start()
+
+    def write(self, line):
+        self._lines.put(line)
+
+    def close(self):
+        self._lines.put(None)
+        self._thread.join(CLOSE_S)
+
+    def _write_all(self, descriptor, failed):
+        # The descriptor is closed only here: on Windows a close would wait for a write that hangs.
+        try:
+            while (line := self._lines.get()) is not None:
+                while line:
+                    line = line[os.write(descriptor, line):]
+        except OSError:
+            failed('the client closed stdout')
+        finally:
+            os.close(descriptor)
+
+
 class _Notes(io.TextIOBase):
-    """Stands in for `sys.stdout` of a run with events: each printed line is a note."""
+    """Stands in for `sys.stdout` of a run: each printed line is a note."""
 
     def __init__(self, events):
         self.events, self.pending = events, ''
@@ -152,21 +204,28 @@ class _Notes(io.TextIOBase):
 def event_stream(as_json, client=None):
     """The events of this process's run. With `as_json` they own stdout, and the client's lines stdin.
 
-    What anything else prints becomes a note, and what a child process writes to its stdout goes to stderr.
+    What anything else prints becomes a note, so that a closed stdout is a stop there too and never an error. With
+    `as_json`, what a child process writes to its stdout goes to stderr.
     """
     if not as_json:
-        yield Events()
+        if isinstance(sys.stdout, io.TextIOWrapper):  # a Windows pipe can't encode every message of a failure
+            sys.stdout.reconfigure(errors='replace')
+        events = Events()
+        events.terminal = sys.stdout
+        with redirect_stdout(_Notes(events)):
+            yield events
         return
     sys.stdout.flush()
     private = os.dup(1)
     os.dup2(2, 1)
+    events = Events(client=client)
+    events.stream = Writer(os.dup(private), events.stop)
     try:
-        with open(os.dup(private), 'wb', buffering=0) as stream:
-            events = Events(stream, client)
-            threading.Thread(target=events.listen, args=(take_stdin(),), daemon=True).start()
-            with redirect_stdout(_Notes(events)):
-                yield events
+        threading.Thread(target=events.listen, args=(take_stdin(),), daemon=True).start()
+        with redirect_stdout(_Notes(events)):
+            yield events
     finally:
+        events.stream.close()
         os.dup2(private, 1)
         os.close(private)
 

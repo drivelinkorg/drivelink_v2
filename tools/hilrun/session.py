@@ -113,13 +113,13 @@ class Session:
         return {node: attempt_result(self.directory, self.batch, row, session, deferred)
                 for node, row in self.rows.items() if node in session['results'] or node in deferred}
 
-    def attempts_so_far(self):
-        """The attempts of a session that was stopped: the cases that ended, and the one that was cut off."""
+    def attempts_so_far(self, verdict='stopped', reason='the run was stopped'):
+        """The attempts of a session that was cut off: the cases that ended, and with `verdict` the one that ran."""
         if self.running is None:
             return self.ended
         node, now = self.running, time.time()
         attempt = attempt_result(self.directory, self.batch, self.rows[node], dict(results={}, guard_errors={}), {})
-        attempt.update(verdict='stopped', started=utc(self.started), ended=utc(now), duration_s=now - self.started,
-                       reasons=['the run was stopped'])
+        attempt.update(verdict=verdict, started=utc(self.started), ended=utc(now), duration_s=now - self.started,
+                       reasons=[reason])
         self._tell(node, attempt)
         return {**self.ended, node: attempt}

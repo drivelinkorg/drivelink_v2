@@ -660,7 +660,7 @@ class HilTest(unittest.TestCase):
 
     def test_h723_recover_uses_pinned_artifacts_and_clears_only_after_verified_restore(self):
         lock, directory, cli, guard = self.h723_recovery_run()
-        # The nightly rebuilt the checkout the run's CLI came from.
+        # A later run rebuilt the checkout the run's CLI came from.
         cli.write_bytes(b'cli from a later commit')
         with patch.object(hil, 'restore_board') as restore, self.assertRaisesRegex(ValueError, 'recovery CLI'):
             hil.recover_board('h723', lock)

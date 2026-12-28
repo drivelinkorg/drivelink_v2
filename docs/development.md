@@ -1372,9 +1372,10 @@ which take the version from `VERSION` when they run.
    five `package.xml` files, runs `gen` (`--validate` picks another set), commits,
    tags, and pushes `main` and the tag. Or by hand: edit those files, merge, then
    push tag `v<VERSION>` on that commit.
-2. Before the tag, `python tools/hil.py run all everything` at that commit on the bench PC
-   must pass, which on the S3 covers the r8-xip and the generic image. No workflow checks this, nor does `release.py`, which commits and
-   tags in one go: `--no-push` leaves both local until the check passes.
+2. Before the tag, every hardware case must pass at that commit on the bench PC, on both
+   mains ([how](bench.md#hil-runner-and-recovery), under "Before a `v*` tag"). No workflow
+   checks this, nor does `release.py`, which commits and tags in one go: `--no-push` leaves
+   both local until the check passes.
 3. CI runs every job on the tag. When all the check jobs pass, the `release` job
    checks the tag against `VERSION` and that every package carries the
    plain version, and publishes a GitHub Release with:

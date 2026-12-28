@@ -1,13 +1,13 @@
 """Snapshot, restore and verify a smoke test's saved layout and settings."""
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
-import json
 import os
 from pathlib import Path
 import shlex
 import sys
 
 from .endpoints import is_serial, is_vdev
+from .evidence import write_json
 from .lock import require_bench_access, require_board_access
 from .runner import uninterrupted
 from .wait import wait_until
@@ -154,11 +154,11 @@ def restore(cli, snapshot, *, allow_safe_mode=False, message=RESTORED, abort_cap
 
 
 def save_recovery(path, snapshot):
+    """Write the record in one step: a stop or a kill leaves a whole one or none. Never replaces one."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open('x', encoding='utf-8') as stream:
-        json.dump(snapshot.to_json(), stream, indent=2)
-        stream.flush()
-        os.fsync(stream.fileno())
+    if path.exists():
+        raise FileExistsError(path)
+    write_json(path, snapshot.to_json())
 
 
 def recovery_instruction(script, cli, path):
