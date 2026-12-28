@@ -15,6 +15,7 @@ happens underneath.
 | `python3 tools/validate.py --only` with `host-linux`, `agent`, `fw-h723`, `fw-h723-package`, `aux-f411`, `fixture`, `clang-tidy`, `clang-tidy-host` or `clang-tidy-ros` | Yes, in the image of the check's CI job |
 | The guide: `python3 tools/dev.py guide setup`, `build` | Yes, when the environment's network allows it ([below](#the-environment)) |
 | ESP-IDF builds, `ros`, `deb` and the package checks | Leave them to CI (ci_gate/D-17) |
+| `qemu-s3` | Leave it to CI: it runs the images that CI's firmware jobs build. `python3 tools/unit_tests.py test_qemu_s3` tests [the runner](qemu.md) |
 | Windows builds, the GUI on a screen, the bench | On the PC |
 
 `python3 tools/doctor.py --for cloud` checks what these need, `--for guide` the

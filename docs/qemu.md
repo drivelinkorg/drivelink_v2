@@ -1,0 +1,84 @@
+# The ESP32-S3 images in QEMU
+
+`tools/qemu_s3.py` boots the real ESP32-S3 images in Espressif's QEMU and runs four existing smoke tests on
+them, unchanged. The CI job `qemu-s3` does so on every pull request that touches the S3 firmware, one of the
+tests or the runner, drafts included (simulation/D-47). It replaces no bench run:
+[what a pass doesn't show](#what-a-pass-doesnt-show) is at the end.
+
+| Test | Script | Image | Shows |
+|---|---|---|---|
+| `hardware` | `host/test/hardware_smoke.py` | generic release image | Descriptors, layout, typed values, SAVE, reboot and reload from NVS, actions, status and diag |
+| `capture` | `host/test/capture_smoke.py --expect-psram` | generic release image | The capture ring in PSRAM, triggers, the done event, ABORT |
+| `ota` | `host/test/ota_smoke.py` | generic release image, updated to the generic bench image | Refused, interrupted and complete updates, confirm, rollback, the way back |
+| `safe-mode` | `firmware/test/uart_comm/smoke_core_firmware.py --safe-mode` | generic bench image | Three crashes, safe mode, recovery |
+
+The XiP images aren't run (simulation/D-48).
+
+## Run it
+
+```bash
+python tools/validate.py --only fw-s3-package fw-s3-bench qemu-s3   # build both images and the CLI, then run
+python tools/validate.py --only qemu-s3 --force                     # run again on the images that are there
+```
+
+On Windows the last check runs in WSL (simulation/D-49), and the images build in Windows. It takes the newest
+package in `build/firmware` and names it in its first line: build the package again after a change.
+
+The runner alone takes a CLI that is already built, one test, or another image:
+
+```bash
+python3 tools/qemu_s3.py --cli host/superbuild/build/linux-no-gui/cli/drivelink-cli --only capture
+```
+
+- **Needs** Linux on x86-64, the packages of `tools/setup_linux.sh agent`, `python3-serial`, and the
+  libraries that QEMU loads: `libgcrypt20`, `libglib2.0-0`, `libpixman-1-0`, `libsdl2-2.0-0` and `libslirp0`. When
+  one is missing, the runner names its package.
+- **QEMU** comes from the pin in `tools/qemu_s3.json`. The first run downloads 16 MB to
+  `~/.cache/drivelink/qemu-xtensa`. The runner never starts another one, such as the older one of ESP-IDF.
+- **Each test** gets its own QEMU and its own copy of the 4 MB flash, built from the parts at the offsets that the
+  build recorded. The safe-mode test opens a serial port and gets a pseudo terminal, the others TCP on
+  `127.0.0.1`.
+- **Two run at a time** (`--jobs`). Each QEMU keeps up to two CPUs busy, and on an overloaded machine a command comes
+  later than the firmware's 1 s command watchdog allows.
+
+## Read a failure
+
+The runner prints one line for each test, and for a failed one the end of its output. No test is repeated, and a
+time limit counts as a failure. `build/qemu-s3/<test>/` keeps the files, which CI uploads as `qemu-s3-failures`:
+
+| File | Holds |
+|---|---|
+| `output.txt` | What the smoke test printed. Its last line says which assertion or command failed |
+| `cli.jsonl` | Every CLI call of the test with its answer, one JSON object for each line (not for `safe-mode`, which has its own client) |
+| `qemu.txt` | QEMU's own messages |
+| `probe.txt` | Only if the device never answered: the last try to reach it |
+
+- **The test is right and the firmware broke:** the same script on a board shows it too ([bench.md](bench.md)).
+- **`the device did not answer`:** the image doesn't boot. Look for a change to the start-up, the partition table or
+  the sdkconfig.
+- **`Disarmed` or a command timeout, and it passes with `--jobs 1`:** the machine was overloaded.
+- **Never loosen an assertion** of a smoke test for QEMU. If the emulator is the cause, ask the user.
+
+## Move the pin
+
+1. Pick a release of [espressif/qemu](https://github.com/espressif/qemu/releases) and take its
+   `qemu-xtensa-softmmu-...-x86_64-linux-gnu.tar.xz`.
+2. Put its version, address and SHA-256 in `tools/qemu_s3.json`. Compare the hash with the one GitHub shows.
+3. Run `python3 tools/unit_tests.py test_qemu_s3`, then let CI run the job. The new version gets its own
+   cache folder.
+4. Read its release notes for the gaps below, and correct the list.
+
+## What a pass doesn't show
+
+- **Timing.** Loops overrun on an idle PC, and capture samples come irregularly. The capture test checks neither
+  over TCP.
+- **Outputs and encoders.** MCPWM and PCNT have no model, and neither has the GPIO matrix.
+- **SPI and I2C,** and so the IMU and the aux link.
+- **The task watchdog.** It never fires, even when the firmware stops feeding it (probe P-7 of the
+  [trial](../plans/simulation/audit-external-tools.md#t-4-fault-probes)).
+- **The serial bit rate.** A wrong rate goes unnoticed (probe P-8).
+- **Real flash:** its timing, wear and a power loss during a write.
+- **The crash counter on the chip.** QEMU keeps RTC memory over a reset. Whether the chip does is for the bench.
+- **The stack floor.** Free stack differs from the board's by up to 500 bytes.
+- **PSRAM other than octal,** a board without PSRAM, and **the XiP images**.
+- **USB,** the RTC watchdog and the device ID, which reads as zeros.
