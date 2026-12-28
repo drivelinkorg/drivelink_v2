@@ -265,6 +265,10 @@ def pytest_configure(config: pytest.Config) -> None:
             )
         config._hil_inventory = inventory
         try:
+            stored = held_by(inventory)  # under the runner too: a change of the wiring ends it for good
+        except (ValueError, OSError) as exc:
+            raise pytest.UsageError(str(exc)) from exc
+        try:
             adapter(inventory.main.kind)
         except ValueError as exc:
             raise pytest.UsageError(str(exc)) from exc
@@ -294,10 +298,7 @@ def pytest_configure(config: pytest.Config) -> None:
             except (ValueError, OSError, RuntimeError, KeyError) as exc:
                 raise pytest.UsageError(str(exc)) from exc
         else:
-            try:
-                config._hil_confirmation = held_by(inventory)
-            except (ValueError, OSError) as exc:
-                raise pytest.UsageError(str(exc)) from exc
+            config._hil_confirmation = stored
 
     if config.getoption('--runner-events'):
         config._hil_link = RunnerLink(config.getoption('--runner-events')).start()

@@ -1,10 +1,13 @@
 """Offline CLI models: saved and pending bench layouts, and a board with two OTA slots. And bench files."""
+from contextlib import contextmanager
 import hashlib
 from pathlib import Path
 import re
+import tempfile
+from unittest.mock import patch
 
 import aux_bus_bench as bench
-from bench import Snapshot
+from bench import Snapshot, confirm, read_bench
 from bench.cli import CliError
 from bench.layout import SAFE_MODE
 from bench.lock import LOCK_ENV
@@ -30,6 +33,26 @@ def private_locks(directory):
     return {LOCK_ENV: str(root / 'bench.lock'), **{
         f'DRIVELINK_{name}_BENCH_LOCK': str(root / f'bench-{name.lower().replace("_", "-")}.lock')
         for name in ('H723', 'F411', 'AUX_PEER')}}
+
+
+@contextmanager
+def private_bench():
+    """Keeps the locks and the wiring confirmations of a whole test module away from the bench's own."""
+    with tempfile.TemporaryDirectory() as directory, patch.dict('os.environ', private_locks(directory)):
+        yield
+
+
+@contextmanager
+def harness_moved(path):
+    """A person confirmed the harness `fixture` in the bench file at `path`, then wired `a` instead. What runs inside must
+    end that confirmation: afterwards the old harness is wired again, and nothing may be confirmed."""
+    write = lambda *wired: path.write_text(bench_text(*wired, text=path.read_text(encoding='utf-8')), encoding='utf-8')
+    write('fixture')
+    confirm.confirm(path, 'fixture', 'terminal', confirm.question(read_bench(path), 'fixture')['digest'])
+    write('a')
+    yield
+    write('fixture')
+    assert not confirm.refresh(read_bench(path)), 'the ended confirmation came back'
 
 
 def held_locks(directory):

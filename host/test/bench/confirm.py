@@ -135,7 +135,7 @@ def _valid(bench: BenchFile, record: Confirmation) -> bool:
 
 def refresh(bench: BenchFile, now: datetime | None = None) -> dict[str, Confirmation]:
     """The confirmations that hold now, by harness. An ended one ends here for good: setting the bench file or the
-    clock back doesn't bring it back.
+    clock back doesn't bring it back. So every command that uses the wiring calls this, the bench scripts too.
 
     One that is only too old keeps its file, marked, because the 12 hours don't stop a run that began with it.
     """
@@ -159,9 +159,10 @@ def refresh(bench: BenchFile, now: datetime | None = None) -> dict[str, Confirma
 def held_by(inventory: Inventory) -> Confirmation | None:
     """The confirmation that holds now for the harness of this main, before a run or a pytest session begins."""
     bench = read_bench(inventory.path)
+    held = refresh(bench)
     if bench.inventory(inventory.main.name).sha256 != inventory.sha256:
         raise ValueError(f'{inventory.path} changed since this command read it; start again')
-    return refresh(bench).get(inventory.harness.name)
+    return held.get(inventory.harness.name)
 
 
 def question(bench: BenchFile, name: str) -> dict:
@@ -192,6 +193,7 @@ def confirm(path: Path, name: str, by: str, shown: str, now: datetime | None = N
     if by not in SOURCES:
         raise ValueError(f'a confirmation comes from {", ".join(SOURCES)}, not {by!r}')
     now = now or _now()
+    refresh(read_bench(path), now)
     with _guarded():
         bench = read_bench(path)
         refused = refusal(bench, name)
@@ -221,10 +223,16 @@ def withdraw(name: str) -> bool:
 
 def still_confirmed(record: Confirmation, path: Path) -> bool:
     """Whether a run that began with this confirmation may go on: nobody took it back, confirmed another wiring, or
-    changed the harness in the bench file at `path`. Its 12 hours don't count any more (hw_tests/D-90)."""
+    changed the harness in the bench file at `path`, which ends it for good. Its 12 hours don't count any more
+    (hw_tests/D-90)."""
     try:
-        current = _stored().get(_path(record.harness))
-        return current is not None and current.digest == record.digest and _valid(read_bench(path), record)
+        bench, file = read_bench(path), _path(record.harness)
+        with _guarded():
+            current = _stored().get(file)
+            if current is None or not _valid(bench, current):
+                file.unlink(missing_ok=True)
+                return False
+        return current.digest == record.digest
     except (OSError, ValueError):
         return False
 

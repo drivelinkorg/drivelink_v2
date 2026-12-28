@@ -508,6 +508,18 @@ class RunTests(FolderTest):
         self.assertEqual((code, report['bench']['confirmation']['by']), (0, 'agent'))
         self.assertEqual([row['id'] for row in report['tests'] if row['reasons']], [P])
 
+    def test_a_skipped_harness_stays_out_of_the_run_whoever_confirms_it_meanwhile(self):
+        def on(event, client):
+            if event['event'] == 'question':
+                client.answer(event, 'skip')
+            elif event['event'] == 'plan':
+                confirmed(self.folder / 'bench.toml')
+
+        client = Client(name='vscode', on=on)
+        code, report = self.start(client, ['core'], wired=('fixture',))
+        self.assertEqual((code, report['bench']['confirmation']), (0, None))
+        self.assertNotIn(f's3 {W}@normal', [event['case'] for event in client.of('case-start')])
+
     def wiring_ends(self, how, *, at, attempt=1):
         """A run that began with a confirmation, and `how` is called when the case `at` has ended its attempt. Returns its
         client and report. The wired case is in the second session, of the image `bench`, and fails once."""
@@ -537,6 +549,8 @@ class RunTests(FolderTest):
                     self.assertEqual(report['verdict'], 'error')
                     self.assertIn("the confirmation of harness 'fixture' was taken back", report['errors'][0])
                     self.assertEqual([event['case'].split()[1].split('@')[0] for event in client.of('case-start')], started)
+                    bench_file(self.folder, 'fixture')  # as it was: the confirmation ended all the same
+                    self.assertEqual(confirm.refresh(confirm.read_bench(self.folder / 'bench.toml')), {})
 
     def test_the_end_of_the_twelve_hours_does_not_end_a_run(self):
         def later():  # another command, 13 hours on

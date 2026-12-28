@@ -73,6 +73,19 @@ class InventoryTest(unittest.TestCase):
                 self.assertEqual(found['h723'].fixture and found['h723'].fixture.reset_targets, {'h723': 2} if h723 else None)
                 self.assertEqual(bool(found['h723'].aux), h723 == 'a')
 
+    def test_the_digest_of_a_run_with_an_aux_covers_the_aux(self):
+        text = bench_text('a')
+        for old, new in ((S3_CONSOLE, 'board = "f411"\n'), ('# peer_console', 'peer_console'), ('# peer_node', 'peer_node')):
+            self.assertIn(old, text)
+            text = text.replace(old, new)
+        for old, new, changed in (('peer_node = 0x28', 'peer_node = 0x29', True),
+                                  ('"0123456789AB"', '"0123456789AC"', True),  # of the F411's own entry
+                                  ('images = ["aux-spi", "aux-i2c"]', 'images = ["aux-spi", "aux-i2c"]\nnote = "left"', False)):
+            with self.subTest(new):
+                self.assertIn(old, text)
+                self.assertEqual(self.load(text, 'h723').sha256 != self.load(text.replace(old, new), 'h723').sha256, changed)
+                self.assertEqual(self.load(text).sha256, self.load(text.replace(old, new)).sha256)  # the S3 isn't on it
+
     def test_the_pins_of_the_wired_harness_are_not_unconnected(self):
         """The list of loose pins stays; `wired` moves pins in and out of the roles and pools (hw_tests/D-87)."""
         text = bench_text(text=EXAMPLE.read_text(encoding='utf-8').replace(ROLES, 'pwm = 39\ndir = 40\nservo = 47\n'))

@@ -10,7 +10,7 @@ from unittest.mock import Mock, call, patch
 import aux_bus_bench as bench
 from bench import h723_pins
 from bench.inventory import FIXTURE_ROLE_PINS
-from bench.tests.fakes import BenchCli, bench_text, held_locks, private_locks
+from bench.tests.fakes import BenchCli, bench_text, harness_moved, held_locks, private_bench, private_locks
 
 
 def bench_file(directory, *wired):
@@ -18,6 +18,10 @@ def bench_file(directory, *wired):
     path = Path(directory).resolve() / 'bench.local.toml'  # the long form of a Windows 8.3 folder name
     path.write_text(bench_text(*wired), encoding='utf-8')
     return path
+
+
+def setUpModule():
+    unittest.enterModuleContext(private_bench())
 
 
 class H723Cli(BenchCli):
@@ -244,6 +248,14 @@ class LockTest(unittest.TestCase):
             bench.main(['--cli', 'cli', *target, *extra])
         self.assertEqual(held_locks(self.directory), set())
         return held
+
+    def test_a_run_ends_the_confirmation_of_a_harness_that_was_moved(self):
+        for h723 in (True, False):
+            with self.subTest(h723=h723), harness_moved(self.inventory), redirect_stderr(StringIO()):
+                try:
+                    self.main('--confirm-bare-board', h723=h723)
+                except SystemExit:  # the H723's bare pins are on harness A
+                    self.assertTrue(h723)
 
     def test_a_run_and_a_restore_hold_only_their_own_board(self):
         for h723, lock in ((False, 'bench.lock'), (True, 'bench-h723.lock')):

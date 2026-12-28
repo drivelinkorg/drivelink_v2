@@ -289,7 +289,9 @@ included.
   a dialog that the user answered.
 - **It ends** after 12 hours, when the harness or one of its boards changes in the inventory (notes and ports don't
   count), when the user withdraws it, or when another harness that shares a board or the fixture is confirmed.
-  An ended one doesn't come back when the file is changed back.
+  Once a command that uses the wiring has seen the change, the confirmation stays ended, also when the file is changed
+  back. The runner, direct pytest and the bench scripts look; `list`, `review` and a recovery over USB don't.
+  **So withdraw it when you take a harness off** and nothing runs before you fit it again.
 - **During a run** the 12 hours don't count any more. A withdrawal or a changed harness does: the run ends before its next
   session with wired cases and restores the board over USB.
 - **To change a harness,** set `wired = false` for the old one and `true` for the new one in the inventory, rewire
@@ -311,8 +313,8 @@ included.
 **Unattended S3 reset pulse.** Once Harness v1 is qualified, an unloaded,
 disarmed S3 whose identity matches `inventory.boards.main` may use one
 unattended open-drain `EN` reset pulse (`GP18` via `open_fixture_for_reset`,
-holding `bench.lock` before `fixture.lock`) strictly after an intentional
-`bench-stall`. Unexpected loss of communication never authorizes a pulse.
+holding `bench.lock` before `fixture.lock`), only in a run on a
+[confirmed](#wiring-confirmation) harness and strictly after an intentional `bench-stall`. Unexpected loss of communication never authorizes a pulse.
 
 ### ST-Link
 
@@ -1153,7 +1155,7 @@ speaking [Fixture Protocol v4](../fixture/docs/protocol.md) over USB CDC
 | H723 `enc_a`, `enc_b` | `PE9`, `PA9` | `GP14`, `GP15` (`pio1` quad out, `target_id=2`) |
 
 **Planned lines** (F411 NRST, the aux bus and others) and their levels are in
-[fixture/README.md](../fixture/README.md#planned-lines). The firmware refuses their pins until the phase that uses them.
+[fixture/README.md](../fixture/README.md#planned-lines), with what the firmware does on each pin until then.
 
 ## H723 main with an aux
 
@@ -1236,7 +1238,8 @@ python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport <spi|i2c> 
 
 4. In `bench.local.toml`, set `wired = true` for the harness with these lines (`[harness.a]` in
    [bench.example.toml](bench.example.toml), its `aux_roles`) and `wired = false` for every other one that holds the
-   H723 or the fixture. `[boards.aux]` names COM5.
+   H723 or the fixture. The scripts need that too, and it ends the [confirmation](#wiring-confirmation) of the harness that
+   you took off. `[boards.aux]` names COM5.
 5. Run the cases, starting with `steady` on each bus.
 
 ### Motor roles

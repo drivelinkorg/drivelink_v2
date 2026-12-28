@@ -47,7 +47,8 @@ import time
 import tomllib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from bench import as_endpoint, h723_pins, inventory_path, load_inventory
+from bench import as_endpoint, h723_pins, inventory_path, read_bench
+from bench.confirm import refresh
 from bench.endpoints import LINK_BAUD_RATES
 from bench.inventory import PortUnavailable
 from bench.stacks import require_free
@@ -375,8 +376,9 @@ def main(argv=None):
         return 2
     from bench import BenchLock, PortSpec, ResetAction, open_fixture_for_reset
     from bench.lock import board_lock_path
-    h723 = load_inventory(args.inventory, board='h723')
-    main_inventory = load_inventory(args.inventory)
+    bench_file = read_bench(args.inventory)
+    refresh(bench_file)
+    h723, main_inventory = bench_file.inventory('h723'), bench_file.inventory()
     uart_spec = PortSpec(role='h723-uart', usb_serial=table.get('usb_serial'), port=table.get('port'))
     Path(args.out).mkdir(parents=True, exist_ok=True)
     bench = Bench(args, h723.main.protocol.resolve, uart_spec.resolve, tx, rx)

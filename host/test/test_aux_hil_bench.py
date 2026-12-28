@@ -14,8 +14,12 @@ import aux_hil_bench as bench
 from bench import PortSpec
 from bench.cli import CdcDevice
 from bench.lock import BenchLock, BenchLockError, board_lock_path
-from bench.tests.fakes import BenchCli, bench_text, held_locks, private_locks
+from bench.tests.fakes import BenchCli, bench_text, harness_moved, held_locks, private_bench, private_locks
 from test_aux_bus_bench import bench_file
+
+
+def setUpModule():
+    unittest.enterModuleContext(private_bench())
 
 
 class HilCli(BenchCli):
@@ -224,6 +228,18 @@ class H723ArgsTest(H723Inventory):
     def test_s3_defaults_stay(self):
         args = bench.parse_args(['--cli', 'cli', '--case', 'bare', '--out', str(self.out)])
         self.assertEqual((args.main, args.endpoint, args.device_id), ('s3', bench.S3_ENDPOINT, bench.S3_DEVICE_ID))
+
+
+class MovedHarnessTest(unittest.TestCase):
+    def test_a_case_ends_the_confirmation_of_a_harness_that_was_moved(self):
+        """These scripts run harness A without the runner, so they have to look too (hw_tests/D-48)."""
+        with tempfile.TemporaryDirectory() as directory, patch('bench.inventory.find_port', return_value='COM5'):
+            path = Path(directory) / 'bench.toml'
+            path.write_text(bench_text(), encoding='utf-8')
+            for main in ('h723', 's3'):
+                with self.subTest(main=main), harness_moved(path):
+                    bench.parse_args(['--cli', 'cli', '--main', main, '--inventory', str(path), '--transport', 'spi',
+                                      '--case', 'steady', '--out', str(Path(directory) / 'out')])
 
 
 class F411Inventory(H723Inventory):

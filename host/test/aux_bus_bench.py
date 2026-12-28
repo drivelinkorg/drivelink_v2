@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 
 from aux_smoke import BLOCKS_ARM, LINK, LINK_DOWN, SERVO, diag_active, wiring
-from bench import (Device, h723_pins, inventory_path, is_serial, is_vdev, load_inventory, main_board_lock, read_bench,
+from bench import (Device, confirm, h723_pins, inventory_path, is_serial, is_vdev, main_board_lock, read_bench,
                    wait_until)
 from bench.cli import CdcDevice
 from bench import layout as saved
@@ -211,7 +211,10 @@ def run(cli, report, recovery_file, *, observe_stacks=None, pins=None, main='s3'
 def h723_inventory_arg(parser, args):
     """The inventory of --main h723, from --inventory and --board; a usage error unless it names an H723."""
     try:
-        inventory = load_inventory(args.inventory, args.board)
+        bench = read_bench(args.inventory)
+        inventory = bench.inventory(args.board)
+        if not args.restore:  # part of a recovery, which waits for nothing
+            confirm.refresh(bench)
     except (OSError, ValueError) as error:
         parser.error(f'bench inventory: {error}')
     if inventory.main.kind != 'h723':
@@ -219,25 +222,24 @@ def h723_inventory_arg(parser, args):
     return inventory
 
 
-def refuse_wired_pins(parser, main, inventory=None):
-    """A usage error while a wired harness has a pin that the bare case drives, whatever was confirmed (hw_tests/D-53).
+def s3_inventory(parser, path):
+    """The S3's inventory from the bench file at `path`, or from the configured one. None without a file or without an S3
+    in it: these scripts take nothing else from it, and no harness is declared then."""
+    try:
+        if path is None and not inventory_path().exists():
+            return None
+        bench = read_bench(path)
+        confirm.refresh(bench)
+        return bench.inventory() if any(board.kind == 'esp32s3' for board in bench.mains.values()) else None
+    except (OSError, ValueError) as error:
+        parser.error(f'bench inventory: {error}')
 
-    `inventory` is the H723's. For the S3 it is the path of the bench file, or None for the configured one: that main
-    needs none otherwise, and without a file no harness is declared.
-    """
+
+def refuse_wired_pins(parser, main, inventory):
+    """A usage error while a wired harness has a pin that the bare case drives, whatever was confirmed (hw_tests/D-53)."""
     layouts = h723_layouts(H723_BARE_PINS) if main == 'h723' else LAYOUTS
     pins = {pin for *_, params in layouts for name, pin in params.items() if name not in ('unit', 'clock_hz')}
-    if main == 's3':
-        try:
-            if inventory is None and not inventory_path().exists():
-                return
-            bench = read_bench(inventory)
-            if not any(board.kind == 'esp32s3' for board in bench.mains.values()):
-                return
-            inventory = bench.inventory()
-        except (OSError, ValueError) as error:
-            parser.error(f'bench inventory: {error}')
-    if reasons := inventory.wired_pin_reasons(pins):
+    if inventory and (reasons := inventory.wired_pin_reasons(pins)):
         parser.error(f'the bare case needs its pins free: {"; ".join(reasons)}')
 
 
@@ -268,7 +270,7 @@ def main_args(argv=None):
         if not is_serial(args.endpoint):
             parser.error('requires a serial endpoint')
     if not args.restore:
-        refuse_wired_pins(parser, args.main, args.inventory)
+        refuse_wired_pins(parser, args.main, args.inventory if args.main == 'h723' else s3_inventory(parser, args.inventory))
     return args
 
 

@@ -359,6 +359,8 @@ the runner for the pairs of harness A (D-50), so T12 waits for it with removing 
 - **Gate:** each program's steps are cases or are named in the PR with the reason.
 - **Bench:** harness A, the UART jumpers, then the S3 alone. **User:** the jumpers.
 - **Coverage:** ledger; old and new once on the same firmware.
+- **Notes from earlier phases:** `h723_uart_bench.py` doesn't check PD8 and PD9 against the wired harness; as cases they
+  follow D-53 (T9a's review).
 
 ## T13b — Attended and loader checks
 

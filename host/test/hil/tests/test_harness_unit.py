@@ -188,6 +188,16 @@ def test_a_confirmation_that_ends_after_the_collection_stops_direct_pytest(
     assert NOT_CONFIRMED[0][0] in result.stdout + result.stderr
 
 
+def test_the_fixture_opens_for_no_case_without_a_confirmation(tmp_path: Path) -> None:
+    """Also not for a case that forgot to name it in `needs`."""
+    code = WIRED_CASE.replace("('bare', 'fixture')", "('bare',)").replace('test_measured()', 'test_measured(fixture)')
+    suite, inv_path = _write_temp_suite(tmp_path, code, _ports(bench_text('fixture')))
+    result = _run_pytest(suite, '--target', 'bench', '--inventory', str(inv_path), '--cli', 'fake-cli', '-s')
+    assert result.returncode == 1, (result.stdout, result.stderr)
+    assert NOT_CONFIRMED[0][0] in result.stdout
+    assert 'STARTED' not in result.stdout
+
+
 def test_missing_fixture_roles_fail_a_confirmed_case(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     inventory = _ports(bench_text('fixture')).replace(
         'fixture_roles = { pwm = 39, dir = 40, servo = 16, enc_a = 17, enc_b = 18 }', '')

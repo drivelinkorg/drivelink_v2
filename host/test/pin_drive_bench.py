@@ -23,7 +23,7 @@ import time
 
 from aux_bus_bench import I2C, SPI, assignments
 from aux_smoke import CYCLIC, LINK, LINK_DOWN, MOTOR as AUX_MOTOR, SERVO as AUX_SERVO, diag_active, wiring
-from bench import (Device, as_endpoint, h723_pins, load_inventory, preflight,
+from bench import (Device, as_endpoint, confirm, h723_pins, preflight, read_bench,
                    preserve_layout, wait_until, write_json)
 from bench.cli import CdcDevice
 from bench.lock import BenchLock, require_recovered, resource_lock_path
@@ -421,9 +421,16 @@ def refuse_wired_pins(cfg: dict, inventory) -> None:
         raise SystemExit(f'main-bare needs its pins free: {"; ".join(reasons)}')
 
 
+def bench_inventory(args, board: str):
+    """The main `board` of the bench file. Ends the wiring confirmations that no longer match it."""
+    bench = read_bench(args.inventory)
+    confirm.refresh(bench)
+    return bench.inventory(board)
+
+
 def run_main_bare(args) -> dict:
     require_confirm_pins(args)
-    inventory = load_inventory(args.inventory, 'main' if args.board == 's3' else 'h723')
+    inventory = bench_inventory(args, 'main' if args.board == 's3' else 'h723')
     cfg = main_bare_layout(args.board, inventory)
     refuse_wired_pins(cfg, inventory)
     lock_name = 'bench' if args.board == 's3' else 'h723'
@@ -567,9 +574,11 @@ def run_main_bare(args) -> dict:
 
 
 def h723_aux_setup(args, *, aux: str, clock_hz: int | None = None):
-    inventory = load_inventory(args.inventory, 'h723')
+    inventory = bench_inventory(args, 'h723')
     b = inventory.main
-    aux_roles = inventory.harness.aux_roles or h723_pins.AUX_HARNESS
+    aux_roles = inventory.harness.aux_roles
+    if not aux_roles:
+        raise SystemExit('declare the aux harness, with wired = true: no wired harness of the H723 has aux_roles')
     lock_path = resource_lock_path('h723')
     require_recovered(lock_path, 'h723')
     cli = CdcDevice(args.cli, b.protocol, inventory=inventory, transcript=args.out / 'cli.jsonl')

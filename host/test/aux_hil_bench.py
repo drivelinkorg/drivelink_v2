@@ -15,7 +15,7 @@ import sys
 from threading import Event
 import time
 
-from aux_bus_bench import I2C, SPI, assignments, h723_inventory_arg, refuse_wired_pins, run as bare_board
+from aux_bus_bench import I2C, SPI, assignments, h723_inventory_arg, refuse_wired_pins, run as bare_board, s3_inventory
 from aux_smoke import (AUX_PID, BLOCKS_ARM, CYCLIC, ENCODER, LINK, LINK_DOWN, LINK_LOST, MOTOR,
                        PID, SERVO, wiring)
 from aux_update_smoke import (AUX_UPDATE_ACTIVE, AUX_UPDATE_IMAGE, HELD_IN_RESET, cut_update, progress,
@@ -1648,6 +1648,7 @@ def parse_args(argv=None):
         return args
     if not args.case or not args.out:
         parser.error('--case and --out are required')
+    inventory = args.inventory if args.main == 'h723' else s3_inventory(parser, args.inventory)
     if args.stack_bytes is not None and args.case != 'closed-loop':
         parser.error('--stack-bytes applies only to --case closed-loop')
     if args.case == 'closed-loop' and args.stack_bytes is None:
@@ -1655,7 +1656,7 @@ def parse_args(argv=None):
     if args.case == 'bare':
         if args.transport or args.node is not None:
             parser.error('the bare-board case runs both transports')
-        refuse_wired_pins(parser, args.main, args.inventory)
+        refuse_wired_pins(parser, args.main, inventory)
         return args
     if args.confirm_bare_board:
         parser.error('--confirm-bare-board applies only to --case bare')

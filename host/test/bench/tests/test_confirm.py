@@ -6,10 +6,11 @@ import os
 from pathlib import Path
 import re
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
-from bench import confirm
+from bench import confirm, write_json
 from bench.inventory import FIXTURE_ROLE_PINS, read_bench
 from bench.tests.fakes import EXAMPLE, bench_text, private_locks
 from bench.wiring import FIXTURE_ENDS, harness_lines
@@ -86,8 +87,7 @@ class ConfirmationTest(unittest.TestCase):
         text = self.bench_file.read_text(encoding='utf-8')
         self.change('unconnected = [1, 2,', 'unconnected = [2,')
         self.assertFalse(self.goes_on(record))
-        self.confirm(now=NOW + timedelta(hours=15))
-        self.write(text)
+        self.write(text)  # undone: it ended all the same
         self.assertFalse(self.goes_on(record))
         self.confirm(now=NOW + timedelta(hours=15))
         self.write('broken = ')
@@ -220,16 +220,34 @@ class ConfirmationTest(unittest.TestCase):
                 confirm.withdraw(name)
 
     def test_a_yes_to_a_wiring_that_changed_since_the_question_is_refused(self):
+        self.confirm()  # an older yes, which that change ends too
         shown = confirm.question(read_bench(self.bench_file), 'fixture')['digest']
         self.change('servo = 47\n', 'servo = 42\n')
         with self.assertRaisesRegex(ValueError, 'changed in .* since the question'):
             confirm.confirm(self.bench_file, 'fixture', 'terminal', shown, NOW)
         self.assertEqual(self.files(), [])
 
+    def test_a_withdrawal_and_a_new_confirmation_are_one_step_for_the_others(self):
+        waited = []
+
+        def write(path, data):
+            other = threading.Thread(target=confirm.withdraw, args=('fixture',))
+            other.start()
+            other.join(.2)
+            waited.append(other)
+            self.assertTrue(other.is_alive(), 'another command got in between')
+            write_json(path, data)
+
+        with mock.patch.object(confirm, 'write_json', side_effect=write):
+            self.confirm()
+        waited[0].join(10)
+        self.assertEqual(self.files(), [])  # the withdrawal came after it
+
     def test_a_command_uses_it_only_with_the_bench_file_that_it_read(self):
         inventories = [read_bench(self.bench_file).inventory(board) for board in ('main', 'h723')]
         record = self.confirm(now=datetime.now(timezone.utc))
         self.assertEqual([confirm.held_by(inventory) for inventory in inventories], [record, record])
+        text = self.bench_file.read_text(encoding='utf-8')
         for inventory in inventories:
             confirm.check_copy(record, inventory)
         with self.assertRaisesRegex(ValueError, "harness 'a' is not for the wiring of main"):
@@ -239,7 +257,10 @@ class ConfirmationTest(unittest.TestCase):
             confirm.held_by(inventories[0])
         with self.assertRaisesRegex(ValueError, 'is not for the wiring of main'):
             confirm.check_copy(record, inventories[0])
+        self.write(text)  # undone: it ended all the same
+        self.assertIsNone(confirm.held_by(inventories[0]))
         # A run of a board on no harness ends it too.
+        self.confirm(now=datetime.now(timezone.utc))
         self.wire()
         self.assertIsNone(confirm.held_by(read_bench(self.bench_file).inventory('main')))
         self.assertEqual(self.files(), [])

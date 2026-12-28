@@ -769,6 +769,16 @@ class HilTest(unittest.TestCase):
                 bench.guard.unlink(missing_ok=True)
             shutil.rmtree(self.run / '20261214-000000-abcdef0')
 
+    def test_no_error_of_the_confirmations_stops_a_recovery(self):
+        for error in (OSError('locked by another program'), ValueError('no lock path')):
+            with self.subTest(error=error), self.killed_wired_run() as bench, \
+                    patch.object(hil.wiring.confirm, 'held_by', side_effect=error):
+                code, out = self.recover_h723()
+                bench.restore.assert_called_once()  # it went on over USB
+                self.assertEqual((code, bench.pulses()), (0, 0), out)
+                self.assertIn(str(error), out)
+            shutil.rmtree(self.run / '20261214-000000-abcdef0')
+
     def test_a_recovery_after_the_harness_changed_is_refused_as_before(self):
         with self.killed_wired_run() as bench:
             path = self.inventory.path
