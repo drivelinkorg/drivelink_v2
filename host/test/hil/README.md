@@ -142,6 +142,11 @@ the WeAct `[boards.<h723>.fixture]` and
 | S3 | `test_fixture.py` (nine checks) | `tools/hil.py`, or direct `pytest --target bench --confirm-pins` |
 | H723 | `test_h723_fixture.py` (nine checks) | `--board h723 --suite fixture` or `--suite nightly`, or direct pytest |
 
+Both files measure through `_fixture_checks.py`: a `Board` names the pins,
+timers, Pico capture channels and protocol port, and the test cases keep the
+tolerances and verdicts that differ. `tests/test_fixture_checks_unit.py` runs
+the measurements on a simulated board and Pico.
+
 They cover:
 
 - `SELF_QUAL` v4;

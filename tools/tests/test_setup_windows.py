@@ -35,6 +35,13 @@ class FakeResponse(io.BytesIO):
         return False
 
 
+def install(step, dest, archive, **kwargs):
+    """Run an install step offline and quiet: the download is `archive`, with its right SHA-256."""
+    with mock.patch.object(sys, 'stdout', io.StringIO()):
+        return step(dest, expected_sha256=hashlib.sha256(archive).hexdigest(),
+                    urlopen=mock.Mock(return_value=FakeResponse(archive)), **kwargs)
+
+
 class SetupWindowsTest(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -80,12 +87,7 @@ class SetupWindowsTest(unittest.TestCase):
 
         # --force re-downloads and replaces existing contents.
         new_payload = make_zip_bytes({'ccache.exe': b'reinstalled'})
-        new_digest = hashlib.sha256(new_payload).hexdigest()
-        urlopen_force = mock.Mock(return_value=FakeResponse(new_payload))
-        with mock.patch.object(sys, 'stdout', io.StringIO()):
-            setup_windows.install_ccache(
-                self.dest, force=True, expected_sha256=new_digest, urlopen=urlopen_force,
-            )
+        install(setup_windows.install_ccache, self.dest, new_payload, force=True)
         self.assertEqual(exe.read_bytes(), b'reinstalled')
         self.assertFalse((self.dest / 'README.txt').exists())
 
@@ -134,13 +136,8 @@ class SetupWindowsTest(unittest.TestCase):
 
         prefix = f'arm-gnu-toolchain-{config.ARM_TOOLCHAIN_VERSION}-mingw-w64-x86_64-arm-none-eabi'
         payload = make_zip_bytes({f'{prefix}/bin/arm-none-eabi-gcc.exe': b'MZ'})
-        digest = hashlib.sha256(payload).hexdigest()
-        urlopen = mock.Mock(return_value=FakeResponse(payload))
         verify = mock.Mock()
-        with mock.patch.object(sys, 'stdout', io.StringIO()):
-            exe = setup_windows.install_arm(
-                arm_dest, expected_sha256=digest, urlopen=urlopen, verify_exe=verify,
-            )
+        exe = install(setup_windows.install_arm, arm_dest, payload, verify_exe=verify)
         self.assertEqual(exe, arm_dest / 'bin' / 'arm-none-eabi-gcc.exe')
         verify.assert_called_once()
 
@@ -168,12 +165,7 @@ class SetupWindowsTest(unittest.TestCase):
             f'set(PICO_SDK_VERSION_REVISION {patch})\n'
         ).encode('utf-8')
         pico_zip = make_zip_bytes({f'pico-sdk-{config.PICO_SDK_VERSION}/pico_sdk_version.cmake': cmake_ver})
-        pico_sha = hashlib.sha256(pico_zip).hexdigest()
-        with mock.patch.object(sys, 'stdout', io.StringIO()):
-            marker = setup_windows.install_pico(
-                pico_dest, expected_sha256=pico_sha,
-                urlopen=mock.Mock(return_value=FakeResponse(pico_zip)),
-            )
+        marker = install(setup_windows.install_pico, pico_dest, pico_zip)
         self.assertEqual(marker, pico_dest / 'pico_sdk_version.cmake')
         with mock.patch.object(sys, 'stdout', io.StringIO()) as out:
             self.assertEqual(setup_windows.main(['pico', '--check', '--dir', str(pico_dest)]), 0)
@@ -188,14 +180,9 @@ class SetupWindowsTest(unittest.TestCase):
             self.assertEqual(setup_windows.main(['picotool', '--check', '--dir', str(tool_dest)]), 1)
 
         tool_zip = make_zip_bytes({'.keep': b'', 'picotool/picotool.exe': b'MZ'})
-        tool_sha = hashlib.sha256(tool_zip).hexdigest()
         good_tool = mock.Mock(stdout=f'picotool v{config.PICOTOOL_WIN_VERSION}\n')
-        with mock.patch.object(setup_windows.subprocess, 'run', return_value=good_tool), \
-                mock.patch.object(sys, 'stdout', io.StringIO()):
-            exe = setup_windows.install_picotool(
-                tool_dest, expected_sha256=tool_sha,
-                urlopen=mock.Mock(return_value=FakeResponse(tool_zip)),
-            )
+        with mock.patch.object(setup_windows.subprocess, 'run', return_value=good_tool):
+            exe = install(setup_windows.install_picotool, tool_dest, tool_zip)
         self.assertEqual(exe, tool_dest / 'picotool' / 'picotool.exe')
         with mock.patch.object(setup_windows.subprocess, 'run', return_value=good_tool), \
                 mock.patch.object(sys, 'stdout', io.StringIO()) as out:

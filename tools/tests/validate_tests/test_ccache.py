@@ -1,4 +1,5 @@
 """Tests for ccache and WSL/FetchContent cache environment configuration."""
+import contextlib
 import os
 from pathlib import Path
 import sys
@@ -8,6 +9,24 @@ from unittest import mock
 
 from ._helpers import Output, windows_toolchains
 from validation import cli, config, plans, runner, toolchains
+
+
+def pinned_ccache(local):
+    """The pinned ccache.exe, installed under the LOCALAPPDATA folder `local`."""
+    pinned = local / 'drivelink' / 'tools' / f'ccache-{config.CCACHE_WIN_VERSION}' / 'ccache.exe'
+    pinned.parent.mkdir(parents=True)
+    pinned.write_bytes(b'pinned')
+    return pinned
+
+
+@contextlib.contextmanager
+def linux_with_ccache(**env):
+    """A native Linux PC with /usr/bin/ccache and only `env` as its environment."""
+    with mock.patch.object(config, 'WINDOWS', False), \
+            mock.patch.object(toolchains, 'linux_probe', return_value=None), \
+            mock.patch.object(toolchains, 'find_ccache', return_value='/usr/bin/ccache'), \
+            mock.patch.dict(os.environ, {'HOME': '/home/u', **env}, clear=True):
+        yield
 
 
 class CcacheEnvTest(unittest.TestCase):
@@ -27,9 +46,7 @@ class CcacheEnvTest(unittest.TestCase):
             self.assertEqual(runner.check_ccache_status('host-win', [config.Step('b', ['cmake'], env=disabled)]), 'off')
 
             # Install pinned ccache.exe -> picked up exclusively.
-            pinned = local / 'drivelink' / 'tools' / f'ccache-{config.CCACHE_WIN_VERSION}' / 'ccache.exe'
-            pinned.parent.mkdir(parents=True)
-            pinned.write_bytes(b'pinned')
+            pinned = pinned_ccache(local)
             self.assertEqual(toolchains.find_ccache(base_env, windows=True), pinned.as_posix())
             enabled = toolchains.ccache_env(base_env, basedir=root / 'wt', windows=True)
             self.assertEqual(enabled['CMAKE_C_COMPILER_LAUNCHER'], pinned.as_posix())
@@ -44,9 +61,7 @@ class CcacheEnvTest(unittest.TestCase):
     def test_ccache_env_respects_overrides_and_disable_flag(self):
         with tempfile.TemporaryDirectory() as folder:
             local = Path(folder)
-            pinned = local / 'drivelink' / 'tools' / f'ccache-{config.CCACHE_WIN_VERSION}' / 'ccache.exe'
-            pinned.parent.mkdir(parents=True)
-            pinned.write_bytes(b'pinned')
+            pinned_ccache(local)
             env = {'LOCALAPPDATA': str(local), 'CCACHE_MAXSIZE': '750M', 'CCACHE_DIR': str(local / 'ci-cache')}
             enabled = toolchains.ccache_env(env, windows=True)
             self.assertEqual(enabled['CCACHE_MAXSIZE'], '750M')
@@ -72,9 +87,7 @@ class CcacheEnvTest(unittest.TestCase):
     def test_idf_builds_use_the_pinned_ccache_and_the_shared_folder(self):
         with tempfile.TemporaryDirectory() as folder:
             local = Path(folder)
-            pinned = local / 'drivelink' / 'tools' / f'ccache-{config.CCACHE_WIN_VERSION}' / 'ccache.exe'
-            pinned.parent.mkdir(parents=True)
-            pinned.write_bytes(b'pinned')
+            pinned = pinned_ccache(local)
             idf_ccache = 'C:/Users/u/.espressif/tools/ccache/4.11.2'
             env = toolchains.idf_ccache_env({'LOCALAPPDATA': str(local), 'PATH': idf_ccache,
                                              'IDF_CCACHE_ENABLE': '1'}, windows=True)
@@ -100,10 +113,7 @@ class CcacheEnvTest(unittest.TestCase):
         steps_no_deps = plans.plan_host('linux', 'linux', '4', env={})
         self.assertFalse(any(arg.startswith('-DFETCHCONTENT_BASE_DIR=') for arg in steps_no_deps[0].argv))
 
-        with mock.patch.object(config, 'WINDOWS', False), \
-                mock.patch.object(toolchains, 'linux_probe', return_value=None), \
-                mock.patch.object(toolchains, 'find_ccache', return_value='/usr/bin/ccache'), \
-                mock.patch.dict(os.environ, {'HOME': '/home/u', 'DRIVELINK_DEPS_CACHE': '/cache/deps'}, clear=True):
+        with linux_with_ccache(DRIVELINK_DEPS_CACHE='/cache/deps'):
             agent_steps = plans.plan_agent('4')
         self.assertIn('-DFETCHCONTENT_BASE_DIR=/cache/deps', agent_steps[0].argv)
         self.assertEqual(agent_steps[0].env['CMAKE_CXX_COMPILER_LAUNCHER'], '/usr/bin/ccache')
@@ -171,10 +181,7 @@ class CcacheEnvTest(unittest.TestCase):
             inst_steps = plans.plan_installer('4')
         self.assertEqual(inst_steps[0].env['CMAKE_CXX_COMPILER_LAUNCHER'], 'C:/tools/ccache.exe')
 
-        with mock.patch.object(config, 'WINDOWS', False), \
-                mock.patch.object(toolchains, 'linux_probe', return_value=None), \
-                mock.patch.object(toolchains, 'find_ccache', return_value='/usr/bin/ccache'), \
-                mock.patch.dict(os.environ, {'HOME': '/home/u', 'PATH': '/usr/bin'}, clear=True):
+        with linux_with_ccache(PATH='/usr/bin'):
             with mock.patch.dict(sys.modules, {'package_linux': mock.Mock(
                     os_release=mock.Mock(return_value=('ubuntu', '26.04')),
                     gui_supported=mock.Mock(return_value=True))}):

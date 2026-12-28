@@ -1,6 +1,7 @@
 """Shared helpers for HIL pytest test modules."""
 from __future__ import annotations
 
+import argparse
 from pathlib import Path
 import subprocess
 import sys
@@ -34,3 +35,15 @@ def run_uart_comm_script(script_name: str, *args: str, timeout: int = 120) -> su
         print(result.stderr, end='', file=sys.stderr)
     assert result.returncode == 0, (script_name, result.returncode, result.stdout, result.stderr)
     return result
+
+
+def no_motor_args(inventory, evidence, report: str, **more) -> argparse.Namespace:
+    """motor_smoke.run_real()'s arguments for the no-motor run on the inventory's motor pins."""
+    pins = {arg: inventory.pin_for(role) for arg, role in (
+        ('pwm_pin', 'pwm'), ('dir_pin', 'dir'), ('enc_a', 'enc_a'), ('enc_b', 'enc_b'))}
+    return argparse.Namespace(
+        modules='real', no_motor=True, pool_check=False, freq_check=False, pwm_freq=None, glitch_ns=None,
+        confirm_first_run=False, **pins, cpr=1440.0, gear=1.0, invert_motor=False, invert_encoder=False,
+        no_pullup=False, duty_cap=0.2, probe_duty=0.1, velocity_limit=4.0, vel_kp=0.02, vel_ki=0.1, pos_kp=2.0,
+        pos_ki=0.0, velocity_target=2.0, velocity_tolerance=0.5, position_step=1.0, position_tolerance=0.15,
+        loop_rate=1000, stall=False, stall_ms=2000, stack_wait=0.0, report=str(evidence.path(report)), **more)

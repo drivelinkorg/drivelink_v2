@@ -196,19 +196,16 @@ TEST_CASE("agent Hello bounds")
     auto withDevice = [](size_t size) { auto h = sampleHello(); h.device.assign(size, 'd'); return h; };
     auto withName = [](size_t size) { auto h = sampleHello(); h.client_name.assign(size, 'n'); return h; };
 
-    // Token 1..128.
+    // The sizes from `min` to `max` go through; the next one either side is a usage error.
+    const auto bounded = [](auto with, size_t min, size_t max) {
+        CHECK(decodeHello(encodeHello(with(min))).has_value());
+        CHECK(decodeHello(encodeHello(with(max))).has_value());
+        CHECK(throwsUsage([&] { encodeHello(with(max + 1)); }));
+    };
     CHECK(throwsUsage([&] { encodeHello(withToken(0)); }));
-    CHECK(decodeHello(encodeHello(withToken(1))).has_value());
-    CHECK(decodeHello(encodeHello(withToken(kMaxToken))).has_value());
-    CHECK(throwsUsage([&] { encodeHello(withToken(kMaxToken + 1)); }));
-    // Device 0..64.
-    CHECK(decodeHello(encodeHello(withDevice(0))).has_value());
-    CHECK(decodeHello(encodeHello(withDevice(kMaxDevice))).has_value());
-    CHECK(throwsUsage([&] { encodeHello(withDevice(kMaxDevice + 1)); }));
-    // Client name 0..32.
-    CHECK(decodeHello(encodeHello(withName(0))).has_value());
-    CHECK(decodeHello(encodeHello(withName(kMaxClientName))).has_value());
-    CHECK(throwsUsage([&] { encodeHello(withName(kMaxClientName + 1)); }));
+    bounded(withToken, 1, kMaxToken);
+    bounded(withDevice, 0, kMaxDevice);
+    bounded(withName, 0, kMaxClientName);
 
     // Decoders refuse what the encoder refuses, built by hand.
     auto raw = [](size_t token, size_t device, size_t name) {

@@ -21,6 +21,7 @@ import math
 import sys
 
 from bench import Device, Vdev, is_vdev, preflight, preserve_layout, wait_until
+from bench.layout import add_modules
 from motor_smoke import Groups, MOTOR_RESTORED, VDEV_LOOP_HZ, set_rates, track_velocity
 
 PID, BUS_SIM, LINK, MOTOR, ENCODER, SERVO = 0x20, 0x42, 0x48, 0x24, 0x25, 0x26
@@ -67,11 +68,10 @@ def run(cli_path, endpoint, loop_rate=VDEV_LOOP_HZ):
     assert is_vdev(info), 'aux_smoke.py runs on vdev only (bus.sim)'
     snapshot.temporary = [(BUS_SIM, 'aux_bus'), (LINK, 'aux0'), (MOTOR, 'aux_motor'),
                           (ENCODER, 'aux_enc'), (SERVO, 'aux_servo'), (PID, 'aux_pid')]
-    created, trace = [], []
+    trace = []
     with preserve_layout(cli, info, snapshot, message=MOTOR_RESTORED):
         check_discovery(cli)
-        for type_, label in snapshot.temporary:
-            created.append((type_, cli('add', type_, label, 0)['instance']))
+        created = add_modules(cli, snapshot.temporary)
         bus, link, motor, encoder, servo, pid = (i for _, i in created)
         node = wiring(LINK, link)
         cli('set', f'{LINK}:{link}:1={wiring(BUS_SIM, bus)}', f'{LINK}:{link}:2=0', f'{LINK}:{link}:4=500',
@@ -147,11 +147,8 @@ def run_closed_loop(cli_path, endpoint, loop_rate=VDEV_LOOP_HZ):
     info, snapshot = preflight(cli)
     assert is_vdev(info)
     snapshot.temporary = [(BUS_SIM, 'closed_bus'), (LINK, 'closed_aux'), (AUX_PID, 'closed_pid')]
-    created = []
     with preserve_layout(cli, info, snapshot, message=MOTOR_RESTORED):
-        for type_, label in snapshot.temporary:
-            created.append((type_, cli('add', type_, label, 0)['instance']))
-        bus, node, pid = (i for _, i in created)
+        bus, node, pid = (i for _, i in add_modules(cli, snapshot.temporary))
         p = f'{AUX_PID}:{pid}'
         items = {i['name']: i['id'] for i in cli('items', AUX_PID)}
 

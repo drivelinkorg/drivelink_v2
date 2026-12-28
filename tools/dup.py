@@ -4,7 +4,7 @@
     python tools/dup.py gate                 exact and renamed copies; exit 1 on new, grown, changed or stale
     python tools/dup.py nightly | deep       adds near-miss (and semantic) copies; reports only
                                              (deep: each group's co-change count and priority score)
-    python tools/dup.py update [--init]      refresh the baseline (--init: record today's copies)
+    python tools/dup.py update               refresh the baseline after a known copy is edited or removed
     python tools/dup.py accept FILE:LINE --category C --reason TEXT [--measurement TEXT]
                                              [--issue URL --expires WHEN]
     python tools/dup.py issue LEVEL --current FILE [--run-url URL]
@@ -81,8 +81,8 @@ MODEL_ID = 'nomic-ai/CodeRankEmbed'
 MODEL_REVISION = '3c4b60807d71f79b43f3c4363786d9493691f8b1'
 MODEL_FILES = ('config.json', 'tokenizer.json', 'model.safetensors', '.verified')
 MODEL_MB = 548
-CATEGORIES = ('existing', 'per-mcu-hot-path', 'test-arrange', 'coincidental', 'independent-implementation',
-              'hardware-sequence', 'disproportionate-cost', 'temporary')
+CATEGORIES = ('per-mcu-hot-path', 'test-arrange', 'coincidental', 'independent-implementation', 'hardware-sequence',
+              'disproportionate-cost', 'temporary')
 # The fields each category needs besides `reason` (design §6).
 CATEGORY_FIELDS = {'per-mcu-hot-path': ('measurement',), 'temporary': ('issue', 'expires')}
 OPTIONAL_FIELDS = ('measurement', 'issue', 'expires')
@@ -765,9 +765,10 @@ def read_history(out):
 def field_problems(category, reason, extra):
     """What a group's category still needs (design §6), as messages."""
     if category not in CATEGORIES:
-        return [f'unknown category {category!r} (one of {", ".join(CATEGORIES)})']
+        return [(f'unknown category {category!r}' if category else 'needs a category') +
+                f' (one of {", ".join(CATEGORIES)})']
     problems = []
-    if category != 'existing' and not (reason or '').strip():
+    if not (reason or '').strip():
         problems.append(f'{category} needs a reason')
     for name in CATEGORY_FIELDS.get(category, ()):
         if not str(extra.get(name) or '').strip():
@@ -787,8 +788,8 @@ class Entry:
     keys: list            # the SARIF keys of its pairs, sorted
     kind: str
     tokens: int
-    category: str = 'existing'
-    reason: str = ''
+    category: str
+    reason: str
     extra: dict = dataclasses.field(default_factory=dict)   # measurement, issue, expires
 
     @property
@@ -805,13 +806,16 @@ def signature(group):
     return tuple(sorted(place.file for place in group.places)), tuple(sorted(key for key, _, _ in group.keys))
 
 
-def entry_of(group, category='existing', reason='', extra=None):
+def entry_of(group, category, reason, extra=None):
     files, keys = signature(group)
     return Entry(list(files), list(keys), group.kind, group.tokens, category, reason, dict(extra or {}))
 
 
-def load_baseline(paths):
-    """The baseline's entries, checked; [] when there is no baseline file."""
+def load_baseline(paths, reviews=True):
+    """The baseline's entries, checked; [] when there is no baseline file.
+
+    `reviews=False` leaves their categories unchecked: those of an older commit follow its own rules.
+    """
     if not paths.baseline.is_file():
         return []
     data = load_yaml(paths.baseline)
@@ -819,7 +823,7 @@ def load_baseline(paths):
     if not isinstance(data, dict) or data.get('version') != BASELINE_VERSION \
             or not isinstance(data.get('groups', []), list):
         raise DupError(f'{where}: expected version: {BASELINE_VERSION} and a groups list')
-    entries = []
+    entries, unreviewed = [], []
     for number, raw in enumerate(data.get('groups') or []):
         def bad(message, number=number):
             return DupError(f'{where}: groups[{number}]: {message}')
@@ -837,14 +841,17 @@ def load_baseline(paths):
             raise bad('needs two or more files, one per copy')
         if not (isinstance(keys, list) and keys and all(isinstance(key, str) and key for key in keys)):
             raise bad('needs the keys of its pairs, as strings')
-        category = raw.get('category', 'existing')
+        category = raw.get('category') or ''
         reason = raw.get('reason') or ''
         extra = {name: str(raw[name]) for name in OPTIONAL_FIELDS if name in raw}
-        problems = field_problems(category, reason, extra)
+        problems = field_problems(category, reason, extra) if reviews else []
         if problems:
-            raise bad('; '.join(problems))
+            unreviewed.append(f'groups[{number}]: {" ~ ".join(files)}: {"; ".join(problems)}')
         entries.append(Entry(sorted(normalize(file) for file in files), sorted(keys), raw['kind'], raw['tokens'],
                              category, reason, extra))
+    if unreviewed:
+        raise DupError(f'{where}: {len(unreviewed)} entries need a category and its fields (after a merge conflict: '
+                       'tools/dup/README.md)\n  ' + '\n  '.join(unreviewed))
     return entries
 
 
@@ -1027,7 +1034,7 @@ def scan_base(paths, program, rev=None):
     if kept_baseline.baseline.is_file() and (load_yaml(kept_baseline.baseline) or {}).get('version') != BASELINE_VERSION:
         entries = []   # the change that moves the baseline to this version
     else:
-        entries = load_baseline(kept_baseline)
+        entries = load_baseline(kept_baseline, reviews=False)
     diff = git_bytes(paths.root, '-c', 'core.quotepath=off', 'diff', '-U0', '-M', '--no-color', '--no-ext-diff',
                      '--src-prefix=a/', '--dst-prefix=b/', commit)
     if diff is None:
@@ -1265,10 +1272,7 @@ def keyed(entries):
 
 def reviewed_source(entries):
     """The one entry whose category and reason a joined group takes, or None when reviews differ."""
-    reviews = {entry.review: entry for entry in entries if entry.category != 'existing'}
-    if len(reviews) > 1:
-        return None
-    return next(iter(reviews.values()), entries[0])
+    return entries[0] if len({entry.review for entry in entries}) == 1 else None
 
 
 def same_files(group, entries, candidates):
@@ -1293,7 +1297,8 @@ def refreshed(entries, matches, stale, orphans=()):
         group = found.group
         if found.state not in ('changed', 'out of date', 'new') or found.state == 'new' and found.entries:
             continue
-        sources = [entries[e] for e in found.entries] + found.dropped
+        # The base commit's baseline can hold a category this one no longer has.
+        sources = [entries[e] for e in found.entries] + [e for e in found.dropped if e.category in CATEGORIES]
         if found.state == 'new' or not sources:
             owners = same_files(group, entries, lost)
             rivals = [other for other in unrecorded if signature(other.group)[0] == signature(group)[0]]
@@ -1317,7 +1322,7 @@ def refreshed(entries, matches, stale, orphans=()):
     left = {entry.signature for e, entry in enumerate(entries) if e in kept}
     for e, entry in enumerate(entries):
         doubtful = e in orphans or tuple(entry.files) in open_files or entry.signature in left
-        if e not in kept and e not in used and entry.category != 'existing' and doubtful:
+        if e not in kept and e not in used and doubtful:
             notes.append(f'dropped the {entry.category} entry of {" ~ ".join(dict.fromkeys(entry.files))}, which no '
                          f'copy matches: {json.dumps(entry.reason, ensure_ascii=False)}')
     return [entry for e, entry in enumerate(entries) if e in kept] + rebuilt, notes
@@ -1799,11 +1804,10 @@ def place_json(result, place):
 
 
 def gate_counts(result, counts=None):
-    """The gate's numbers: groups, baseline entries, `existing` entries, states, and the duplicated share."""
+    """The gate's numbers: groups, baseline entries, states, and the duplicated share."""
     totals = result.counts()
     gate = [found for found in result.matches if found.group.kind in GATE_KINDS]
     data = {'groups': len(gate), 'baseline': len(result.entries),
-            'existing': sum(1 for entry in result.entries if entry.category == 'existing'),
             'new': totals['new'], 'grown': totals['grown'], 'changed': totals['changed'], 'stale': totals['stale'],
             'out_of_date': totals['out of date'], 'orphans': len(result.orphans)}
     all_lines = sum((counts or {}).values())
@@ -1866,7 +1870,7 @@ def duplicated_lines(places):
 
 
 def render_summary(result, counts):
-    """The job summary: per component, groups, duplicated lines, existing entries and the change."""
+    """The job summary: per component, groups, duplicated lines and the change."""
     totals = result.counts()
     gate = [found for found in result.matches if found.group.kind in GATE_KINDS]
     lines = [f'### Duplication ({result.level})', '']
@@ -1885,7 +1889,7 @@ def render_summary(result, counts):
     rows = {}
 
     def row(name):
-        return rows.setdefault(name, {'groups': 0, 'places': [], 'existing': 0, 'change': {}})
+        return rows.setdefault(name, {'groups': 0, 'places': [], 'change': {}})
 
     for found in gate:
         names = group_components(result, found.group)
@@ -1905,10 +1909,6 @@ def render_summary(result, counts):
         names = sorted({result.components.of(file) for file in files})
         return names + [CROSS] if len(names) > 1 else names
 
-    for entry in result.entries:
-        if entry.category == 'existing':
-            for name in names_of(entry.files):
-                row(name)['existing'] += 1
     for item in result.stale:
         for name in names_of(result.entries[item.entry].files):
             change = row(name)['change']
@@ -1920,8 +1920,8 @@ def render_summary(result, counts):
         except DupError:
             continue
         per_component[name] = per_component.get(name, 0) + number
-    lines += ['', '| Component | Copy groups | Duplicated lines | `existing` | Change against the baseline |',
-              '|---|---:|---:|---:|---|']
+    lines += ['', '| Component | Copy groups | Duplicated lines | Change against the baseline |',
+              '|---|---:|---:|---|']
     order = sorted(rows, key=lambda name: (name != CROSS, -rows[name]['groups'], name))
     for name in order:
         item = rows[name]
@@ -1929,7 +1929,7 @@ def render_summary(result, counts):
         total = per_component.get(name)
         share = f'{dup_lines} ({100 * dup_lines / total:.1f}%)' if total else (str(dup_lines) if dup_lines else '')
         change = ', '.join(f'{number} {state}' for state, number in sorted(item['change'].items())) or 'none'
-        lines.append(f'| {name} | {item["groups"]} | {share} | {item["existing"] or ""} | {change} |')
+        lines.append(f'| {name} | {item["groups"]} | {share} | {change} |')
     if result.level != 'gate':
         lines += reported_table(result)
         for entry in expired(result.entries):
@@ -2020,7 +2020,7 @@ ISSUE_TOP = 10
 STATE_RE = re.compile(r'<!-- dup:state (\{.*?\}) -->')
 # The gate's counts a comment reports on; the share changes too often to be news. On main, compared with
 # itself, a copy that two merged changes left without its entry is out of date.
-STATE_COUNTS = ('groups', 'baseline', 'existing', 'new', 'grown', 'changed', 'stale', 'out_of_date', 'orphans')
+STATE_COUNTS = ('groups', 'baseline', 'new', 'grown', 'changed', 'stale', 'out_of_date', 'orphans')
 ISSUE_INTRO = ('Duplication reports from `.github/workflows/dup.yml` '
                '([design §8](../blob/main/plans/code_duplication/design.md#8-scheduled-runs-d-11-d-26-d-27-d-28)). '
                'Each level\'s run on `main` rewrites its own section. A comment is added only when the gate\'s '
@@ -2068,10 +2068,9 @@ def expired_text(entry):
 
 def gate_text(gate):
     share = f', {gate["percentage"]:.1f}% of scanned lines' if 'percentage' in gate else ''
-    return (f'Gate: {gate["groups"]} copy groups{share}; {gate["baseline"]} baseline entries, {gate["existing"]} '
-            f'still `existing`; {gate["new"]} new, {gate["grown"]} grown, {gate["changed"]} '
-            f'changed, {gate["stale"]} stale, {gate["out_of_date"]} out of date; {gate["orphans"]} entries without a '
-            'copy.')
+    return (f'Gate: {gate["groups"]} copy groups{share}; {gate["baseline"]} baseline entries; '
+            f'{gate["new"]} new, {gate["grown"]} grown, {gate["changed"]} changed, {gate["stale"]} stale, '
+            f'{gate["out_of_date"]} out of date; {gate["orphans"]} entries without a copy.')
 
 
 def component_table(groups, kinds):
@@ -2250,8 +2249,6 @@ def parse_place(text, root):
 
 def accept(paths, result, where, category, reason, extra):
     """The baseline with the failing group at `where` recorded under `category`."""
-    if category == 'existing':
-        raise DupError('accept refuses existing: give the copy a real category (tools/dup/README.md)')
     extra = {name: value for name, value in extra.items() if value}
     problems = field_problems(category, reason, extra)
     if problems:
@@ -2305,7 +2302,6 @@ def main(argv=None, out=None):
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('command', choices=('gate', 'nightly', 'deep', 'update', 'accept', 'issue', 'mcp', 'jscpd'))
     parser.add_argument('where', nargs='?', help='accept: FILE:LINE of the copy; issue: the level')
-    parser.add_argument('--init', action='store_true', help="update: record today's copies as existing")
     parser.add_argument('--category', choices=CATEGORIES)
     parser.add_argument('--reason', default='')
     parser.add_argument('--measurement', default='')
@@ -2330,18 +2326,12 @@ def main(argv=None, out=None):
             return 0
         if args.command == 'accept' and (not args.where or not args.category):
             raise DupError('accept needs FILE:LINE and --category')
-        if args.command == 'update' and args.init and paths.baseline.exists():
-            raise DupError(f'{paths.baseline} exists; update --init records only the first baseline')
         level = args.command if args.command in LEVEL_ARGS else 'gate'
         result = scan(paths, level, jscpd_program(args.jscpd), args.base)
         if args.command == 'update':
-            if args.init:
-                entries = [entry_of(found.group) for found in result.matches if found.group.kind in GATE_KINDS]
-                notes = []
-            else:
-                if not result.based and result.failed:   # it would drop the entries of edited copies
-                    raise DupError(NO_BASE)
-                entries, notes = refreshed(result.entries, result.matches, result.stale, result.orphans)
+            if not result.based and result.failed:   # it would drop the entries of edited copies
+                raise DupError(NO_BASE)
+            entries, notes = refreshed(result.entries, result.matches, result.stale, result.orphans)
             save_baseline(paths, entries)
             for note in notes:
                 print(f'note: {note}', file=out)

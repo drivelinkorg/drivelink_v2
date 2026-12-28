@@ -5,7 +5,7 @@ Each line: places (file:lines, * = a new place of a known copy) ~ ..., kind, tok
   fw/core/a.cpp:50-70 ~ fw/drv/g.cpp:20-41  similar 90t ~0.91 gap  reported
 
 ## cross-component: fw/core ~ fw/drv ~ host/gui
-  fw/core/c.cpp:1-10 ~ fw/drv/d.cpp:5-14 ~ host/gui/e.qml:7-16  renamed 95t  grown [existing]
+  fw/core/c.cpp:1-10 ~ fw/drv/d.cpp:5-14 ~ host/gui/e.qml:7-16  renamed 95t  grown [coincidental]
 
 ## cross-component: fw/core ~ host/gui
   fw/core/b.cpp:40-60 ~ host/gui/e.qml:30-55  semantic 140t ~0.72  reported
@@ -14,10 +14,10 @@ Each line: places (file:lines, * = a new place of a known copy) ~ ..., kind, tok
   fw/core/a.cpp:10-20 ~ fw/core/b.cpp:30-40  exact 80t  known [coincidental]
 
 ## fw/drv
-  fw/drv/g.cpp:5-11 ~ fw/drv/h.cpp:5-11  exact 55t  changed [existing]
+  fw/drv/g.cpp:5-11 ~ fw/drv/h.cpp:5-11  exact 55t  changed [coincidental]
 
 ## tools
   tools/p.py:1-9 ~ tools/q.py:1-9  exact 60t  new
 
 ## stale baseline places (run python tools/dup.py update)
-  tools/w.py:40-48 ~ tools/x.py:2-10  renamed 52t  stale [existing]
+  tools/w.py:40-48 ~ tools/x.py:2-10  renamed 52t  stale [coincidental]

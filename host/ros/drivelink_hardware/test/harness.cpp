@@ -139,13 +139,7 @@ class Child
     // True when the child exited within the timeout.
     bool waitExit(std::chrono::milliseconds timeout)
     {
-        const auto deadline = Clock::now() + timeout;
-        for (;;)
-        {
-            if (pollExit()) { return true; }
-            if (Clock::now() >= deadline) { return false; }
-            std::this_thread::sleep_for(10ms);
-        }
+        return waitFor([this] { return pollExit(); }, timeout);
     }
 
     bool alive() { return !pollExit(); }
@@ -324,6 +318,20 @@ struct Harness::Impl
         if (vdev) { text += vdev->diag(); }
         if (agent) { text += agent->diag(); }
         return text;
+    }
+
+    // Runs `step` on a client of the GUI's session; a failure throws HarnessError naming `what`.
+    template <class F> auto withClient(Harness &harness, const std::string &what, F step)
+    {
+        try
+        {
+            drivelink::Client client(harness.gui());
+            return step(client);
+        }
+        catch (const std::exception &e)
+        {
+            fail(what, e.what());
+        }
     }
 
     [[noreturn]] void fail(const std::string &step, const std::string &detail)
@@ -520,23 +528,21 @@ struct Harness::Impl
             }
             else
             {
-                const auto &act_items = look.items.at(act_t);
-                const auto &fb_items = look.items.at(fb_t);
-                for (const int act : {left_act, right_act})
-                {
-                    set.push_back(ref(act_t, act, item(act_items, "node")) + "=" + node_ref);
-                    set.push_back(ref(act_t, act, item(act_items, "pwm_pin")) + "=" + std::to_string(pin++));
-                    set.push_back(ref(act_t, act, item(act_items, "dir_pin")) + "=" + std::to_string(pin++));
-                    set.push_back(ref(act_t, act, item(act_items, "unit")) + "=" + std::to_string(unit++));
-                }
-                unit = 0;
-                for (const int fb : {left_fb, right_fb})
-                {
-                    set.push_back(ref(fb_t, fb, item(fb_items, "node")) + "=" + node_ref);
-                    set.push_back(ref(fb_t, fb, item(fb_items, "pin_a")) + "=" + std::to_string(pin++));
-                    set.push_back(ref(fb_t, fb, item(fb_items, "pin_b")) + "=" + std::to_string(pin++));
-                    set.push_back(ref(fb_t, fb, item(fb_items, "unit")) + "=" + std::to_string(unit++));
-                }
+                const auto place = [&](int type, std::array<int, 2> instances, std::array<const char *, 2> pins) {
+                    const auto &items = look.items.at(type);
+                    unit = 0;
+                    for (const int instance : instances)
+                    {
+                        set.push_back(ref(type, instance, item(items, "node")) + "=" + node_ref);
+                        for (const auto *name : pins)
+                        {
+                            set.push_back(ref(type, instance, item(items, name)) + "=" + std::to_string(pin++));
+                        }
+                        set.push_back(ref(type, instance, item(items, "unit")) + "=" + std::to_string(unit++));
+                    }
+                };
+                place(act_t, {left_act, right_act}, {"pwm_pin", "dir_pin"});
+                place(fb_t, {left_fb, right_fb}, {"pin_a", "pin_b"});
             }
         }
         else
@@ -821,6 +827,16 @@ FoundItem findItem(drivelink::Client &client, const std::string &label, const st
     throw std::runtime_error("the device has no instance labelled '" + label + "'");
 }
 
+FoundItem findEnum(drivelink::Client &client, const std::string &label, const std::string &item)
+{
+    FoundItem found = findItem(client, label, item);
+    if (found.descriptor.value_type != drivelink::ValueType::Enum)
+    {
+        throw std::runtime_error("'" + item + "' is not an Enum param");
+    }
+    return found;
+}
+
 uint32_t readBits(drivelink::Client &client, const FoundItem &found)
 {
     const auto result = client.get(std::span<const drivelink::Ref>(&found.ref, 1));
@@ -880,10 +896,7 @@ Harness::ArmStatus Harness::waitArm(bool armed, std::chrono::milliseconds timeou
 
 double Harness::param(const std::string &label, const std::string &item)
 {
-    auto &m = *m_impl;
-    try
-    {
-        drivelink::Client client(gui());
+    return m_impl->withClient(*this, "param " + label + "." + item, [&](drivelink::Client &client) {
         const FoundItem found = findItem(client, label, item);
         const uint32_t bits = readBits(client, found);
         switch (found.descriptor.value_type)
@@ -892,48 +905,26 @@ double Harness::param(const std::string &label, const std::string &item)
         case drivelink::ValueType::I32: return double(int32_t(bits));
         default: return double(bits);
         }
-    }
-    catch (const std::exception &e)
-    {
-        m.fail("param " + label + "." + item, e.what());
-    }
+    });
 }
 
 std::string Harness::enumParam(const std::string &label, const std::string &item)
 {
-    auto &m = *m_impl;
-    try
-    {
-        drivelink::Client client(gui());
-        const FoundItem found = findItem(client, label, item);
-        if (found.descriptor.value_type != drivelink::ValueType::Enum)
-        {
-            throw std::runtime_error("'" + item + "' is not an Enum param");
-        }
+    return m_impl->withClient(*this, "enumParam " + label + "." + item, [&](drivelink::Client &client) {
+        const FoundItem found = findEnum(client, label, item);
         const uint32_t bits = readBits(client, found);
         for (const auto &entry : client.enums(found.type, found.ref.item))
         {
             if (entry.value == bits) { return entry.name; }
         }
         throw std::runtime_error("the value " + std::to_string(bits) + " has no entry name");
-    }
-    catch (const std::exception &e)
-    {
-        m.fail("enumParam " + label + "." + item, e.what());
-    }
+    });
 }
 
 void Harness::setEnumParam(const std::string &label, const std::string &item, const std::string &entry)
 {
-    auto &m = *m_impl;
-    try
-    {
-        drivelink::Client client(gui());
-        const FoundItem found = findItem(client, label, item);
-        if (found.descriptor.value_type != drivelink::ValueType::Enum)
-        {
-            throw std::runtime_error("'" + item + "' is not an Enum param");
-        }
+    m_impl->withClient(*this, "setEnumParam " + label + "." + item, [&](drivelink::Client &client) {
+        const FoundItem found = findEnum(client, label, item);
         std::optional<uint32_t> value;
         for (const auto &e : client.enums(found.type, found.ref.item))
         {
@@ -946,54 +937,24 @@ void Harness::setEnumParam(const std::string &label, const std::string &item, co
         {
             throw std::runtime_error("SET was refused (result " + std::to_string(int(result.result)) + ")");
         }
-    }
-    catch (const std::exception &e)
-    {
-        m.fail("setEnumParam " + label + "." + item, e.what());
-    }
+    });
 }
 
 void Harness::action(const std::string &label, const std::string &item, std::array<uint32_t, 4> args)
 {
-    auto &m = *m_impl;
-    try
-    {
-        drivelink::Client client(gui());
-        const FoundItem found = findItem(client, label, item);
-        client.action(found.ref, args);
-    }
-    catch (const std::exception &e)
-    {
-        m.fail("action " + label + "." + item, e.what());
-    }
+    m_impl->withClient(*this, "action " + label + "." + item, [&](drivelink::Client &client) {
+        client.action(findItem(client, label, item).ref, args);
+    });
 }
 
 void Harness::disarm()
 {
-    auto &m = *m_impl;
-    try
-    {
-        drivelink::Client client(gui());
-        client.disarm();
-    }
-    catch (const std::exception &e)
-    {
-        m.fail("disarm", e.what());
-    }
+    m_impl->withClient(*this, "disarm", [](drivelink::Client &client) { client.disarm(); });
 }
 
 void Harness::acknowledgeFault()
 {
-    auto &m = *m_impl;
-    try
-    {
-        drivelink::Client client(gui());
-        client.acknowledgeFault();
-    }
-    catch (const std::exception &e)
-    {
-        m.fail("acknowledgeFault", e.what());
-    }
+    m_impl->withClient(*this, "acknowledgeFault", [](drivelink::Client &client) { client.acknowledgeFault(); });
 }
 
 void Harness::closeGui() { m_impl->closeGui(); }

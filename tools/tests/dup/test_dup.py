@@ -43,9 +43,10 @@ class Folder(unittest.TestCase):
         return dup.evaluate(self.paths, level, pairs, entries or [], self.components, base=self.base)
 
     def init(self, pairs=None):
-        """The baseline update --init would write, read back."""
+        """A baseline that accepts today's copies, read back."""
         result = self.evaluate(canned_pairs() if pairs is None else pairs)
-        entries = [dup.entry_of(found.group) for found in result.matches if found.group.kind in dup.GATE_KINDS]
+        entries = [dup.entry_of(found.group, 'coincidental', 'two modules') for found in result.matches
+                   if found.group.kind in dup.GATE_KINDS]
         dup.save_baseline(self.paths, entries)
         return dup.load_baseline(self.paths)
 
@@ -270,13 +271,21 @@ class MatchTest(MatchBase):
         pairs = self.pairs + [dup.Pair('exact', 60, P('fw/core/a.cpp', 10, 20), P('tools/w.py', 40, 48), '7777')]
         return pairs, entries, self.evaluate(pairs, entries)
 
-    def test_a_joined_group_keeps_the_only_review(self):
-        # #459: the first entry's `existing` used to replace the reviewed one.
-        pairs, entries, result = self.joined(('existing', ''), ('coincidental', 'two parsers'))
+    def test_a_joined_group_keeps_the_review_its_entries_share(self):
+        pairs, entries, result = self.joined(('coincidental', 'two parsers'), ('coincidental', 'two parsers'))
         refreshed, _ = self.update(result, entries)
         entry = self.entry(refreshed, 'fw/core/a.cpp', 'fw/core/b.cpp', 'tools/w.py', 'tools/x.py')
         self.assertEqual((entry.category, entry.reason), ('coincidental', 'two parsers'))
         self.assertFalse(self.evaluate(pairs, refreshed).failed)
+
+    def test_an_entry_taken_out_is_not_restored_under_a_category_that_is_gone(self):
+        mine = [entry for entry in self.entries if 'tools/w.py' not in entry.files]
+        for category, restored in (('coincidental', 1), ('existing', 0)):
+            with self.subTest(category=category):
+                self.base = self.commit(self.pairs, [dataclasses.replace(entry, category=category)
+                                                     for entry in self.entries])
+                refreshed, _ = self.update(self.evaluate(self.pairs, mine), mine)
+                self.assertEqual(len(refreshed), len(mine) + restored)
 
     def test_a_joined_group_with_two_reviews_waits_for_accept(self):
         pairs, entries, result = self.joined(('coincidental', 'two drivers'), ('coincidental', 'two parsers'))
@@ -472,7 +481,7 @@ class AcceptTest(MatchBase):
 
     def test_refusals(self):
         for where, category, reason, extra, message in (
-                ('tools/q.py:4', 'existing', '', {}, 'refuses existing'),
+                ('tools/q.py:4', 'existing', '', {}, "unknown category 'existing'"),
                 ('tools/q.py:4', 'coincidental', '', {}, 'needs a reason'),
                 ('tools/q.py:4', 'temporary', 'soon', {'issue': 'https://x.test/2'}, 'needs expires'),
                 ('tools/q.py:4', 'per-mcu-hot-path', 'fast', {}, 'needs measurement'),
@@ -495,15 +504,16 @@ class BaselineFileTest(Folder):
                          ['fw/core/a.cpp', 'fw/core/c.cpp', 'fw/drv/g.cpp', 'tools/w.py'])
 
     def test_the_category_field_rules(self):
-        cases = (('existing', '', {}, []),
-                 ('coincidental', 'why', {}, []),
+        one_of = ' (one of ' + ', '.join(dup.CATEGORIES) + ')'
+        cases = (('coincidental', 'why', {}, []),
                  ('coincidental', '', {}, ['coincidental needs a reason']),
                  ('per-mcu-hot-path', 'why', {'measurement': '2.1 us vs 3.4 us per call'}, []),
                  ('per-mcu-hot-path', 'why', {}, ['per-mcu-hot-path needs measurement']),
                  ('temporary', 'why', {'issue': 'https://x.test/1', 'expires': 'when X2 merges'}, []),
                  ('temporary', 'why', {'issue': 'x.test/1', 'expires': '2027-01-01'}, ['issue must be the tracking issue URL (https://...)']),
-                 ('existing', '', {'issue': 'https://x.test/1'}, ['existing takes no issue']),
-                 ('nice', 'why', {}, ["unknown category 'nice' (one of " + ', '.join(dup.CATEGORIES) + ')']))
+                 ('coincidental', 'why', {'issue': 'https://x.test/1'}, ['coincidental takes no issue']),
+                 ('nice', 'why', {}, ["unknown category 'nice'" + one_of]),
+                 ('', 'why', {}, ['needs a category' + one_of]))
         for category, reason, extra, problems in cases:
             with self.subTest(category=category, extra=extra):
                 self.assertEqual(dup.field_problems(category, reason, extra), problems)
@@ -511,8 +521,11 @@ class BaselineFileTest(Folder):
     def test_bad_files_name_the_group(self):
         self.init()
         good = (self.dir / dup.BASELINE).read_text(encoding='utf-8')
-        for old, new, message in (('category: existing\n    reason: ""', 'category: coincidental\n    reason: ""',
-                                   r'groups\[0\]: coincidental needs a reason'),
+        named = r'groups\[0\]: fw/core/a\.cpp ~ fw/core/b\.cpp: '
+        for old, new, message in (('reason: "two modules"', 'reason: ""', named + 'coincidental needs a reason'),
+                                  ('category: coincidental', 'category: existing',
+                                   named + "unknown category 'existing'"),
+                                  ('    category: coincidental\n', '', named + 'needs a category'),
                                   ('- "1111aaaa1111aaaa"', '- 1111', r'groups\[0\]: needs the keys'),
                                   ('kind: exact', 'kind: similar', 'kind must be'),
                                   ('version: 2', 'version: 1', 'expected version: 2'),
@@ -521,6 +534,15 @@ class BaselineFileTest(Folder):
                 (self.dir / dup.BASELINE).write_text(good.replace(old, new, 1), encoding='utf-8')
                 with self.assertRaisesRegex(dup.DupError, message):
                     dup.load_baseline(self.paths)
+
+    def test_a_base_commits_categories_are_not_checked(self):
+        self.init()
+        path = self.dir / dup.BASELINE
+        path.write_text(path.read_text(encoding='utf-8').replace('category: coincidental\n    reason: "two modules"',
+                                                                 'category: existing\n    reason: ""', 1),
+                        encoding='utf-8')
+        entries = dup.load_baseline(self.paths, reviews=False)
+        self.assertEqual([entry.category for entry in entries], ['existing'] + ['coincidental'] * 3)
 
     def test_no_file_is_an_empty_baseline(self):
         self.assertEqual(dup.load_baseline(self.paths), [])
@@ -561,26 +583,32 @@ class CommandTest(Folder):
             code = dup.main([*argv, '--jscpd', 'jscpd'], out=out)
         return code, out.getvalue() + err.getvalue()
 
-    def test_gate_fails_without_a_baseline_and_passes_after_init(self):
+    def test_gate_fails_without_a_baseline_and_passes_with_one(self):
         code, text = self.run_main('gate')
         self.assertEqual(code, 1)
         self.assertIn('4 new', text)
-        code, text = self.run_main('update', '--init')
-        self.assertEqual(code, 0, text)
+        self.init()
         code, text = self.run_main('gate')
         self.assertEqual(code, 0, text)
         self.assertIn('4 known', text)
 
-    def test_init_refuses_an_existing_baseline(self):
-        self.run_main('update', '--init')
-        before = (self.dir / dup.BASELINE).read_text(encoding='utf-8')
-        code, text = self.run_main('update', '--init')
-        self.assertEqual(code, 2)
-        self.assertIn('update --init records only the first baseline', text)
-        self.assertEqual((self.dir / dup.BASELINE).read_text(encoding='utf-8'), before)
+    def test_every_command_refuses_an_entry_without_a_real_category(self):
+        self.init()
+        path = self.dir / dup.BASELINE
+        path.write_text(path.read_text(encoding='utf-8').replace('category: coincidental', 'category: existing', 2),
+                        encoding='utf-8')
+        before = path.read_text(encoding='utf-8')
+        self.assertEqual(before.count('category: existing'), 2)
+        for command in ('gate', 'update'):
+            with self.subTest(command=command):
+                code, text = self.run_main(command)
+                self.assertEqual(code, 2)
+                self.assertIn("groups[0]: fw/core/a.cpp ~ fw/core/b.cpp: unknown category 'existing'", text)
+                self.assertIn('groups[1]: fw/core/c.cpp ~ ', text)   # all of them in one run
+        self.assertEqual(path.read_text(encoding='utf-8'), before)
 
     def test_update_without_a_base_commit_drops_nothing(self):
-        self.run_main('update', '--init')
+        self.init()
         path = self.dir / dup.BASELINE
         text = path.read_text(encoding='utf-8').replace('4444dddd4444dddd', '9999ffff9999ffff')   # an edited copy
         path.write_text(text, encoding='utf-8')
