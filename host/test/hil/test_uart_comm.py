@@ -38,7 +38,7 @@ def flush_between_tests(proto: UartCommProto) -> Generator[None, None, None]:
 
 
 def _wrap_uart_comm_test(target_fn):
-    @pytest.mark.hil(needs=('bare',), image='hil-app', targets=('bench',), checklist=('HIL-UART-APP',))
+    @pytest.mark.hil(needs=('bare', 'uart-app'), image='hil-app', targets=('bench',), checklist=('HIL-UART-APP',))
     def _wrapped(proto: UartCommProto) -> None:
         target_fn(proto)
 

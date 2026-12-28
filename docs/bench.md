@@ -533,7 +533,8 @@ owns the self-hosted workflow and service setup.
 - `firmware/test/uart_comm/smoke_core_firmware.py`: the core with mock
   instances, which it removes again. `--safe-mode` needs a
   `CONFIG_CORE_BENCH_CRASH=y` build; flash the normal firmware again
-  afterwards.
+  afterwards. It expects the S3 devkit; for another board pass `--baud` and
+  `--identity`, as the HIL cases do from the board adapter.
 - `firmware/test/uart_comm/smoke_h723_cdc.py --port COMn --uid <uid>`: the
   H723's CDC identity and 100 pings, under the H723 lock. `--reconnect`
   repeats it across a host-side bus reset.

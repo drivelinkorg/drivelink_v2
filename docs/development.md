@@ -892,6 +892,7 @@ Verify the selected board's identity, ports and unloaded wiring before starting.
     python tools/hil.py review RUN
     python tools/hil.py log RUN
     python tools/hil.py reruns
+    python tools/hil.py ledger            # shared cases a main lacks (host/test/hil/README.md)
 
 | Suite | On the S3 |
 |---|---|

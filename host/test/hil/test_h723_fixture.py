@@ -95,7 +95,6 @@ def _board(bench, fixture) -> checks.Board:
     needs=('bare', 'fixture'),
     image='normal',
     targets=('bench',),
-    boards=('h723',),
     checklist=('M10B-PICO',),
 )
 def test_h723_fixture_self_qualification(fixture, evidence):
@@ -110,7 +109,6 @@ def test_h723_fixture_self_qualification(fixture, evidence):
     needs=('bare', 'fixture'),
     image='normal',
     targets=('bench',),
-    boards=('h723',),
     checklist=('M10B-PWM',),
 )
 def test_h723_fixture_pwm(device, fixture, bench, evidence):
@@ -125,7 +123,6 @@ def test_h723_fixture_pwm(device, fixture, bench, evidence):
     needs=('bare', 'fixture'),
     image='normal',
     targets=('bench',),
-    boards=('h723',),
     checklist=('M10B-SERVO',),
 )
 def test_h723_fixture_servo(device, fixture, bench, evidence):
@@ -133,10 +130,9 @@ def test_h723_fixture_servo(device, fixture, bench, evidence):
 
 
 @pytest.mark.hil(
-    needs=('bare', 'fixture'),
+    needs=('bare', 'fixture', 'shared-timers'),
     image='normal',
     targets=('bench',),
-    boards=('h723',),
     checklist=('M10B-SHARED-FORCE',),
 )
 def test_h723_fixture_shared_timer(device, fixture, bench, evidence):
@@ -252,7 +248,6 @@ def test_h723_fixture_shared_timer(device, fixture, bench, evidence):
     needs=('bare', 'fixture'),
     image='normal',
     targets=('bench',),
-    boards=('h723',),
     checklist=('M10B-REVERSAL',),
 )
 def test_h723_fixture_reversal(device, fixture, bench, evidence):
@@ -264,7 +259,6 @@ def test_h723_fixture_reversal(device, fixture, bench, evidence):
     needs=('bare', 'fixture'),
     image='normal',
     targets=('bench',),
-    boards=('h723',),
     checklist=('M10B-DISARM',),
 )
 def test_h723_fixture_disarm(device, fixture, bench, evidence):
@@ -276,7 +270,6 @@ def test_h723_fixture_disarm(device, fixture, bench, evidence):
     needs=('bare', 'fixture'),
     image='normal',
     targets=('bench',),
-    boards=('h723',),
     checklist=('M10B-WATCHDOG',),
 )
 def test_h723_fixture_watchdog(device, fixture, bench, evidence):
@@ -298,7 +291,6 @@ def test_h723_fixture_watchdog(device, fixture, bench, evidence):
     needs=('bare', 'fixture'),
     image='normal',
     targets=('bench',),
-    boards=('h723',),
     checklist=('M10B-ENCODER',),
 )
 def test_h723_fixture_encoder(device, fixture, bench, evidence):
@@ -374,7 +366,6 @@ def test_h723_fixture_encoder(device, fixture, bench, evidence):
     needs=('bare', 'fixture'),
     image='normal',
     targets=('bench',),
-    boards=('h723',),
     checklist=('M10B-CROSS-CLOCK',),
 )
 def test_h723_fixture_cross_clock(device, fixture, bench, evidence):

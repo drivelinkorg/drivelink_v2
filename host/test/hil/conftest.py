@@ -22,7 +22,6 @@ from bench import (
     Device,
     Inventory,
     Vdev,
-    as_endpoint,
     capture as capture_console,
     load_inventory,
     preflight,
@@ -32,8 +31,10 @@ from bench import (
     write_json,
 )
 
+from bench.boards import ADAPTERS, CAPABILITIES, DEFAULT_KIND, Board, adapter, exclusion
 from bench.fixture import Capability, ClockReading, FixtureClient, FixtureHello
-from bench.cli import CdcDevice
+from bench.inventory import KNOWN_TAGS
+from bench.ledger import load_ledger
 from bench.lock import (
     BenchLockError as _FixtureLockError,
     board_lock_path,
@@ -52,7 +53,7 @@ VALID_TARGETS = ('vdev', 'bench')
 # the HIL runner passes the one it built.
 VALID_FIRMWARE = ('generic', 'r8-xip', 'r2-xip')
 VDEV_KEY = pytest.StashKey[Vdev]()  # on the module whose `vdev` fixture runs
-_HIL_KWARGS = frozenset({'needs', 'image', 'drives', 'checklist', 'targets', 'pool', 'boards'})
+_HIL_KWARGS = frozenset({'needs', 'image', 'drives', 'checklist', 'targets', 'pool'})
 
 
 @dataclass
@@ -72,6 +73,15 @@ class BenchContext:
     ota_candidate: str | None
     confirm_pins: bool
     allow_powered: bool
+
+    @property
+    def board(self) -> Board | None:
+        """The adapter of the main board; None on vdev."""
+        return adapter(self.inventory.main.kind) if self.inventory else None
+
+    def pool(self, name: str) -> tuple[int, ...]:
+        """The pins of a pool of the board that the inventory declares unconnected."""
+        return self.inventory.pool_pins(self.board.pools[name])
 
 
 @dataclass
@@ -231,6 +241,10 @@ def pytest_configure(config: pytest.Config) -> None:
                 'inventory declares driver_supply=true or motor=true; pass --allow-powered at an interactive terminal'
             )
         config._hil_inventory = inventory
+        try:
+            adapter(inventory.main.kind)
+        except ValueError as exc:
+            raise pytest.UsageError(str(exc)) from exc
         if config.getoption('--lock-held'):
             try:
                 kind = inventory.main.kind
@@ -245,7 +259,7 @@ def pytest_configure(config: pytest.Config) -> None:
                     raise ValueError('runner requires a recovery snapshot and active image identity')
                 record = read_json(recovery_path(path, kind))
                 if (record['inventory_sha'] != inventory.sha256 or record['slot'] != config.getoption('--image-slot')
-                        or record.get('kind', 'esp32s3') != kind
+                        or record.get('kind', DEFAULT_KIND) != kind
                         or record.get('board', 'main') != inventory.main.name
                         or record['device_id'] != inventory.main.device_id
                         or Path(record['run']) / 'snapshot.json' != Path(config.getoption('--run-snapshot'))):
@@ -259,6 +273,7 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     active_image = config.getoption('--image')
     confirm_pins = config.getoption('--confirm-pins')
     inventory: Inventory | None = config._hil_inventory
+    ledger = load_ledger()
 
     for item in items:
         item_path = Path(str(item.path)).resolve()
@@ -274,7 +289,13 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
         if unknown:
             raise pytest.UsageError(f'{item.nodeid}: unknown @pytest.mark.hil argument(s): {", ".join(sorted(unknown))}')
 
-        needs = _as_str_tuple(marker.kwargs.get('needs', ('bare',)), 'needs', item.nodeid)
+        wanted = _as_str_tuple(marker.kwargs.get('needs', ('bare',)), 'needs', item.nodeid)
+        strange = [name for name in wanted if name not in KNOWN_TAGS and name not in CAPABILITIES]
+        if strange:
+            raise pytest.UsageError(f'{item.nodeid}: @pytest.mark.hil needs names no equipment tag or board '
+                                    f'capability: {", ".join(strange)}')
+        needs = tuple(name for name in wanted if name in KNOWN_TAGS) or ('bare',)
+        capabilities = tuple(name for name in wanted if name in CAPABILITIES)
         image = marker.kwargs.get('image', 'normal')
         if not isinstance(image, str) or image not in VALID_IMAGES:
             raise pytest.UsageError(f'{item.nodeid}: invalid @pytest.mark.hil image={image!r}')
@@ -283,33 +304,34 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
         targets = _as_str_tuple(marker.kwargs.get('targets', ('vdev', 'bench')), 'targets', item.nodeid)
         if not targets or not set(targets) <= set(VALID_TARGETS):
             raise pytest.UsageError(f'{item.nodeid}: invalid @pytest.mark.hil targets={targets!r}')
-        boards = _as_str_tuple(marker.kwargs.get('boards', ('esp32s3',)), 'boards', item.nodeid)
-        if not boards or not set(boards) <= {'esp32s3', 'h723'}:
-            raise pytest.UsageError(f'{item.nodeid}: invalid @pytest.mark.hil boards={boards!r}')
-        # The H723 is tested bare: M9c recovery adds the fixture's NRST and LED read, M10a bare
-        # cases drive declared-unconnected roles (multi_controller/D-159), and M10b fixture cases measure
-        # `[boards.h723.harness.fixture_roles]` through the RP2350 Fixture Protocol v4.
-        if 'h723' in boards and (image != 'normal' or needs not in (('bare',), ('bare', 'fixture'))
-                                 or (drives and needs != ('bare',)) or marker.kwargs.get('pool')):
-            raise pytest.UsageError(f'{item.nodeid}: H723 HIL requires a normal image and bare testing')
 
         pool = marker.kwargs.get('pool')
         if pool is not None and (
                 not isinstance(pool, tuple) or len(pool) != 2 or type(pool[0]) is not int
-                or not isinstance(pool[1], tuple) or not 0 < pool[0] <= len(pool[1])
-                or any(type(pin) is not int or not 0 <= pin <= 48 for pin in pool[1])
-                or len(pool[1]) != len(set(pool[1]))):
-            raise pytest.UsageError(f'{item.nodeid}: invalid @pytest.mark.hil pool={pool!r}')
-        item._hil_metadata = dict(nodeid=item.nodeid, needs=needs, image=image, drives=drives,
-                                  checklist=checklist, targets=targets, pool=pool, boards=boards)
+                or not isinstance(pool[1], str) or pool[0] <= 0):
+            raise pytest.UsageError(f'{item.nodeid}: invalid @pytest.mark.hil pool={pool!r}; '
+                                    'expected (number of pins, pool name)')
+        metadata = dict(nodeid=item.nodeid, needs=needs, capabilities=capabilities, image=image, drives=drives,
+                        checklist=checklist, targets=targets, pool=pool,
+                        skipped=item.get_closest_marker('skip') is not None)
+        metadata['boards'] = tuple(kind for kind, board in ADAPTERS.items()
+                                   if 'bench' in targets and exclusion(board, metadata, ledger) is None)
+        for kind in metadata['boards']:
+            if pool and len(ADAPTERS[kind].pools.get(pool[1], ())) < pool[0]:
+                raise pytest.UsageError(f'{item.nodeid}: {kind} has no pool {pool!r}')
+            if drives and needs != ('bare',) and ADAPTERS[kind].drives_only_bare:
+                raise pytest.UsageError(f'{item.nodeid}: a case that drives pins of the {kind} may need no equipment')
+        item._hil_metadata = metadata
 
         if target not in targets:
             item.add_marker(pytest.mark.skip(reason=f'target={target} (only for {", ".join(targets)})'))
             continue
 
         if target == 'bench' and inventory is not None:
-            if inventory.main.kind not in boards:
-                item.add_marker(pytest.mark.skip(reason=f'not a {inventory.main.kind} bench case'))
+            board = adapter(inventory.main.kind)
+            excluded = exclusion(board, metadata, ledger)
+            if excluded:
+                item.add_marker(pytest.mark.skip(reason=excluded))
                 continue
             reasons: list[str] = []
             missing_tags = inventory.missing_tags(needs)
@@ -317,9 +339,8 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
                 reasons.append('missing-tag: ' + ', '.join(missing_tags))
             if image != active_image:
                 reasons.append(f'image: requires {image}, active {active_image}')
-            measured_h723 = item_path.name == 'test_h723_fixture.py'
             if ('fixture' in needs and not missing_tags and not confirm_pins
-                    and (measured_h723 or not config._hil_owner)):
+                    and (board.needs_confirmation(item.nodeid, needs) or not config._hil_owner)):
                 reasons.append('pin-approval-required: pass --confirm-pins after verifying wired fixture')
             if drives or pool:
                 if config._hil_owner:
@@ -330,7 +351,7 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
                         reasons.append('missing-harness-role: ' + ', '.join(missing_roles))
                     if not confirm_pins:
                         reasons.append('pin-approval-required: pass --confirm-pins after verifying bare board')
-                if pool and len(inventory.pool_pins(pool[1])) < pool[0]:
+                if pool and len(inventory.pool_pins(board.pools[pool[1]])) < pool[0]:
                     reasons.append(f'needs {pool[0]} eligible unconnected GPIOs for pool check')
             if reasons:
                 config._hil_deferred.append(
@@ -480,9 +501,9 @@ def bench(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFacto
             fixture_port=fixture_port,
             **options,
         )
-        if lock is not None and inventory.main.kind == 'h723':
+        if lock is not None:
             with pytest.MonkeyPatch.context() as env:
-                env.setenv('DRIVELINK_H723_BENCH_LOCK', str(lock.path))
+                env.setenv(context.board.lock_env, str(lock.path))
                 yield context
         else:
             yield context
@@ -502,10 +523,9 @@ def vdev(request: pytest.FixtureRequest, bench: BenchContext):
 
 
 def bench_device(ctx: BenchContext) -> Device:
-    """The bench board of the run: the H723's port is found anew after each reboot."""
-    if ctx.inventory.main.kind == 'h723':
-        return CdcDevice(ctx.cli_path, ctx.inventory.main.protocol, inventory=ctx.inventory)
-    return Device(ctx.cli_path, as_endpoint(ctx.protocol_port))
+    """The bench board of the run."""
+    main = ctx.inventory.main
+    return adapter(main.kind).device(ctx.cli_path, main, ctx.protocol_port, inventory=ctx.inventory)
 
 
 @pytest.fixture(autouse=True)
@@ -519,7 +539,7 @@ def verify_hardware_case(request):
     if ctx.image == 'hil-app':
         yield
         return
-    if not (config._hil_owner or metadata['drives'] or metadata['pool'] or ctx.inventory.main.kind == 'h723'):
+    if not (config._hil_owner or metadata['drives'] or metadata['pool'] or ctx.board.checks_every_case):
         yield
         return
     dev = bench_device(ctx)
@@ -625,10 +645,8 @@ def fixture(request: pytest.FixtureRequest, bench: BenchContext) -> FixtureSessi
         hello = client.hello(expected_board_id=bench.inventory.fixture.board_id)
         required_caps = (
             Capability.RESET_LINES | Capability.SELF_QUAL | Capability.CAPTURE
-            | Capability.GPIO | Capability.QUADRATURE | Capability.CLOCK
+            | Capability.GPIO | Capability.QUADRATURE | Capability.CLOCK | bench.board.fixture_capabilities
         )
-        if bench.inventory.main.kind == 'h723':
-            required_caps |= Capability.H723_RESET | Capability.H723_SIGNALS
         if (hello.capabilities & required_caps) != required_caps:
             pytest.fail(f'fixture capabilities {hello.capabilities:#x} missing required bits {required_caps:#x}')
         session_clock_start = client.get_clock()

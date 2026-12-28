@@ -10,7 +10,7 @@ from hil._helpers import endpoint_for
 import loop_affinity_smoke
 
 
-@pytest.mark.hil(needs=('bare',), image='normal', targets=('vdev', 'bench'),
+@pytest.mark.hil(needs=('bare', 'two-cores'), image='normal', targets=('vdev', 'bench'),
                  checklist=('HIL-AFFINITY',))
 def test_loop_affinity(request, bench, evidence):
     loop_affinity_smoke.run(bench.cli_path, endpoint_for(request, bench),
@@ -29,13 +29,13 @@ def observe(bench, evidence):
     stacks.require_baseline(free, baseline)
 
 
-@pytest.mark.hil(needs=('bare',), image='normal', targets=('bench',),
+@pytest.mark.hil(needs=('bare', 'two-cores'), image='normal', targets=('bench',),
                  checklist=('HIL-STACK-NORMAL',))
 def test_loop_affinity_link(bench, evidence):
     observe(bench, evidence)
 
 
-@pytest.mark.hil(needs=('bare',), image='bench', targets=('bench',),
+@pytest.mark.hil(needs=('bare', 'two-cores'), image='bench', targets=('bench',),
                  checklist=('HIL-STACK-BENCH',))
 def test_loop_affinity_bench(bench, evidence):
     observe(bench, evidence)

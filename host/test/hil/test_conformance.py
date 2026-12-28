@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import pytest
 
-from bench import Device, as_endpoint, write_json
+from bench import Device, write_json
 from hil._conformance import (
-    CONFORMANCE_ELIGIBLE_GPIOS, CORE_PINLESS_TYPES, MODULE_CATALOG, check_accounting, run_conformance_suite,
+    CORE_PINLESS_TYPES, MODULE_CATALOG, check_accounting, run_conformance_suite,
 )
 from hil._helpers import endpoint_for
 
@@ -14,16 +14,13 @@ from hil._helpers import endpoint_for
     needs=('bare',),
     image='normal',
     targets=('vdev', 'bench'),
-    boards=('esp32s3', 'h723'),
     checklist=('HIL-CONFORMANCE',),
 )
 def test_conformance_pinless(request, bench, evidence):
-    target = bench.target
-    if bench.inventory is not None and bench.inventory.main.kind == 'h723':
-        cli = request.getfixturevalue('device')
-        target = 'h723'
+    if bench.board:
+        cli, target = request.getfixturevalue('device'), bench.board.conformance_target
     else:
-        cli = Device(bench.cli_path, endpoint_for(request, bench))
+        cli, target = Device(bench.cli_path, endpoint_for(request, bench)), bench.target
     mode = 'all' if target == 'vdev' else 'pinless'
     summary = run_conformance_suite(cli, target=target, mode=mode, catalog=MODULE_CATALOG)
     write_json(evidence.path('conformance_pinless.json'), summary)
@@ -38,14 +35,12 @@ def test_conformance_pinless(request, bench, evidence):
     needs=('bare',),
     image='normal',
     targets=('bench',),
-    pool=(1, CONFORMANCE_ELIGIBLE_GPIOS),
+    pool=(1, 'gpio'),
     checklist=('HIL-CONFORMANCE-GPIO',),
 )
-def test_conformance_gpio(bench, evidence):
-    assert bench.protocol_port is not None and bench.inventory is not None
-    pins = bench.inventory.pool_pins(CONFORMANCE_ELIGIBLE_GPIOS)
-    cli = Device(bench.cli_path, as_endpoint(bench.protocol_port))
-    summary = run_conformance_suite(cli, target='bench', mode='gpio', pins=pins, catalog=MODULE_CATALOG)
+def test_conformance_gpio(device, bench, evidence):
+    pins = bench.pool('gpio')
+    summary = run_conformance_suite(device, target=bench.board.conformance_target, mode='gpio', pins=pins, catalog=MODULE_CATALOG)
     write_json(evidence.path('conformance_gpio.json'), summary)
     evidence.metric('tested_count', len(summary['tested']))
     evidence.metric('skipped_insufficient_pins', summary['skipped_insufficient_pins'])

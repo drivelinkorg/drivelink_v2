@@ -1,0 +1,343 @@
+"""One adapter for each main board: what the HIL cases, `conftest.py` and `tools/hil.py` need to know about it.
+
+A case names capabilities, not boards. It runs on every main that has them, unless the coverage ledger
+(`bench.ledger`) has a gap for that board (hw_tests/D-21, hw_tests/D-64). A new main adds an adapter here and an entry
+in the inventory; `host/test/bench/README.md` describes the members.
+
+The build and flash members import the modules in `tools/` when they are called. Only the runner calls them:
+its directory must not be on the search path of the harness for good (`bench.lock`).
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+import hashlib
+from pathlib import Path
+import shutil
+import time
+
+from .cli import CdcDevice, Device
+from .endpoints import as_endpoint
+from .fixture import Capability as FixtureCapability
+from .inventory import RESERVED_GPIOS, PortUnavailable
+from .lock import board_lock_path
+
+DEFAULT_KIND = 'esp32s3'  # the main of an inventory or a record that names no kind
+
+# What a case may need from the main board, beside the equipment tags of the inventory.
+CAPABILITIES = {
+    'two-cores': 'control loops can be placed on either of two cores',
+    'uart-rate': 'the host link has a baud rate that can change in a trial',
+    'uart-app': 'the UART transport test app exists for the board',
+    'mcpwm-pool': 'motor PWM comes from MCPWM units on any GPIO',
+    'ledc-pool': 'servo PWM comes from LEDC channels on any GPIO',
+    'shared-timers': 'PWM outputs, servos and encoders share timers with fixed pins',
+    'loader': 'a DriveLink loader installs, rolls back and holds, seen through the fixture',
+    'usb-link': 'the host link is the USB device of the MCU',
+    'image-variants': 'the normal firmware is also built as the generic image',
+}
+
+
+@dataclass(frozen=True)
+class Identity:
+    """GET_INFO's identity fields, as every image of the board reports them."""
+    mcu: int
+    cores: int
+    board: int
+    transport: int
+    image: str  # what the image name starts with
+    name: str
+
+
+@dataclass(frozen=True)
+class Build:
+    """How the runner builds an image: the `bench_fw` mode, and the S3 image it is built on."""
+    mode: str
+    firmware: str | None = None
+
+
+def file_sha(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+class Board:
+    """The defaults: a main with a fixed serial port and nothing special."""
+
+    kind: str
+    title: str
+    identity: Identity
+    capabilities: frozenset[str] = frozenset()
+    # Runner image -> build, in the order a run uses them. `normal` is what a run restores, `bench` has
+    # fault injection (hw_tests/D-65).
+    images: dict[str, Build] = {}
+    pools: dict[str, tuple[int, ...]] = {}  # GPIOs a pool case may draw from, before the inventory's `unconnected`
+    raw_baud = 921600
+    lock_env: str
+    stack_baseline: str  # in host/test/hil/
+    stack_images: tuple[str, ...]
+    conformance_target: str  # the row of `_conformance.EXPECTED_UNREGISTERED`
+    fixture_capabilities = FixtureCapability(0)  # beside those that every measured run needs
+    # The logical slot is only a generation bit: an install that the loader finished alone may have moved it.
+    logical_slot = False
+    keeps_port = True  # the serial port stays when the board reboots
+    checks_identity = True  # GET_INFO's MCU and board are compared, not only the device ID
+    explicit_ota_images = False  # the runner takes --ota-baseline and --ota-candidate
+    checks_every_case = False  # direct pytest checks the board before every case, not only before one that drives pins
+    reboot_before_tests = False  # also when the image already runs (hw_tests/D-60)
+    recovery_cases: str | None = None  # node ID prefix of the cases that need the recovery images
+    confirms_measured_cases = False  # the runner needs --confirm-pins for cases that the fixture measures
+    drives_only_bare = False  # a case that drives pins may need no equipment; collection refuses it otherwise
+    missing_port_note: str | None = None
+
+    def lacks(self, needs):
+        """The capabilities among `needs` that the board doesn't have."""
+        return [name for name in needs if name in CAPABILITIES and name not in self.capabilities]
+
+    def is_recovery(self, nodeid):
+        return self.recovery_cases is not None and nodeid.startswith(self.recovery_cases)
+
+    def needs_confirmation(self, nodeid, needs):
+        """Whether the runner may start this case only with --confirm-pins."""
+        return self.confirms_measured_cases and 'fixture' in needs and not self.is_recovery(nodeid)
+
+    def raw_args(self):
+        """The arguments of a raw smoke in `firmware/test/uart_comm/` for this board."""
+        found = self.identity
+        return ['--baud', str(self.raw_baud), '--identity',
+                f'{found.mcu},{found.cores},{found.board},{found.transport},{found.image}']
+
+    def device(self, cli, board, port=None, **kwargs):
+        """The CLI on the inventory's `board`. `port` is where it was found."""
+        kwargs.pop('inventory', None)
+        return Device(cli, as_endpoint(port or board.protocol.resolve()), **kwargs)
+
+    # The runner's side: `directory` is the run folder.
+
+    def build(self, directory, wanted, note, *, recovery=False):
+        """Build `normal` and the `wanted` images into the run folder and return them by name.
+
+        `recovery` adds what the recovery cases need.
+        """
+        raise NotImplementedError
+
+    def artifacts(self, directory):
+        """The digests of the files a recovery needs, for the recovery record."""
+        raise NotImplementedError
+
+    def check_artifacts(self, directory, record):
+        """Refuse a recovery with files that differ from the record."""
+        raise NotImplementedError
+
+    def read_image(self, path):
+        raise NotImplementedError
+
+    def flash(self, board, device, port, directory, artifacts, logfile, lock):
+        """The writer: `write(slot, image)` returns the slot the board runs then, or None for the same one.
+
+        `artifacts` holds the digests as built: those of `artifacts()` in a run, the record in a recovery.
+        """
+        raise NotImplementedError
+
+    def reach_for_restore(self, flash, inventory, lock, logfile, *, mutated, reset):
+        """Prepare a board that may not answer for a restore. Returns whether the fixture reset it."""
+        return False
+
+
+# GPIOs of the S3 devkit that the pool cases may use. They avoid the strapping pins (0, 3, 45, 46), the
+# example IMU's I2C (8, 9), possible RGB LEDs (38, 48), USB (19, 20), PSRAM (26-37) and the protocol UART
+# (43, 44).
+S3_POOL_PINS = (1, 2, 10, 11, 12, 13, 14, 15, 16, 17, 18, 21, 39, 40, 41, 42, 47, 6, 7)
+
+
+class Esp32S3(Board):
+    kind = 'esp32s3'
+    title = 'ESP32-S3'
+    identity = Identity(mcu=1, cores=2, board=1, transport=1, image='esp32s3', name='an ESP32-S3 devkit')
+    capabilities = frozenset({'two-cores', 'uart-rate', 'uart-app', 'mcpwm-pool', 'ledc-pool', 'image-variants'})
+    # Every image but `generic` is built on r8-xip, the image the bench board runs.
+    images = {'normal': Build('normal', 'r8-xip'), 'bench': Build('bench', 'r8-xip'), 'hil-app': Build('hil-app'),
+              'generic': Build('normal', 'generic')}
+    pools = {'mcpwm': S3_POOL_PINS, 'ledc': S3_POOL_PINS,
+             'gpio': tuple(pin for pin in range(49) if pin not in RESERVED_GPIOS)}
+    lock_env = 'DRIVELINK_BENCH_LOCK'
+    stack_baseline = 'stack_baseline.json'
+    stack_images = ('normal', 'bench')
+    conformance_target = 'bench'
+    checks_identity = False  # its device ID, the MAC address, is enough
+    explicit_ota_images = True
+
+    def build(self, directory, wanted, note, *, recovery=False):
+        import bench_fw
+
+        built_images = {}
+        for name, build in self.images.items():
+            if name != 'normal' and name not in wanted:
+                continue
+            note(f'Building {name}' + (f' ({build.mode} on {build.firmware})' if build.firmware else ''))
+            options = {'image': build.firmware} if build.firmware else {}
+            built = bench_fw.build_app(build.mode, directory / f'build-{name}.log', **options)
+            copy = directory / f'{name}.bin'
+            shutil.copyfile(built.path, copy)
+            built_images[name] = self.read_image(copy)
+        # Built with the normal image; every S3 image shares the 4 MB table.
+        shutil.copyfile(bench_fw.partition_table(self.images['normal'].firmware), directory / 'partition-table.bin')
+        return built_images
+
+    def artifacts(self, directory):
+        return dict(partition_sha=file_sha(directory / 'partition-table.bin'))
+
+    def check_artifacts(self, directory, record):
+        if self.artifacts(directory)['partition_sha'] != record['partition_sha']:
+            raise ValueError('S3 recovery partition table differs from the saved table')
+
+    def read_image(self, path):
+        import bench_fw
+
+        return bench_fw.app_image(path)
+
+    def flash(self, board, device, port, directory, artifacts, logfile, lock):
+        import bench_fw
+
+        return bench_fw.SlotFlash(port, board.device_id, directory / 'partition-table.bin', logfile, lock=lock)
+
+
+class WeActH723(Board):
+    kind = 'h723'
+    title = 'H723'
+    identity = Identity(mcu=3, cores=1, board=4, transport=2, image='stm32h723', name='a WeAct MiniSTM32H723')
+    capabilities = frozenset({'shared-timers', 'loader', 'usb-link'})
+    images = {'normal': Build('off')}
+    lock_env = 'DRIVELINK_H723_BENCH_LOCK'
+    stack_baseline = 'stack_baseline_h723.json'
+    stack_images = ('normal',)
+    conformance_target = 'h723'
+    fixture_capabilities = FixtureCapability.H723_RESET | FixtureCapability.H723_SIGNALS
+    logical_slot = True
+    keeps_port = False
+    checks_every_case = True
+    reboot_before_tests = True
+    recovery_cases = 'test_h723_recovery.py::'
+    confirms_measured_cases = True
+    drives_only_bare = True  # it drives declared-unconnected pins only (multi_controller/D-159)
+    missing_port_note = 'selected H723 CDC port unavailable'
+    # Image B and the startup-fault images of the recovery cases (`fault` is not fault injection, hw_tests/D-65).
+    recovery_images = ('variant', 'fault', 'hang')
+
+    def device(self, cli, board, port=None, **kwargs):
+        return CdcDevice(cli, board.protocol, **kwargs)  # the port is found anew after each reboot
+
+    def build(self, directory, wanted, note, *, recovery=False):
+        import bench_fw
+
+        note('Building H723 normal app')
+        bench_fw.find_stm32_programmer()  # DFU is the fallback and the recovery path
+        built = bench_fw.build_h723_app(directory / 'build-normal.log')
+        shutil.copyfile(built.path, directory / 'normal.bin')
+        images = {'normal': self.read_image(directory / 'normal.bin')}
+        shutil.copyfile(bench_fw.H723_FIRMWARE / 'memory_map.json', directory / 'memory_map.json')
+        for mode in self.recovery_images if recovery else ():
+            # Beside normal.bin, for --h723-images.
+            note(f'Building H723 {mode} app')
+            built = bench_fw.build_h723_app(directory / f'build-{mode}.log', mode)
+            shutil.copyfile(built.path, directory / f'{mode}.bin')
+        return images
+
+    def artifacts(self, directory):
+        return dict(memory_map_sha=file_sha(directory / 'memory_map.json'),
+                    normal_bin_sha=file_sha(directory / 'normal.bin'))
+
+    def check_artifacts(self, directory, record):
+        if any(record[name] != value for name, value in self.artifacts(directory).items()):
+            raise ValueError('H723 recovery artifacts differ from the recorded app or memory map')
+
+    def read_image(self, path):
+        import bench_fw
+
+        return bench_fw.h723_app_image(path)
+
+    def flash(self, board, device, port, directory, artifacts, logfile, lock):
+        """OTA when the running app takes it, else reboot-to-loader and DFU (multi_controller/D-146)."""
+        import bench_fw
+        import h723_ota
+
+        from .evidence import read_json
+
+        mmap, image_sha = read_json(directory / 'memory_map.json'), artifacts['normal_bin_sha']
+        dfu = bench_fw.H723Flash(board, device, logfile, lock, mmap, image_sha)
+        return h723_ota.H723OtaFlash(dfu, board, device, logfile, lock, mmap, image_sha)
+
+    def reach_for_restore(self, flash, inventory, lock, logfile, *, mutated, reset):
+        flash.allow_existing_dfu = mutated
+        return bool(mutated and reset and h723_reach_dfu(inventory, lock, logfile))
+
+
+ADAPTERS: dict[str, Board] = {board.kind: board for board in (Esp32S3(), WeActH723())}
+
+
+def adapter(kind=DEFAULT_KIND) -> Board:
+    try:
+        return ADAPTERS[kind]
+    except KeyError:
+        raise ValueError(f'no main board adapter for {kind!r}; bench.boards has {", ".join(ADAPTERS)}') from None
+
+
+def exclusion(board, case, ledger):
+    """Why `board` does not run the collected `case`, or None when it does."""
+    lacking = board.lacks(case['capabilities'])
+    if lacking:
+        return f'{board.kind} has no ' + ', '.join(lacking)
+    gap = ledger.gap(board.kind, case['checklist'])
+    if gap:
+        return f'not on {board.kind} yet: {gap}'
+    return None if case['image'] in board.images else f'{board.kind} has no image {case["image"]!r}'
+
+
+def h723_reach_dfu(inventory, lock, log_path, *, open_fixture=None, programmer=None, sleep=time.sleep,
+                   hold_wait_s=None):
+    """Bring an H723 that holds in the loader into ROM DFU with the fixture's double NRST (multi_controller/D-150).
+
+    Only when the inventory binds the fixture to the H723, neither the CDC port nor a ROM DFU device is
+    present, and the fixture's LED trace shows a loader blink code within `hold_wait_s` (an erased app,
+    the 3-fault or 3-hang hold, an image the loader refused). A board still installing, rolling back or
+    restarting a fault image shows no hold and is left alone: a double NRST would only resume or restart
+    it, and on an unconfirmed image it starts a rollback. Returns whether it pulsed.
+    """
+    import bench_fw
+
+    from . import h723_recovery
+    from .fixture import open_fixture_for_reset
+
+    fixture = inventory.fixture
+    if inventory.main.kind != 'h723' or fixture is None or 'h723' not in fixture.reset_targets:
+        return False
+    if fixture.led_pin is None:
+        print('Not sending the fixture double NRST: the inventory binds no H723 LED pin to see a loader hold.')
+        return False
+    if lock.path != board_lock_path('h723'):
+        print(f'Not sending the fixture double NRST: the fixture binding uses {board_lock_path("h723")}, '
+              f'not the lock {lock.path} this command holds.')
+        return False
+    programmer = programmer or bench_fw.find_stm32_programmer()
+    hold_wait_s = h723_recovery.HOLD_WAIT_S if hold_wait_s is None else hold_wait_s
+    with Path(log_path).open('a', encoding='utf-8') as log:
+        try:
+            inventory.main.protocol.resolve()
+            return False
+        except PortUnavailable:
+            pass
+        if bench_fw.h723_wait_dfu(programmer, inventory.main.device_id, log, timeout=0) is not None:
+            return False
+        with (open_fixture or open_fixture_for_reset)(inventory, 'h723') as client:
+            hold = h723_recovery.StopAt(h723_recovery.BLINKS)
+            client.led_trace(fixture.led_pin, hold_wait_s, until=hold)
+            if not hold.found:
+                print(f'No loader blink code on the H723 LED within {hold_wait_s:g} s (still installing, rolling '
+                      'back or starting?): not sending the fixture double NRST.')
+                return False
+            target = fixture.reset_target_for('h723')
+            client.timed_reset_pulse(target)
+            sleep(h723_recovery.DOUBLE_GAP_S)  # inside the loader's 0.5 s window
+            client.timed_reset_pulse(target)
+        if bench_fw.h723_wait_dfu(programmer, inventory.main.device_id, log, timeout=10) is None:
+            raise RuntimeError('the fixture double NRST did not bring the H723 into ROM DFU. '
+                               + bench_fw.H723_HOLD_HELP)
+    return True

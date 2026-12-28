@@ -10,18 +10,18 @@ import struct
 import time
 
 from protocol import CORE_PROTOCOL_VERSION
-from smoke_core_firmware import Client
+from smoke_core_firmware import Client, add_link_args
 from smoke_safety_firmware import get, wait_frame
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('--port', required=True)
+    add_link_args(ap)
     ap.add_argument('--seconds', type=float, default=35)
     ap.add_argument('--report')
     args = ap.parse_args()
     assert args.seconds >= 5
-    c = Client(args.port)
+    c = Client(args.port, args.baud, args.identity)
     created = []
     modified = False
     add_failed = False

@@ -9,6 +9,8 @@ The Python package `bench`, shared by the smoke and bench scripts in
 | Module | Contract |
 |---|---|
 | `cli` | `Device` runs the shipped CLI ([CLI calls](#cli-calls)) |
+| `boards` | One adapter for each main board ([Board adapters](#board-adapters)) |
+| `ledger` | Reads, checks and updates the [coverage ledger](../hil/README.md#coverage-ledger) |
 | `endpoints` | Endpoint names, port lookup and vdev detection ([Endpoints](#endpoints)) |
 | `wait` | `wait_until` returns the first truthy value from a predicate; an expired poll raises with the supplied label. `sustained` and `wait_watchdog` build on it |
 | `feed` | `CommandFeed` tracks the time between the commands of a test's loop. If the board disarms after more than the watchdog's 1 s without a command, a failure in the loop becomes `Disarmed`, with the disarm reason, that time and the first error. Another failure keeps its own error, with a disarm as a note |
@@ -50,6 +52,26 @@ Only physical aux console capture and USB port discovery require pyserial.
 - A readiness poll repeats only a read.
 - Use device timestamps and loop counters for timing assertions. Host
   timestamps bound waits.
+
+## Board adapters
+
+`boards.adapter(kind)` returns what the cases, `conftest.py` and `tools/hil.py` need to
+know about a main board (hw_tests/D-21). In a case it is `bench.board`.
+
+| Members | Used for |
+|---|---|
+| `capabilities` | Which cases run on it. `CAPABILITIES` describes each one |
+| `identity`, `raw_baud`, `raw_args()` | GET_INFO's MCU, cores, board, transport and image, as the raw smokes in `firmware/test/uart_comm/` check them |
+| `device()` | The CLI on the board: `Device` on the S3's UART, `CdcDevice` on the H723's USB port |
+| `images`, `pools` | The runner's images and their builds; the pins a pool case may draw from |
+| `lock_env`, `stack_baseline`, `stack_images`, `conformance_target`, `fixture_capabilities` | Names and data of the board |
+| `build()`, `flash()`, `artifacts()`, `check_artifacts()`, `reach_for_restore()` | The runner's part: images into the run folder, the writer, the files that a recovery needs, and reaching a board that doesn't answer |
+| The flags with a default in `Board` | How the board differs, each with its reason |
+
+**A new main** adds a class to `ADAPTERS`, its inventory entry and its lock and recovery names in
+`lock.py`. It then gets every shared case. Give those it can't pass yet a gap in the ledger.
+The bench scripts outside the runner (`aux_hil_bench.py`, `pin_drive_bench.py`) and
+the inventory loader still know the boards by name.
 
 ## Endpoints
 

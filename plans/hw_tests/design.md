@@ -43,14 +43,15 @@ One class for each main kind, in `host/test/bench/`, built from code that exists
 |---|---|---|
 | Endpoint, device object, reopening after a reboot | Serial port, `Device` | CDC port found again by UID, `CdcDevice` |
 | Expected identity | MCU, cores, board, transport | same fields |
-| Images by purpose | `normal`, `fault` (the `bench` overlay), `update-pair`, `generic` | `normal`, `fault` (`crash`), `update-pair` (`variant`), startup images |
+| Images by purpose | `normal`, `bench` (fault injection), `update-pair`, `generic` | `normal`, `bench` (the `crash` build, T5; D-65), `update-pair` (`variant`), startup images |
 | Flash, recovery | Slot write | OTA, then ROM DFU; T3 adds ST-Link as the last step |
 | Pins by role, pools | GPIO numbers | STM32 pin names |
 | Lock, recovery record | `bench.lock` | `bench-h723.lock` |
 | Capabilities | see below | see below |
 
 **Capabilities.** A case names what it needs with `needs=`; a case that names none runs on
-every main. Capabilities that one board lacks today:
+every main, unless the ledger has a gap for that board (D-64). Capabilities that one board
+lacks today:
 
 | Capability | S3 | H723 | Cases |
 |---|---|---|---|
@@ -60,14 +61,16 @@ every main. Capabilities that one board lacks today:
 | `shared-timers` | – | yes | Timer conflicts |
 | `loader` | – | yes | Install, rollback and hold cases |
 | `usb-link` | – | yes | Disarm on USB loss |
+| `uart-app` | yes | – | The UART transport app |
 | `image-variants` | yes | – | Generic image |
 
 A board's limits (stack floor, tolerances, timer width) are data of its adapter, each with
 its reason. No case file compares a board kind. An offline test registers a made-up third
-board and checks that every shared case is selected for it (D-21).
+board and checks that every shared case is selected for it (D-21). Code: `bench/boards.py`.
 
 **Raw smokes.** The scripts in `firmware/test/uart_comm/` take the endpoint and the expected
-identity from the adapter in place of a fixed baud and `assert (mcu,…)==(1,…)`.
+identity from the adapter in place of a fixed baud and `assert (mcu,…)==(1,…)`. T5 adds opening
+the USB port again after a reboot (D-66).
 
 ## 4. Names
 
@@ -253,9 +256,10 @@ pins don't suffice, T16 and T17 stop and their checks stay open. Each change of 
 
 ## 13. Coverage ledger
 
-Every case names the checklist IDs it proves. A committed file lists each ID with its
-targets. An offline test fails when an ID or a target disappears without a line in the
-`retired` list with its reason. It also gives the parity table: shared IDs that a main lacks.
+Every case names the checklist IDs it proves. `host/test/hil/coverage.toml` lists each ID with its
+targets and the number of cases on each. An offline test fails when an ID or a target disappears
+without a line in the `retired` list with its reason. Its gaps are the shared IDs that a main
+lacks: they are the parity table, and they keep those cases from being selected (D-64).
 
 When a case moves, old and new form run once on the same firmware, and the PR shows both.
 

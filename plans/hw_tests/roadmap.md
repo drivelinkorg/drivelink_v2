@@ -93,6 +93,11 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
   get the second probe onto USB. If it can't be made to appear, one probe is moved (D-27).
 - **Coverage:** one ROM DFU flash of the F411 runs in the same session, so that the path keeps
   its evidence.
+- **Notes from earlier phases:** T4 moves the H723 parts of `tools/hil.py` that T3 edits into
+  `host/test/bench/boards.py` (`WeActH723`). For the PR that merges second: saving `loader.bin` goes
+  to `build()`, its digest to `artifacts()` and `check_artifacts()` (a record without it stays
+  valid), the fixture error that no longer ends a recovery to `reach_for_restore()`, and the dump
+  and the rescue become members that a board without ST-Link leaves out.
 
 ## T4 — Board adapter
 
@@ -108,6 +113,7 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
 - **Bench:** S3 `bare-bench`, H723 `bare` and `recovery`, each with the old and the new
   code on the same firmware. No user.
 - **Coverage:** the ledger is generated from the old markers and equals the new ones.
+- **Plan:** [phase-t4.md](phase-t4.md)
 
 ## T5 — Safety on the H723, OTA on the S3
 
@@ -125,6 +131,15 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
   **User:** the wiring question for the LED and reset lines.
 - **Coverage:** adds only. Closes `h723-loop-starvation` and the startup part of
   `h723-loader-hardware`.
+- **Notes from earlier phases:**
+  - T4: a case reaches the H723 when its line in `[gaps.h723]` of `coverage.toml` goes. The
+    H723's `crash` build becomes the image `bench` of its adapter (D-65), with a `bench` row in
+    its stack baseline and in `stack_images`.
+  - T4: `Client` in `smoke_core_firmware.py` keeps one serial handle. On the H723 the port
+    vanishes at each reboot, so it must open the port again (D-66). `open_cdc` in
+    `smoke_h723_cdc.py` opens it without DTR.
+  - T4: `hil.py affected --board h723` doesn't match `coverage.toml` or a shared case file such as
+    `test_core.py` before T10. Name the H723 suite in the PR when a gap goes.
 
 ## T6 — Names, list and events
 
@@ -179,6 +194,18 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
   timed.
 - **Bench:** S3 and H723, nothing new wired. No user.
 - **Coverage:** one `--long` run on each board beside the 75 s runs, with the same verdict.
+- **Notes from earlier phases:**
+  - T4: the gaps marked T8 in `host/test/hil/coverage.toml` are the list of this phase, on both
+    boards. `HIL-OTA` is among them: `ota_smoke.py` stages an S3 image, so the H723 needs its own
+    pair or the gap a lasting reason.
+  - T4: `HIL-STACK-NORMAL` and `HIL-STACK-BENCH` need `two-cores`, because their body also checks the
+    placement. The H723's twin is `HIL-H723-STACK`.
+  - T4: `test_h723.py` and `test_h723_pins.py` leave `BOARD_FILES` in `test_markers_unit.py` once
+    their cases have merged.
+  - T4: `hil.py affected --board h723` doesn't match `coverage.toml` or a shared case file before
+    T10. Name the H723 suite in the PR when a gap goes.
+  - T4: the limits of design §3 (stack floor, tolerances, timer width) aren't in the adapters yet.
+    They move there with the shared case that needs them.
 
 ## T9a — Harness entries and wiring confirmation
 
@@ -309,6 +336,8 @@ the runner for the pairs of harness A (D-50), so T12 waits for it with removing 
 - **Bench:** S3 and H723 on the fixture. **User:** connect the S3 to the fixture, confirm.
 - **Coverage:** the old files go only after both boards are requalified. Closes
   `s3-fixture-suite` if Q8 has not.
+- **Notes from earlier phases:** T4: the gaps marked T14 in `host/test/hil/coverage.toml` pair the
+  `C2B-*` and `M10B-*` IDs. `C2B-RESET` has no twin on the H723.
 
 ## T15 — The fixture holds aux lines
 
