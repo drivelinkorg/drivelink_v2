@@ -27,8 +27,8 @@ DOUBLE_GAP_S = 0.2  # second NRST inside the loader's 0.5 s window (multi_contro
 LATE_GAP_S = 0.8  # second NRST after the window has closed: the loader only retries (multi_controller/D-150)
 APP_TIMEOUT_S = 30.0
 DFU_TIMEOUT_S = 10.0
-PATIENT_APP_TIMEOUT_S = 120.0  # a near-capacity install and its restore of A, past the CLI window
-RECONNECT_WINDOW_S = 30.0  # the CLI's reconnect window after an OTA reboot
+PATIENT_APP_TIMEOUT_S = 120.0  # a near-capacity install and its restore of A
+RECONNECT_WINDOW_S = 90.0  # the CLI's reconnect window after an H723's OTA reboot (otaInstallAllowance)
 HOLD_FAULTS = {'fault': 7, 'hang': 8}  # LED blinks of the 3-failure hold: usage fault, watchdog
 INSTALL_FRACTIONS = {'early': 0.15, 'middle': 0.5, 'late': 0.85}
 ROLLBACK_FRACTIONS = {'early': 0.2, 'late': 0.65}  # the whole pattern is about 3 s: 0.8 left 0.2 s of slack
@@ -106,8 +106,8 @@ class Rig:
     def back_to_a(self, log, patient=False):
         """From B (pending or confirmed) back to A over OTA, which flips the slot back.
 
-        `patient` stages A, reboots and waits for the app itself, because the CLI's 30 s reconnect
-        window can be shorter than the install after a near-capacity image."""
+        `patient` stages A, reboots and waits for the app itself, longer than the CLI's reconnect
+        window, for the install after a near-capacity image."""
         ota = self.ota()
         if ota['pending_confirm']:
             self.device('ota-confirm')
@@ -440,7 +440,7 @@ def padded_image(rig, directory: Path):
 
 def install_time_capacity(rig, directory, log):
     """A near-capacity install: the install time from the LED plus the confirm, against the CLI's
-    30 s reconnect window. A longer time is recorded for a follow-up, not failed."""
+    90 s reconnect window. A longer time is recorded for a follow-up, not failed."""
     path = padded_image(rig, directory)
     rig.upload('variant', '--upload-only', path=path)
     host_reboot = rig.monotonic()

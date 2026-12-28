@@ -935,7 +935,7 @@ it rolls back.
   the app, `memory_map.json`, `flash_args.json`, `README.txt` and `SHA256SUMS`.
   It is a development package: it uses the shared test VID/PID and is not a
   release artifact.
-- **Reconnect window:** note how long an install takes against the CLI's 30 s
+- **Reconnect window:** note how long an install takes against the CLI's 90 s
   reconnect window.
 - **Runner over OTA:** when the runner starts from a normal build of another
   commit, the report's image entry for `normal` shows `via: ota` and its slot,
@@ -988,7 +988,7 @@ in order, then the bare H723 cases:
 | `unconfirmed_rollback`, `rollback_reset[early, late]` | B uploaded with `--no-confirm`, one NRST starts the rollback, and a second NRST at 20 or 65 % of it. A runs confirmed in its earlier slot. |
 | `erased_app_hold` | App sectors erased over ROM DFU, NRST: 2 blinks and no CDC port. Two NRSTs 0.8 s apart, the second after the 0.5 s window, leave the loader holding with no ROM DFU device. A double NRST (two pulses 0.2 s apart) brings the loader into ROM DFU (multi_controller/D-150) and DFU restores A. |
 | `startup_hold[fault, hang]` | The image over DFU; after the third failed start the LED shows 7 blinks (usage fault) or 8 (watchdog). One NRST shows the window and holds again; for `hang` the hold returns at least 8 s after the window, which proves the three watchdog-length starts ran (a `fault` start is too short to see on the LED). The double NRST reaches ROM DFU and DFU restores A. |
-| `install_time_capacity` | B padded to about 4 KB under the 896 KiB app capacity. The install time from the LED and the confirm are recorded against the CLI's 30 s reconnect window; a longer time is recorded, not failed. |
+| `install_time_capacity` | B padded to about 4 KB under the 896 KiB app capacity. The install time from the LED and the confirm are recorded against the CLI's 90 s reconnect window; a longer time is recorded, not failed. |
 
 - Each case saves its LED traces (`led-NN-*.json`) with its evidence and ends
   with A running confirmed. The harness brings A back from whatever a failed

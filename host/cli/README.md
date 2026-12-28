@@ -441,6 +441,8 @@ reboots, verifies the running image and confirms it.
 
 - `--upload-only` stops before boot selection; `--no-confirm` leaves the
   candidate unconfirmed. The window defaults to 4.
+- It waits up to 30 s for the device to come back, 90 s for an H723, whose loader
+  installs the image first.
 - The JSON result is OTA STATUS plus `rebooted` and `confirmed`.
 - When the file's image name differs from the one the device reports (for
   example an r2-xip file for an r8-xip board), it prints a warning to stderr,

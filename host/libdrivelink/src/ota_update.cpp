@@ -118,6 +118,9 @@ OtaConfirmation confirmOtaCandidate(Client &client,const OtaCandidate &candidate
     out.confirmed=!out.status.pending_confirm;
     return out;
 }
+std::chrono::milliseconds otaInstallAllowance(const p::PlatformIdentity &platform) {
+    return std::chrono::seconds(platform.mcu_kind==static_cast<uint8_t>(hwcaps::McuKind::Stm32h723)?60:0);
+}
 OtaUpdateResult otaUpdate(const std::string &endpoint,const SessionOptions &options,const OtaImage &image,
                           const OtaUpdateOptions &update,const std::function<bool(const OtaProgress &)> &progress,
                           const std::function<bool()> &cancelled) {
@@ -137,7 +140,7 @@ OtaUpdateResult otaUpdate(const std::string &endpoint,const SessionOptions &opti
     (void)requestOtaReboot(*client);
     client.reset();session->close();session.reset();
     const OtaCandidate candidate{image.elf_sha256,before.running_slot,image.platform,before_info.layoutInvalid()};
-    const auto deadline=std::chrono::steady_clock::now()+update.reconnect_window;
+    const auto deadline=std::chrono::steady_clock::now()+update.reconnect_window+otaInstallAllowance(image.platform);
     std::string failure="device did not reconnect";
     while (std::chrono::steady_clock::now()<deadline) {
         if (stop()) { throw Error(ErrorKind::Usage,"OTA cancelled after reboot; candidate left unconfirmed; inspect ota-status"); }

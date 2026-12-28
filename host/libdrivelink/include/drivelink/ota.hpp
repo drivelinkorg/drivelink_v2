@@ -59,6 +59,12 @@ std::string otaBootProblem(OtaBoot verdict);
 enum class OtaReboot { Accepted, Uncertain };
 OtaReboot requestOtaReboot(Client &client);
 
+// How much longer than an ordinary reboot the REBOOT of an update or a roll back
+// may take on `platform`. An H723's loader first copies the old app to the external
+// flash and programs the new one: 35 s for an app near the slot capacity. An
+// ESP32-S3 starts the other slot at once.
+std::chrono::milliseconds otaInstallAllowance(const protocol::PlatformIdentity &platform);
+
 // Reads GET_INFO (core version check) and STATUS, classifies them and, only
 // for Confirmable (or LayoutInvalid when `allow_layout_invalid` is true) with
 // `confirm`, sends CONFIRM once and rechecks the identity.
@@ -78,8 +84,8 @@ OtaConfirmation confirmOtaCandidate(Client &client, const OtaCandidate &candidat
                                     bool allow_layout_invalid = false);
 
 // The whole synchronous workflow on its own sessions (the CLI's ota-upload):
-// upload and FINISH, REBOOT once, reconnect for `reconnect_window`, identity
-// check, CONFIRM. Throws with the CLI's recovery messages. As the CLI always
+// upload and FINISH, REBOOT once, reconnect for `reconnect_window` plus the image's
+// otaInstallAllowance(), identity check, CONFIRM. Throws with the CLI's recovery messages. As the CLI always
 // did, an uncertain CONFIRM is reconciled within the window by reconnecting
 // and checking again; CONFIRM is idempotent. REBOOT is never repeated.
 struct OtaUpdateOptions

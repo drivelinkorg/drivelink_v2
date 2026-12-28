@@ -624,23 +624,9 @@ TEST_CASE("OTA confirmation holds back automatic confirm when layout_invalid bec
     session.close();
 }
 namespace {
-// An STM32H723 app as the M9a loader expects it: a raw binary that starts with
-// the vector table and carries the app descriptor in its first 4 KiB (offset
-// 716 in today's build). No ESP header, so only the descriptor identifies it.
 Bytes h723Fixture(size_t size=8192,uint8_t seed=11) {
-    namespace hw=drivelink::hwcaps;
-    Bytes bytes(size);
-    for (size_t i=0;i<size;++i) { bytes[i]=static_cast<uint8_t>((i*7+seed)&0x7f); }
-    p::wire::Writer vectors(bytes.data(),8);vectors.appendU32Le(0x24050000);vectors.appendU32Le(0x08020199);
-    p::wire::Writer d(bytes.data()+716,p::kAppDescriptorBytes);
-    d.appendBytes(p::kAppMagic.data(),p::kAppMagic.size());d.appendU8(p::kAppDescriptorVersion);
-    d.appendU8(static_cast<uint8_t>(hw::kBoardWeactMiniStm32h723.mcu->kind));
-    d.appendU16Le(static_cast<uint16_t>(hw::kBoardWeactMiniStm32h723.id));d.appendU32Le(hw::kBoardWeactMiniStm32h723.hash);
-    std::array<uint8_t,32> version{};std::copy_n("0.3.2-h723",10,version.data());d.appendBytes(version.data(),version.size());
-    std::array<uint8_t,32> elf{};for (size_t i=0;i<elf.size();++i) { elf[i]=static_cast<uint8_t>(seed+i); }
-    d.appendBytes(elf.data(),8);d.appendBytes(elf.data(),elf.size());
-    std::array<uint8_t,16> image{};std::copy_n("stm32h723",9,image.data());d.appendBytes(image.data(),image.size());
-    return bytes;
+    const auto &board=drivelink::hwcaps::kBoardWeactMiniStm32h723;
+    return h723OtaFixture(static_cast<uint16_t>(board.id),board.hash,size,seed);
 }
 }
 TEST_CASE("OTA accepts an STM32H723 image by its descriptor and uploads it to an H723 device") {
@@ -648,6 +634,9 @@ TEST_CASE("OTA accepts an STM32H723 image by its descriptor and uploads it to an
     const auto image=describeOtaImage(h723Fixture());
     CHECK(image.platform.mcu_kind==static_cast<uint8_t>(hw::kBoardWeactMiniStm32h723.mcu->kind));
     CHECK(image.platform.board_id==static_cast<uint16_t>(hw::kBoardWeactMiniStm32h723.id));
+    // Feedback 415: its loader programs the flash before the app starts; an S3 only switches slots.
+    CHECK(otaInstallAllowance(image.platform)==std::chrono::seconds(60));
+    CHECK(otaInstallAllowance(describeOtaImage(otaFixture()).platform)==std::chrono::seconds(0));
     CHECK(image.version=="0.3.2-h723");CHECK(image.project.empty());CHECK(image.elf_sha256[0]==11);
     // A second descriptor in the scanned prefix makes the image ambiguous.
     auto twice=h723Fixture();std::copy_n(twice.begin()+716,p::kAppDescriptorBytes,twice.begin()+2048);
