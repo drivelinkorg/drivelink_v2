@@ -334,11 +334,11 @@ def ros_configure(package, folder):
                                      *deps_option(env)], env=env, kind='build')
 
 
-def plan_host(preset, configure_preset, jobs, env=None, ctest_cap=4, options=()):
+def plan_host(preset, configure_preset, jobs, env=None, ctest_cap=4):
     """The host superbuild and its tests; those labelled `agent` run in the agent check."""
     superbuild = config.ROOT / HOST_SUPERBUILD
     return [
-        host_configure(configure_preset, env, options),
+        host_configure(configure_preset, env),
         config.Step('build', ['cmake', '--build', '--preset', preset, '--parallel', jobs], superbuild, env, kind='build'),
         config.Step('test', ['ctest', '--preset', preset, '--parallel', toolchains.ctest_jobs(jobs, cap=ctest_cap),
                              '-LE', 'agent', '--no-tests=error'], superbuild, env, kind='test'),
@@ -352,8 +352,7 @@ def qt_kit_env():
 
 
 def plan_host_win(jobs):
-    env = qt_kit_env()
-    return plan_host('windows-mingw', 'windows-mingw', jobs, env, options=toolchains.host_linker_options(env))
+    return plan_host('windows-mingw', 'windows-mingw', jobs, qt_kit_env())
 
 
 def plan_installer(jobs):
