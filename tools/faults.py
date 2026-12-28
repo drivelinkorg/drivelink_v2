@@ -627,7 +627,7 @@ class Job:
 
     def __init__(self, process):
         self.kernel = ctypes.WinDLL('kernel32', use_last_error=True)
-        self.kernel.CreateJobObjectW.restype = ctypes.c_void_p
+        self.kernel.CreateJobObjectW.restype = self.kernel.OpenProcess.restype = ctypes.c_void_p
         self.job = ctypes.c_void_p(self.kernel.CreateJobObjectW(None, None))
         limits = self.Limits(flags=0x2000)   # KILL_ON_JOB_CLOSE: also when this program is killed
         handle = ctypes.c_void_p(int(process._handle))
@@ -638,6 +638,16 @@ class Job:
             raise error
         ctypes.WinDLL('ntdll').NtResumeProcess(handle)
 
+    class ProcessIds(ctypes.Structure):   # JOBOBJECT_BASIC_PROCESS_ID_LIST
+        _fields_ = [('assigned', ctypes.c_uint32), ('listed', ctypes.c_uint32), ('numbers', ctypes.c_size_t * 1024)]
+
+    def handles(self):
+        """A handle of each process, to wait on."""
+        ids = self.ProcessIds()
+        self.kernel.QueryInformationJobObject(self.job, 3, ctypes.byref(ids), ctypes.sizeof(ids), None)
+        opened = [self.kernel.OpenProcess(0x100000, False, number) for number in ids.numbers[:ids.listed]]   # SYNCHRONIZE
+        return [ctypes.c_void_p(handle) for handle in opened if handle]
+
     def members(self):
         """As many entries as processes are left."""
         info = self.Accounting()
@@ -645,9 +655,15 @@ class Job:
         return [None] * info.active
 
     def end(self):
+        # A process leaves the job before its files are closed, which the next build would find locked. Its handle
+        # tells when it is gone.
+        handles = self.handles()
         self.kernel.TerminateJobObject(self.job, 1)
         deadline = time.monotonic() + GRACE
-        while self.members() and time.monotonic() < deadline:   # they lock their program files until then
+        for handle in handles:
+            self.kernel.WaitForSingleObject(handle, max(0, int((deadline - time.monotonic()) * 1000)))
+            self.kernel.CloseHandle(handle)
+        while self.members() and time.monotonic() < deadline:
             time.sleep(0.02)
         self.kernel.CloseHandle(self.job)
 

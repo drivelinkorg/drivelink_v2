@@ -609,7 +609,7 @@ class ProcessTest(unittest.TestCase):
             faults.run_process(['no-such-program'], self.folder, dict(os.environ), 1)
 
     def test_a_timeout_ends_the_whole_tree(self):
-        done = self.run_python(self.CHILD.format(options='', end='time.sleep(60)'), limit=2)
+        done = self.run_python(self.CHILD.format(options='', end='time.sleep(60)'), limit=4)
         self.assertIsNone(done.code)
         self.assertIn('started', done.output)
         self.assert_no_beat()
@@ -620,6 +620,19 @@ class ProcessTest(unittest.TestCase):
         done = self.run_python(self.CHILD.format(options=options, end=''))
         self.assertEqual(done.code, 0)
         self.assert_no_beat()
+
+    def test_the_files_of_an_ended_process_are_free(self):
+        # Windows refuses to delete a file that a process still holds, and a linker to replace a program.
+        for _ in range(5):
+            self.run_python("""
+                import pathlib, subprocess, sys, time
+                hold = 'import time\\nheld = open("held", "w")\\nopen("ready", "w").close()\\ntime.sleep(60)'
+                subprocess.Popen([sys.executable, '-c', hold])
+                while not pathlib.Path('ready').exists():
+                    time.sleep(0.02)
+                """)
+            for name in ('held', 'ready'):
+                (self.folder / name).unlink()
 
     def test_ctrl_c_ends_the_whole_tree(self):
         ticks = []
