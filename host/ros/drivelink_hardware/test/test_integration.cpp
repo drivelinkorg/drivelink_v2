@@ -3,7 +3,6 @@
 // from the URDF the harness builds. The plugin API is used only as ros2_control
 // Jazzy and Lyrical share it.
 #include "harness.hpp"
-#include "../../../test/arm_retry.hpp"
 
 #include <drivelink/agent.hpp>
 #include <drivelink/buffers.hpp>
@@ -1027,7 +1026,7 @@ TEST_F(Integration, HarnessGuiHelpers)
     EXPECT_ANY_THROW(dev.client.arm()) << "ARM was accepted with a blocker raised";
     EXPECT_EQ(h->armStatus().arm_state, 0);
     h->action("left_act", "diagnostic", blockerArgs(gui, false, false));
-    ASSERT_NO_THROW(drivelink_test::armDevice(dev.client));
+    ASSERT_NO_THROW(dev.client.arm());
     const auto armed = h->waitArm(true);
     EXPECT_EQ(armed.arm_state, 1);
     h->disarm();

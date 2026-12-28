@@ -6,6 +6,7 @@
 #include "core_os/clock.hpp"
 #include "core_os/native_boot.hpp"
 #include "core_os/native_diag.hpp"
+#include "core_os/native_realtime.hpp"
 #include "core_os/native_task.hpp"
 #include "core_link_platform_config.hpp"
 #include "core_os/realtime.hpp"
@@ -28,6 +29,7 @@
 #include <condition_variable>
 #include <cstring>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -42,11 +44,16 @@ namespace codes = defs::diag::codes;
 // The emergency list beyond actuators: fixture.estop sets `emergency_stop`,
 // fixture.sensor doesn't. Each counts its emergencyStop() calls.
 std::atomic<int> g_estop_stops{0}, g_sensor_stops{0};
+// What fixture.estop's emergencyStop() runs, inside the monitor's stop gate.
+std::function<void()> g_in_estop;
 class EstopModule final : public core::Instance {
 public:
     bool start(core::InstanceContext &ctx) override { return ctx.bindSignal(drivelink::protocol::defs::fixture_estop::kStops, &stops); }
     void tick(const core::TickContext &) override { stops = static_cast<uint32_t>(g_estop_stops.load()); }
-    void emergencyStop() override { g_estop_stops.fetch_add(1); }
+    void emergencyStop() override {
+        g_estop_stops.fetch_add(1);
+        if (g_in_estop) { g_in_estop(); }
+    }
     uint32_t stops = 0;
 };
 class CountingSensor final : public core::Instance {
@@ -181,6 +188,165 @@ TEST_CASE("A disarm cancels queued ARM without cancelling later requests") {
     execute(accepted, core::ArmStatus::Disarmed);
     s.c.monitor(core_os::nowUs());
     execute(accepted, core::ArmStatus::Armed);
+}
+
+namespace {
+// A monitor run, on a thread of its own, that stays inside its stop gate until
+// a command waits for the gate; `in_gate` runs just before it leaves. The
+// native real-time guard counts the command's first sleep, which tells the
+// monitor that it waits. A command that answers without waiting ends it too.
+class HeldGate {
+public:
+    explicit HeldGate(core::Core &core, std::function<void()> in_gate = {}, int64_t now = core_os::nowUs()) {
+        g_in_estop = [this, in_gate] {
+            m_closed.store(true);
+            while (!m_counting.load()) { std::this_thread::yield(); }
+            while (!m_answered.load() && core_os::realtimeViolations() == m_violations) { std::this_thread::yield(); }
+            m_met = core_os::realtimeViolations() != m_violations;
+            if (in_gate) { in_gate(); }
+        };
+        m_monitor = std::thread([&core, now] { core.monitor(now); });
+        while (!m_closed.load()) { std::this_thread::yield(); }
+        m_violations = core_os::realtimeViolations(); // this set-up may be counted too
+        m_counting.store(true);
+    }
+    ~HeldGate() { finish(); }
+    HeldGate(const HeldGate &) = delete;
+    HeldGate &operator=(const HeldGate &) = delete;
+    /// Run `command`; its answer, with the monitor run over.
+    template <typename Command> core::Status answer(Command command) {
+        core::Status status;
+        { core_os::RealtimeScope counted(true); status = command(); }
+        finish();
+        return status;
+    }
+    /// The command met the closed gate and waited. After answer().
+    bool met() const { return m_met; }
+private:
+    void finish() {
+        m_answered.store(true);
+        if (m_monitor.joinable()) { m_monitor.join(); }
+        g_in_estop = nullptr;
+    }
+    uint64_t m_violations = 0;
+    core_os::native::RealtimeViolationSink m_sink = core_os::native::setRealtimeViolationSink(nullptr);
+    struct RestoreSink {
+        core_os::native::RealtimeViolationSink &sink;
+        ~RestoreSink() { core_os::native::setRealtimeViolationSink(sink); }
+    } m_restore{m_sink};
+    std::atomic<bool> m_closed{false}, m_counting{false}, m_answered{false};
+    bool m_met = false;
+    std::thread m_monitor;
+};
+const core::Status kRaced = core::Status::fail(core::Result::Busy, core::Detail::DisarmRaced);
+bool same(core::Status a, core::Status b) { return a.result == b.result && a.detail == b.detail; }
+}
+TEST_CASE("ARM waits out the disarmed monitor's sweep (#434)") {
+    Safety s(true, {}, true);
+    SUBCASE("the gate is closed when the ARM runs") {
+        HeldGate gate(s.c);
+        CHECK(gate.answer([&] { return s.c.arm(); }).ok());
+        CHECK(gate.met());
+    }
+    SUBCASE("the gate closes between the ARM's checks and its commit") {
+        struct Closing { core::Core &core; std::optional<HeldGate> gate; } closing{s.c, {}};
+        const core::ConnectionGuard guard{[](const void *ctx, uint32_t) {
+            auto &c = *const_cast<Closing *>(static_cast<const Closing *>(ctx));
+            if (!c.gate) { c.gate.emplace(c.core); }
+            return true;
+        }, &closing, 1};
+        core::Status status;
+        { core_os::RealtimeScope counted(true); status = s.c.arm(guard); }
+        REQUIRE(closing.gate);
+        CHECK(closing.gate->answer([&] { return status; }).ok());
+        CHECK(closing.gate->met());
+    }
+    SUBCASE("a whole sweep passes between the ARM's checks and its commit") {
+        const core::ConnectionGuard guard{[](const void *ctx, uint32_t) {
+            const_cast<core::Core *>(static_cast<const core::Core *>(ctx))->monitor(core_os::nowUs());
+            return true;
+        }, &s.c, 1};
+        CHECK(s.c.arm(guard).ok());
+    }
+    CHECK(s.c.armStatus() == core::ArmStatus::Armed);
+}
+TEST_CASE("A real DISARM cancels an ARM at the closed stop gate, which is not repeated (#434)") {
+    Safety s(true, {}, true);
+    const auto received = s.c.disarmGeneration();
+    SUBCASE("a DISARM before the ARM runs is answered without waiting") {
+        s.c.disarm();
+        HeldGate gate(s.c);
+        CHECK(same(gate.answer([&] { return s.c.arm({}, received); }), kRaced));
+        CHECK_FALSE(gate.met());
+    }
+    SUBCASE("a DISARM while the ARM waits") {
+        HeldGate gate(s.c, [&] { s.c.disarm(); });
+        CHECK(same(gate.answer([&] { return s.c.arm({}, received); }), kRaced));
+        CHECK(gate.met());
+    }
+    SUBCASE("a DISARM while an ARM without a receipt stamp waits") {
+        HeldGate gate(s.c, [&] { s.c.disarm(); });
+        CHECK(same(gate.answer([&] { return s.c.arm(); }), kRaced));
+        CHECK(gate.met());
+    }
+    SUBCASE("a lost connection while the ARM waits") {
+        LossModel link;
+        link.core = &s.c;
+        HeldGate gate(s.c, [&] { link.lose(); });
+        const auto guard = link.guard(link.current.load());
+        CHECK(same(gate.answer([&] { return s.c.arm(guard, received); }), kRaced));
+        CHECK(gate.met());
+    }
+    CHECK(s.c.armStatus() == core::ArmStatus::Disarmed);
+    CHECK(s.c.arm({}, s.c.disarmGeneration()).ok()); // one received after it arms
+}
+TEST_CASE("A watchdog stop cancels an ARM received before it, not one received during it (#434)") {
+    Safety s(true, {}, true);
+    REQUIRE(s.c.arm().ok());
+    const auto before = s.c.disarmGeneration();
+    s.ticks(); // the loops run: only the command watchdog expires
+    HeldGate gate(s.c, {}, core_os::nowUs() + 200001); // disarms, then applies the force
+    REQUIRE(s.c.disarmGeneration() != before);
+    REQUIRE(s.c.lastDisarmReason() == core::DisarmReason::Watchdog);
+    SUBCASE("before") {
+        CHECK(same(gate.answer([&] { return s.c.arm({}, before); }), kRaced));
+        CHECK_FALSE(gate.met());
+        CHECK(s.c.armStatus() == core::ArmStatus::Disarmed);
+    }
+    SUBCASE("during") {
+        CHECK(gate.answer([&] { return s.c.arm({}, s.c.disarmGeneration()); }).ok());
+        CHECK(gate.met());
+        CHECK(s.c.armStatus() == core::ArmStatus::Armed);
+    }
+}
+TEST_CASE("ACK_FAULT waits out the monitor's sweep but keeps a fault that latches meanwhile (#434)") {
+    Safety s(true, {}, true);
+    latchMockFault();
+    REQUIRE(s.c.armStatus() == core::ArmStatus::Fault);
+    SUBCASE("only the sweep") {
+        HeldGate gate(s.c);
+        CHECK(gate.answer([&] { return s.c.acknowledgeFault(); }).ok());
+        CHECK(gate.met());
+        CHECK(s.c.armStatus() == core::ArmStatus::Disarmed);
+    }
+    SUBCASE("a new fault while it waits, already recovered") {
+        HeldGate gate(s.c, latchMockFault);
+        CHECK(same(gate.answer([&] { return s.c.acknowledgeFault(); }), kRaced));
+        CHECK(gate.met());
+        CHECK(s.c.armStatus() == core::ArmStatus::Fault);
+    }
+}
+TEST_CASE("ARM and ACK_FAULT give up on a stop gate that stays closed (#434)") {
+    Safety s(true, {}, true);
+    core::Status arm, acknowledge;
+    // On the monitor's own thread, so the gate can't open before they answer.
+    g_in_estop = [&] { arm = s.c.arm(); acknowledge = s.c.acknowledgeFault(); };
+    s.c.monitor(core_os::nowUs());
+    g_in_estop = nullptr;
+    CHECK(same(arm, kRaced));
+    CHECK(same(acknowledge, kRaced));
+    CHECK(s.c.armStatus() == core::ArmStatus::Disarmed);
+    CHECK(s.c.arm().ok());
 }
 
 namespace {

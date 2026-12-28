@@ -30,6 +30,7 @@
 #include "core/status.hpp"
 #include "core_os/kv_store.hpp"
 #include "core_os/diag_sink.hpp"
+#include "core_os/event.hpp"
 #include "core_os/one_shot.hpp"
 #include "core_os/periodic_task.hpp"
 #include "core_os/periodic_timer.hpp"
@@ -173,12 +174,16 @@ public:
 
     Status runAction(Ref ref, const ActionArgs &args, ActionOut &out);
     /// ARM, if `origin` (the command's link connection) is still open at the
-    /// commit (multi_controller/D-114).
+    /// commit (multi_controller/D-114) and nothing disarmed since
+    /// `received_generation` (default: since this call). Config caller only: it
+    /// waits a bounded time for the monitor's stop gate to open.
     Status arm(const ConnectionGuard &origin = {}, std::optional<uint32_t> received_generation = {});
     uint32_t disarmGeneration() const { return m_arm.disarmGeneration(); }
     /// True when it disarmed an armed core. Lock-free: any context, a
     /// transport's loss interrupt included (multi_controller/D-114).
     bool disarm(DisarmReason reason = DisarmReason::Explicit) { return m_arm.disarm(reason); }
+    /// Clears the fault latch, unless something disarmed since this call.
+    /// Config caller only: it waits for the stop gate as arm() does.
     Status acknowledgeFault(const ConnectionGuard &origin = {});
     ArmStatus armStatus() const { return m_arm.status(); }
     DisarmReason lastDisarmReason() const { return m_arm.reason(); }
@@ -271,8 +276,16 @@ private:
     static Status linkChangeAllowed(void *ctx);
     LinkSettings pendingLink() const;
 
+    /// Answers with the first `attempt(ticket)` that isn't empty, or
+    /// Busy/DisarmRaced once a disarm advanced `generation` or the bounded wait
+    /// ended. An attempt is empty when the monitor's stop gate was closed or
+    /// the ticket changed underneath: the next one decides.
+    template <typename Attempt> Status pastStopGate(uint32_t generation, Attempt &&attempt);
+    std::optional<Status> tryArm(const ConnectionGuard &origin, uint32_t ticket);
+
     const CoreConfig m_config;
     ArmState m_arm;
+    core_os::Event m_gate_wait; // config caller's bounded sleep at the stop gate, never signalled
     Registry m_registry;
     detail::InstanceTable m_table;
     std::array<Loop *, kMaxLoops> m_loops{};

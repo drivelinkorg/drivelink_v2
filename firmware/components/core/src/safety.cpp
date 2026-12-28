@@ -2,17 +2,41 @@
 #include "core_os/clock.hpp"
 #include "core_os/diag_sink.hpp"
 #include "drivelink/protocol/gen/diag_codes.hpp"
+#include "staged_swap.hpp"
 
 namespace core {
 namespace codes = drivelink::protocol::defs::diag::codes::core;
+namespace {
+constexpr uint32_t kGateWaitUs = 10000;
+Status raced() { return Status::fail(Result::Busy, Detail::DisarmRaced); }
+}
+
+// While disarmed, the monitor closes the stop gate for a few microseconds every
+// 10 ms. That is no reason to refuse a command (issue 434): wait and attempt it
+// again. `generation` stays the same across the attempts, so a disarm at any
+// point, during the wait too, cancels the command for good.
+template <typename Attempt>
+Status Core::pastStopGate(uint32_t generation, Attempt &&attempt) {
+    std::optional<Status> result;
+    (void)detail::boundedWait([&] {
+        // Sample the ticket first. A disarm after the generation check still
+        // invalidates this ticket before the disarm completes.
+        const auto ticket = m_arm.ticket();
+        result = generation == m_arm.disarmGeneration() ? attempt(ticket) : raced();
+        return result.has_value();
+    }, m_gate_wait, kGateWaitUs);
+    return result.value_or(raced()); // still closed: a stop that has not finished
+}
+
 Status Core::arm(const ConnectionGuard &origin, std::optional<uint32_t> received_generation) {
-    const auto ticket = m_arm.ticket();
-    // Sample the ticket first. A disarm after the generation check still
-    // invalidates this ticket before the disarm completes.
-    const bool cancelled = received_generation && *received_generation != m_arm.disarmGeneration();
-    if (!cancelled && (ticket & ArmState::kFault)) { return Status::fail(Result::Fault, Detail::FaultLatched); }
-    if (cancelled || (ticket & ArmState::kStopping)) { return Status::fail(Result::Busy, Detail::DisarmRaced); }
+    return pastStopGate(received_generation.value_or(m_arm.disarmGeneration()),
+                        [&](uint32_t ticket) { return tryArm(origin, ticket); });
+}
+
+std::optional<Status> Core::tryArm(const ConnectionGuard &origin, uint32_t ticket) {
+    if (ticket & ArmState::kFault) { return Status::fail(Result::Fault, Detail::FaultLatched); }
     if (!m_running) { return Status::fail(Result::Busy, Detail::NotAtBoot); }
+    if (ticket & ArmState::kStopping) { return std::nullopt; }
     if (m_safe_mode) { return Status::fail(Result::Fault, Detail::SafeMode); }
     if (m_layout_invalid) { return Status::fail(Result::Fault, Detail::LayoutInvalid); }
     if (m_link.trialActive()) { return Status::fail(Result::Busy, Detail::LinkTrialActive); }
@@ -27,19 +51,22 @@ Status Core::arm(const ConnectionGuard &origin, std::optional<uint32_t> received
     }
     if (!configured) { return Status::fail(Result::InvalidArgument, Detail::NoCommandGroup); }
     // Last before the commit: a lost link disarms after closing (multi_controller/D-114).
-    if (!origin.isOpen()) { return Status::fail(Result::Busy, Detail::DisarmRaced); }
-    if (ticket & ArmState::kArmed) {
-        return ticket == m_arm.ticket() ? Status::success() : Status::fail(Result::Busy, Detail::DisarmRaced);
-    }
-    return m_arm.commit(ticket, core_os::nowUs()) ? Status::success() : Status::fail(Result::Busy, Detail::DisarmRaced);
+    if (!origin.isOpen()) { return raced(); }
+    // A changed ticket is the monitor's gate or a disarm. The next attempt
+    // tells them apart: a disarm advances the generation before the ticket.
+    const bool armed = (ticket & ArmState::kArmed) ? ticket == m_arm.ticket() : m_arm.commit(ticket, core_os::nowUs());
+    return armed ? std::optional(Status::success()) : std::nullopt;
 }
 
 Status Core::acknowledgeFault(const ConnectionGuard &origin) {
-    const auto ticket = m_arm.ticket();
-    if (ticket & ArmState::kArmed) { return Status::fail(Result::Armed, Detail::LockedWhileArmed); }
-    if (core_os::diagDisarmsActive()) { return Status::fail(Result::Fault, Detail::FaultActive); }
-    if (!origin.isOpen()) { return Status::fail(Result::Busy, Detail::DisarmRaced); }
-    return m_arm.acknowledge(ticket) ? Status::success() : Status::fail(Result::Busy, Detail::DisarmRaced);
+    // A fault that latches from here on is a new one, which this ACK must keep.
+    return pastStopGate(m_arm.disarmGeneration(), [&](uint32_t ticket) -> std::optional<Status> {
+        if (ticket & ArmState::kArmed) { return Status::fail(Result::Armed, Detail::LockedWhileArmed); }
+        if (ticket & ArmState::kStopping) { return std::nullopt; }
+        if (core_os::diagDisarmsActive()) { return Status::fail(Result::Fault, Detail::FaultActive); }
+        if (!origin.isOpen()) { return raced(); }
+        return m_arm.acknowledge(ticket) ? std::optional(Status::success()) : std::nullopt;
+    });
 }
 
 void Core::monitor(int64_t now) {

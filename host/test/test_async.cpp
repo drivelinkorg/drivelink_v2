@@ -1,7 +1,6 @@
 #include "doctest.h"
 #include "test_options.hpp"
 #include "test_dispatcher.hpp"
-#include "arm_retry.hpp"
 #include "drivelink/buffers.hpp"
 #include "drivelink/command.hpp"
 #include "drivelink/client.hpp"
@@ -88,25 +87,6 @@ TEST_CASE("async completions use the supplied dispatcher exactly once in reply o
     // session has read them all, without queueing another completion.
     (void)session.request(3,1);{std::lock_guard lock(dispatcher.mutex);CHECK(dispatcher.queue.empty());}
     session.close();CHECK(order.size()==3);
-}
-TEST_CASE("the tests' ARM is repeated only when it raced the monitor's sweep") {
-    using p::defs::Detail;using p::defs::Result;
-    std::atomic<unsigned> arms{0};
-    Peer peer([&](Socket &s) {
-        const auto refuse=[&](const Packet &r,Result result,Detail detail) {
-            send(s,p::defs::msg::kCoreResponse,{p::core_wire::kVersion,r.payload[1],1,2,uint8_t(result),uint8_t(detail)});
-        };
-        for(int i=0;i<2;++i) {const auto r=read(s);++arms;refuse(r,Result::Busy,Detail::DisarmRaced);}
-        auto r=read(s);++arms;answer(s,r);
-        r=read(s);++arms;refuse(r,Result::Busy,Detail::NotAtBoot);
-        try {(void)read(s);++arms;}catch(const asio::system_error &) {}
-    });
-    {
-        Session session(peer.endpoint(),testOptions());Client client(session);
-        CHECK_NOTHROW(drivelink_test::armDevice(client));CHECK(arms==3);
-        CHECK_THROWS_AS(drivelink_test::armDevice(client),Error);
-    }
-    peer.worker.join();peer.worker=std::thread([]{});CHECK(arms==4);
 }
 TEST_CASE("async cancel and close deliver errors without waiting for a stalled dispatcher") {
     std::promise<void> received;auto got=received.get_future();
