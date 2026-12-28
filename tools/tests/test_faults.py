@@ -703,6 +703,9 @@ class RunTest(Repository):
     def setUp(self):
         super().setUp()
         self.log = []
+        patch = unittest.mock.patch.object(faults, 'need_toolchains')   # the fake build needs none
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def plant(self, new, **fields):
         """Run an entry whose fault puts `new` into the driver; its verdict."""
