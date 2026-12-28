@@ -18,6 +18,6 @@ implementation phases.
 | SIM0 | Goals, audit method, decisions, preliminary roadmap |  | 3 | 8 | merged | [#538](https://github.com/drivelinkorg/drivelink_v2/pull/538) |
 | SIM1a | Audit: hardware tests, history and baselines | SIM0 | 6 | 9 | merged | [#539](https://github.com/drivelinkorg/drivelink_v2/pull/539) |
 | SIM1b | Audit: simulation architecture and parity | SIM0 | 6 | 8 | in progress | |
-| SIM1c | Audit: external tools and trials | SIM0 | 7 | 7 | planned | |
+| SIM1c | Audit: external tools and trials | SIM0 | 7 | 7 | in progress | |
 | SIM1d | Audit report, findings settled with the user | SIM1a, SIM1b, SIM1c | 6 | 10 | planned | |
 | SIM2 | Implementation plan | SIM1d | 8 | 10 | planned | |
