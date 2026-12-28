@@ -45,6 +45,7 @@ The user's request calls these Phase 1 (SIM0), Phase 2 (SIM1a to SIM1d) and Phas
   - The defect history names its sources and window, and says for each defect whether software could
     have caught it.
   - The list of boot, update and safety paths and cases is complete enough for the user to confirm.
+- **Plan:** [phase-sim1a.md](phase-sim1a.md)
 
 ### SIM1b — Simulation architecture and parity
 
