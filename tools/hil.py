@@ -377,8 +377,8 @@ class Run:
             raise RuntimeError('board firmware or active slot changed during the builds')
         verify_snapshot(self.device, self.snapshot)
         self.guard = recovery_path(lock.path, self.kind)
-        command = [sys.executable, str(Path(__file__).resolve()), 'recover', self.directory.name, self.board.target,
-                   '--lock-path', str(lock.path), '--inventory', str(inventory.path)]
+        command = [sys.executable, str(Path(__file__).resolve()), 'recover', self.board.target,
+                   '--lock-path', str(lock.path)]
         self.recovery = dict(run=str(self.directory.resolve()), inventory=str(inventory.path),
                              inventory_sha=inventory.sha256, device_id=board.device_id, board=board.name,
                              kind=self.kind, cli=str(self.cli), cli_sha256=file_sha(self.cli), slot=self.slot,
@@ -993,14 +993,31 @@ def run_directory(arg, lock_path=None):
 
 
 def recover(args):
-    directory = run_directory(args.run, args.lock_path)
-    kind = selected_kind(args)
+    """Restore each board whose last run left a recovery record, or only TARGET. One that fails keeps its record."""
+    kinds = list(ADAPTERS) if args.target in (None, ALL) else [selected_kind(args)]
+    pending = [kind for kind in kinds if recovery_path(board_lock_path(kind, args.lock_path), kind).exists()]
+    if not pending:
+        print(f"{', '.join(adapter(kind).target for kind in kinds)}: no recovery is pending")
+    code = 0
+    for kind in pending:
+        try:
+            print(f'{adapter(kind).target}: {recover_board(kind, args.lock_path)}')
+        except ERRORS as exc:
+            print(f'ERROR {adapter(kind).target}: {exc}', file=sys.stderr)
+            code = 3
+    return code
+
+
+def recover_board(kind, lock_path):
+    """Restore the board from the record that its run left, and say what was verified."""
     board = adapter(kind)
-    with BenchLock(board_lock_path(kind, args.lock_path)) as lock:
+    with BenchLock(board_lock_path(kind, lock_path)) as lock:
         guard = recovery_path(lock.path, kind)
         record = read_json(guard)
-        if Path(record['run']).resolve() != directory:
-            raise ValueError(f'{directory} does not own the recovery record at {guard}')
+        directory = Path(record['run'])
+        if not directory.is_dir():
+            raise ValueError(f'the run folder {directory} is gone, and the recovery record at {guard} needs its firmware '
+                             'and snapshot; put the folder back')
         inventory = load_inventory(record['inventory'], record.get('board'))
         if (inventory.sha256 != record['inventory_sha'] or inventory.unattended_pin_reasons(())
                 or inventory.main.kind != kind or record.get('kind', DEFAULT_KIND) != kind):
@@ -1033,8 +1050,7 @@ def recover(args):
                        'still matches preflight.')
         write_json(directory / 'recovery-result.json', restore)
         guard.unlink()
-    print(message)
-    return 0
+    return message
 
 
 def read_report(directory):
@@ -1257,7 +1273,7 @@ def main(argv=None):
     sub = parser.add_subparsers(dest='command', required=True)
     for name in ('run', 'list', 'status', 'lock', 'unlock', 'recover', 'review', 'log', 'reruns', 'ledger'):
         command = sub.add_parser(name)
-        if name in ('recover', 'review', 'log'):
+        if name in ('review', 'log'):
             command.add_argument('run')
         if name == 'run':
             command.add_argument('target', metavar='TARGET', help=f's3, h723, a main of the inventory, or {ALL} for '
@@ -1268,7 +1284,10 @@ def main(argv=None):
                                                                              'every one)')
             command.add_argument('groups', nargs='*', metavar='GROUP', help='list the cases of these groups')
             command.add_argument('--json', action='store_true')
-        elif name in ('status', 'lock', 'unlock', 'recover', 'reruns'):
+        elif name == 'recover':
+            command.add_argument('target', nargs='?', metavar='TARGET', help='s3, h723 or a main of the inventory (default: '
+                                                                             'every board with a pending recovery)')
+        elif name in ('status', 'lock', 'unlock', 'reruns'):
             command.add_argument('target', nargs='?', metavar='TARGET', help='s3 (default), h723 or a main of the inventory')
         if name in ('run', 'list', 'status', 'lock', 'unlock', 'recover', 'reruns'):
             command.add_argument('--inventory', type=Path, help='inventory override (default: configured bench)')
@@ -1316,6 +1335,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.command == 'status' and args.all and (args.target or args.lock_path):
         parser.error('--all covers every board; leave out TARGET and --lock-path')
+    if args.command == 'recover' and args.lock_path and args.target in (None, ALL):
+        parser.error("--lock-path is one board's lock; name the TARGET")
     if args.command in ('run', 'list'):
         check_selection(parser, args)
     try:

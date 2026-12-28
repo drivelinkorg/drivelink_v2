@@ -544,21 +544,20 @@ class HilTest(unittest.TestCase):
                       mutated=True, memory_map_sha=hil.file_sha(mmap),
                       normal_bin_sha=hil.file_sha(directory / 'normal.bin'), command='recover demo')
         write_json(recovery_path(lock, 'h723'), record)
-        args = Namespace(command='recover', run=str(directory), lock_path=lock, target='h723', inventory=inventory)
-        return args, directory, cli, recovery_path(lock, 'h723')
+        return lock, directory, cli, recovery_path(lock, 'h723')
 
     def test_h723_recover_uses_pinned_artifacts_and_clears_only_after_verified_restore(self):
-        args, directory, cli, guard = self.h723_recovery_run()
+        lock, directory, cli, guard = self.h723_recovery_run()
         # The nightly rebuilt the checkout the run's CLI came from.
         cli.write_bytes(b'cli from a later commit')
         with patch.object(hil, 'restore_board') as restore, self.assertRaisesRegex(ValueError, 'recovery CLI'):
-            hil.recover(args)
+            hil.recover_board('h723', lock)
         restore.assert_not_called()
         self.assertTrue(guard.is_file())
         cli.write_bytes(b'cli at the tested commit')
 
         # An S3 harness edit leaves the H723 inventory digest, and so its recovery, valid.
-        inventory = Path(args.inventory)
+        inventory = Path(hil.read_json(guard)['inventory'])
         inventory.write_text(inventory.read_text(encoding='utf-8').replace('servo = 16\n', ''), encoding='utf-8')
         seen = []
 
@@ -571,51 +570,89 @@ class HilTest(unittest.TestCase):
 
         with patch.object(hil, 'restore_board', side_effect=restore_board):
             with self.assertRaisesRegex(RuntimeError, 'saved layout differs'):
-                hil.recover(args)
+                hil.recover_board('h723', lock)
             self.assertTrue(guard.is_file())
             self.assertFalse((directory / 'recovery-result.json').exists())
-            with redirect_stdout(io.StringIO()):
-                self.assertEqual(hil.recover(args), 0)
+            self.assertEqual(self.recover('h723')[0], 0)
         self.assertEqual(seen[-1], (cli, h723_ota.H723OtaFlash, True, 'h723', 0, 'cd' * 32, directory))
         self.assertFalse(guard.exists())
         self.assertTrue(hil.read_json(directory / 'recovery-result.json')['layout_verified'])
 
     def test_h723_recover_refuses_changed_artifacts_and_keeps_the_record(self):
-        args, directory, _, guard = self.h723_recovery_run()
+        lock, directory, _, guard = self.h723_recovery_run()
         for name in ('normal.bin', 'memory_map.json'):
             path = directory / name
             saved = path.read_bytes()
             path.write_bytes(saved + b' ')
             with self.subTest(name=name), patch.object(hil, 'restore_board') as restore:
                 with self.assertRaisesRegex(ValueError, 'app or memory map'):
-                    hil.recover(args)
+                    hil.recover_board('h723', lock)
                 restore.assert_not_called()
                 self.assertTrue(guard.is_file())
             path.write_bytes(saved)
 
     def test_h723_recover_gives_the_writer_the_recorded_digest(self):
         # The writer's own check must hold also if the check of the artifacts did not.
-        args, directory, _, guard = self.h723_recovery_run()
+        lock, directory, _, guard = self.h723_recovery_run()
         recorded = hil.read_json(guard)['normal_bin_sha']
         with (directory / 'normal.bin').open('ab') as image:
             image.write(b' ')
         with patch.object(boards.WeActH723, 'check_artifacts'), patch.object(hil, 'restore_board') as restore, \
                 redirect_stdout(io.StringIO()):
-            hil.recover(args)
+            hil.recover_board('h723', lock)
         writer = restore.call_args.args[1].flash
         self.assertEqual((writer.image_sha, writer.dfu.image_sha), (recorded, recorded))
 
     def test_h723_recover_resets_a_held_board_only_after_a_change(self):
-        args, _, _, guard = self.h723_recovery_run()
+        lock, _, _, guard = self.h723_recovery_run()
         record = hil.read_json(guard)
         for mutated in (True, False):
             write_json(guard, dict(record, mutated=mutated))
             with self.subTest(mutated=mutated), patch.object(hil, 'restore_board') as restore, \
                     patch.object(boards, 'h723_reach_dfu', return_value=False) as reach_dfu, \
                     redirect_stdout(io.StringIO()):
-                hil.recover(args)
+                hil.recover_board('h723', lock)
                 self.assertEqual(reach_dfu.called, mutated)
                 self.assertIs(restore.call_args.args[1].flash.allow_existing_dfu, mutated)
+
+    def recover(self, *target):
+        """The exit code of `hil.py recover` with the locks in the test's folder, and what it printed."""
+        env = {LOCK_ENV: str(self.run / 'bench.lock'), 'DRIVELINK_H723_BENCH_LOCK': str(self.run / 'bench-h723.lock')}
+        with redirect_stdout(io.StringIO()) as out, redirect_stderr(out), patch.dict(os.environ, env):
+            return hil.main(['recover', *target]), out.getvalue()
+
+    def test_recover_finds_the_boards_with_a_pending_record(self):
+        s3, h723 = (recovery_path(self.run / 'bench.lock', kind) for kind in ('esp32s3', 'h723'))
+        with BenchLock(self.run / 'bench.lock'):  # a run without a record is left alone
+            self.assertEqual(self.recover(), (0, 's3, h723: no recovery is pending\n'))
+        for records, target, restored in (([h723], (), ['h723']), ([s3], ('h723',), []),
+                                          ([s3, h723], (), ['esp32s3', 'h723']), ([s3, h723], ('all',), ['esp32s3', 'h723']),
+                                          ([s3, h723], ('s3',), ['esp32s3'])):
+            for path in records:
+                path.touch()
+            with patch.object(hil, 'recover_board', return_value='Verified.') as board:
+                code, out = self.recover(*target)
+            self.assertEqual((code, [call.args[0] for call in board.call_args_list]), (0, restored))
+            self.assertEqual('no recovery is pending' in out, not restored)
+            for path in (s3, h723):
+                path.unlink(missing_ok=True)
+        with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+            hil.main(['recover', '--lock-path', str(self.run / 'bench.lock')])
+
+    def test_a_board_that_cannot_be_recovered_keeps_its_record_and_the_other_is_restored(self):
+        lock, _, _, guard = self.h723_recovery_run()
+        gone, s3 = self.run / '20261213-000000-abcdef0', recovery_path(self.run / 'bench.lock')
+        write_json(s3, dict(run=str(gone)))
+        with patch.object(hil, 'restore_board'):
+            code, out = self.recover()
+        self.assertEqual((code, s3.is_file(), guard.exists()), (3, True, False))
+        self.assertIn(f'ERROR s3: the run folder {gone} is gone', out)
+        self.assertIn('h723: Verified normal image', out)
+        write_json(guard, {})
+        with BenchLock(lock):  # a run holds the board
+            code, out = self.recover('h723')
+        self.assertEqual((code, guard.is_file()), (3, True))
+        self.assertIn('held by pid', out)
 
     def test_restore_fails_closed_on_wrong_board(self):
         device = Mock()
@@ -1103,6 +1140,7 @@ class HilTest(unittest.TestCase):
             runner.execute(lock)
         # The recovery record and the restore name the r8-xip normal build.
         self.assertEqual(runner.recovery['normal_sha'], sha['normal'])
+        self.assertTrue(runner.recovery['command'].endswith(f'recover s3 --lock-path {self.args.lock_path}'))
         # normal and bench are r8-xip builds, generic is the normal firmware on the generic image.
         self.assertEqual(builds, [('build-normal.log', 'normal', 'r8-xip'), ('build-bench.log', 'bench', 'r8-xip'),
                                   ('build-hil-app.log', 'hil-app', None),

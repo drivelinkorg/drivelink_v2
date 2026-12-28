@@ -108,6 +108,7 @@ def require_recovered(path, kind='esp32s3'):
     if record.exists():
         raise RuntimeError(f'unresolved bench recovery: {record}; follow the recovery instructions in it')
 
+
 _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 _STILL_ACTIVE = 259
 _ERROR_ACCESS_DENIED = 5
