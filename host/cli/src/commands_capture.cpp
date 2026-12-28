@@ -68,15 +68,7 @@ Json wait(const Invocation &in)
         current = client.captureStatus();
         next_poll = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
     }
-    // STATUS can report done just before the device sends the event.
-    const auto grace = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
-    while (event.is_null())
-    {
-        const auto left = timeLeft(grace);
-        Frame frame;
-        if (left.count() <= 0 || !in.session.nextEvent(frame, left)) { break; }
-        if (frame.type == protocol::defs::msg::kCoreEvent) { event = toJson(client.event(frame)); }
-    }
+    if (event.is_null()) { event = lateEvent(in, [](const Event &) { return true; }); }
     return {{"event", event}, {"status", toJson(current)}};
 }
 

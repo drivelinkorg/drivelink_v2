@@ -61,6 +61,9 @@ void runArmed(Client &client, const std::function<void()> &job);
 std::chrono::milliseconds timeLeft(std::chrono::steady_clock::time_point deadline);
 // The session's next frame, waiting until `deadline`; a Timeout error saying `what` when none comes.
 Frame nextFrame(Session &session, std::chrono::steady_clock::time_point deadline, const char *what);
+// STATUS can report an end just before the device sends its event. Reads core
+// events for up to 500 ms more until `wanted` takes one; null when none came.
+Json lateEvent(const Invocation &in, const std::function<bool(const Event &)> &wanted);
 // The CSV header: `columns`, then one TYPE:INSTANCE:ITEM column per ref.
 void printCsvHeader(const char *columns, std::span<const Ref> refs);
 } // namespace cli

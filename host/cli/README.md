@@ -426,6 +426,8 @@ for waveforms, target requirements, clamping and hold behavior.
 - `testgen-start LOOP REF WAVE OFFSET AMPLITUDE F0 F1 DURATION_MS REPEAT` needs
   an armed device and an independently fed command watchdog; `testgen-wait` does
   not feed it. Use zero for unused frequencies.
+- `testgen-wait LOOP [TIMEOUT_MS]` returns once the test is done, with the
+  TestgenDone event when it arrived during the call or up to 500 ms after the end.
 - `testgen-stop` is idempotent.
 - `testgen-run GROUP PERIOD_MS TIMEOUT_MS LOOP REF WAVE OFFSET AMPLITUDE F0 F1 DURATION_MS REPEAT`
   arms, feeds prefix-only keepalives through an already configured GROUP, starts
