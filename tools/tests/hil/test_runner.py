@@ -185,7 +185,8 @@ class HilTest(unittest.TestCase):
                 'test_h723.py::test_h723_stack', 'test_h723_pins.py::test_h723_motor_no_motor',
                 'test_h723_pins.py::test_h723_shared_timer', 'test_core.py::test_smoke_safety_firmware'}
         bench = {'test_h723.py::test_h723_stack_bench', 'test_core.py::test_smoke_core_safe_mode',
-                 'test_core.py::test_smoke_safety_bench', 'test_core.py::test_smoke_safety_wdt'}
+                 'test_core.py::test_smoke_safety_bench', 'test_core.py::test_smoke_safety_wdt',
+                 'test_core.py::test_loop_attribution'}
         for suite, expected in (('bare', bare), ('bare-bench', bare | bench)):
             self.assertEqual({case['nodeid'] for case in cases if hil.selected(case, suite, 'h723')}, expected)
         fixture_cases = {case['nodeid'] for case in cases if hil.selected(case, 'fixture', 'h723')}

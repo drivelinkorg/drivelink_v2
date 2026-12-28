@@ -4,6 +4,7 @@ from __future__ import annotations
 import pytest
 
 from bench import preflight, preserve_layout
+from bench.watchdog import loop_attribution
 import hardware_smoke
 from hil._helpers import endpoint_for, run_uart_comm_script
 
@@ -71,6 +72,12 @@ def test_smoke_safety_bench(bench, device):
 def test_smoke_safety_wdt(bench, device):
     run_saving_smoke(bench, device, SAFETY_MODULES, 'smoke_safety_firmware.py', '--bench', '--wdt',
                      *bench.board.crash_args())
+
+
+@pytest.mark.hil(needs=('bare',), image='bench', targets=('bench',),
+                 checklist=('HIL-LOOP-ATTRIBUTION',))
+def test_loop_attribution(device, evidence):
+    evidence.metric('loop_attribution', loop_attribution(device))
 
 
 @pytest.mark.hil(needs=('bare',), image='normal', targets=('bench',),
