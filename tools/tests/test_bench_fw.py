@@ -541,7 +541,7 @@ class H723BenchTest(unittest.TestCase):
         with self.lock.BenchLock(self.h723_lock) as lock:
             yield bench_fw.H723Flash(board, device, self.root / 'flash.log', lock,
                                      mmap or bench_fw.h723_memory_map(self.h723),
-                                     hashlib.sha256(image.path.read_bytes()).hexdigest())
+                                     {image.path.name: hashlib.sha256(image.path.read_bytes()).hexdigest()})
 
     def test_hil_h723_flash_uses_existing_rom_dfu_only_after_a_recorded_write(self):
         image = self.h723_app()

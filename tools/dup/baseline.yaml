@@ -5889,15 +5889,6 @@ groups:
     category: test-arrange
     reason: "The same suite run, on a catalogue with and without the missing type."
   - kind: renamed
-    tokens: 50
-    files:
-      - host/test/ota_smoke.py
-      - host/test/ota_smoke.py
-    keys:
-      - "339c0c0e922c64ca"
-    category: test-arrange
-    reason: "Two steps of the campaign: upload, reboot and which image must run."
-  - kind: renamed
     tokens: 52
     files:
       - host/test/servo_smoke.py

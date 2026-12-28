@@ -3,14 +3,28 @@ from __future__ import annotations
 
 import pytest
 
+from bench import preflight, preserve_layout
+from bench.watchdog import loop_attribution
 import hardware_smoke
 from hil._helpers import endpoint_for, run_uart_comm_script
+
+# (type, label) of the modules that a raw smoke saves while it runs.
+CORE_MODULES = [(112, 'f3b_motor'), (113, 'f3b_encoder'), (115, 'f3b_fusion')]
+SAFETY_MODULES = [(112, 'safety_mock')]
 
 
 def run_smoke(bench, script, *args):
     """A raw smoke of the main firmware, told which board to expect."""
     assert bench.protocol_port is not None
-    run_uart_comm_script(script, '--port', bench.protocol_port, *bench.board.raw_args(), *args)
+    run_uart_comm_script(script, *bench.board.raw_args(bench.protocol_port, bench.inventory.main.device_id), *args)
+
+
+def run_saving_smoke(bench, device, modules, script, *args):
+    """A raw smoke that saves `modules`. When it fails or is cut off, the saved layout comes back all the same."""
+    info, snapshot = preflight(device, extra_refs=('0:0:3',))
+    snapshot.temporary = list(modules)
+    with preserve_layout(device, info, snapshot):
+        run_smoke(bench, script, *args)
 
 
 @pytest.mark.hil(needs=('bare',), image='normal', targets=('vdev', 'bench'),
@@ -30,32 +44,40 @@ def test_smoke_protocol_firmware(bench):
 
 @pytest.mark.hil(needs=('bare',), image='normal', targets=('bench',),
                  checklist=('HIL-CORE-LAYOUT',))
-def test_smoke_core_firmware(bench):
-    run_smoke(bench, 'smoke_core_firmware.py')
+def test_smoke_core_firmware(bench, device):
+    run_saving_smoke(bench, device, CORE_MODULES, 'smoke_core_firmware.py')
 
 
 @pytest.mark.hil(needs=('bare',), image='bench', targets=('bench',),
                  checklist=('HIL-SAFE-MODE',))
-def test_smoke_core_safe_mode(bench):
-    run_smoke(bench, 'smoke_core_firmware.py', '--safe-mode')
+def test_smoke_core_safe_mode(bench, device):
+    run_saving_smoke(bench, device, CORE_MODULES, 'smoke_core_firmware.py', '--safe-mode')
 
 
 @pytest.mark.hil(needs=('bare',), image='normal', targets=('bench',),
                  checklist=('HIL-SAFETY',))
-def test_smoke_safety_firmware(bench):
-    run_smoke(bench, 'smoke_safety_firmware.py')
+def test_smoke_safety_firmware(bench, device):
+    run_saving_smoke(bench, device, SAFETY_MODULES, 'smoke_safety_firmware.py')
 
 
 @pytest.mark.hil(needs=('bare',), image='bench', targets=('bench',),
                  checklist=('HIL-SAFETY-BENCH',))
-def test_smoke_safety_bench(bench):
-    run_smoke(bench, 'smoke_safety_firmware.py', '--bench')
+def test_smoke_safety_bench(bench, device):
+    run_saving_smoke(bench, device, SAFETY_MODULES, 'smoke_safety_firmware.py', '--bench',
+                     *bench.board.crash_args())
 
 
 @pytest.mark.hil(needs=('bare',), image='bench', targets=('bench',),
                  checklist=('HIL-WATCHDOG',))
-def test_smoke_safety_wdt(bench):
-    run_smoke(bench, 'smoke_safety_firmware.py', '--bench', '--wdt')
+def test_smoke_safety_wdt(bench, device):
+    run_saving_smoke(bench, device, SAFETY_MODULES, 'smoke_safety_firmware.py', '--bench', '--wdt',
+                     *bench.board.crash_args())
+
+
+@pytest.mark.hil(needs=('bare',), image='bench', targets=('bench',),
+                 checklist=('HIL-LOOP-ATTRIBUTION',))
+def test_loop_attribution(device, evidence):
+    evidence.metric('loop_attribution', loop_attribution(device))
 
 
 @pytest.mark.hil(needs=('bare',), image='normal', targets=('bench',),

@@ -7,6 +7,10 @@ phase: hw_tests:T17
 
 The held-line cases passed their device checks with the F411; the waveforms and the rest are open.
 
+T17 of `hw_tests` measures the fallback at the aux's pins (`request-cut`). The other parts have no phase
+since the fixture doesn't decode the bus (hw_tests/D-76): counted pulses, STOP and the lines at teardown
+need a scope or an analyzer. T15 repeats the held-line cases without a hand on the wire.
+
 ## Run
 
 With per-run approval, on the

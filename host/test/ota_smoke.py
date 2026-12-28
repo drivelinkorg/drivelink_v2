@@ -3,8 +3,9 @@
 Hardware requires the reviewed F9 partition table/baseline already installed
 over UART, plus its application .bin and a distinguishable IDF-built candidate.
 Synthetic images in simulated() are for vdev only and must NEVER be flashed.
-The final step restores the baseline via OTA and confirms it. On failure the
-script reports the current state and leaves explicit recovery commands.
+The final step restores the baseline via OTA and confirms it, in the slot where
+it started. After a failure the script brings the board back to that state
+(`bench/ota_return.py`) and prints recovery commands only if it can't.
 """
 import argparse
 import hashlib
@@ -15,6 +16,7 @@ import tempfile
 import time
 
 from bench import Device, is_vdev
+from bench.ota_return import bring_back, is_home
 from ota_fixture import ota_fixture
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'firmware/test/uart_comm'))
@@ -146,21 +148,59 @@ def run(cli_path, endpoint, baseline, candidate, stack_wait=0):
         rollback = cli.reboot()
         assert rollback['elf_sha256'] == hash_b and not rollback['pending_confirm'], rollback
         restored = cli('ota-upload', baseline, timeout=OTA_WRITE_TIMEOUT)
-        assert restored['confirmed'] and restored['elf_sha256'] == hash_a, restored
+        assert restored['confirmed'] and is_home(restored, hash_a, start['running_slot']), restored
         assert cli('instances') == original
         assert cli('get', *refs)['values'] == settings
         assert cli('arm', code=5)['detail'] == 41
         print('PASS OTA duplicate/conflict/gap/hash checks, partial reset, FINISH/ABORT, confirmed boot, rollback, NVS and baseline restoration', flush=True)
     except Exception:
         try:
-            state = cli('ota-status')
-            print(f'OTA failed; current state: {state}', flush=True)
-            if not state['pending_confirm']:
-                cli('ota-abort')
+            # The failure may have come while the board was rebooting.
+            print(f'OTA failed; current state: {cli.connect(timeout=45, probe="ota-status")}', flush=True)
+            bring_back(cli, baseline, hash_a, hash_b, start['running_slot'])
+            print('The board is back on the confirmed baseline in its slot', flush=True)
         except Exception as error:
             print(f'OTA cleanup uncertain: {error}', flush=True)
-        print('Recovery: inspect ota-status; ota-abort before reboot, or reboot an unconfirmed candidate to roll back. Restore normal with tools/bench_fw.py normal.', flush=True)
+            print('Recovery: inspect ota-status; ota-abort before reboot, or reboot an unconfirmed candidate to roll back. Restore normal with tools/bench_fw.py normal.', flush=True)
         raise
+
+
+def ways_back(cli, baseline, candidate):
+    """Leave the campaign in each state that a cut-off run can leave, and come back from it."""
+    _, hash_a = identity(baseline)
+    data, hash_b = identity(candidate)
+    slot = cli('ota-status')['running_slot']
+
+    def partial():
+        cli('ota-begin', len(data), hashlib.sha256(data).hexdigest())
+        cli('ota-write', 0, data[:OTA_CHUNK_BYTES].hex(), timeout=OTA_WRITE_TIMEOUT)
+
+    def upload(image, *options):
+        cli('ota-upload', image, *options, timeout=OTA_WRITE_TIMEOUT)
+
+    def pending_baseline():
+        upload(candidate)
+        upload(baseline, '--no-confirm')
+
+    def replaced_baseline():
+        upload(candidate)
+        upload(baseline, '--upload-only')
+
+    for leave in (lambda: None, partial, lambda: upload(candidate, '--upload-only'),
+                  lambda: upload(candidate, '--no-confirm'), lambda: upload(candidate), pending_baseline,
+                  replaced_baseline):
+        leave()
+        bring_back(cli, baseline, hash_a, hash_b, slot)
+        assert is_home(cli('ota-status'), hash_a, slot), cli('ota-status')
+    upload(candidate)
+    try:
+        bring_back(cli, baseline, hash_a, 'ff' * 32, slot)
+    except RuntimeError as refused:
+        assert 'did not leave this image or slot' in str(refused), refused
+    else:
+        raise AssertionError('an image that is not of the campaign was accepted')
+    assert cli('ota-status')['elf_sha256'] == hash_b, 'a refusal must change nothing'
+    bring_back(cli, baseline, hash_a, hash_b, slot)
 
 
 def simulated(cli_path, endpoint):
@@ -177,6 +217,7 @@ def simulated(cli_path, endpoint):
                                          board_id=info['board_id'], hwcaps_hash=info['hwcaps_hash']))
         OtaDevice(cli_path, endpoint)('ota-upload', baseline, timeout=OTA_WRITE_TIMEOUT)
         run(cli_path, endpoint, baseline, candidate)
+        ways_back(OtaDevice(cli_path, endpoint), baseline, candidate)
         # Another image's file still uploads, with a warning naming both images.
         other = Path(folder) / 'native-r2.bin'
         other.write_bytes(ota_fixture(12, 'native-candidate', 4096, board_id=info['board_id'],
