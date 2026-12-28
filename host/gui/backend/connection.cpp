@@ -576,9 +576,8 @@ void LocalConnection::arm() {
     m_arming=true;m_armPending=true;m_armReplied=false;emit changed();const QPointer<LocalConnection> self(this);
     try {
         Client(*session).async([c,fence,generation,leaseEpoch](Client &client) {
-            const auto wanted=[&] {return !c->retired && c->safety==fence && client.session().generation()==generation;};
-            if(!wanted()) {throw Error(ErrorKind::Cancelled,"ARM cancelled by DISARM or connection change");}
-            auto result=client.armRepeatingRace(wanted);
+            if(c->retired || c->safety!=fence || client.session().generation()!=generation) {throw Error(ErrorKind::Cancelled,"ARM cancelled by DISARM or connection change");}
+            auto result=client.arm();
             // Fenced by a lost lease (remote): the agent disarms after it;
             // a DISARM of ours could reach the new holder's device.
             const bool leaseMoved=c->leaseEpoch!=leaseEpoch;

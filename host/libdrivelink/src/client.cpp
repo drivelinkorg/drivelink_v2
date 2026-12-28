@@ -5,8 +5,6 @@
 #include "drivelink/protocol/wire_codec.hpp"
 #include "core_version.hpp"
 #include <algorithm>
-#include <chrono>
-#include <thread>
 
 namespace drivelink
 {
@@ -400,25 +398,6 @@ try
     }
     return {true, r.result};
 } catch(Error &e) { contextualize(e,1,op,op != 1);throw; }
-SystemResult Client::armRepeatingRace(const std::function<bool()> &still_wanted)
-{
-    using namespace std::chrono_literals;
-    try
-    {
-        return arm();
-    }
-    catch (const Error &e)
-    {
-        const bool raced = e.kind == ErrorKind::Rejected && !e.outcome_unknown &&
-                           e.result == static_cast<int>(protocol::defs::Result::Busy) &&
-                           e.detail == static_cast<int>(protocol::defs::Detail::DisarmRaced);
-        if (!raced) { throw; }
-        // Half the monitor's period, so the repeat doesn't meet the next sweep.
-        std::this_thread::sleep_for(5ms);
-        if (still_wanted && !still_wanted()) { throw; }
-    }
-    return arm();
-}
 RequestHandle Client::disarmAsync(Completion<SystemResult> completion) {
     return m_session.asyncRequest(1,3,{},[completion=std::move(completion)](std::expected<Reply,Error> reply) mutable {
         if(!reply) {completion(std::unexpected(reply.error()));return;}

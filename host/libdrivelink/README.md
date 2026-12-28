@@ -91,7 +91,6 @@ auto types = client.types();
 |---|---|
 | Eligible idempotent read times out | The library can retry with a fresh sequence ID. Some reads, including test-generator STATUS, have no automatic retry |
 | Submitted mutation times out, disconnects or receives a malformed reply | Inspect `outcome_unknown` and reconcile with device state before deciding whether another action is needed. A local preflight failure occurred before submission |
-| ARM is refused with Busy/`DisarmRaced` | It had no effect. `armRepeatingRace()` sends it once more; pass `still_wanted` when the program can disarm or close meanwhile. `arm()` never repeats |
 | OTA WRITE needs retransmission | Repeat only identical bytes at the same offset. Reconcile uncertain BEGIN, FINISH and CONFIRM through STATUS. Issue REBOOT once |
 | Ordinary core request IDs are exhausted | Reconnect. By default a timed-out ID stays retired for the connection. Long-lived agent links can opt into reuse after `retire_quarantine`. Emergency DISARM can use a retired ID when no free ID remains |
 | DISARM fails with `outcome_unknown` after its reply arrived | Every ID had been lost on an earlier DISARM, so the reply may be an old one's. The new DISARM was sent: check the arm state, then reconnect |

@@ -35,9 +35,7 @@ being exercised.
   Reconcile uncertain OTA transitions through STATUS.
 - **Commands.** Command producers supply finite holds. Flush queued values
   and pending TX generations before changing modes. Boot, clear and close
-  invalidate traffic. Never replay values or arm automatically. The one
-  repeat of an ARM is `Client::armRepeatingRace()`: once, on Busy/`DisarmRaced`
-  only, and not after the client's own DISARM or close (user decision 2026-12-24).
+  invalidate traffic. Never replay values or arm automatically.
 - **Dependencies** stay version/SHA256-pinned and vendored source untouched.
 
 ## Host tests

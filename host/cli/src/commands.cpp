@@ -1,5 +1,4 @@
 #include "commands.hpp"
-#include "interrupt.hpp"
 #include <algorithm>
 #include <array>
 #include <iostream>
@@ -59,7 +58,7 @@ void runArmed(Client &client, const std::function<void()> &job)
 {
     try
     {
-        client.armRepeatingRace([] { return interrupted == 0; });
+        client.arm();
         job();
         client.disarm();
     }
