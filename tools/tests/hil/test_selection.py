@@ -5,7 +5,7 @@ import os
 import unittest
 from unittest.mock import patch
 
-from runner_fakes import FolderTest, case, empty_report, real_cases, run_args  # first: it puts tools/ on the path
+from runner_fakes import FolderTest, bench_file, case, empty_report, real_cases, run_args  # first: it puts tools/ on the path
 import hil
 from bench import boards, load_inventory, write_json
 from bench.groups import GROUPS
@@ -57,15 +57,15 @@ class GroupTests(unittest.TestCase):
             by_groups(S3, ['core', 'nightly'])
 
 
-class ReasonTests(unittest.TestCase):
+class ReasonTests(FolderTest):
     def test_not_run_names_the_pins_the_equipment_and_the_approval(self):
-        inventory = load_inventory(EXAMPLE)
+        inventory = load_inventory(bench_file(self.folder))
         inventory.harness.roles['linked'] = 4
-        pins = case('test.py::test_real', drives=['absent', 'linked'], pool=[9, 'ledc'])
+        pins = case('test.py::test_real', drives=['absent', 'linked'], pool=[11, 'ledc'])
         ports = {'main': 'COM99'}
         self.assertEqual(not_run_reasons(pins, 'normal', inventory, ports), [
             'missing-harness-role: absent', 'gpio-not-declared-unconnected: linked',
-            'needs 9 eligible unconnected GPIOs for pool check'])
+            'needs 11 eligible unconnected GPIOs for pool check'])
         for group in ('measured', 'recovery'):
             wired = case('test.py::test_wired', group=group, needs=('bare', 'fixture'))
             self.assertEqual(not_run_reasons(wired, 'normal', inventory, ports),

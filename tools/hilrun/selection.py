@@ -132,6 +132,6 @@ def not_run_reasons(case, image, inventory, ports, *, confirm_pins=False, attend
         reasons.append(ATTENDED_REASON)
     if drives or pool:
         reasons.extend(inventory.unattended_pin_reasons(drives))
-    if pool and len(inventory.pool_pins(board.pools[pool[1]])) < pool[0]:
-        reasons.append(f'needs {pool[0]} eligible unconnected GPIOs for pool check')
+    if pool:
+        reasons.extend(inventory.pool_reasons(board.pools[pool[1]], pool[0]))
     return reasons

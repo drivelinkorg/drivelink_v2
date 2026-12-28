@@ -322,7 +322,7 @@ class Run:
         board = inventory.main
         require_recovered(lock.path, self.kind)
         self.report['bench'] = dict(name=inventory.name, inventory_sha=inventory.sha256,
-                                    harness=inventory.harness.revision, tags=inventory.equipment.tags)
+                                    harness=inventory.harness.name, tags=inventory.equipment.tags)
         owner = lock.info.to_dict()
         owner.pop('token')
         stale = lock.stale_takeover

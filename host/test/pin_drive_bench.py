@@ -392,7 +392,7 @@ def main_bare_layout(board: str, inventory) -> dict:
             'expected_spi_hz': None,
         }
     h = inventory.harness
-    aux = h.aux_roles or h723_pins.AUX_HARNESS
+    aux = h723_pins.AUX_HARNESS
     roles = h.roles
     boot0 = h723_pins.code('PD5')
     spi_unit = h723_pins.bus_unit('spi', sclk=aux['aux_sclk'], mosi=aux['aux_mosi'], miso=aux['aux_miso'])
@@ -413,10 +413,19 @@ def main_bare_layout(board: str, inventory) -> dict:
     }
 
 
+def refuse_wired_pins(cfg: dict, inventory) -> None:
+    """The bare layout drives its pins as unconnected ones, so none may be on the wired harness (hw_tests/D-53)."""
+    pins = [cfg['nrst'], *(value for name in ('spi', 'i2c', 'motor', 'servo') for key, value in cfg[name].items()
+                           if key not in ('unit', 'clock_hz', 'ledc_timer'))]
+    if reasons := inventory.wired_pin_reasons(pins):
+        raise SystemExit(f'main-bare needs its pins free: {"; ".join(reasons)}')
+
+
 def run_main_bare(args) -> dict:
     require_confirm_pins(args)
     inventory = load_inventory(args.inventory, 'main' if args.board == 's3' else 'h723')
     cfg = main_bare_layout(args.board, inventory)
+    refuse_wired_pins(cfg, inventory)
     lock_name = 'bench' if args.board == 's3' else 'h723'
     lock_path = resource_lock_path(lock_name)
     require_recovered(lock_path, 'esp32s3' if args.board == 's3' else 'h723')

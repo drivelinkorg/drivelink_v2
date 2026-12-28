@@ -11,6 +11,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import hil
 from bench import Snapshot, boards
+from bench.tests.fakes import bench_text
 
 
 class FolderTest(unittest.TestCase):
@@ -20,6 +21,13 @@ class FolderTest(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.folder = Path(temp.name).resolve()
+
+
+def bench_file(folder, *wired, text=None):
+    """The example bench file, or `text`, with these harnesses wired."""
+    path = folder / 'bench.toml'
+    path.write_text(bench_text(*wired, text=text), encoding='utf-8')
+    return path
 
 
 def run_args(folder, inventory, **options):

@@ -9,19 +9,14 @@ from unittest.mock import Mock, call, patch
 
 import aux_bus_bench as bench
 from bench import h723_pins
-from bench.tests.fakes import BenchCli, held_locks, private_locks
+from bench.inventory import FIXTURE_ROLE_PINS
+from bench.tests.fakes import BenchCli, bench_text, held_locks, private_locks
 
 
-EXAMPLE_TOML = Path(__file__).resolve().parents[2] / 'docs' / 'bench.example.toml'
-
-
-def h723_inventory(directory):
-    """The example inventory with the H723's aux harness declared (multi_controller/D-166)."""
-    text = EXAMPLE_TOML.read_text(encoding='utf-8')
-    commented = text[text.index('# [boards.h723.harness.aux_roles]'):text.index('[boards.h723.equipment]')]
-    declared = '\n'.join(line[2:] for line in commented.splitlines()) + '\n'
+def bench_file(directory, *wired):
+    """The example bench file with these harnesses wired."""
     path = Path(directory).resolve() / 'bench.local.toml'  # the long form of a Windows 8.3 folder name
-    path.write_text(text.replace(commented, declared), encoding='utf-8')
+    path.write_text(bench_text(*wired), encoding='utf-8')
     return path
 
 
@@ -147,25 +142,66 @@ class RecoveryTest(unittest.TestCase):
                 bench.imu_missing(cli, 1, i2c)
         self.assertIn(call('arm', code=5), cli.call_args_list)
 
-    def test_main_args_take_the_h723_port_and_pins_from_the_inventory(self):
-        with tempfile.TemporaryDirectory() as directory:
-            inventory = h723_inventory(directory)
+    def test_main_args_take_the_h723_port_from_the_inventory(self):
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.dict('os.environ', {'DRIVELINK_BENCH_INVENTORY': str(bench_file(directory))}):
+            inventory = bench_file(directory)
             args = bench.main_args(['--cli', 'cli', '--main', 'h723', '--inventory', str(inventory),
                                     '--confirm-bare-board'])
-            self.assertEqual(args.pins['aux_nrst'], 0x3A)
             self.assertEqual(args.inventory.main.protocol.usb_serial, '0123456789ABCDEF01234567')
             for extra in (['--endpoint', 'serial://COM9'], ['--board', 'main']):
                 with self.subTest(extra=extra), redirect_stderr(StringIO()), self.assertRaises(SystemExit):
                     bench.main_args(['--cli', 'cli', '--main', 'h723', '--inventory', str(inventory),
                                      '--confirm-bare-board', *extra])
-        self.assertEqual(bench.main_args(['--cli', 'cli', '--confirm-bare-board']).endpoint, 'serial://COM3')
-        for argv in (['--cli', 'cli'], ['--cli', 'cli', '--confirm-bare-board', '--endpoint', 'vdev://x']):
-            with self.subTest(argv=argv), redirect_stderr(StringIO()), self.assertRaises(SystemExit):
-                bench.main_args(argv)
+            self.assertEqual(bench.main_args(['--cli', 'cli', '--confirm-bare-board']).endpoint, 'serial://COM3')
+            for argv in (['--cli', 'cli'], ['--cli', 'cli', '--confirm-bare-board', '--endpoint', 'vdev://x']):
+                with self.subTest(argv=argv), redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                    bench.main_args(argv)
+
+    def refusal(self, *argv):
+        """What the parser says to a command, or None when it takes it."""
+        with redirect_stderr(StringIO()) as errors:
+            try:
+                bench.main_args(['--cli', 'cli', *argv])
+            except SystemExit:
+                return errors.getvalue()
+        return None
+
+    def test_the_bare_case_is_refused_on_the_pins_of_a_wired_harness(self):
+        """Whatever was confirmed; only `--restore` drives nothing (hw_tests/D-53)."""
+        with tempfile.TemporaryDirectory() as directory:
+            for wired, h723, s3 in (((), None, None), (('fixture',), None, None),
+                                    (('a',), 'PB8, PB9, PB12, PB13, PB14, PB15, PD10', None)):
+                path = bench_file(directory, *wired)
+                for main, pins in (('h723', h723), ('s3', s3)):
+                    argv = ['--main', main, '--inventory', str(path)]
+                    with self.subTest(wired=wired, main=main):
+                        found = self.refusal(*argv, '--confirm-bare-board')
+                        self.assertEqual(found is not None, pins is not None)
+                        if pins:
+                            self.assertIn(f"wired-pin: {pins} of h723 on the wired harness 'a'", found)
+                        self.assertIsNone(self.refusal(*argv, '--restore', 'record.json'))
+
+    def test_the_s3_bare_case_reads_the_bench_file_if_there_is_one(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = bench_file(directory, 'fixture')
+            gone = Path(directory) / 'gone.toml'
+            # No harness of the S3 reaches the aux pins today, so one is made up.
+            with patch.dict(FIXTURE_ROLE_PINS['esp32s3'], servo=12):
+                path.write_text(path.read_text(encoding='utf-8').replace('servo = 16', 'servo = 12'), encoding='utf-8')
+                self.assertIn('GPIO12 of main', self.refusal('--confirm-bare-board', '--inventory', str(path)))
+                with patch.object(bench, 'inventory_path', return_value=path), \
+                        patch.dict('os.environ', {'DRIVELINK_BENCH_INVENTORY': str(path)}):
+                    self.assertIn('GPIO12 of main', self.refusal('--confirm-bare-board'))
+            with patch.object(bench, 'inventory_path', return_value=gone):
+                self.assertIsNone(self.refusal('--confirm-bare-board'))  # nothing declares a harness
+            self.assertIn('bench inventory', self.refusal('--confirm-bare-board', '--inventory', str(gone)))
+            path.write_text('[bench]\n', encoding='utf-8')
+            self.assertIn('bench inventory', self.refusal('--confirm-bare-board', '--inventory', str(path)))
 
     def test_the_configured_inventory_is_the_default(self):
         with tempfile.TemporaryDirectory() as directory:
-            inventory = h723_inventory(directory)
+            inventory = bench_file(directory)
             with patch.dict('os.environ', {'DRIVELINK_BENCH_INVENTORY': str(inventory)}):
                 args = bench.main_args(['--cli', 'cli', '--main', 'h723', '--confirm-bare-board'])
             self.assertEqual(args.inventory.path, inventory)
@@ -189,8 +225,9 @@ class LockTest(unittest.TestCase):
 
     def setUp(self):
         self.directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.enterContext(patch.dict('os.environ', private_locks(self.directory)))
-        self.inventory = h723_inventory(self.directory)
+        self.inventory = bench_file(self.directory)
+        self.enterContext(patch.dict('os.environ', {**private_locks(self.directory),
+                                                    'DRIVELINK_BENCH_INVENTORY': str(self.inventory)}))
         self.record = self.directory / 'layout.json'
         _, snapshot = BenchCli().preflight(None)
         bench.saved.save_recovery(self.record, snapshot)

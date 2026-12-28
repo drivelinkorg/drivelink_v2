@@ -5846,15 +5846,6 @@ groups:
   - kind: renamed
     tokens: 50
     files:
-      - host/test/bench/tests/test_inventory.py
-      - host/test/bench/tests/test_inventory.py
-    keys:
-      - "a14db3d61ad833f4"
-    category: test-arrange
-    reason: "Each case writes the bad inventories it is about."
-  - kind: renamed
-    tokens: 50
-    files:
       - host/test/deploy_check.py
       - host/test/h723_uart_bench.py
     keys:

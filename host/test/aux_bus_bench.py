@@ -7,7 +7,8 @@ from pathlib import Path
 import sys
 
 from aux_smoke import BLOCKS_ARM, LINK, LINK_DOWN, SERVO, diag_active, wiring
-from bench import Device, h723_pins, is_serial, is_vdev, load_inventory, main_board_lock, wait_until
+from bench import (Device, h723_pins, inventory_path, is_serial, is_vdev, load_inventory, main_board_lock, read_bench,
+                   wait_until)
 from bench.cli import CdcDevice
 from bench import layout as saved
 
@@ -27,6 +28,7 @@ IMU = 0x30
 INIT_FAILED = 1
 BNO055_ADDRESS = 0x28
 IMU_MISSING = ((I2C, 'ab_imu_bus'), (IMU, 'ab_imu_missing'))
+H723_BARE_PINS = {role: h723_pins.code(pin) for role, pin in h723_pins.AUX_HARNESS.items()}
 
 
 def h723_layouts(pins):
@@ -144,12 +146,12 @@ def isolated(cli, snapshot, recovery_file):
 
 
 def run(cli, report, recovery_file, *, observe_stacks=None, pins=None, main='s3'):
-    """`pins`: the S3's harness GPIOs by role, or the H723's aux harness pin codes by role
-    (`h723_pins.AUX_ROLES`; multi_controller/D-166's wiring when omitted)."""
+    """`pins`: the S3's GPIOs by role, or the H723's pin codes by role (`h723_pins.AUX_ROLES`; the pins of the aux
+    harness of multi_controller/D-166 when omitted)."""
     h723 = main == 'h723'
     layouts = LAYOUTS
     if h723:
-        layouts = h723_layouts(pins or {role: h723_pins.code(pin) for role, pin in h723_pins.AUX_HARNESS.items()})
+        layouts = h723_layouts(pins or H723_BARE_PINS)
     elif pins is not None:
         layouts = []
         for type_id, name, realtime, rate, node, defaults in LAYOUTS:
@@ -217,13 +219,35 @@ def h723_inventory_arg(parser, args):
     return inventory
 
 
+def refuse_wired_pins(parser, main, inventory=None):
+    """A usage error while a wired harness has a pin that the bare case drives, whatever was confirmed (hw_tests/D-53).
+
+    `inventory` is the H723's. For the S3 it is the path of the bench file, or None for the configured one: that main
+    needs none otherwise, and without a file no harness is declared.
+    """
+    layouts = h723_layouts(H723_BARE_PINS) if main == 'h723' else LAYOUTS
+    pins = {pin for *_, params in layouts for name, pin in params.items() if name not in ('unit', 'clock_hz')}
+    if main == 's3':
+        try:
+            if inventory is None and not inventory_path().exists():
+                return
+            bench = read_bench(inventory)
+            if not any(board.kind == 'esp32s3' for board in bench.mains.values()):
+                return
+            inventory = bench.inventory()
+        except (OSError, ValueError) as error:
+            parser.error(f'bench inventory: {error}')
+    if reasons := inventory.wired_pin_reasons(pins):
+        parser.error(f'the bare case needs its pins free: {"; ".join(reasons)}')
+
+
 def main_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--cli', type=Path, required=True)
     parser.add_argument('--main', choices=('s3', 'h723'), default='s3',
-                        help='the main board; h723 takes its port and aux harness pins from the bench inventory')
+                        help='the main board; h723 takes its port from the bench inventory')
     parser.add_argument('--inventory', type=Path,
-                        help='bench inventory for --main h723 (default: the configured one)')
+                        help='bench inventory (default: the configured one)')
     parser.add_argument('--board', default='h723', help='the inventory entry of the H723 main')
     parser.add_argument('--endpoint')
     parser.add_argument('--confirm-bare-board', action='store_true',
@@ -235,16 +259,16 @@ def main_args(argv=None):
     args = parser.parse_args(argv)
     if not (args.confirm_bare_board or args.restore):
         parser.error('requires either --confirm-bare-board or --restore')
-    args.pins = None
     if args.main == 'h723':
         if args.endpoint:
             parser.error('--main h723 takes its port from the inventory')
         args.inventory = h723_inventory_arg(parser, args)
-        args.pins = dict(args.inventory.harness.aux_roles) or None
     else:
         args.endpoint = args.endpoint or 'serial://COM3'
         if not is_serial(args.endpoint):
             parser.error('requires a serial endpoint')
+    if not args.restore:
+        refuse_wired_pins(parser, args.main, args.inventory)
     return args
 
 
@@ -256,7 +280,7 @@ def main(argv=None):
     # --restore is part of a recovery by hand (docs/bench.md), so a pending runner record doesn't refuse it.
     with main_board_lock('h723' if h723 else 'esp32s3', allow_pending_recovery=bool(args.restore)):
         if not args.restore:
-            run(cli, args.report, args.recovery_file, pins=args.pins, main=args.main)
+            run(cli, args.report, args.recovery_file, main=args.main)
             return
         try:
             saved.restore(cli, saved.Snapshot.from_json(json.loads(args.restore.read_text(encoding='utf-8'))),

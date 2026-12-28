@@ -17,7 +17,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[2]), str(Path(__file__).resolve().parents[1])]
-from runner_fakes import FolderTest, case, empty_report, fake_bench, phases, run_args
+from runner_fakes import FolderTest, bench_file, case, empty_report, fake_bench, phases, run_args
 import bench_fw
 import hil
 from bench import write_json
@@ -298,7 +298,7 @@ class RunTests(FolderTest):
 
         flash.write.side_effect = write
         self.restored = None
-        args = run_args(self.folder, EXAMPLE, groups=list(groups), events=True,
+        args = run_args(self.folder, bench_file(self.folder), groups=list(groups), events=True,
                         client=client.events.client, **options)
         with fake_bench(self.folder, None, self.board, build=self.build, image=self.image, pytest=self.pytest) as bench, \
                 patch.object(hil, 'collect', return_value=cases), patch.object(hil, 'event_stream', side_effect=stream), \

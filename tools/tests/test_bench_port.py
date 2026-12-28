@@ -19,10 +19,10 @@ kind = "esp32s3"
 device_id = "02444c010203"
 protocol = {{ {protocol} }}
 
-[harness]
-revision = "none"
+[boards.main.harness]
+unconnected = []
 
-[equipment]
+[boards.main.equipment]
 tags = ["bare"]
 driver_supply = false
 motor = false

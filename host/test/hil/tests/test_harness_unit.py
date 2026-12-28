@@ -20,6 +20,13 @@ if str(HOST_TEST_DIR) not in sys.path:
 
 from bench import BenchLock, Snapshot, load_inventory
 from bench.lock import OWNER_ENV, recovery_path
+from bench.tests.fakes import bench_text
+
+
+def _ports(text: str) -> str:
+    """A bench file whose S3 and fixture have fixed ports, so nothing looks for them by USB serial."""
+    return (text.replace('usb_serial = "5A7B000001"', 'port = "COM99"')
+            .replace('usb_serial = "4BDA4C051B115DBB"', 'port = "COM98"', 1))
 
 
 def _write_temp_suite(tmp_path: Path, test_code: str, inventory_text: str | None = None) -> tuple[Path, Path]:
@@ -28,13 +35,7 @@ def _write_temp_suite(tmp_path: Path, test_code: str, inventory_text: str | None
     (suite / 'conftest.py').write_text('from hil.conftest import *\n', encoding='utf-8')
     (suite / 'test_sample.py').write_text(test_code, encoding='utf-8')
     inv_path = tmp_path / 'bench.local.toml'
-    if inventory_text is None:
-        raw = EXAMPLE_TOML.read_text(encoding='utf-8')
-        raw = raw.replace('usb_serial = "5A7B000001"', 'port = "COM99"')
-        raw = raw.replace('usb_serial = "4BDA4C051B115DBB"', 'port = "COM98"')
-        inv_path.write_text(raw, encoding='utf-8')
-    else:
-        inv_path.write_text(inventory_text, encoding='utf-8')
+    inv_path.write_text(_ports(bench_text()) if inventory_text is None else inventory_text, encoding='utf-8')
     return suite, inv_path
 
 
@@ -142,10 +143,8 @@ import pytest
 def test_fixture_signal(fixture):
     pass
 """
-    inventory = (EXAMPLE_TOML.read_text(encoding='utf-8')
-                 .replace('usb_serial = "5A7B000001"', 'port = "COM99"')
-                 .replace('usb_serial = "4BDA4C051B115DBB"', 'port = "COM98"')
-                 .replace('tags = ["bare", "aux-pair"]', 'tags = ["bare", "fixture"]'))
+    inventory = _ports(bench_text('fixture')).replace(
+        'fixture_roles = { pwm = 39, dir = 40, servo = 16, enc_a = 17, enc_b = 18 }', '')
     suite, inv_path = _write_temp_suite(tmp_path, code, inventory)
 
     # Without --confirm-pins, direct pytest defers for pin approval.
@@ -164,19 +163,13 @@ def test_fixture_signal(fixture):
                        '--lock-path', str(tmp_path / 'bench.lock'),
                        '--evidence', str(ev2))
     assert res2.returncode != 0
-    assert 'missing Harness v1 fixture_roles' in (res2.stdout + res2.stderr)
+    assert 'missing fixture_roles of main in the wired harness' in (res2.stdout + res2.stderr)
     assert json.loads((ev2 / 'deferred.json').read_text(encoding='utf-8'))['deferred'] == []
 
 
 @pytest.mark.parametrize('board', ('main', 'h723'))
 def test_a_wired_case_needs_confirm_pins_under_the_runner_too(tmp_path: Path, board: str) -> None:
-    inventory = (EXAMPLE_TOML.read_text(encoding='utf-8')
-                 .replace('usb_serial = "5A7B000001"', 'port = "COM99"')
-                 .replace('usb_serial = "4BDA4C051B115DBB"', 'port = "COM98"')
-                 .replace('tags = ["bare", "aux-pair"]', 'tags = ["bare", "fixture"]')
-                 .replace('tags = ["bare"]', 'tags = ["bare", "fixture"]')
-                 .replace('# [boards.h723.fixture]\n# reset_target = 2\n# led = 26\n',
-                          '[boards.h723.fixture]\nreset_target = 2\nled = 26\n'))
+    inventory = _ports(bench_text('fixture'))
     suite, inv_path = _write_temp_suite(tmp_path, """
 import pytest
 
@@ -283,8 +276,7 @@ def test_uart_comm_collects_all_22_tests_under_hil_app(tmp_path: Path) -> None:
 
 
 def test_h723_fixture_cases_defer_without_fixture_tag(tmp_path: Path) -> None:
-    inventory = EXAMPLE_TOML.read_text(encoding='utf-8').replace('usb_serial = "4BDA4C051B115DBB"', 'port = "COM98"')
-    deferred = _deferred(tmp_path, inventory, 'test_h723_fixture.py', '--board', 'h723')
+    deferred = _deferred(tmp_path, _ports(bench_text()), 'test_h723_fixture.py', '--board', 'h723')
     assert len(deferred) == 9
     assert all('missing-tag: fixture' in entry['reasons'] for entry in deferred)
 

@@ -1,12 +1,27 @@
-"""Offline CLI models: saved and pending bench layouts, and a board with two OTA slots."""
+"""Offline CLI models: saved and pending bench layouts, and a board with two OTA slots. And bench files."""
 import hashlib
 from pathlib import Path
+import re
 
 import aux_bus_bench as bench
 from bench import Snapshot
 from bench.cli import CliError
 from bench.layout import SAFE_MODE
 from bench.lock import LOCK_ENV
+
+
+EXAMPLE = Path(__file__).resolve().parents[4] / 'docs' / 'bench.example.toml'
+
+
+def bench_text(*wired, text=None):
+    """The example bench file, or `text`, with exactly these harnesses wired."""
+    text = EXAMPLE.read_text(encoding='utf-8') if text is None else text
+    names = re.findall(r'^\[harness\.([a-z0-9-]+)\]$', text, re.MULTILINE)
+    assert set(wired) <= set(names), (wired, names)
+    for name in names:
+        text, found = re.subn(rf'(\[harness\.{name}\]\nwired = )\w+', rf'\g<1>{str(name in wired).lower()}', text)
+        assert found == 1, name
+    return text
 
 
 def private_locks(directory):

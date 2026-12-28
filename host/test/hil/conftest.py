@@ -427,8 +427,8 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
                         reasons.append('missing-harness-role: ' + ', '.join(missing_roles))
                     if not confirm_pins:
                         reasons.append('pin-approval-required: pass --confirm-pins after verifying bare board')
-                if pool and len(inventory.pool_pins(board.pools[pool[1]])) < pool[0]:
-                    reasons.append(f'needs {pool[0]} eligible unconnected GPIOs for pool check')
+                if pool:
+                    reasons.extend(inventory.pool_reasons(board.pools[pool[1]], pool[0]))
         if reasons:
             config._hil_deferred.append(
                 {

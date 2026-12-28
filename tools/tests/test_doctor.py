@@ -430,10 +430,10 @@ kind = "esp32s3"
 device_id = "02444c010203"
 protocol = { usb_serial = "5A7B000001", role = "main" }
 
-[harness]
-revision = "none"
+[boards.main.harness]
+unconnected = []
 
-[equipment]
+[boards.main.equipment]
 tags = ["bare"]
 driver_supply = false
 motor = false

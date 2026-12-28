@@ -1,7 +1,6 @@
 """Hardware-free tests of the runner: flash safety, retry, restore, recovery and evidence."""
 from argparse import Namespace
-from contextlib import contextmanager, redirect_stderr, redirect_stdout
-from dataclasses import replace
+from contextlib import contextmanager, nullcontext, redirect_stderr, redirect_stdout
 import hashlib
 import io
 import os
@@ -30,7 +29,7 @@ from bench.stacks import require_baseline
 from bench.tests.fakes import OtaBoard
 from hilrun.selection import WIRED_REASON, by_groups
 from ota_fixture import ota_fixture
-from runner_fakes import case, empty_report, fake_bench, phases, real_cases, run_args
+from runner_fakes import bench_file, case, empty_report, fake_bench, phases, real_cases, run_args
 
 RECOVERY_CASE = boards.WeActH723.recovery_cases
 RUN = dict(id='demo', target='s3', groups=['core'], filters=dict(ids=None, failed=False, changed=None, only=None, generic=False),
@@ -50,13 +49,23 @@ class HilTest(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.run = Path(temp.name).resolve() / 'demo'  # Windows runners' TEMP is an 8.3 short name
         self.run.mkdir()
-        self.inventory = load_inventory(hil.ROOT / 'docs/bench.example.toml')
+        self.inventory = load_inventory(bench_file(self.run))
         self.args = run_args(self.run, self.inventory.path)
 
     def new_run(self, *groups, kind='esp32s3', cases=(), report=None):
         """A run of `groups` over `cases`, in the folder of this test."""
         return hil.Run(self.args, self.run, empty_report() if report is None else report,
                        by_groups(kind, groups or ('everything',)), cases)
+
+    def execute_untouched(self, run, *, fixture=None, refused=None):
+        """Execute `run` with these ports, up to an error with the text `refused`. No board may be opened."""
+        with patch.object(hil, 'available_ports', return_value={'main': 'COM99', 'fixture': fixture}), \
+                patch.object(hil, 'cli_defaults', side_effect=ValueError('leave board untouched')), \
+                patch.object(boards, 'Device') as connect, BenchLock(self.args.lock_path) as lock, \
+                self.assertRaisesRegex((RuntimeError, ValueError), refused) if refused else nullcontext():
+            run.execute(lock)
+        connect.assert_not_called()
+        return run.report['tests']
 
     def test_h723_reporting_is_independent_of_s3_lock_and_recovery(self):
         self.args.target, self.args.groups, self.args.lock_path = 'h723', ['core'], None
@@ -154,10 +163,7 @@ class HilTest(unittest.TestCase):
     def test_measured_cases_are_not_run_on_a_bare_inventory(self):
         run = self.new_run('measured', cases=[c for c in real_cases() if 'encoder' in c['nodeid'] or 'stall_rec' in c['nodeid']])
         self.args.confirm_pins = True
-        with patch.object(hil, 'available_ports', return_value={'main': 'COM99', 'fixture': None}), \
-                patch.object(boards, 'Device') as connect, BenchLock(self.args.lock_path) as lock:
-            run.execute(lock)
-        connect.assert_not_called()
+        self.execute_untouched(run)
         self.assertEqual([row['id'] for row in run.report['tests']],
                          ['test_fixture.py::test_fixture_encoder', 'test_fixture.py::test_fixture_stall_recovery'])
         self.assertEqual(hil.overall(run.report), 'deferred')
@@ -166,35 +172,23 @@ class HilTest(unittest.TestCase):
             self.assertEqual(row['attempts'], [])
 
     def test_h723_measured_cases_fail_closed_without_fixture_roles(self):
-        raw = (hil.ROOT / 'docs/bench.example.toml').read_text(encoding='utf-8')
-        rec_only = (
-            raw.replace('tags = ["bare"]', 'tags = ["bare", "fixture"]')
-               .replace('# [boards.h723.fixture]\n# reset_target = 2\n# led = 26\n',
-                        '[boards.h723.fixture]\nreset_target = 2\nled = 26\n')
-        )
-        self.args.inventory = self.run / 'h723-rec-only.toml'
-        self.args.inventory.write_text(rec_only, encoding='utf-8')
+        text = self.inventory.path.read_text(encoding='utf-8')
+        signals = text[text.index('[harness.fixture.h723.fixture_roles]'):text.index('# Harness A')]
+        bench_file(self.run, 'fixture', text=text.replace(signals, ''))
         qualified = [c for c in real_cases() if c['nodeid'] == RECOVERY_CASE + 'test_h723_fixture_qual']
-
-        def execute(run):
-            with patch.object(hil, 'available_ports', return_value={'main': 'COM10', 'fixture': 'COM11'}), \
-                    patch.object(hil, 'cli_defaults', side_effect=RuntimeError('past-qualification')), \
-                    BenchLock(self.args.lock_path) as lock:
-                run.execute(lock)
-            return run.report['tests']
 
         # Both groups need the approval of this run (hw_tests/D-70).
         for group, number in (('measured', 9), ('recovery', 15)):
-            rows = execute(self.new_run(group, kind='h723', cases=real_cases()))
+            rows = self.execute_untouched(self.new_run(group, kind='h723', cases=real_cases()), fixture='COM11')
             self.assertEqual([row['verdict'] for row in rows], ['deferred'] * number)
             self.assertTrue(all('--confirm-pins' in row['reasons'][0] for row in rows))
 
         self.args.confirm_pins = True
-        with self.assertRaisesRegex(RuntimeError, 'missing .*fixture_roles'):
-            execute(self.new_run('measured', kind='h723', cases=real_cases()))
+        self.execute_untouched(self.new_run('measured', kind='h723', cases=real_cases()), fixture='COM11',
+                               refused='missing .*fixture_roles')
         # Recovery only checks reset_target + led_pin and proceeds without fixture_roles.
-        with self.assertRaisesRegex(RuntimeError, 'past-qualification'):
-            execute(self.new_run('recovery', kind='h723', cases=qualified))
+        self.execute_untouched(self.new_run('recovery', kind='h723', cases=qualified), fixture='COM11',
+                               refused='leave board untouched')
 
     def test_everything_runs_the_unwired_cases_and_names_the_wired_ones(self):
         cases = [c for c in real_cases() if 'esp32s3' in c['boards']
@@ -202,17 +196,9 @@ class HilTest(unittest.TestCase):
         unwired = [c for c in cases if 'fixture' not in c['needs']]
         wired = [c for c in cases if 'fixture' in c['needs']]
         self.assertEqual((len(unwired), len(wired)), (2, 9))
-        self.inventory.harness.roles.update(enc_a=41, enc_b=42)
-        tagged = replace(self.inventory, equipment=replace(self.inventory.equipment, tags=('bare', 'fixture')))
-        run = self.new_run('everything', cases=cases)
-        with patch.object(hil, 'load_inventory', return_value=tagged), \
-                patch.object(hil, 'available_ports', return_value={'main': 'COM99', 'fixture': 'COM98'}), \
-                patch.object(hil, 'cli_defaults', side_effect=ValueError('leave board untouched')), \
-                patch.object(boards, 'Device') as connect, BenchLock(self.args.lock_path) as lock:
-            with self.assertRaisesRegex(ValueError, 'leave board untouched'):
-                run.execute(lock)
-        connect.assert_not_called()
-        rows = run.report['tests']
+        text = self.inventory.path.read_text(encoding='utf-8')
+        bench_file(self.run, 'fixture', text=text.replace('servo = 47\n', 'servo = 47\nenc_a = 41\nenc_b = 42\n'))
+        rows = self.execute_untouched(self.new_run('everything', cases=cases), fixture='COM98', refused='leave board untouched')
         # Every normal-image case on r8-xip, then again on generic.
         self.assertEqual([(row['id'], row['image']) for row in rows if row['verdict'] == 'pending'],
                          [(c['nodeid'], image) for c in unwired for image in ('normal', 'generic')])
@@ -221,30 +207,14 @@ class HilTest(unittest.TestCase):
         self.assertTrue(all(row['reasons'] == [WIRED_REASON] for row in deferred))
 
     def test_qualified_fixture_fails_closed_when_roles_or_port_missing(self):
-        raw = (hil.ROOT / 'docs/bench.example.toml').read_text(encoding='utf-8')
-        raw = raw.replace('tags = ["bare", "aux-pair"]', 'tags = ["bare", "fixture"]')
-        inv_path = self.run / 'qualified.toml'
-        inv_path.write_text(raw, encoding='utf-8')
+        bench_file(self.run, 'fixture')
         self.args.confirm_pins = True
-        self.args.inventory = inv_path
-        with patch.object(hil, 'available_ports', return_value={'main': 'COM99', 'fixture': None}), \
-                patch.object(boards, 'Device') as connect, BenchLock(self.args.lock_path) as lock:
-            with self.assertRaisesRegex(RuntimeError, 'qualified fixture coverage failure'):
-                self.new_run('measured', cases=real_cases()).execute(lock)
-        connect.assert_not_called()
+        self.execute_untouched(self.new_run('measured', cases=real_cases()), refused='qualified fixture coverage failure')
 
     def test_qualified_fixture_delegates_fixture_lock_after_bench_lock(self):
-        raw = (hil.ROOT / 'docs/bench.example.toml').read_text(encoding='utf-8')
-        raw = raw.replace('unconnected = [1, 2, 16, 39, 40, 41, 42, 47]',
-                          'unconnected = [1, 2, 6, 7, 41, 42, 47]')
-        raw = raw.replace('pwm = 39\ndir = 40\nservo = 16', 'pwm = 6\ndir = 7\nservo = 47')
-        raw = raw.replace('tags = ["bare", "aux-pair"]', 'tags = ["bare", "fixture"]')
-        raw += '\n[harness.fixture_roles]\npwm = 39\ndir = 40\nservo = 16\nenc_a = 17\nenc_b = 18\n'
-        inv_path = self.run / 'qualified_ok.toml'
-        inv_path.write_text(raw, encoding='utf-8')
+        bench_file(self.run, 'fixture')
         fix_lock = self.run / 'real-fixture.lock'
         self.args.confirm_pins = True
-        self.args.inventory = inv_path
         run = self.new_run('measured', cases=[c for c in real_cases() if c['checklist'] == ['C2B-PICO']])
         (self.run / 'cli.exe').touch()
 
@@ -637,8 +607,7 @@ class HilTest(unittest.TestCase):
     def h723_recovery_run(self):
         """A retained H723 run folder and its recovery record, as Run.execute leaves them."""
         uid = '0123456789abcdef01234567'
-        inventory = self.run / 'inventory.toml'
-        inventory.write_text((hil.ROOT / 'docs/bench.example.toml').read_text(encoding='utf-8'), encoding='utf-8')
+        inventory = self.inventory.path
         lock = self.run / 'bench-h723.lock'
         directory = self.run / '20261214-000000-abcdef0'
         directory.mkdir()
@@ -668,9 +637,9 @@ class HilTest(unittest.TestCase):
         self.assertTrue(guard.is_file())
         cli.write_bytes(b'cli at the tested commit')
 
-        # An S3 harness edit leaves the H723 inventory digest, and so its recovery, valid.
+        # An edit of a board on no harness with the H723 leaves its inventory digest, and so its recovery, valid.
         inventory = Path(hil.read_json(guard)['inventory'])
-        inventory.write_text(inventory.read_text(encoding='utf-8').replace('servo = 16\n', ''), encoding='utf-8')
+        inventory.write_text(inventory.read_text(encoding='utf-8').replace('servo = 47\n', ''), encoding='utf-8')
         seen = []
 
         def restore_board(device, flash, slot, normal, snapshot, result, *, recovery_root, kind, ota_sha):
