@@ -429,7 +429,7 @@ target_link_libraries(drivelink_h723_app PRIVATE
     drivelink_rtos_util
     drivelink::protocol
 )
-# The recovery suite's image B (M9c, multi_controller/D-153) is the normal app under another
+# The recovery cases' image B (M9c, multi_controller/D-153) is the normal app under another
 # version, so it links to another ELF and the board can tell A and B apart.
 set(_h723_app_version "${DRIVELINK_VERSION_FULL}")
 if(DRIVELINK_H723_BENCH_STARTUP STREQUAL "variant")

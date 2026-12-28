@@ -355,3 +355,18 @@ def test_status_times_out(rig):
     sim.read_frame = lambda timeout: (sim.sleep(timeout), (0, b''))[1]
     with pytest.raises(TimeoutError):
         checks.device_status(sim)
+
+
+def test_protocol_client_connects(monkeypatch):
+    from bench.boards import adapter
+    from hil.tests.raw_board import Board, Clock, Port, PortGone
+
+    clock = Clock()
+    s3 = adapter('esp32s3').identity
+    board = Board(clock, s3)
+    port = Port(board, 'COM7', 921600)
+    monkeypatch.setitem(sys.modules, 'serial', SimpleNamespace(Serial=Port, SerialException=PortGone))
+    client = checks.protocol_client(port)
+    info = client.connect()
+    assert info['image'] == s3.image
+    assert info['device_id'] == board.device_id.hex()

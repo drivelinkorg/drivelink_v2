@@ -116,7 +116,7 @@ never renumber or reuse it. Removing a whole type lists its id and name in
       CI builds the firmware and runs the rest.
 - [ ] Verify descriptor-driven conformance (`host/test/hil/test_conformance.py`)
       covers the new module on `vdev` (`host-hil-vdev-core` in `host-win`/`host-linux`)
-      and on the bench (`python tools/hil.py run --suite bare --only test_conformance`).
+      and on the bench (`python tools/hil.py run s3 core --only test_conformance`).
       In `host/test/hil/_conformance.py`:
       - Register the type in the vdev, or list it in `EXPECTED_UNREGISTERED` for
         that target with a reason. An unlisted unregistered type fails the run.

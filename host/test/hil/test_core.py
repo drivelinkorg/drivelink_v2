@@ -27,14 +27,14 @@ def run_saving_smoke(bench, device, modules, script, *args):
         run_smoke(bench, script, *args)
 
 
-@pytest.mark.hil(needs=('bare',), image='normal', targets=('vdev', 'bench'),
+@pytest.mark.hil(group='core', needs=('bare',), image='normal', targets=('vdev', 'bench'),
                  checklist=('HIL-CORE-SMOKE',))
 def test_hardware_smoke(request, bench, evidence):
     endpoint = endpoint_for(request, bench)
     hardware_smoke.run(bench.cli_path, endpoint, report=str(evidence.path('hardware_smoke.json')))
 
 
-@pytest.mark.hil(needs=('bare',), image='normal', targets=('bench',),
+@pytest.mark.hil(group='core', needs=('bare',), image='normal', targets=('bench',),
                  checklist=('HIL-PROTOCOL',))
 def test_smoke_protocol_firmware(bench):
     assert bench.protocol_port is not None
@@ -42,45 +42,45 @@ def test_smoke_protocol_firmware(bench):
                          '--baud', str(bench.board.raw_baud))
 
 
-@pytest.mark.hil(needs=('bare',), image='normal', targets=('bench',),
+@pytest.mark.hil(group='core', needs=('bare',), image='normal', targets=('bench',),
                  checklist=('HIL-CORE-LAYOUT',))
 def test_smoke_core_firmware(bench, device):
     run_saving_smoke(bench, device, CORE_MODULES, 'smoke_core_firmware.py')
 
 
-@pytest.mark.hil(needs=('bare',), image='bench', targets=('bench',),
+@pytest.mark.hil(group='safety', needs=('bare',), image='bench', targets=('bench',),
                  checklist=('HIL-SAFE-MODE',))
 def test_smoke_core_safe_mode(bench, device):
     run_saving_smoke(bench, device, CORE_MODULES, 'smoke_core_firmware.py', '--safe-mode')
 
 
-@pytest.mark.hil(needs=('bare',), image='normal', targets=('bench',),
+@pytest.mark.hil(group='safety', needs=('bare',), image='normal', targets=('bench',),
                  checklist=('HIL-SAFETY',))
 def test_smoke_safety_firmware(bench, device):
     run_saving_smoke(bench, device, SAFETY_MODULES, 'smoke_safety_firmware.py')
 
 
-@pytest.mark.hil(needs=('bare',), image='bench', targets=('bench',),
+@pytest.mark.hil(group='safety', needs=('bare',), image='bench', targets=('bench',),
                  checklist=('HIL-SAFETY-BENCH',))
 def test_smoke_safety_bench(bench, device):
     run_saving_smoke(bench, device, SAFETY_MODULES, 'smoke_safety_firmware.py', '--bench',
                      *bench.board.crash_args())
 
 
-@pytest.mark.hil(needs=('bare',), image='bench', targets=('bench',),
+@pytest.mark.hil(group='safety', needs=('bare',), image='bench', targets=('bench',),
                  checklist=('HIL-WATCHDOG',))
 def test_smoke_safety_wdt(bench, device):
     run_saving_smoke(bench, device, SAFETY_MODULES, 'smoke_safety_firmware.py', '--bench', '--wdt',
                      *bench.board.crash_args())
 
 
-@pytest.mark.hil(needs=('bare',), image='bench', targets=('bench',),
+@pytest.mark.hil(group='safety', needs=('bare',), image='bench', targets=('bench',),
                  checklist=('HIL-LOOP-ATTRIBUTION',))
 def test_loop_attribution(device, evidence):
     evidence.metric('loop_attribution', loop_attribution(device))
 
 
-@pytest.mark.hil(needs=('bare',), image='normal', targets=('bench',),
+@pytest.mark.hil(group='clock', needs=('bare',), image='normal', targets=('bench',),
                  checklist=('HIL-SOURCES',))
 def test_smoke_sources_firmware(bench, evidence):
     run_smoke(bench, 'smoke_sources_firmware.py', '--report', str(evidence.path('smoke_sources.json')))

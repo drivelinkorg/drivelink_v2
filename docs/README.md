@@ -304,6 +304,8 @@ over all of them.
   code.
 - [tools/handbook/README.md](../tools/handbook/README.md): settings and
   platform generation and source ownership.
+- [tools/hilrun/README.md](../tools/hilrun/README.md): the parts of the hardware
+  test runner, `tools/hil.py`.
 - [tools/hwcaps/README.md](../tools/hwcaps/README.md): the hardware
   capability generator.
 - [tools/tests/repo/README.md](../tools/tests/repo/README.md): the tests of what

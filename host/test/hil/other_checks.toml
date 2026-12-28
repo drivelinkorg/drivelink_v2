@@ -1,0 +1,86 @@
+# Hardware checks that `python tools/hil.py run` doesn't start: `hil.py list` shows them below its own cases.
+# `path` is the program or its source, `command` how to start it, `moves` the phase of plans/hw_tests that
+# brings it into the runner. A check without `moves` stays outside.
+
+[[check]]
+name = "Main with a wired aux controller"
+path = "host/test/aux_hil_bench.py"
+command = "python host/test/aux_hil_bench.py --main s3|h723 --transport spi|i2c --case NAME"
+needs = "A main wired to an S3 or F411 aux, a person for most cases"
+moves = "T9b, T11, T12"
+
+[[check]]
+name = "Aux bus paths without a peer, on the H723"
+path = "host/test/aux_bus_bench.py"
+command = "python host/test/aux_bus_bench.py --main h723"
+needs = "Bare H723"
+moves = "T8"
+
+[[check]]
+name = "Pin drive registers, live and after a reboot"
+path = "host/test/pin_drive_bench.py"
+command = "python host/test/pin_drive_bench.py main-bare|aux-drive|f411-boot"
+needs = "JTAG on the S3, ST-Link on the STM32 boards, an aux for the last two"
+moves = "T13a"
+
+[[check]]
+name = "H723 UART host link"
+path = "host/test/h723_uart_bench.py"
+command = "python host/test/h723_uart_bench.py"
+needs = "H723 wired to the S3's USB adapter and to the fixture"
+moves = "T13a"
+
+[[check]]
+name = "GUI on a board: connection, settings, link trial and OTA"
+path = "host/gui/tests/test_backend.cpp"
+command = "gui_backend_tests benchBoard|benchDeviceSettings|benchLinkTrial|benchOta"
+needs = "Bare board, DRIVELINK_GUI_BENCH_* variables"
+moves = "T13a, the link trial and OTA"
+
+[[check]]
+name = "GUI pin drive editor and monitor on a board"
+path = "host/gui/tests/test_drive.cpp"
+command = "gui_drive_tests benchDrive, gui_monitor_tests benchMonitor"
+needs = "Bare board, DRIVELINK_GUI_BENCH_* variables"
+
+[[check]]
+name = "GUI motor commands, tuning and plant identification"
+path = "host/gui/tests/test_tune.cpp"
+command = "gui_monitor_tests benchCommand, gui_tune_tests benchTune|benchIdentify"
+needs = "Motor and supply, a person at the cutoff"
+
+[[check]]
+name = "GUI calibration of a BNO055"
+path = "host/gui/tests/test_panels.cpp"
+command = "gui_panels_tests benchCalibration"
+needs = "BNO055 that a person moves"
+
+[[check]]
+name = "GUI through an agent, and discovery"
+path = "host/gui/tests/test_remote.cpp"
+command = "gui_remote_tests benchRemote|benchDiscovery"
+needs = "Agent with a board, a second machine for discovery"
+
+[[check]]
+name = "Agent packages with a board"
+path = "host/test/deploy_check.py"
+command = "python host/test/deploy_check.py --debs build/deb --phase all"
+needs = "WSL or a Raspberry Pi with the board"
+
+[[check]]
+name = "ROS states of the robot"
+path = "host/test/ros_state_check.py"
+command = "python host/test/ros_state_check.py"
+needs = "Robot on stands"
+
+[[check]]
+name = "ROS commands to the robot"
+path = "host/test/ros_command_check.py"
+command = "python host/test/ros_command_check.py"
+needs = "Robot on stands, motors powered"
+
+[[check]]
+name = "ROS bring-up of the robot"
+path = "host/test/ros_bringup_check.py"
+command = "python host/test/ros_bringup_check.py"
+needs = "Robot on stands, IMU"

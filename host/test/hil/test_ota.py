@@ -7,14 +7,14 @@ from bench import Vdev, as_endpoint
 import ota_smoke
 
 
-@pytest.mark.hil(needs=('bare',), image='normal', targets=('vdev',), checklist=('HIL-OTA-VDEV',))
+@pytest.mark.hil(group='update', needs=('bare',), image='normal', targets=('vdev',), checklist=('HIL-OTA-VDEV',))
 def test_ota_simulated(bench):
     assert bench.vdev_path is not None
     with Vdev(bench.vdev_path) as proc:
         ota_smoke.simulated(bench.cli_path, proc.endpoint)
 
 
-@pytest.mark.hil(needs=('bare',), image='normal', targets=('bench',),
+@pytest.mark.hil(group='update', needs=('bare',), image='normal', targets=('bench',),
                  checklist=('HIL-OTA',))
 def test_ota_bench(bench, evidence):
     if not bench.ota_baseline or not bench.ota_candidate:

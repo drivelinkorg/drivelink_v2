@@ -876,42 +876,42 @@ an optional `--only` run.
 
 ### Automated bench runs
 
-`tools/hil.py` runs the [HIL suites](bench.md#hil-runner-and-recovery), one board
-per invocation, the ESP32-S3 by default. Before the first run install pytest and
+`tools/hil.py` runs the [hardware tests](bench.md#hil-runner-and-recovery) of a main board.
+Before the first run install pytest and
 pyserial for the Windows host Python, build the host tools, and fill in the
 untracked `bench.local.toml` from [the inventory template](bench.example.toml).
 Verify the selected board's identity, ports and unloaded wiring before starting.
 
-    python tools/hil.py status
+    python tools/hil.py list                        # groups, usual time, last pass; needs no board
+    python tools/hil.py list --changed              # what this branch's changes need
+    python tools/hil.py run s3 core safety
+    python tools/hil.py run h723 everything
+    python tools/hil.py run all --changed           # each connected main in turn
+    python tools/hil.py run s3 --failed             # what failed last
+    python tools/hil.py status s3
     python tools/hil.py status --all
-    python tools/hil.py affected origin/main --json
-    python tools/hil.py run --suite bare-bench
-    python tools/hil.py status --board h723
-    python tools/hil.py run --board h723 --suite bare
-    python tools/hil.py run --affected origin/main
+    python tools/hil.py recover                     # after a run that couldn't restore its board
     python tools/hil.py review RUN
     python tools/hil.py log RUN
     python tools/hil.py reruns
     python tools/hil.py ledger            # shared cases a main lacks (host/test/hil/README.md)
 
-| Suite | On the S3 |
-|---|---|
-| `bare` | Normal firmware, with the OTA campaign |
-| `bare-bench` | Adds the crash, watchdog, stall and bench stack cases |
-| `nightly` | Also the UART HIL app and the qualified Harness v1, then the normal-image cases again on the generic S3 image (`normal` and `bench` are r8-xip builds) |
-
-- `--generic`, `hil.py release-check`, the other suites and the H723's suites are
-  in [bench.md](bench.md#hil-runner-and-recovery). The H723's bare cases use the
-  normal app and run pinless conformance, CDC ping, the safety smoke, clock checks
-  and stack checks. Its `bare-bench` adds the crash, watchdog and safe-mode cases.
-- **One part alone:** `--suite nightly --only test_uart_comm` is the UART
-  campaign, `--suite bare --only test_conformance` the descriptor-driven module
-  conformance.
-- **Affected selection:** `hil.py affected BASE [--worktree] [--json]` shows, and
-  `hil.py run --affected BASE [--worktree]` runs, the suite and `-k` filter
-  selected from `BASE...HEAD` (plus uncommitted changes with `--worktree`). When
-  no HIL path changed, `run --affected` prints the reason and exits 0 without a
-  run folder or log row. A git error exits 3, so pass `--suite` instead.
+- **Groups** are named by what a case is for: `core`, `safety`, `outputs`
+  ([all of them](../host/test/hil/README.md#groups)). `run s3` without one prints them.
+  `everything` holds every group, and on the S3 the normal-image cases again on the
+  generic image (`normal` and `bench` are r8-xip builds).
+- **One part alone:** `run s3 link --only test_uart_comm` is the UART
+  campaign, `run s3 core --only test_conformance` the descriptor-driven module
+  conformance. `--ids FILE` takes single cases: `list` prints their IDs.
+- **`--changed [BASE]`** selects the cases that the changes in `BASE...HEAD` need
+  (default `origin/main`, plus uncommitted changes with `--worktree`). When
+  no hardware test needs them, it prints the reason and exits 0 without a
+  run folder or log row. A git error exits 3, so name the groups instead.
+- **Wired cases** need `--confirm-pins` ([wired runs](bench.md#wired-runs)), and cases that need
+  a person `--attended`.
+- **`--json` and `--events`** are for other programs: the
+  [list](../host/test/hil/README.md#what-exists-and-when-it-last-ran) and the
+  [event stream](../host/test/hil/README.md#event-stream) with answers and a stop.
 - **Stack headroom** comes from `GetTaskStats` (`cli task-stats`) over the
   protocol link.
 - `--cli PATH` names a host binary outside the default build. Writing the
@@ -922,16 +922,6 @@ Verify the selected board's identity, ports and unloaded wiring before starting.
   Python. The H723 takes its app over OTA, or falls back to UID-matched ROM DFU
   with STM32CubeProgrammer ([H723 runs](bench.md#h723-runs)); its builds use the
   Arm toolchain.
-- **The private workflow** runs `hil.py run --suite nightly` once per board at the
-  same DriveLink SHA and reports both outcomes
-  ([scheduled bench setup](bench.md#scheduled-windows-bench)). The first
-  invocation that builds the host uses `--build-host`, which runs
-  `validate.py --only host-win --force` under the board lock. After that passes,
-  the other can reuse the build with `--cli`.
-- **`--ci-result`** writes JSON with `status: busy` for a live lock owner,
-  `status: empty` when affected selection finds no work, or `status: reported`
-  with the exact `report_dir` and `verdict`. A busy receipt has exit 0: check the
-  receipt status before interpreting the exit code or uploading evidence.
 
 The `hil-unit` check and CI job need no hardware.
 
@@ -1382,10 +1372,10 @@ which take the version from `VERSION` when they run.
    five `package.xml` files, runs `gen` (`--validate` picks another set), commits,
    tags, and pushes `main` and the tag. Or by hand: edit those files, merge, then
    push tag `v<VERSION>` on that commit.
-2. Before the tag, `python tools/hil.py release-check <commit>` on the bench PC
-   must pass: a nightly of that commit green on both the r8-xip and the generic
-   S3 image. No workflow checks this, nor does `release.py`, which commits and
-   tags in one go: `--no-push` leaves both local until the check passes.
+2. Before the tag, every hardware case must pass at that commit on the bench PC, on both
+   mains ([how](bench.md#hil-runner-and-recovery), under "Before a `v*` tag"). No workflow
+   checks this, nor does `release.py`, which commits and tags in one go: `--no-push` leaves
+   both local until the check passes.
 3. CI runs every job on the tag. When all the check jobs pass, the `release` job
    checks the tag against `VERSION` and that every package carries the
    plain version, and publishes a GitHub Release with:
