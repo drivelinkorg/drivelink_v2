@@ -1,5 +1,5 @@
 {
-  "commit": "5c5c97f963badf6222c870f91807b9b5d28dc4f1",
-  "date": "2026-12-24",
+  "commit": "89864b5745fa3671e51ade2e23f2697434c1eae5",
+  "date": "2026-12-28",
   "note": "The main commit the guide describes. Only a guide session changes it (tools/guide_sync.py mark)."
 }

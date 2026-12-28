@@ -28,7 +28,7 @@ An aux controller has no connection to the host, only to the main controller. It
 
 ## Alternatives considered
 
-- **Only the bootloader that ST builds into the chip.** This was the first plan. It is now meant for recovery. That part isn't finished.
+- **Only the bootloader that ST builds into the chip.** This was the first plan. It is now used for [recovery](/drivelink_v2/handbook/communication/aux-updates/#if-the-bootloader-itself-is-lost), when DriveLink's own bootloader is lost. It needs two extra wires and stops the other aux controllers on the bus.
 - **Reuse the update library of the STM32H723**, with its journal and way back. The aux bootloader handles a single image and has a state machine of its own. It shares the flash driver, the checksums and the descriptor ([aux_controller/D-30](/drivelink_v2/handbook/decisions/#aux_controller-D-30)).
 - **Check the board only in the host library.** The main controller checks it instead ([aux_controller/D-38](/drivelink_v2/handbook/decisions/#aux_controller-D-38)).
 - **Send messages back to back.** This would be faster on a loop of 100 Hz, but it would take the bus from the other modules ([aux_controller/D-37](/drivelink_v2/handbook/decisions/#aux_controller-D-37)).

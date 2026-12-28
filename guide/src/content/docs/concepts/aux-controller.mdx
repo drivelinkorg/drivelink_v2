@@ -12,7 +12,7 @@ Read this when your main board runs out of pins or peripherals and you want to a
 An **aux controller** ("aux") is a second microcontroller that the main board drives over an SPI or I²C bus. The main board stays in charge. It runs your layout, talks to your computer and decides when to arm. Every loop tick it sends the aux the motor and servo commands and reads back encoder counts. Your computer never talks to the aux directly. In the app and the CLI the aux shows up as ordinary instances on the main board.
 
 <Incomplete>
-**Works today:** an ESP32-S3 devkit or a WeAct Black Pill (STM32F411) as the aux, on SPI or I²C, driven by either an ESP32-S3 or WeAct MiniSTM32H723 main board, with motor, encoder, servo and closed-loop channels. The bench tests ran with the motor supply off and nothing connected to the outputs. The main board can update a Black Pill aux ([Update the aux firmware](#update-the-aux-firmware)). You can also try the whole setup in [vdev](/drivelink_v2/reference/vdev/#aux-controllers-in-vdev) without hardware.
+**Works today:** an ESP32-S3 devkit or a WeAct Black Pill (STM32F411) as the aux, on SPI or I²C, driven by either an ESP32-S3 or WeAct MiniSTM32H723 main board, with motor, encoder, servo and closed-loop channels. The bench tests ran with the motor supply off and nothing connected to the outputs. The main board can update a Black Pill aux ([Update the aux firmware](#update-the-aux-firmware)) and write back its bootloader if it is lost ([Recover a lost bootloader](#recover-a-lost-bootloader)). You can also try the whole setup in [vdev](/drivelink_v2/reference/vdev/#aux-controllers-in-vdev) without hardware.
 
 **Not yet:**
 - Aux firmware in the downloads. You build it from source (see [Get the aux firmware](#get-the-aux-firmware)).
@@ -75,7 +75,12 @@ The WeAct Black Pill (STM32F411CEU6, 25 MHz crystal) has the same three firmware
 | Aux `node_id` | `0` (wired to `cs0`) | `0x30` (enter `48`). Tie PB0 to 3V3 to add 1 and PB1 to add 2, read at boot: `0x30` to `0x33` |
 | Driver enable | PA10, high enables. Fit a pull-down on it | PA10, the same |
 
-The channel pins are in [the SPI board table](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/boards/weact_blackpill_f411_aux_spi.md) and [the I²C board table](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/boards/weact_blackpill_f411_aux_i2c.md). To let the main board recover an aux that stops answering, wire the aux's reset pin to a free main-board pin and set `nrst` to it.
+The channel pins are in [the SPI board table](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/boards/weact_blackpill_f411_aux_spi.md) and [the I²C board table](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/boards/weact_blackpill_f411_aux_i2c.md). Two more wires are optional, and both help when something goes wrong:
+
+- **Reset:** wire the aux's `NRST` pin to a free main-board pin and set `nrst` on the `link.aux` node to it. The main board can then reset an aux that stops answering. Use one pin for each aux.
+- **Boot:** wire the aux's `BOOT0` pin to a free main-board pin, fit a pull-down resistor on it, and set `boot0` on the bus to that pin. All Black Pills on one bus share it. The main board can then [write a lost bootloader back](#recover-a-lost-bootloader).
+
+On a WeAct MiniSTM32H723, a `controller.aux_cascade_pid` on a 100 kHz I²C bus needs `timeout_ms` set to `20` on the `bus.i2c`, because one transfer takes longer than the default 10 ms.
 
 ## Set it up in the app
 
@@ -107,6 +112,18 @@ To try this without hardware, use `bus.sim` in vdev in place of the real bus. Se
 | **Board** | Choose which board the aux is. **Use reported board** picks the one the aux reports. The choice stays in this window and ends with a reboot or a disconnect. |
 | **Channels** | See the motors, encoders and servos on this aux, and open each one in **Layout**. |
 | **Status · live** | Check the link state, the aux's version, build and board, lost cycles and resets. |
+
+## Drive levels on an aux
+
+Each output pin of an aux has a [drive level](/drivelink_v2/concepts/pins/#set-how-strongly-a-pin-drives). The channel pins have theirs in **Layout**. The aux’s own bus pins have theirs on the **Aux** page, under **Settings**: `miso.drive` on SPI, `sda.drive` and `scl.drive` on I²C. The main board sends the levels to the aux each time the link starts, so the aux stores nothing.
+
+<Aside type="danger" title="Safety">
+  Changing the drive level of any aux pin restarts the link to that aux. Until the link is back, its servos get no pulses, even with `disarm_mode` set to `hold_park`. A load that a servo holds up can fall. Support the load first, and keep hands clear.
+</Aside>
+
+If the link fails at a high SPI clock on jumper wires, try a weaker level before you slow the bus down. On the test bench, a WeAct MiniSTM32H723 with an ESP32-S3 aux on loose wires lost the link at 10 MHz with `auto`. It ran with `sclk.drive`, `mosi.drive` and `cs0.drive` of the main board’s `bus.spi` set to `low`, and it also ran at 5 MHz with `auto`.
+
+If the app says that the aux runs its pins at their default level (`link_aux.DriveNotApplied`), the aux didn’t take the setting. The link still works and **ARM** isn’t blocked. Flash the aux with firmware from the same build as the main board.
 
 ## Signals worth watching
 
@@ -141,7 +158,7 @@ From here, a first run works as in [First spin](/drivelink_v2/pc/first-spin/), u
 
 ## Get the aux firmware
 
-Aux firmware is built from source only. Build it from the same version as the main board's firmware, or the link refuses it with `VersionMismatch`. The build and flash commands are in the [development guide](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/development.md), the [ESP32-S3 aux README](https://github.com/drivelinkorg/drivelink_v2/blob/main/aux_controller/targets/esp32s3/README.md) and the [STM32F411 aux README](https://github.com/drivelinkorg/drivelink_v2/blob/main/aux_controller/targets/stm32f411/README.md). Flash a Black Pill the first time over its own USB port, in the chip's DFU mode. The SPI build is the default; separate builds cover 400 kHz and 100 kHz I²C.
+Aux firmware is built from source only. Build it from the same version as the main board's firmware, or the link refuses it with `VersionMismatch`. When you build both from `main`, flash both from the same commit: two builds can carry the same version and still have different board tables, which shows as `BoardMismatch`. The build and flash commands are in the [development guide](https://github.com/drivelinkorg/drivelink_v2/blob/main/docs/development.md), the [ESP32-S3 aux README](https://github.com/drivelinkorg/drivelink_v2/blob/main/aux_controller/targets/esp32s3/README.md) and the [STM32F411 aux README](https://github.com/drivelinkorg/drivelink_v2/blob/main/aux_controller/targets/stm32f411/README.md). Flash a Black Pill the first time over its own USB port, in the chip's DFU mode. The SPI build is the default; separate builds cover 400 kHz and 100 kHz I²C.
 
 ## Update the aux firmware
 
@@ -180,5 +197,46 @@ drivelink-cli --endpoint serial://COM3 aux-update left_aux drivelink_f411_app.bi
 If the update stops part-way, the aux waits in its bootloader, `link_aux.AuxInBootloader` blocks **ARM**, and the **Aux** page shows the unfinished update. Choose **Continue…** with the same image to go on where it stopped, or run the same CLI command again. **Abort** ends the update. An aux whose old firmware is already erased then stays in its bootloader until you install an image.
 
 An image of another version is refused, because `VersionMismatch` would block **ARM**. Update the main board to the same version instead. To install it anyway, tick **Install although the versions differ (ARM stays blocked)** or add `--allow-version-mismatch`.
+
+## Recover a lost bootloader
+
+A Black Pill aux has a small program of its own that starts first and installs updates, the **bootloader**. An ordinary update never touches it. If it gets lost, for example because the whole chip was erased, the aux no longer answers and can't be updated. The main board can write the bootloader back through the one that is built into the STM32 chip.
+
+You can always flash the aux over its own USB port instead. Use this way when the aux is hard to reach.
+
+<Incomplete>
+**Works today:** recovery of a Black Pill aux from the CLI, over SPI or I²C. In the bench tests a person held the aux's **BOOT0** button.
+
+**Not yet:** a sign-off with `BOOT0` wired to the main board, starting a recovery from the app, and recovery of an ESP32-S3 aux.
+</Incomplete>
+
+You need:
+
+- `boot0` set on the bus, and `nrst` set on every `link.aux` node of that bus. Without them the command is refused with `AuxRecoveryWiring`.
+- The bootloader image for the bus, which you build with the aux firmware: `drivelink_f411_boot_spi.bin` or `drivelink_f411_boot_i2c.bin`.
+
+<Aside type="danger" title="Safety">
+  While a recovery runs, every other aux on the bus is held in reset and all their outputs are off. A servo that holds up a load lets go. Support loads, switch the motor supply off and disarm the board first.
+</Aside>
+
+<Steps>
+
+1. Unplug the aux's USB cable, also from a charger. The chip's built-in bootloader prefers USB and may then ignore the bus. If the aux needs USB for power, use a cable without data wires.
+
+2. Run the recovery. Add the aux application as a second file to install it right after:
+
+   ```sh
+   drivelink-cli --endpoint serial://COM3 aux-recover left_aux drivelink_f411_boot_spi.bin drivelink_f411_app.bin
+   ```
+
+   On a 100 Hz loop the bootloader takes about 50 seconds over SPI and 25 seconds over I²C. A faster loop is quicker.
+
+3. Open **Aux** in the app. **Status · live** should read **Running**.
+
+</Steps>
+
+Without the second file, an application that is still intact starts by itself. Otherwise the aux waits in its bootloader: install the application as in [Update the aux firmware](#update-the-aux-firmware).
+
+If the recovery stops part-way, run the same command again. It starts from the beginning. Until then **ARM** is refused, and the **Aux** page shows the unfinished recovery and offers only **Abort**.
 
 To learn how this works inside, read [Aux controller](/drivelink_v2/handbook/platforms/aux-controller/), [The aux link](/drivelink_v2/handbook/communication/aux-link/) and [Aux controller updates](/drivelink_v2/handbook/communication/aux-updates/) in the Engineering Handbook.

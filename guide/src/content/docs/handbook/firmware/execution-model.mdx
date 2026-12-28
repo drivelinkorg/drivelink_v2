@@ -53,11 +53,13 @@ The ESP32-S3 has two processor cores at 240 MHz. "Any" means the scheduler picks
 | Loops (`core_loop_…`) | the loop's `priority` | the loop's `core` | the loop's `stack_bytes` | a timer, at the loop's rate |
 | `uart_rx`, `uart_tx` | 5 | any | 4096 B each | data to receive or send |
 | `core_cfg`, the configuration task | 5 | 0 | 6144 B | every 1 ms |
-| `diag`, diagnostics | 4 | any | 4096 B | a report, or every `diag.poll_ms` |
+| `diag`, diagnostics | 4 | any | 2288 B | a report, or every `diag.poll_ms` |
 | `main` | set by ESP-IDF | set by ESP-IDF | 5632 B | start, then every 1 s |
 | `esp_timer` | set by ESP-IDF | set by ESP-IDF | set by ESP-IDF | a timer that is due |
 
 `esp_timer` belongs to ESP-IDF. DriveLink uses it to wake the loops and to run the safety monitor described below.
+
+`uart_rx` has a lower priority than a fast loop, so it needs a core that isn't blocked. It must not be tied to one: a loop that hangs would otherwise hold back even a DISARM. ESP-IDF ties a task to its core for good when it first calculates with decimal numbers, so the receive task compares limits without doing that. If a loop hangs on one core, the other one still receives DISARM. Requests that need the configuration task wait if the hanging loop is on core 0.
 
 ### Tasks on the STM32H723
 
@@ -71,7 +73,7 @@ The STM32H723 has one core at 480 MHz, so priority alone decides what runs. Loop
 | `link_rx`, `link_tx` | 25 | 3072 B each | data to receive or send |
 | Loops (`core_loop_…`) | 1–20, the loop's `priority` | the loop's `stack_bytes` | a hardware timer, at the loop's rate |
 | `core_cfg`, the configuration task | 4 | 6144 B | every 1 ms |
-| `diag`, diagnostics | 3 | 4096 B | a report, or every `diag.poll_ms` |
+| `diag`, diagnostics | 3 | 2288 B | a report, or every `diag.poll_ms` |
 | `h723_main` | 2 | 4608 B | every 10 ms, for the LED and the key |
 
 A loop with a priority below 4 runs after the configuration task on this chip. Keep that in mind when you lower a loop's priority.

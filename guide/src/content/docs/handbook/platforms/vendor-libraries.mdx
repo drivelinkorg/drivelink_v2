@@ -22,8 +22,10 @@ DriveLink uses third-party code for the parts that others have solved well, such
 ```mermaid
 flowchart LR
   accTitle: The three ways third-party code gets into DriveLink
-  accDescr: Copies in the vendor folder go into the STM32 firmware and into the pin tables that the firmware and the host share. The ESP-IDF framework goes into the ESP32-S3 firmware. Libraries that the build downloads with a checksum go into the host programs.
+  accDescr: Copies in the vendor folder go into the STM32 firmware and into the pin tables that the firmware and the host share. One of them, an orientation filter, also goes into the ESP32-S3 firmware and the virtual device. The ESP-IDF framework goes into the ESP32-S3 firmware. Libraries that the build downloads with a checksum go into the host programs.
   vendor[Copies in the vendor folder] --> stm[STM32 firmware]
+  vendor -->|orientation filter| esp
+  vendor -->|orientation filter| host
   vendor --> pins[Pin tables of the STM32 chips]
   idf[ESP-IDF framework] --> esp[ESP32-S3 firmware]
   download[Downloads with a checksum] --> host[Host programs]
@@ -40,6 +42,7 @@ These files are part of the repository, in the folder `vendor`. Only the needed 
 | ST low-level drivers | Small helper functions for the chip's hardware blocks | STM32H723, STM32F411 aux | BSD-3-Clause |
 | TinyUSB | The USB serial port | STM32H723, STM32F411 aux, test fixture | MIT |
 | littlefs | A small file system for the saved configuration | STM32H723 | BSD-3-Clause |
+| x-io Fusion, the orientation filter only | Works out the orientation of an MPU6050 | Both main firmwares, virtual device | MIT |
 | STM32 open pin data | ST's list of what each pin can do | [Pin tables](/drivelink_v2/handbook/platforms/pins/) of the STM32 chips | BSD-3-Clause |
 
 The [test fixture](/drivelink_v2/handbook/testing/fixture/) is a separate board that tests DriveLink automatically.

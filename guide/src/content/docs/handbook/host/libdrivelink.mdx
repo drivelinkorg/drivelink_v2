@@ -41,7 +41,7 @@ The library has no list of module types. It knows the protocol and the numbers o
 
 A session is one open connection: a serial port, a virtual device over TCP, or a device behind an [agent](/drivelink_v2/handbook/host/agent-and-leases/). It lives as long as the connection does. If the connection breaks, everything that was waiting fails, and the program opens a new session when it is ready to. A session never reconnects by itself, because the device may have restarted in between.
 
-On a serial port the program either names a rate or lets the library find it. To find it, the library asks the device for its identity at one rate after another until an answer comes. It starts with the rate that worked last time. The port stays open while it searches, because opening a serial port can reset a board.
+On a serial port the program either names a rate or lets the library find it. To find it, the library asks the device for its identity at one rate after another until an answer comes. It starts with the rate that worked last time and asks there twice, so that a single lost frame doesn't start a long search. A program that only wants to stop the device can search with DISARM in place of the question. The port stays open while it searches, because opening a serial port can reset a board.
 
 A session has one communication thread that does all reading and writing. Programs never run code on that thread, so a slow program can't hold up a DISARM.
 
@@ -112,8 +112,8 @@ Some tasks need many steps in the right order. The library does them as one job,
 | Apply a configuration file | Plans the difference, writes it, saves, reads back and undoes it if something is refused |
 | Update the firmware | Sends the image, restarts the device, checks which firmware runs and only then confirms it |
 | Change the host link | Restarts into a trial, finds the device again and confirms the new link |
-| Update an aux controller | Sends the image through the device and waits for the new firmware to answer |
-| Choose free pins | Searches for an assignment that fits the board, without a device if need be |
+| Update an aux controller, or write its bootloader back | Sends the image through the device and waits for the aux controller to answer |
+| Choose free pins | Searches for an assignment that fits the board, for one module or many at once, without a device if need be |
 | Suggest gains | Fits a simple model to a recorded step |
 
 [The command line tool](/drivelink_v2/handbook/host/cli/) shows the first job step by step, and [Firmware updates](/drivelink_v2/handbook/firmware/firmware-updates/) the device's side of the second.
@@ -128,7 +128,7 @@ Some tasks need many steps in the right order. The library does them as one job,
 | 64 requests are already waiting (the default limit) | Refuses another one. DISARM still has its own place. |
 | 256 answers were lost on one connection | Refuses further requests until the program connects again, unless the program allows old numbers again after a pause. DISARM still goes out. If every number was already lost on an earlier DISARM, its outcome is reported as unknown, because its answer could belong to the old one. |
 | A program reads events too slowly | Drops the oldest and counts them. |
-| The device speaks another protocol version | Refuses to work with it and names both versions. |
+| The device speaks another protocol version | Refuses to work with it and names both versions. It recognises the refusal of such a device at any point, also while it searches for the rate. |
 
 The fifth row follows from how answers are matched. Each request has one of 256 numbers, and a number whose answer never came isn't used again on that connection. A late answer can then never be taken for the answer to something else. The agent, the ROS 2 plugin and the ROS diagnostics node keep a connection for a long time, so they allow such a number again after a pause of at least 30 s.
 

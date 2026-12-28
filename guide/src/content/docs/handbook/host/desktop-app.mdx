@@ -38,7 +38,7 @@ When the app connects, it reads the [descriptors](/drivelink_v2/handbook/communi
 
 There are two exceptions:
 
-- A module type can have a **panel** of its own if the general screens aren't enough. The IMU has one for its calibration. The app shows it when the device reports that type.
+- A module type can have a **panel** of its own if the general screens aren't enough. The IMU has two, one for each sensor model, because the BNO055 stores a calibration profile and the MPU6050 a measured bias. The app shows the one that fits the running model.
 - The **Aux** page knows the signals of the aux controller link, because it shows them as a status and not as a list.
 
 ### Three states of a value
@@ -63,7 +63,15 @@ DISARM is in the status bar on every page, and Esc does the same. The app is bui
 - Dialogs start below the status bar, so none of them covers DISARM.
 - DISARM is available whenever there is a connection, even if the device is disarmed already. Sending it does no harm.
 
-There is one gap. While a file dialog of the operating system is open, Esc closes that dialog. The DISARM button still works.
+There is one exception. While you choose a file, Esc closes the file picker and sends nothing. The DISARM button still works.
+
+The app has a **file picker of its own** for this reason. A file dialog of the operating system is a separate window that can cover DISARM. The app's picker is part of the window and starts below the status bar. It never does slow work in the thread that draws the screens: folders are listed, and files read and written, in the background. A slow network drive therefore can't freeze DISARM.
+
+The app also draws the **title bar** itself. The status bar takes its place, so DISARM sits at the top of the window next to the window buttons. On a screen that is too small for the normal size, the window starts maximized.
+
+### Choosing firmware
+
+An image for the device or an aux controller can be chosen only while the device is disarmed, and arming is blocked until the picker closes. The app then reads and checks the file. If the connection was lost, the device restarted or was armed in the meantime, the image is dropped and has to be chosen again. Choosing never installs anything.
 
 ### Who may send commands
 
@@ -120,7 +128,8 @@ While someone else drives, the app also holds back a change of a live setting un
 | The lease is taken away | Stops sending commands. Getting the lease again doesn't arm. |
 | You close the window while a motor is under your control | Warns first, together with anything else that is unfinished. |
 | A firmware update ends in the old firmware | Shows that the device rolled back. The app confirms new firmware only after checking that it is the one it sent. |
-| The app ends during tuning | Offers the autosaved session at the next start. |
+| The app ends during tuning | Offers the autosaved session at the next start, and keeps it until you answer or record a new run. |
+| A file was changed by another program after you chose it as the target | Doesn't overwrite it, and asks you to choose again. |
 
 Two more things to know:
 
@@ -137,6 +146,9 @@ What the app offers for pins depends on the connected board. For a board that it
 
 - [multi_controller/D-147](/drivelink_v2/handbook/decisions/#multi_controller-D-147): you review suggested pins before they are written.
 - [imu_i2c/D-20](/drivelink_v2/handbook/decisions/#imu_i2c-D-20): the calibration panel depends on the sensor model.
+- [gui_file_picker/D-2](/drivelink_v2/handbook/decisions/#gui_file_picker-D-2): Esc in the file picker cancels and doesn't disarm.
+- [gui_file_picker/D-12](/drivelink_v2/handbook/decisions/#gui_file_picker-D-12): images are chosen only while disarmed.
+- [imu_i2c/D-65](/drivelink_v2/handbook/decisions/#imu_i2c-D-65): one IMU panel per sensor model.
 - [aux_controller/D-52](/drivelink_v2/handbook/decisions/#aux_controller-D-52): the Aux page is the one part that knows a module type.
 
 ## Related pages

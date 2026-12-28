@@ -59,14 +59,14 @@ The counter also catches a quick disarm and re-arm between two runs of a loop. T
 ```mermaid
 stateDiagram-v2
   accTitle: The monitor's emergency stop
-  accDescr: The emergency stop is idle. The monitor starts it on a stalled loop, on a command timeout, or on every pass while the device is not armed. While it runs, every output on the list is stopped and ARM is refused. Then it is idle again. A core that shuts down leaves it on.
+  accDescr: The emergency stop is idle. The monitor starts it on a stalled loop, on a command timeout, or on every pass while the device is not armed. While it runs, every output on the list is stopped and ARM has to wait. Then it is idle again. A core that shuts down leaves it on.
   state "Stopping outputs" as Stopping
   [*] --> Idle
   Idle --> Stopping: stalled loop,<br/>timeout, or<br/>not armed
   Stopping --> Idle: all<br/>stopped
 ```
 
-This is a gate in front of ARM. The monitor closes it before it stops the first output and opens it after the last one, so an ARM can't release an output halfway through. An ARM that hits the closed gate gets `DisarmRaced`, and a later one can succeed.
+This is a gate in front of ARM. The monitor closes it before it stops the first output and opens it after the last one, so an ARM can't release an output halfway through. An ARM or ACK_FAULT that hits the closed gate waits until it opens, about 200 ms at most, and then makes all its checks again. If a disarm arrives before or during the wait, the request fails with `DisarmRaced`. So the wait never hides a disarm. A program must not repeat such an ARM by itself, because it could arm the device against someone else's DISARM.
 
 Before the monitor acts on a stall or a timeout, it checks that the arm state is still the one it looked at. If someone disarmed or re-armed in the meantime, what it saw is out of date, and it starts again at the next pass.
 
@@ -152,6 +152,7 @@ stateDiagram-v2
 | What happens | What the device does |
 | --- | --- |
 | A disarm happens after an ARM arrived and before it took effect | ARM fails with `DisarmRaced`. |
+| A stop of the outputs doesn't finish in time | The same. |
 | The link of a trial can't be opened | Falls back to the confirmed link at once and reports `core.LinkReverted`. If that fails too, it uses the board's factory link for this boot. |
 | Storing a confirmed link fails | Answers with a fault. The trial goes on, and LINK_CONFIRM can be sent again until its time is up. |
 | The boot can't mark a trial as used | Runs the confirmed link and reports `core.LinkReverted`. A later boot tries again. |

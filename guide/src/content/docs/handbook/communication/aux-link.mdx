@@ -79,7 +79,7 @@ A cyclic frame has no names in it and not even a length. Both sides must have ag
 ```mermaid
 sequenceDiagram
   accTitle: From power-up to running channels
-  accDescr: The device marks its frames as a new session until the aux controller has seen the mark. It asks who the aux controller is and checks the answer. It sends the list of channels with their pins and the watchdog time, and the aux controller checks each channel. The device then sends the start request. The aux controller opens the channels with all outputs off, and both sides switch to the new frames.
+  accDescr: The device marks its frames as a new session until the aux controller has seen the mark. It asks who the aux controller is and checks the answer. It sends the drive level of each pin. Then it sends the list of channels with their pins and the watchdog time, and the aux controller checks each channel. The device then sends the start request. The aux controller opens the channels with all outputs off, and both sides switch to the new frames.
   participant D as Device
   participant A as Aux controller
   D->>A: new session
@@ -87,6 +87,8 @@ sequenceDiagram
   D->>A: HELLO
   A-->>D: versions, board, limits
   Note over D: checks them
+  D->>A: PIN_DRIVE: drive level of each pin
+  A-->>D: taken
   D->>A: CONFIGURE: channels, pins, watchdog time
   A-->>D: result for each channel
   D->>A: START
@@ -96,6 +98,7 @@ sequenceDiagram
 ```
 
 - After HELLO, the device compares the aux link version, the firmware version and the board's pin table with its own. If the aux controller doesn't match, it isn't configured and nothing on it moves.
+- PIN_DRIVE sets [how strongly each pin drives](/drivelink_v2/handbook/platforms/pins/#how-strongly-a-pin-drives), also the pins of the link itself. The aux controller stores no levels, so every session starts at the defaults and sends them again. If it doesn't take them, the session goes on at the defaults and the warning `link_aux.DriveNotApplied` says so.
 - CONFIGURE is all or nothing. If one channel is refused, for example because its pin can't do the job, none is started.
 - CONFIGURE and START happen only while the device is disarmed.
 - For a motor that is controlled on the aux controller itself, the device also sends the controller's settings before START.
@@ -139,6 +142,8 @@ These are the settings of `link.aux`. A `timeout_ms` of 0 lets the device choose
 | The aux controller has another board than expected | The same. |
 | A channel is refused | None of the channels start. The diagnostics name the reason. |
 | More than 16 channels | The modules of the extra channels don't start. |
+| A drive level of an aux pin is changed | A new session starts. Until it runs, servos get no pulses, even one that should hold its park position. While the device is armed, the change waits for the disarm. |
+| A drive level is too weak or too strong for the wires | The link goes down and arming is refused, until the setting is changed. Nothing falls back by itself. |
 
 ## Platform differences
 
