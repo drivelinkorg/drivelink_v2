@@ -33,53 +33,70 @@ export class Lines {
 export class Child implements Client {
   /** Resolves when the process has ended and its last line was passed on. Never rejects. */
   readonly ended: Promise<Ending>;
-  private readonly process: ChildProcessWithoutNullStreams;
+  /** Missing when the system refused to start it. */
+  private readonly process: ChildProcessWithoutNullStreams | undefined;
 
   constructor({ program, args }: Command, folder: string, line: (text: string) => void) {
-    this.process = spawn(program, args, { cwd: folder, stdio: 'pipe', shell: false, windowsHide: true });
+    const refused = (error: unknown): Ending => (
+      { code: null, errors: `${program} didn't start: ${error instanceof Error ? error.message : String(error)}` });
+    let started: ChildProcessWithoutNullStreams;
+    try {
+      started = spawn(program, args, { cwd: folder, stdio: 'pipe', shell: false, windowsHide: true });
+    } catch (error) { // Node reports a missing program as an event, and throws other errors
+      this.ended = Promise.resolve(refused(error));
+      return;
+    }
+    this.process = started;
     const lines = new Lines();
     let errors = '';
     const decoder = new StringDecoder('utf8');
+    const pass = (text: string): void => {
+      try {
+        line(text);
+      } catch (error) { // the lines after it and the end still count
+        errors += `\n${String(error)}`;
+      }
+    };
     let over = false; // what comes later is from a program that stayed behind
-    this.process.stdout.on('data', (chunk: Buffer) => {
+    started.stdout.on('data', (chunk: Buffer) => {
       if (!over) {
-        lines.take(chunk).forEach(line);
+        lines.take(chunk).forEach(pass);
       }
     });
-    this.process.stderr.on('data', (chunk: Buffer) => {
+    started.stderr.on('data', (chunk: Buffer) => {
       errors = (errors + decoder.write(chunk)).slice(-ERRORS_KEPT);
     });
-    this.process.stdin.on('error', () => undefined); // it has ended, and `ended` tells that
+    started.stdin.on('error', () => undefined); // it has ended, and `ended` tells that
     this.ended = new Promise((resolve) => {
-      this.process.on('error', (error) => {
-        if (this.process.pid === undefined) {
-          resolve({ code: null, errors: `${program} didn't start: ${error.message}` });
+      started.on('error', (error) => {
+        if (started.pid === undefined) {
+          resolve(refused(error));
         }
       });
       let drain: NodeJS.Timeout | undefined;
       const end = (code: number | null): void => {
         clearTimeout(drain);
         if (!over) {
-          lines.end().forEach(line);
+          lines.end().forEach(pass);
           over = true;
         }
         resolve({ code, errors });
       };
-      this.process.on('exit', (code) => {
+      started.on('exit', (code) => {
         drain = setTimeout(end, DRAIN_MS, code);
       });
-      this.process.on('close', end);
+      started.on('close', end);
     });
   }
 
   send(line: object): void {
-    if (this.process.stdin.writable) {
+    if (this.process?.stdin.writable) {
       this.process.stdin.write(`${JSON.stringify(line)}\n`);
     }
   }
 
   close(): void {
-    this.process.stdin.end();
+    this.process?.stdin.end();
   }
 }
 

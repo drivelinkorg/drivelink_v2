@@ -35,7 +35,7 @@ test('a case shows its name, usual time and last result', () => {
   assert.deepEqual(shown('s3 test_led.py::test_led@generic'), ['test_led', 'attended · never ran', ['attended']]);
   const smoke = 's3 test_smoke.py::test_smoke@generic';
   assert.deepEqual(shown(smoke, smoke), ['test_smoke', 'only in everything · never ran', []]);
-  assert.deepEqual([duration(89.4), duration(90), duration(480)], ['89 s', '2 min', '8 min']);
+  assert.deepEqual([89.4, 0.5, 90, 150, 270, 480].map(duration), ['89 s', '0 s', '2 min', '2 min', '4 min', '8 min']);
 });
 
 test('a list of another version is refused, with what to do', () => {

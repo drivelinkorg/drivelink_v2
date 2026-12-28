@@ -38,6 +38,7 @@ extension, run "Developer: Reload Window".
 - **One run at a time.**
 - **After a stop** VS Code closes its test run within 10 s. If the restore takes longer, the rest shows in a second one,
   "Restoring the board".
+- **A run that breaks off** gives its cases an error with the reason, and offers Recover.
 - **Closing VS Code** in a run stops it. The runner lives on and restores the board.
 
 ## Contracts
@@ -47,7 +48,8 @@ extension, run "Developer: Reload Window".
 - **No path here kills the runner.** A stop is the stop line or a closed stdin, since a killed runner can't restore the
   board.
 - **`--confirm-pins` and `--attended`** are passed only after the user's click in a dialog of that run. Closing a dialog starts
-  nothing. With a yes for wired cases, a button's run names its cases too, so that the yes covers no others.
+  nothing. The yes for wired cases covers those that its dialog counted: the panel reads the list again before it asks, a
+  button's run names its cases too, and a run whose plan has another wired case is stopped.
 - **No dependency at run time.** Only `extension.ts` and `panel.ts` import `vscode`, so the rest runs in Node's tests.
   Only TypeScript that Node can strip: no `enum`, no parameter properties, imports with `.ts`.
 

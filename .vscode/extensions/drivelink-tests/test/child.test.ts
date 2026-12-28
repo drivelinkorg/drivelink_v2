@@ -95,10 +95,13 @@ test('a last line without a line end, and output that comes with the exit, are n
 
 test('a program that stays behind with the pipes does not hold the end up', async () => {
   const { program } = command([]);
-  const behind = 'import subprocess, sys; subprocess.Popen([sys.executable, "-c", "import time; time.sleep(4)"])';
+  const behind = 'import subprocess, sys; subprocess.Popen([sys.executable, "-c", "import time; time.sleep(3); print(7)"])';
+  const lines: string[] = [];
   const began = Date.now();
-  assert.equal((await new Child({ program, args: ['-c', behind] }, folder, () => undefined).ended).code, 0);
-  assert.ok(Date.now() - began < 3500);
+  assert.equal((await new Child({ program, args: ['-c', behind] }, folder, (line) => lines.push(line)).ended).code, 0);
+  assert.ok(Date.now() - began < 2900);
+  await setTimeout(1500);
+  assert.deepEqual(lines, []); // what it writes later belongs to no run
 });
 
 test('a missing program is an error with its name', async () => {
@@ -106,6 +109,34 @@ test('a missing program is an error with its name', async () => {
   child.send({ stop: true });
   assert.match((await child.ended).errors, /no-such-python didn't start/);
   await assert.rejects(output({ program: 'no-such-python', args: [] }, folder), /didn't start/);
+});
+
+test('a start that the system refuses at once is an error too', async () => {
+  writeFileSync(join(folder, 'file'), '');
+  const child = new Child({ program: process.execPath, args: ['--version'] }, join(folder, 'file'), () => undefined);
+  child.send({ stop: true });
+  child.close();
+  const { code, errors } = await child.ended;
+  assert.equal(code, null);
+  assert.match(errors, /didn't start/);
+});
+
+test('a line that fails keeps neither the next lines nor the end from coming', async () => {
+  const { program } = command([]);
+  const lines: string[] = [];
+  const child = new Child({ program, args: ['-c', 'print("1\\n2\\n3", end="")'] }, folder, (line) => {
+    lines.push(line);
+    throw new Error(`no item ${line}`);
+  });
+  const { code, errors } = await child.ended;
+  assert.deepEqual([code, lines], [0, ['1', '2', '3']]);
+  assert.match(errors, /no item 1\n.*no item 3/s);
+});
+
+test('a runner that no longer reads its stdin is no error', async () => {
+  const { program } = command([]);
+  const child = new Child({ program, args: ['-c', 'import os, time; os.close(0); print("{}", flush=True); time.sleep(.5)'] }, folder, () => child.send({ stop: true }));
+  assert.equal((await child.ended).code, 0);
 });
 
 test('the output of a command, or its error', async () => {

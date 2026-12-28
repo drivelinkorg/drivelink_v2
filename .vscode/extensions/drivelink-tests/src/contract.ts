@@ -80,6 +80,7 @@ export interface QuestionClosedEvent {
 
 export interface PhaseEvent {
   event: 'phase';
+  target: string;
   text: string;
 }
 

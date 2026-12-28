@@ -16,9 +16,15 @@ export interface Node {
   case?: Case;
 }
 
+/** Python's rounding: a half goes to the even number. */
+function round(value: number): number {
+  const down = Math.floor(value);
+  return value - down === 0.5 ? down + down % 2 : Math.round(value);
+}
+
 /** The words of `hil.py list` (tools/hilrun/listing.py). */
 export function duration(seconds: number): string {
-  return seconds < 90 ? `${Math.round(seconds)} s` : `${Math.round(seconds / 60)} min`;
+  return seconds < 90 ? `${round(seconds)} s` : `${round(seconds / 60)} min`;
 }
 
 function age(last: LastRun): string {

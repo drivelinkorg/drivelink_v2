@@ -1,7 +1,7 @@
 // The state of one run: what its events and its end mean for the panel. The panel itself is behind `View`.
 
 import { ContractError, parseEvent, targetOf } from './contract.ts';
-import type { CaseResultEvent, QuestionEvent, RunEvent } from './contract.ts';
+import type { CaseResultEvent, PlanEvent, QuestionEvent, RunEvent } from './contract.ts';
 import { duration } from './tree.ts';
 
 export interface Failure {
@@ -41,6 +41,7 @@ export interface Ending {
   errors: string;
 }
 
+const RECOVER_ADVICE = 'If it left a board changed, Recover restores it.';
 export const STOPPING = 'Stopping: the board is being restored.';
 
 /** What closing the dialog of a question means: an answer, or undefined for a stop of the run. */
@@ -58,15 +59,21 @@ export class Run {
   private stopping = false;
   /** Whether a stop or a "skip" explains cases without a result. */
   private cut = false;
-  private ended = false;
+  /** The boards that the run works on: a phase or a case of theirs came, and not yet their end. */
+  private readonly open = new Set<string>();
+  /** The exit code that the last event gave. */
+  private endCode: number | undefined;
   /** Why this extension can't follow the run any more. */
   private lost: string | undefined;
+  /** An error that no board's end has explained yet. */
   private lastError: string | undefined;
+  private readonly confirmed: ReadonlySet<string> | undefined;
 
-  /** `ids`: the cases that were asked for. */
-  constructor(ids: Iterable<string>, view: View, client: Client) {
+  /** `ids`: the cases that were asked for. `confirmed`: the wired ones among them that the user's yes covers, if there was one. */
+  constructor(ids: Iterable<string>, view: View, client: Client, confirmed?: ReadonlySet<string>) {
     this.view = view;
     this.client = client;
+    this.confirmed = confirmed;
     for (const id of ids) {
       this.waiting.set(id, undefined);
     }
@@ -89,10 +96,7 @@ export class Run {
     try {
       this.take(parseEvent(text));
     } catch (error) {
-      if (!(error instanceof ContractError)) {
-        throw error;
-      }
-      this.lost = error.message;
+      this.lost = error instanceof ContractError ? error.message : `The panel can't follow this run: ${String(error)}`;
       this.view.output(`ERROR ${this.lost}`);
       this.view.alert(this.lost, false);
       this.stop();
@@ -104,14 +108,15 @@ export class Run {
   finish(ending: Ending): void {
     if (this.lost !== undefined) {
       this.lastError = this.lost;
-    } else if (!this.ended) {
+      this.view.alert(`The hardware run has ended, but the panel couldn't follow it. ${RECOVER_ADVICE}`, true);
+    } else if (this.open.size > 0 || ending.code !== this.endCode) {
+      // A crash in the runner still sends `end`: only the board without its own end, or the exit code, tells.
       const code = ending.code === null ? '' : ` (exit code ${ending.code})`;
-      this.lastError = [`hil.py ended without its last event${code}.`, ending.errors.trim()].filter(Boolean).join('\n');
+      this.lastError = [`hil.py broke off${code}.`, this.lastError ?? ending.errors.trim()].filter(Boolean).join('\n');
       this.view.output(`ERROR ${this.lastError}`);
-      this.view.alert(`The hardware run broke off${code}. Its output has the reason. `
-        + 'If it left a board changed, Recover restores it.', true);
+      this.view.alert(`The hardware run broke off${code}. Its output has the reason. ${RECOVER_ADVICE}`, true);
     }
-    this.settle([...this.waiting.keys()], this.ended && this.cut);
+    this.settle([...this.waiting.keys()], this.cut && this.lastError === undefined);
   }
 
   private take(event: RunEvent): void {
@@ -126,6 +131,7 @@ export class Run {
             this.view.enqueued(id);
           }
         }
+        this.checkConfirmed(event);
         break;
       case 'question':
         void this.ask(event);
@@ -135,6 +141,7 @@ export class Run {
         this.question = undefined;
         break;
       case 'case-start':
+        this.open.add(targetOf(event.case));
         this.view.started(event.case);
         this.view.output(event.case + (event.attempt > 1 ? ` (attempt ${event.attempt})` : ''), event.case);
         break;
@@ -142,11 +149,16 @@ export class Run {
         this.result(event);
         break;
       case 'phase':
+        this.open.add(event.target);
+        this.view.output(event.text);
+        break;
       case 'note':
         this.view.output(event.text);
         break;
       case 'error':
-        this.lastError = event.text;
+        if (!event.text.startsWith('stdin: ')) { // about a line of this extension, not about the run
+          this.lastError = event.text;
+        }
         this.view.output(`ERROR ${event.text}`);
         break;
       case 'run-end':
@@ -157,19 +169,39 @@ export class Run {
         this.cut ||= event.stopped !== null;
         this.settle([...this.waiting.keys()].filter((id) => targetOf(id) === event.target), event.stopped !== null);
         this.lastError = undefined;
+        this.open.delete(event.target);
         break;
       case 'end':
-        this.ended = true;
+        this.endCode = event.code;
         break;
+    }
+  }
+
+  /** The user's yes is for the cases that its dialog counted. The list may have changed since. */
+  private checkConfirmed(event: PlanEvent): void {
+    const others = event.cases.filter(({ id, wired, reasons }) => wired && reasons.length === 0 && this.confirmed?.has(id) === false);
+    if (others.length > 0) {
+      this.view.alert('The run is being stopped: it has cases that drive pins, and the question about the wiring did not count '
+        + `them. Run it again. ${others.map(({ id }) => id).join(', ')}`, false);
+      this.stop();
     }
   }
 
   private async ask(question: QuestionEvent): Promise<void> {
     this.question = question;
-    const choice = await this.view.ask(question).catch(() => undefined) ?? closingChoice(question);
-    if (this.question !== question || this.stopping) {
-      return; // the run went on without the answer
+    const over = (): boolean => this.question !== question || this.stopping;
+    await Promise.resolve(); // the lines that came with this one may close it
+    if (over()) {
+      return;
     }
+    const answer = await this.view.ask(question).catch(() => undefined);
+    if (over()) {
+      if (answer !== undefined) {
+        this.view.output(`"${answer}" came too late: the run went on without an answer to "${question.text}"`);
+      }
+      return;
+    }
+    const choice = answer ?? closingChoice(question);
     if (choice === undefined) {
       this.stop();
     } else {
@@ -219,7 +251,7 @@ export class Run {
         this.view.bad('failed', id, first);
       } else if (calm) {
         this.skip(id, 'Not run to its end: the run was stopped or skipped.');
-      } else if (this.ended && !this.planned.has(id) && this.lastError === undefined) {
+      } else if (this.endCode !== undefined && !this.planned.has(id) && this.lastError === undefined) {
         this.skip(id, 'Not run: the runner left it out, as for a board that is not connected. Its notes say why.');
       } else {
         this.waiting.delete(id);

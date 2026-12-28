@@ -25,6 +25,12 @@ async function modal({ text, detail, choices, closing }: Dialog): Promise<string
   return (await vscode.window.showWarningMessage(text, { modal: true, detail }, ...items))?.title;
 }
 
+/** Shows a message that waits for nothing. Resolves to the button that was clicked. */
+type Tell = (kind: 'error' | 'warning', text: string, ...buttons: string[]) => Thenable<string | undefined>;
+
+const message: Tell = (kind, text, ...buttons) => (
+  kind === 'error' ? vscode.window.showErrorMessage(text, ...buttons) : vscode.window.showWarningMessage(text, ...buttons));
+
 function textOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -33,6 +39,9 @@ export class Panel implements vscode.Disposable {
   readonly controller = vscode.tests.createTestController('drivelink-tests', 'DriveLink hardware tests');
   /** Every dialog goes through this. A test in VS Code replaces it, since that shows no modal dialog. */
   ask: Ask = modal;
+  /** Every warning and error about a run goes through this, for the same reason. */
+  tell: Tell = message;
+  readonly profile: vscode.TestRunProfile;
   private readonly log = vscode.window.createOutputChannel('DriveLink Tests');
   private readonly folder: vscode.WorkspaceFolder;
   private boards: Node[] = [];
@@ -52,7 +61,7 @@ export class Panel implements vscode.Disposable {
       }
     };
     this.controller.refreshHandler = () => this.load();
-    this.controller.createRunProfile('Run', vscode.TestRunProfileKind.Run, (request) => this.start(request), true);
+    this.profile = this.controller.createRunProfile('Run', vscode.TestRunProfileKind.Run, (request) => this.start(request), true);
   }
 
   get running(): boolean {
@@ -97,7 +106,7 @@ export class Panel implements vscode.Disposable {
         await this.load();
       }
       const items = ids.flatMap((id) => this.items.get(id) ?? []);
-      await this.run(new vscode.TestRunRequest(items), selection, { button, notes: list.notes });
+      await this.run(new vscode.TestRunRequest(items, undefined, this.profile), selection, { button, notes: list.notes });
     });
   }
 
@@ -130,20 +139,30 @@ export class Panel implements vscode.Disposable {
       if (this.boards.length === 0) {
         await this.load();
       }
-      const nodes = (items: readonly vscode.TestItem[] = []): Node[] => items.flatMap(({ id }) => this.nodes.get(id) ?? []);
-      const include = request.include && nodes(request.include);
-      if (include?.length !== request.include?.length) { // `select` must see all that was clicked
-        void vscode.window.showWarningMessage('The list of the tests has changed. Refresh the panel and run it again.');
-        return;
+      let selection = this.selected(request);
+      if (selection?.cases.some((found) => found.wired)) { // a yes must count the wired cases of now, not of the last reading
+        await this.load();
+        selection = this.selected(request);
       }
-      await this.run(request, select(this.boards, include, nodes(request.exclude)));
+      if (selection) {
+        await this.run(request, selection);
+      } else {
+        void this.tell('warning', 'The list of the tests has changed. Refresh the panel and run it again.');
+      }
     });
+  }
+
+  /** The cases of a click in the tree of now, or undefined when something that was clicked isn't there. */
+  private selected({ include, exclude }: vscode.TestRunRequest): Selection | undefined {
+    const nodes = (items: readonly vscode.TestItem[] = []): Node[] => items.flatMap(({ id }) => this.nodes.get(id) ?? []);
+    const included = include && nodes(include);
+    return included?.length === include?.length ? select(this.boards, included, nodes(exclude)) : undefined;
   }
 
   /** One run at a time. `action` returns when the panel is done; `busy` lasts until the process has ended. */
   private async exclusively(action: () => Promise<void>): Promise<void> {
     if (this.busy) {
-      void vscode.window.showWarningMessage('A hardware run is under way. Wait for its end, or stop it first.');
+      void this.tell('warning', 'A hardware run is under way. Wait for its end, or stop it first.');
       return;
     }
     this.busy = true;
@@ -192,8 +211,9 @@ export class Panel implements vscode.Disposable {
     const shown = new Shown(this.controller, this.items, this.folder.uri, request, from && NAMES[from.button], {
       stop: () => run?.stop(),
       ask: (question) => this.ask(questionDialog(question)),
+      tell: (...told) => this.tell(...told),
       recover: () => void this.recover(),
-    });
+    }, this.profile);
     from?.notes.forEach((note) => shown.output(note));
     for (const { id } of selection.left) {
       shown.output('Not run: only in everything. Pick the case itself, its board or Run All.', id);
@@ -220,7 +240,8 @@ export class Panel implements vscode.Disposable {
     const child = new Child(command(runArguments(selection.cases, approved, file.path, from?.button)), this.folder.uri.fsPath,
       (line) => run?.line(line));
     this.child = child;
-    run = new Run(ids, shown, child);
+    const wired = selection.cases.filter((found) => found.wired).map((found) => found.id);
+    run = new Run(ids, shown, child, approved.confirmPins ? new Set(wired) : undefined);
     const done = child.ended.then(async (ending) => {
       try {
         run.finish(ending);
@@ -247,6 +268,7 @@ export class Panel implements vscode.Disposable {
 interface Actions {
   stop(): void;
   ask(question: QuestionEvent): Promise<string | undefined>;
+  tell: Tell;
   recover(): void;
 }
 
@@ -261,18 +283,20 @@ class Shown implements View {
   private readonly first: Map<string, vscode.TestItem>;
   private readonly root: vscode.Uri;
   private readonly actions: Actions;
+  private readonly profile: vscode.TestRunProfile;
   private readonly open = new Map<string, 'enqueued' | 'started'>();
   private run!: vscode.TestRun;
   private timer: NodeJS.Timeout | undefined;
   private resolveHandedOver!: () => void;
 
   constructor(controller: vscode.TestController, items: Map<string, vscode.TestItem>, root: vscode.Uri,
-    request: vscode.TestRunRequest, name: string | undefined, actions: Actions) {
+    request: vscode.TestRunRequest, name: string | undefined, actions: Actions, profile: vscode.TestRunProfile) {
     this.controller = controller;
     this.items = items; // of the panel, which a refresh replaces
     this.first = new Map(items); // of the tree that the run began with
     this.root = root;
     this.actions = actions;
+    this.profile = profile;
     this.handedOver = new Promise((resolve) => {
       this.resolveHandedOver = resolve;
     });
@@ -308,7 +332,7 @@ class Shown implements View {
   }
 
   alert(text: string, recover: boolean): void {
-    void vscode.window.showErrorMessage(text, ...(recover ? [RECOVER] : [])).then((choice) => {
+    void this.actions.tell('error', text, ...(recover ? [RECOVER] : [])).then((choice) => {
       if (choice === RECOVER) {
         this.actions.recover();
       }
@@ -342,7 +366,7 @@ class Shown implements View {
     this.timer = undefined;
     const ended = this.run;
     const open = [...this.open];
-    this.begin(new vscode.TestRunRequest(open.flatMap(([id]) => this.item(id) ?? [])), 'Restoring the board');
+    this.begin(new vscode.TestRunRequest(open.flatMap(([id]) => this.item(id) ?? []), undefined, this.profile), 'Restoring the board');
     this.output(STOPPING);
     open.forEach(([id, state]) => this[state](id));
     ended.end();

@@ -60,6 +60,10 @@ class Fake implements Client {
     return this.result(id, 'fail', { final: false, ...LOST });
   }
 
+  building(): this {
+    return this.event('phase', { target: 's3', phase: 'build', image: 'normal', text: 'Building normal' });
+  }
+
   boardEnd(fields: object = {}): this {
     return this.event('run-end', { target: 's3', verdict: 'pass', report: '/bench/report.json', restored: true, stopped: null, ...fields });
   }
@@ -125,7 +129,7 @@ test('the recorded run, broken off after any event, gives every case one last st
     if (count === names.indexOf('case-result') + 3) { // the capture failed first, and its rerun didn't come
       assert.deepEqual(fake.last(CAPTURE), ['failed', CAPTURE, LOST]);
       assert.equal(fake.last(STALL)?.[0], 'errored');
-      assert.match(JSON.stringify(fake.last(STALL)), /without its last event \(exit code 1\).*KeyError: 7/);
+      assert.match(JSON.stringify(fake.last(STALL)), /broke off \(exit code 1\).*KeyError: 7/);
     }
   }
 });
@@ -216,22 +220,97 @@ test('an answer that comes after the question closed, or after a stop, is not se
       click = resolve;
     });
     fake.event('question', isItOn('no'));
+    await setImmediate();
     close(fake);
     const before = fake.sent.length;
     click('yes');
     await setImmediate();
     assert.equal(fake.sent.length, before);
+    assert.match(fake.view.text(), /"yes" came too late/);
   }
   // Nor is it the answer to the next question.
   const fake = new Fake(LED).plan(LED);
   const clicks: ((choice: string) => void)[] = [];
   fake.view.answer = () => new Promise((resolve) => clicks.push(resolve));
   const question = { kind: 'attended', text: 'Is it on?', choices: ['yes', 'no'], case: LED };
-  fake.event('question', { id: 1, ...question }).event('question-closed', { id: 1, choice: null, by: null }).event('question', { id: 2, ...question });
+  fake.event('question', { id: 1, ...question });
+  await setImmediate();
+  fake.event('question-closed', { id: 1, choice: null, by: null }).event('question', { id: 2, ...question });
+  await setImmediate();
   clicks[0]?.('yes');
   clicks[1]?.('no');
   await setImmediate();
   assert.deepEqual(fake.sent, [{ answer: 2, choice: 'no' }]);
+});
+
+test('a question that closed at once, or that comes after a stop, shows no dialog', async () => {
+  const closed = new Fake(LED).plan(LED).event('question', isItOn('no')).event('question-closed', { id: 1, choice: null, by: null });
+  const stopped = new Fake(SMOKE).plan(SMOKE);
+  stopped.run.stop();
+  stopped.event('question', { id: 1, kind: 'long-run', text: 'Start it?', choices: ['start', 'skip'], case: null });
+  await setImmediate();
+  assert.deepEqual([closed.view.of('ask'), stopped.view.of('ask')], [[], []]);
+});
+
+test('a crash of the runner, which still sends its last event, is an error with its reason', () => {
+  const crash = { code: 1, errors: "Traceback\nAttributeError: 'x'" };
+  for (const stop of [false, true]) {
+    const begun = [new Fake(SMOKE), new Fake(SMOKE).plan(SMOKE), new Fake(SMOKE).plan(SMOKE).building()];
+    for (const fake of begun) {
+      if (stop) {
+        fake.run.stop();
+      }
+      fake.event('end', { code: 3 }).run.finish(crash);
+      assert.match(JSON.stringify(fake.last(SMOKE)), /errored.*broke off \(exit code 1\).*AttributeError/);
+      assert.deepEqual(fake.view.of('alert').map((call) => call[2]), [true]);
+    }
+  }
+});
+
+test('an error that ends the run in the middle of a board says so, also after a stop', () => {
+  const begin = [(fake: Fake) => fake.building(), (fake: Fake) => fake.event('case-start', { case: SMOKE, attempt: 1 })];
+  for (const [begun, stop] of begin.flatMap((how) => [[how, false], [how, true]] as const)) {
+    const fake = begun(new Fake(SMOKE, CAPTURE).plan(SMOKE, CAPTURE));
+    if (stop) {
+      fake.run.stop();
+    }
+    fake.event('error', { text: 'no space left' }).end({ code: 3, errors: '' });
+    assert.match(JSON.stringify([fake.last(SMOKE), fake.last(CAPTURE)]), /errored.*no space left.*errored.*no space left/);
+    assert.deepEqual(fake.view.of('alert').map((call) => call[2]), [true]);
+  }
+});
+
+test('an error after a stop, before any board, is no skip', () => {
+  const fake = new Fake(SMOKE).plan(SMOKE);
+  fake.run.stop();
+  fake.event('error', { text: 'no inventory' }).end({ code: 3, errors: '' });
+  assert.deepEqual(fake.last(SMOKE), ['errored', SMOKE, { message: 'no inventory', file: null, line: null }]);
+  assert.deepEqual(fake.view.of('alert'), []);
+});
+
+test('an answer that the runner refused is no reason of a missing result', () => {
+  const fake = new Fake(SMOKE).plan(SMOKE).event('error', { text: 'stdin: no open question has the ID 1' }).end();
+  assert.match(JSON.stringify(fake.last(SMOKE)), /errored.*ended without a result/);
+  assert.match(fake.view.text(), /ERROR stdin: no open question/);
+});
+
+test('a planned case that was not asked for gets a result too', () => {
+  assert.equal(new Fake(SMOKE).plan(SMOKE, STALL).result(SMOKE, 'pass').boardEnd().end().last(STALL)?.[0], 'errored');
+});
+
+test('a wired case that the yes did not count stops the run before it starts', () => {
+  const plan = (reasons: string[], confirmed?: string[]) => {
+    const fake = new Fake();
+    const run = new Run([ENCODER, PINS], fake.view, fake, confirmed && new Set(confirmed));
+    run.line(JSON.stringify({ v: 1, event: 'plan', cases: [
+      { id: SMOKE, wired: false, attended: false, reasons: [] }, { id: ENCODER, wired: true, attended: false, reasons: [] },
+      { id: PINS, wired: true, attended: false, reasons }] }));
+    return [fake.sent, fake.view.of('alert').map((call) => String(call[1]).endsWith(PINS))];
+  };
+  assert.deepEqual(plan([], [ENCODER]), [[{ stop: true }], [true]]);
+  assert.deepEqual(plan([], [ENCODER, PINS]), [[], []]);
+  assert.deepEqual(plan(['missing equipment: fixture'], [ENCODER]), [[], []]);
+  assert.deepEqual(plan([]), [[], []]); // without a yes the runner alone decides
 });
 
 test('an error of the runner goes to the cases of its board that have no result', () => {
@@ -267,7 +346,7 @@ test('wrong arguments end without an event: stderr has the reason', () => {
   const fake = new Fake(SMOKE);
   fake.run.finish({ code: 2, errors: 'usage: hil.py\nhil.py: error: --client requires --events\n' });
   assert.match(JSON.stringify(fake.last(SMOKE)), /errored.*--client requires --events/);
-  assert.match(fake.view.text(), /ERROR hil\.py ended without its last event \(exit code 2\)/);
+  assert.match(fake.view.text(), /ERROR hil\.py broke off \(exit code 2\)/);
 });
 
 test('events of another version stop the run by the line and the closed stdin', () => {
@@ -278,7 +357,14 @@ test('events of another version stop the run by the line and the closed stdin', 
   assert.match(String(fake.view.of('alert')[0]?.[1]), /events of hil\.py run have version 2.*Reload Window/);
   fake.run.finish(OK);
   assert.match(JSON.stringify(fake.last(SMOKE)), /errored.*have version 2/);
-  assert.equal(fake.view.of('alert').length, 1);
+  assert.deepEqual(fake.view.of('alert').map((call) => call[2]), [false, true]); // nobody saw whether the board is back
+});
+
+test('an event that the panel trips over stops the run too', () => {
+  const fake = new Fake(SMOKE).plan(SMOKE).event('plan').event('end', { code: 2 });
+  assert.deepEqual([fake.sent, fake.closed], [[{ stop: true }], true]);
+  fake.run.finish({ code: 2, errors: '' });
+  assert.match(JSON.stringify(fake.last(SMOKE)), /errored.*can't follow this run/);
 });
 
 test('an event that is new in this version changes nothing', () => {
