@@ -34,14 +34,15 @@ class BoardsTest(unittest.TestCase):
             adapter('f411')
 
     def test_the_values_that_guard_a_board(self):
+        self.assertEqual([board.target for board in ADAPTERS.values()], ['s3', 'h723'])
         names = ('checks_identity', 'checks_every_case', 'reboot_before_tests', 'drives_only_bare',
-                 'confirms_measured_cases', 'logical_slot', 'keeps_port', 'explicit_ota_images', 'recovery_cases',
+                 'logical_slot', 'keeps_port', 'explicit_ota_images', 'recovery_cases',
                  'conformance_target', 'lock_env')
         for kind, identity, values in (
                 ('esp32s3', (1, 2, 1, 1, 'esp32s3'),
-                 (False, False, False, False, False, False, True, True, None, 'bench', 'DRIVELINK_BENCH_LOCK')),
+                 (False, False, False, False, False, True, True, None, 'bench', 'DRIVELINK_BENCH_LOCK')),
                 ('h723', (3, 1, 4, 2, 'stm32h723'),
-                 (True, True, True, True, True, True, False, False, 'test_h723_recovery.py::', 'h723',
+                 (True, True, True, True, True, False, False, 'test_h723_recovery.py::', 'h723',
                   'DRIVELINK_H723_BENCH_LOCK'))):
             board, found = adapter(kind), adapter(kind).identity
             with self.subTest(kind=kind):
@@ -71,14 +72,11 @@ class BoardsTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'expected a WeAct MiniSTM32H723'):
             check_identity(info, '02444c010203', 'h723')
 
-    def test_only_measured_h723_cases_need_confirmation(self):
-        h723, s3 = adapter('h723'), adapter('esp32s3')
-        measured, recovery = 'test_h723_fixture.py::test_h723_fixture_pwm', h723.recovery_cases + 'test_x'
-        self.assertTrue(h723.needs_confirmation(measured, ('bare', 'fixture')))
-        self.assertFalse(h723.needs_confirmation(recovery, ('bare', 'fixture')))
-        self.assertFalse(h723.needs_confirmation('test_h723.py::test_h723_cdc', ('bare',)))
-        self.assertFalse(s3.needs_confirmation('test_fixture.py::test_fixture_pwm', ('bare', 'fixture')))
-        self.assertFalse(s3.is_recovery(recovery))
+    def test_only_the_h723_has_recovery_cases(self):
+        recovery = adapter('h723').recovery_cases + 'test_x'
+        self.assertTrue(adapter('h723').is_recovery(recovery))
+        self.assertFalse(adapter('h723').is_recovery('test_h723_fixture.py::test_h723_fixture_pwm'))
+        self.assertFalse(adapter('esp32s3').is_recovery(recovery))
 
     def test_exclusion_names_the_capability_or_the_gap(self):
         ledger = Ledger(gaps={'h723': {'A': 'T8'}})

@@ -1,6 +1,6 @@
 """H723 recovery cases (M9c, multi_controller/D-153): the fixture's NRST and LED read on the unloaded, pinless WeAct.
 
-`hil.py run --board h723 --suite recovery` builds the images (A, B, fault, hang), holds
+`hil.py run h723 recovery --confirm-pins` builds the images (A, B, fault, hang), holds
 `bench-h723.lock` then `fixture.lock`, and passes `--h723-images`. Every case starts and ends on A,
 confirmed, in the slot the run started in, with the saved layout; the conftest checks that between
 cases. The case logic lives in `bench.h723_recovery`.
@@ -43,7 +43,7 @@ def h723_fixture(bench):
 def rig(request, bench, device, h723_fixture, evidence, calibration):
     folder = request.config.getoption('--h723-images')
     if not folder:
-        evidence.defer('no --h723-images: run the recovery suite through hil.py')
+        evidence.defer('no --h723-images: run the recovery cases through hil.py')
     folder = Path(folder)
     files = [f'{name}.bin' for name in IMAGES] + ['memory_map.json']
     missing = [name for name in files if not (folder / name).is_file()]

@@ -196,7 +196,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     group.addoption(
         '--confirm-pins',
         action='store_true',
-        help='Confirm per-run bare-board pin driving for direct pytest',
+        help='The pins and the wiring were verified for this run (hw_tests/D-70)',
     )
     group.addoption(
         '--allow-powered',
@@ -213,7 +213,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     group.addoption('--ota-candidate', default=None, help='Candidate firmware .bin for bench OTA test')
     group.addoption('--h723-images', default=None,
                     help='Folder with the H723 recovery images (normal, variant, fault, hang .bin and '
-                         'memory_map.json); hil.py --suite recovery builds it')
+                         'memory_map.json); hil.py builds it for the recovery cases')
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -346,8 +346,7 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
                 reasons.append('missing-tag: ' + ', '.join(missing_tags))
             if image != active_image:
                 reasons.append(f'image: requires {image}, active {active_image}')
-            if ('fixture' in needs and not missing_tags and not confirm_pins
-                    and (board.needs_confirmation(item.nodeid, needs) or not config._hil_owner)):
+            if 'fixture' in needs and not missing_tags and not confirm_pins:
                 reasons.append('pin-approval-required: pass --confirm-pins after verifying wired fixture')
             if drives or pool:
                 if config._hil_owner:

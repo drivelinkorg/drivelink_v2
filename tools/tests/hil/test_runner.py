@@ -1,9 +1,9 @@
-"""Hardware-free tests for A3 selection, flash safety, retry and evidence."""
+"""Hardware-free tests of the runner: flash safety, retry, restore, recovery and evidence."""
 from argparse import Namespace
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
+from dataclasses import replace
 import hashlib
 import io
-import json
 import os
 from pathlib import Path
 import socket
@@ -26,8 +26,12 @@ from bench.lock import (LOCK_ENV, OWNER_ENV, BenchLock, BenchLockError, bench_lo
                         board_lock_path, recovery_path)
 from bench.safety import checked_board
 from bench.stacks import require_baseline
+from hilrun.selection import WIRED_REASON, by_groups
+from runner_fakes import case, empty_report, real_cases, run_args
 
 RECOVERY_CASE = boards.WeActH723.recovery_cases
+RUN = dict(id='demo', target='s3', groups=['core'], filters=dict(ids=None, failed=False, changed=None, only=None, generic=False),
+           started='2026-12-08', ended='2026-12-08', git={'sha': '1234567'})
 
 
 def ota_bytes(seq, state=2):
@@ -44,9 +48,12 @@ class HilTest(unittest.TestCase):
         self.run = Path(temp.name).resolve() / 'demo'  # Windows runners' TEMP is an 8.3 short name
         self.run.mkdir()
         self.inventory = load_inventory(hil.ROOT / 'docs/bench.example.toml')
-        self.args = Namespace(suite='bare', inventory=self.inventory.path, only=None,
-                              lock_path=self.run / 'bench.lock', ota_baseline=None,
-                              ota_candidate=None, stack_baseline=hil.HIL / 'stack_baseline.json')
+        self.args = run_args(self.run, self.inventory.path)
+
+    def new_run(self, *groups, kind='esp32s3', cases=(), report=None):
+        """A run of `groups` over `cases`, in the folder of this test."""
+        return hil.Run(self.args, self.run, empty_report() if report is None else report,
+                       by_groups(kind, groups or ('everything',)), cases)
 
     @contextmanager
     def fake_bench(self, fixture_port, ota, *, build, image, pytest):
@@ -74,32 +81,21 @@ class HilTest(unittest.TestCase):
                 patch.object(hil, 'restore_board') as restore:
             yield Namespace(copies=copies, restore=restore)
 
-    def test_collected_cases_match_real_suite_and_only_expression(self):
-        cases = hil.collect(self.run, 'test_uart_comm')
-        self.assertEqual(len(cases), 22)
-        self.assertTrue(all(hil.selected(case, 'nightly') for case in cases))
-        self.assertFalse(any(hil.selected(case, 'bare-bench') for case in cases))
-
     def test_h723_reporting_is_independent_of_s3_lock_and_recovery(self):
-        self.args.board = 'h723'
-        self.args.ci_result = self.run / 'receipt.json'
-        self.args.lock_path = None
-        case = dict(nodeid='test_h723.py::test_h723_cdc', needs=('bare',), image='normal', drives=(),
-                    targets=('bench',), boards=('h723',), checklist=(), pool=None)
+        self.args.target, self.args.groups, self.args.lock_path = 'h723', ['core'], None
+        cdc = case('test_h723.py::test_h723_cdc', boards=('h723',))
         s3 = self.run / 'bench.lock'
         with patch.dict(os.environ, {LOCK_ENV: str(s3), 'DRIVELINK_H723_BENCH_LOCK': ''}):
             h723 = board_lock_path('h723')
             recovery_path(s3).touch()
-            with BenchLock(s3), patch.object(hil, 'collect', return_value=[case]), \
-                    patch.object(hil, 'available_ports', return_value={'main': None}):
+            with BenchLock(s3), patch.object(hil, 'collect', return_value=[cdc]), \
+                    patch.object(hil, 'available_ports', return_value={'main': None}), \
+                    redirect_stdout(io.StringIO()):
                 self.assertNotEqual(s3, h723)
-                with BenchLock(h723):
-                    self.assertEqual(hil.run(self.args), 0)
-                    self.assertEqual(hil.read_json(self.args.ci_result), {'status': 'busy'})
                 self.assertEqual(hil.run(self.args), 2)
-                report = hil.read_json(Path(hil.read_json(self.args.ci_result)['report_dir']) / 'report.json')
-                self.assertEqual(report['run']['board_kind'], 'h723')
-                self.assertEqual(report['tests'][0]['verdict'], 'deferred')
+                report = hil.read_json(next(self.run.glob('*/report.json')))
+                self.assertEqual((report['run']['target'], report['run']['board_kind']), ('h723', 'h723'))
+                self.assertEqual(report['tests'][0]['reasons'], ['main protocol port unavailable'])
                 recovery_path(h723, 'h723').touch()
                 self.assertEqual(hil.run(self.args), 3)
         self.assertTrue(recovery_path(s3).is_file())
@@ -178,174 +174,86 @@ class HilTest(unittest.TestCase):
                                                 open_fixture=opened, programmer='cli'))
             opened.assert_not_called()
 
-    def test_h723_selects_bare_cases_and_uses_h723_affected_paths(self):
-        cases = hil.collect(self.run, None)
-        bare = {'test_conformance.py::test_conformance_pinless', 'test_h723.py::test_h723_cdc',
-                'test_h723.py::test_h723_time[idle]', 'test_h723.py::test_h723_time[traffic]',
-                'test_h723.py::test_h723_stack', 'test_h723_pins.py::test_h723_motor_no_motor',
-                'test_h723_pins.py::test_h723_shared_timer'}
-        fixture_cases = {case['nodeid'] for case in cases if hil.selected(case, 'fixture', 'h723')}
-        self.assertEqual(len(fixture_cases), 9)
-        self.assertTrue(all(n.startswith('test_h723_fixture.py::') for n in fixture_cases))
-        selected = {case['nodeid'] for case in cases if hil.selected(case, 'nightly', 'h723')}
-        self.assertEqual(selected, bare | fixture_cases)
-        recovery = {case['nodeid'] for case in cases if hil.selected(case, 'recovery', 'h723')}
-        self.assertEqual(len([n for n in recovery if n.startswith('test_h723_recovery.py::')]), 11)
-        self.assertEqual({n for n in recovery if not n.startswith('test_h723_recovery.py::')}, bare)
-        combined = {case['nodeid'] for case in cases if hil.selected(case, 'nightly-recovery', 'h723')}
-        self.assertEqual(combined, recovery | fixture_cases)
-        self.assertFalse(any(hil.selected(case, 'recovery', 'esp32s3') for case in cases))
-        recovery_change = 'firmware/targets/stm32h723/bootloader/main.cpp'
-        selection = hil.select_affected('origin/main', kind='h723', files=[recovery_change])
-        self.assertEqual(selection['suite'], 'recovery')
-        tim_change = 'firmware/platforms/stm32/tim/src/timer.cpp'
-        selection = hil.select_affected('origin/main', kind='h723', files=[tim_change])
-        self.assertEqual(selection['suite'], 'nightly')
-        for path in ('fixture/src/capture_hw.cpp', 'fixture/src/quad_hw.cpp', 'host/test/bench/fixture.py'):
-            with self.subTest(path=path):
-                self.assertEqual(hil.select_affected('origin/main', files=[path], kind='h723')['suite'],
-                                 'nightly-recovery')
-                self.assertEqual(hil.select_affected('origin/main', files=[path])['suite'], 'fixture')
-        shared_checks = 'host/test/hil/_fixture_checks.py'
-        self.assertEqual(hil.select_affected('origin/main', files=[shared_checks], kind='h723')['suite'], 'nightly')
-        self.assertEqual(hil.select_affected('origin/main', files=[shared_checks])['suite'], 'fixture')
-        self.assertEqual(hil.select_affected('origin/main', files=[tim_change, recovery_change],
-                                             kind='h723')['suite'], 'nightly-recovery')
-        self.assertEqual(hil.select_affected('origin/main', files=['fixture/src/capture_hw.cpp',
-                                                                  'host/test/testgen_smoke.py'])['suite'],
-                         'nightly')
-        s3_change = 'firmware/targets/esp32s3/main/main.cpp'
-        h723_change = 'firmware/targets/stm32h723/app/main.cpp'
-        selection = hil.select_affected('origin/main', kind='h723', files=[s3_change, h723_change])
-        self.assertEqual((selection['suite'], selection['only']), ('bare', None))
-        self.assertEqual(selection['matched'], [h723_change])
-        # The CDC smoke imports these helpers; a change to them must still select the H723 suite.
-        # The pin cases run motor_smoke.
-        for helper in ('firmware/test/uart_comm/protocol.py', 'firmware/test/uart_comm/smoke_protocol_firmware.py',
-                       'host/test/hil/_helpers.py', 'host/test/hil/pytest.ini', 'host/test/motor_smoke.py'):
-            with self.subTest(helper=helper):
-                selection = hil.select_affected('origin/main', kind='h723', files=[helper])
-                self.assertEqual((selection['suite'], selection['matched']), ('bare', [helper]))
-
-    def test_defers_wired_missing_and_insufficient_pool_pins(self):
-        case = dict(nodeid='test.py::test_real', image='normal', needs=['bare'],
-                    drives=['absent', 'linked'], pool=[9, 'ledc'])
-        self.inventory.harness.roles['linked'] = 4
-        reasons = hil.case_deferrals(case, self.inventory, {'main': 'COM99'}, self.args)
-        self.assertEqual(reasons, ['missing-harness-role: absent',
-                                   'gpio-not-declared-unconnected: linked',
-                                   'needs 9 eligible unconnected GPIOs for pool check'])
-
-    def test_empty_unsupported_suite_is_reported_without_board_io(self):
-        with patch.object(hil, 'collect', return_value=[]), patch.object(boards, 'Device') as connect, \
-                patch.object(hil, 'available_ports', return_value={'main': 'COM99'}):
-            self.args.suite = 'aux-pair'
-            report = {'bench': {}, 'boards': {}, 'tests': [], 'run': {}, 'errors': []}
-            with BenchLock(self.args.lock_path) as lock:
-                hil.Run(self.args, self.run, report).execute(lock)
-        connect.assert_not_called()
-        self.assertEqual(hil.overall(report), 'deferred')
-        self.assertIn('aux-pair', report['run']['note'])
-
-    def test_fixture_suite_collects_9_cases_and_defers_on_bare_only_inventory(self):
-        cases = hil.collect(self.run, None)
-        fixture_cases = [case for case in cases if hil.selected(case, 'fixture')]
-        self.assertEqual(len(fixture_cases), 9)
-        self.assertEqual(sum(1 for c in fixture_cases if c['image'] == 'normal'), 8)
-        self.assertEqual(sum(1 for c in fixture_cases if c['image'] == 'bench'), 1)
-
-        self.args.suite = 'fixture'
-        self.args.only = 'encoder or stall_recovery'
-        report = {'bench': {}, 'boards': {}, 'tests': [], 'run': {}, 'errors': []}
+    def test_measured_cases_are_not_run_on_a_bare_inventory(self):
+        run = self.new_run('measured', cases=[c for c in real_cases() if 'encoder' in c['nodeid'] or 'stall_rec' in c['nodeid']])
+        self.args.confirm_pins = True
         with patch.object(hil, 'available_ports', return_value={'main': 'COM99', 'fixture': None}), \
                 patch.object(boards, 'Device') as connect, BenchLock(self.args.lock_path) as lock:
-            hil.Run(self.args, self.run, report).execute(lock)
+            run.execute(lock)
         connect.assert_not_called()
-        self.assertEqual([row['id'] for row in report['tests']],
+        self.assertEqual([row['id'] for row in run.report['tests']],
                          ['test_fixture.py::test_fixture_encoder', 'test_fixture.py::test_fixture_stall_recovery'])
-        self.assertEqual(hil.overall(report), 'deferred')
-        for row in report['tests']:
+        self.assertEqual(hil.overall(run.report), 'deferred')
+        for row in run.report['tests']:
             self.assertEqual(row['reasons'], ['missing equipment: fixture'])
             self.assertEqual(row['attempts'], [])
 
-    def test_h723_fixture_suite_fails_closed_without_fixture_roles(self):
+    def test_h723_measured_cases_fail_closed_without_fixture_roles(self):
         raw = (hil.ROOT / 'docs/bench.example.toml').read_text(encoding='utf-8')
         rec_only = (
             raw.replace('tags = ["bare"]', 'tags = ["bare", "fixture"]')
                .replace('# [boards.h723.fixture]\n# reset_target = 2\n# led = 26\n',
                         '[boards.h723.fixture]\nreset_target = 2\nled = 26\n')
         )
-        inv_path = self.run / 'h723-rec-only.toml'
-        inv_path.write_text(rec_only, encoding='utf-8')
-        self.args.board = 'h723'
-        self.args.inventory = inv_path
-        self.args.suite = 'fixture'
-        report = {'bench': {}, 'boards': {}, 'tests': [], 'run': {'board_kind': 'h723'}, 'errors': []}
-        with patch.object(hil, 'available_ports', return_value={'main': 'COM10', 'fixture': 'COM11'}), \
-                patch.object(hil, 'device_for') as connect, BenchLock(self.args.lock_path) as lock:
-            hil.Run(self.args, self.run, report).execute(lock)
-        connect.assert_not_called()
-        self.assertEqual(len(report['tests']), 9)
-        self.assertTrue(all(row['verdict'] == 'deferred' and '--confirm-pins' in row['reasons'][0]
-                            for row in report['tests']))
+        self.args.inventory = self.run / 'h723-rec-only.toml'
+        self.args.inventory.write_text(rec_only, encoding='utf-8')
+        qualified = [c for c in real_cases() if c['nodeid'] == RECOVERY_CASE + 'test_h723_fixture_qual']
+
+        def execute(run):
+            with patch.object(hil, 'available_ports', return_value={'main': 'COM10', 'fixture': 'COM11'}), \
+                    patch.object(hil, 'cli_defaults', side_effect=RuntimeError('past-qualification')), \
+                    BenchLock(self.args.lock_path) as lock:
+                run.execute(lock)
+            return run.report['tests']
+
+        # Both groups need the approval of this run (hw_tests/D-70).
+        for group, number in (('measured', 9), ('recovery', 11)):
+            rows = execute(self.new_run(group, kind='h723', cases=real_cases()))
+            self.assertEqual([row['verdict'] for row in rows], ['deferred'] * number)
+            self.assertTrue(all('--confirm-pins' in row['reasons'][0] for row in rows))
 
         self.args.confirm_pins = True
-        report = {'bench': {}, 'boards': {}, 'tests': [], 'run': {'board_kind': 'h723'}, 'errors': []}
-        with patch.object(hil, 'available_ports', return_value={'main': 'COM10', 'fixture': 'COM11'}), \
-                BenchLock(self.args.lock_path) as lock:
-            with self.assertRaisesRegex(RuntimeError, 'missing .*fixture_roles'):
-                hil.Run(self.args, self.run, report).execute(lock)
-
+        with self.assertRaisesRegex(RuntimeError, 'missing .*fixture_roles'):
+            execute(self.new_run('measured', kind='h723', cases=real_cases()))
         # Recovery only checks reset_target + led_pin and proceeds without fixture_roles.
-        self.args.suite = 'recovery'
-        self.args.confirm_pins = False
-        self.args.only = 'test_h723_fixture_qual'
-        report = {'bench': {}, 'boards': {}, 'tests': [], 'run': {'board_kind': 'h723'}, 'errors': []}
-        with patch.object(hil, 'available_ports', return_value={'main': 'COM10', 'fixture': 'COM11'}), \
-                patch.object(hil, 'cli_defaults', side_effect=RuntimeError('past-qualification')), \
-                BenchLock(self.args.lock_path) as lock:
-            with self.assertRaisesRegex(RuntimeError, 'past-qualification'):
-                hil.Run(self.args, self.run, report).execute(lock)
+        with self.assertRaisesRegex(RuntimeError, 'past-qualification'):
+            execute(self.new_run('recovery', kind='h723', cases=qualified))
 
-    def test_nightly_keeps_bare_cases_and_defers_fixture_without_tag(self):
-        self.args.suite = 'nightly'
-        cases = hil.collect(self.run, 'motor_real_no_motor or servo_real_no_servo or test_fixture_')
-        bare_cases = [c for c in cases if 'fixture' not in c['needs']]
-        fixture_cases = [c for c in cases if 'fixture' in c['needs']]
-        self.assertEqual(len(bare_cases), 2)
-        self.assertEqual(len(fixture_cases), 9)
+    def test_everything_runs_the_unwired_cases_and_names_the_wired_ones(self):
+        cases = [c for c in real_cases() if 'esp32s3' in c['boards']
+                 and any(name in c['nodeid'] for name in ('motor_real_no_motor', 'servo_real_no_servo', 'test_fixture_'))]
+        unwired = [c for c in cases if 'fixture' not in c['needs']]
+        wired = [c for c in cases if 'fixture' in c['needs']]
+        self.assertEqual((len(unwired), len(wired)), (2, 9))
         self.inventory.harness.roles.update(enc_a=41, enc_b=42)
-        report = {'bench': {}, 'boards': {}, 'tests': [], 'run': {}, 'errors': []}
-        with patch.object(hil, 'collect', return_value=cases), \
-                patch.object(hil, 'load_inventory', return_value=self.inventory), \
-                patch.object(hil, 'available_ports', return_value={'main': 'COM99', 'fixture': None}), \
+        tagged = replace(self.inventory, equipment=replace(self.inventory.equipment, tags=('bare', 'fixture')))
+        run = self.new_run('everything', cases=cases)
+        with patch.object(hil, 'load_inventory', return_value=tagged), \
+                patch.object(hil, 'available_ports', return_value={'main': 'COM99', 'fixture': 'COM98'}), \
                 patch.object(hil, 'cli_defaults', side_effect=ValueError('leave board untouched')), \
                 patch.object(boards, 'Device') as connect, BenchLock(self.args.lock_path) as lock:
             with self.assertRaisesRegex(ValueError, 'leave board untouched'):
-                hil.Run(self.args, self.run, report).execute(lock)
+                run.execute(lock)
         connect.assert_not_called()
-        # Nightly runs every normal-image case on r8-xip, then again on generic.
-        self.assertEqual([(row['id'], row['image']) for row in report['tests'] if row['verdict'] == 'pending'],
-                         [(case['nodeid'], image) for case in bare_cases for image in ('normal', 'generic')])
-        deferred = [row for row in report['tests'] if row['verdict'] == 'deferred']
-        normal_fixture = [c['nodeid'] for c in fixture_cases if c['image'] == 'normal']
-        self.assertTrue(normal_fixture)
-        self.assertEqual(sorted(row['id'] for row in deferred if row['image'] == 'generic'), sorted(normal_fixture))
-        self.assertEqual(len(deferred), 9 + len(normal_fixture))
-        self.assertTrue(all(row['reasons'] == ['missing equipment: fixture'] for row in deferred))
+        rows = run.report['tests']
+        # Every normal-image case on r8-xip, then again on generic.
+        self.assertEqual([(row['id'], row['image']) for row in rows if row['verdict'] == 'pending'],
+                         [(c['nodeid'], image) for c in unwired for image in ('normal', 'generic')])
+        deferred = [row for row in rows if row['verdict'] == 'deferred']
+        self.assertEqual(len(deferred), 9 + len([c for c in wired if c['image'] == 'normal']))
+        self.assertTrue(all(row['reasons'] == [WIRED_REASON] for row in deferred))
 
     def test_qualified_fixture_fails_closed_when_roles_or_port_missing(self):
         raw = (hil.ROOT / 'docs/bench.example.toml').read_text(encoding='utf-8')
         raw = raw.replace('tags = ["bare", "aux-pair"]', 'tags = ["bare", "fixture"]')
         inv_path = self.run / 'qualified.toml'
         inv_path.write_text(raw, encoding='utf-8')
-        self.args.suite = 'fixture'
+        self.args.confirm_pins = True
         self.args.inventory = inv_path
-        report = {'bench': {}, 'boards': {}, 'tests': [], 'run': {}, 'errors': []}
         with patch.object(hil, 'available_ports', return_value={'main': 'COM99', 'fixture': None}), \
                 patch.object(boards, 'Device') as connect, BenchLock(self.args.lock_path) as lock:
             with self.assertRaisesRegex(RuntimeError, 'qualified fixture coverage failure'):
-                hil.Run(self.args, self.run, report).execute(lock)
+                self.new_run('measured', cases=real_cases()).execute(lock)
         connect.assert_not_called()
 
     def test_qualified_fixture_delegates_fixture_lock_after_bench_lock(self):
@@ -358,28 +266,15 @@ class HilTest(unittest.TestCase):
         inv_path = self.run / 'qualified_ok.toml'
         inv_path.write_text(raw, encoding='utf-8')
         fix_lock = self.run / 'real-fixture.lock'
-        self.args.suite = 'fixture'
-        self.args.only = 'test_fixture_self_qualification'
+        self.args.confirm_pins = True
         self.args.inventory = inv_path
-        report = {'bench': {}, 'boards': {}, 'tests': [], 'run': {}, 'errors': [], 'stacks': {}, 'restore': {}}
+        run = self.new_run('measured', cases=[c for c in real_cases() if c['checklist'] == ['C2B-PICO']])
         (self.run / 'cli.exe').touch()
 
         def fake_build(mode, logfile, image=None):
             return hil.bench_fw.AppImage(self.run / f'{mode}.bin', 'a' * 64, 'v', 'drivelink_v2')
 
         def fake_pytest(argv, logfile, **kwargs):
-            if '--collect-only' in argv:
-                col_path = Path(argv[argv.index('--hil-collect') + 1])
-                write_json(col_path, [dict(
-                    nodeid='test_fixture.py::test_fixture_self_qualification',
-                    needs=['bare', 'fixture'],
-                    image='normal',
-                    drives=[],
-                    checklist=['C2B-PICO'],
-                    targets=['bench'],
-                    pool=None,
-                )])
-                return 0
             self.assertEqual(kwargs['env'][hil.FIXTURE_LOCK_ENV], str(fix_lock.resolve()))
             self.assertTrue(kwargs['env'][hil.FIXTURE_OWNER_ENV])
             self.assertTrue(fix_lock.exists())
@@ -395,73 +290,48 @@ class HilTest(unittest.TestCase):
                 self.fake_bench('COM88', {'elf_sha256': 'a' * 64, 'running_slot': 0}, build=fake_build,
                                 image=lambda path: fake_build('normal', None), pytest=fake_pytest) as fakes, \
                 BenchLock(self.args.lock_path) as lock:
-            hil.Run(self.args, self.run, report).execute(lock)
-        self.assertEqual(report['boards']['fixture'], {'board_id': '4bda4c051b115dbb', 'port': 'COM88'})
+            run.execute(lock)
+        self.assertEqual(run.report['boards']['fixture'], {'board_id': '4bda4c051b115dbb', 'port': 'COM88'})
         # The partition table comes from the normal build of the image the runner built.
         self.assertIn((hil.bench_fw.partition_table(hil.bench_fw.DEFAULT_IMAGE), 'partition-table.bin'), fakes.copies)
         self.assertFalse(fix_lock.exists())
         # The run and its recovery use a CLI copy that a later host build cannot replace.
         self.assertTrue((self.run / 'host-cli' / 'cli.exe').is_file())
 
-    def run_for_ci(self):
-        self.args.ci_result = self.run / 'ci-result.json'
-        self.args.build_host = True
-        result = hil.run(self.args)
-        return result, json.loads(self.args.ci_result.read_text(encoding='utf-8'))
-
-    def test_ci_busy_does_not_build_or_discover_ports(self):
-        receipt = self.run / 'ci-result.json'
-        # Exercise the private nightly workflow's public command line.
-        argv = ['run', '--suite', 'nightly', '--build-host', '--lock-path', str(self.args.lock_path),
-                '--inventory', str(self.inventory.path), '--ci-result', str(receipt)]
-        with BenchLock(self.args.lock_path), patch.object(hil, 'invoke') as invoke, \
-                patch.object(hil, 'available_ports') as ports:
-            self.assertEqual(hil.main(argv), 0)
-        self.assertEqual(json.loads(receipt.read_text(encoding='utf-8')), {'status': 'busy'})
-        invoke.assert_not_called()
-        ports.assert_not_called()
-        self.assertEqual(list(self.run.glob('*/report.json')), [])
-
-    def test_ci_corrupt_lock_and_pending_recovery_are_errors(self):
-        for corrupt in (True, False):
-            with self.subTest(corrupt=corrupt), patch.object(hil, 'invoke') as invoke, \
-                    patch.object(hil, 'available_ports') as ports:
-                if corrupt:
-                    write_json(self.args.lock_path, {'token': 'private-owner-token'})
-                else:
-                    write_json(recovery_path(self.args.lock_path), {})
-                code, result = self.run_for_ci()
+    def test_a_busy_bench_or_a_pending_recovery_is_an_error_before_any_port(self):
+        cases = [case('test_core.py::test_a')]
+        for name in ('busy', 'corrupt', 'pending'):
+            with self.subTest(name), patch.object(hil, 'collect', return_value=cases), \
+                    patch.object(hil, 'available_ports') as ports, redirect_stdout(io.StringIO()) as printed:
                 self.args.lock_path.unlink(missing_ok=True)
-                self.assertEqual((code, result['status'], result['verdict']), (3, 'reported', 'error'))
-                report = hil.read_report(Path(result['report_dir']))
-                self.assertIn('malformed bench lock' if corrupt else 'unresolved bench recovery',
-                              report['errors'][0])
-                self.assertNotIn('private-owner-token', str(report))
-                invoke.assert_not_called()
+                if name == 'corrupt':
+                    write_json(self.args.lock_path, {'token': 'private-owner-token'})
+                elif name == 'pending':
+                    write_json(recovery_path(self.args.lock_path), {})
+                if name == 'busy':
+                    with BenchLock(self.args.lock_path):
+                        code = hil.run(self.args)
+                else:
+                    code = hil.run(self.args)
                 ports.assert_not_called()
+                self.assertEqual(code, 3)
+                report = hil.read_report(max(self.run.glob('*/report.json')).parent)
+                self.assertIn({'busy': 'held by pid', 'corrupt': 'malformed bench lock',
+                               'pending': 'unresolved bench recovery'}[name], report['errors'][0])
+                self.assertNotIn('private-owner-token', str(report) + printed.getvalue())
 
-    def test_ci_build_holds_reclaimed_lock_and_reports_failure(self):
+    def test_a_run_reclaims_a_stale_lock_and_reports_whose_it_was(self):
         write_json(self.args.lock_path, dict(pid=123, host=socket.gethostname(), command='old run',
                                             started='2026-12-08', token='stale-token', platform=sys.platform))
-
-        def broken_build(argv, logfile, *, timeout):
-            with self.assertRaises(BenchLockError):
-                BenchLock(self.args.lock_path).acquire()
-            self.assertEqual(argv[2:], ['--only', 'host-win', '--force'])
-            logfile.write_text('build failed', encoding='utf-8')
-            return 1
-
         with patch('bench.lock._pid_alive', side_effect=lambda pid: pid == os.getpid()), \
-                patch.object(hil, 'invoke', side_effect=broken_build), patch.object(hil, 'available_ports') as ports:
-            code, result = self.run_for_ci()
-        self.assertEqual((code, result['status'], result['verdict']), (3, 'reported', 'error'))
-        report = hil.read_report(Path(result['report_dir']))
-        self.assertIn('host-validation.log', report['artifacts'])
+                patch.object(hil, 'collect', return_value=[case('test_core.py::test_a')]), \
+                patch.object(hil, 'available_ports', return_value={'main': None}), redirect_stdout(io.StringIO()):
+            self.assertEqual(hil.run(self.args), 2)
+        report = hil.read_report(next(self.run.glob('*/report.json')).parent)
         self.assertEqual(report['bench']['stale_takeover']['reason'], 'stale_pid')
         self.assertNotIn('token', report['bench']['lock'])
         self.assertNotIn('token', report['bench']['stale_takeover']['previous'])
         self.assertFalse(self.args.lock_path.exists())
-        ports.assert_not_called()
 
     def test_board_identity_verified_before_other_io(self):
         device = Mock()
@@ -492,9 +362,8 @@ class HilTest(unittest.TestCase):
         artifact = self.run / 'test.log'
         artifact.touch()
         report = {
-            'schema': 1, 'verdict': 'pass-after-rerun', 'errors': [], 'boards': {}, 'stacks': {},
-            'run': dict(id='demo', suite='bare', started='2026-12-08', ended='2026-12-08',
-                        git={'sha': '1234567890', 'dirty': False}),
+            'schema': 2, 'verdict': 'pass-after-rerun', 'errors': [], 'boards': {}, 'stacks': {},
+            'run': RUN,
             'tests': [dict(verdict='pass-after-rerun', rerun=True, evidence=['test.log'])],
             'restore': dict(attempted=True, image='normal', image_verified=True, layout_verified=True,
                             disarmed=True, bench_refused=True),
@@ -503,11 +372,15 @@ class HilTest(unittest.TestCase):
         write_json(self.run / 'report.json', report)
         validated = hil.read_report(self.run)
         row = hil.draft_log(validated, self.run)
+        self.assertIn('| HIL s3 core |', row)
         self.assertIn('1 pass-after-rerun', row)
         self.assertIn('1 test needed a rerun', row)
         self.assertEqual(hil.summary(validated), '1 pass-after-rerun; 1 rerun')
         artifact.unlink()
         with self.assertRaisesRegex(ValueError, 'invalid evidence path'):
+            hil.read_report(self.run)
+        write_json(self.run / 'report.json', dict(report, schema=1))
+        with self.assertRaisesRegex(ValueError, 'schema 1; review and log read schema 2 only'):
             hil.read_report(self.run)
 
     def test_ota_data_refuses_pending_or_wrong_slot(self):
@@ -559,7 +432,7 @@ class HilTest(unittest.TestCase):
     def switchable_run(self, flash, active):
         """A run that has built the normal image ('a' * 64), on a board running `active`, and its report."""
         report = {'boards': {'main': {'images': []}}}
-        run = hil.Run(self.args, self.run, report)
+        run = self.new_run(report=report)
         run.images['normal'] = bench_fw.AppImage(self.run / 'test.bin', 'a' * 64, 'v', 'drivelink_v2')
         run.flash, run.verify, run.active = flash, Mock(), active
         return run, report
@@ -584,7 +457,7 @@ class HilTest(unittest.TestCase):
 
     def test_restore_failure_preserves_guard(self):
         report = {'errors': [], 'restore': {}}
-        run = hil.Run(self.args, self.run, report)
+        run = self.new_run(report=report)
         run.guard = self.run / 'recovery.json'
         run.guard.touch()
         run.recovery = {'command': 'recover demo'}
@@ -685,7 +558,7 @@ class HilTest(unittest.TestCase):
                       mutated=True, memory_map_sha=hil.file_sha(mmap),
                       normal_bin_sha=hil.file_sha(directory / 'normal.bin'), command='recover demo')
         write_json(recovery_path(lock, 'h723'), record)
-        args = Namespace(run=str(directory), lock_path=lock, board='h723', inventory=inventory)
+        args = Namespace(command='recover', run=str(directory), lock_path=lock, target='h723', inventory=inventory)
         return args, directory, cli, recovery_path(lock, 'h723')
 
     def test_h723_recover_uses_pinned_artifacts_and_clears_only_after_verified_restore(self):
@@ -784,7 +657,7 @@ class HilTest(unittest.TestCase):
 
     def test_batch_rerun_keeps_both_junit_files_and_verdicts(self):
         node = 'test_example.py::test_case'
-        run = hil.Run(self.args, self.run, {'stacks': {}})
+        run = self.new_run()
         run.lock = Mock(path=self.args.lock_path, info=Mock(token='owner'))
         run.inventory, run.cli, run.stack_file = self.inventory, self.run / 'cli', self.args.stack_baseline
         run.slot, run.images = 0, {'normal': Mock(elf_sha='a' * 64)}
@@ -815,41 +688,6 @@ class HilTest(unittest.TestCase):
         self.assertEqual(row['verdict'], 'pass-after-rerun')
         self.assertEqual([item['verdict'] for item in row['attempts']], ['fail', 'pass'])
         self.assertEqual(len(list(self.run.glob('*/junit.xml'))), 2)
-
-    def write_history(self, name, *rows, kind='h723'):
-        (self.run / name).mkdir()
-        tests = [dict(id=case, verdict=verdict, rerun=rerun, attempts=[{}] * attempts)
-                 for case, verdict, rerun, attempts in rows]
-        report = {'run': {'board_kind': kind} if kind else {}, 'tests': tests}
-        write_json(self.run / name / 'report.json', report)
-        return report
-
-    def test_reruns_are_counted_for_each_case_over_the_kept_runs(self):
-        self.write_history('a', ('stack', 'pass-after-rerun', True, 2), ('time', 'pass', False, 1))
-        self.write_history('b', ('stack', 'fail', True, 2), ('time', 'deferred', False, 0))
-        self.write_history('c', ('stack', 'pass', False, 1), ('cdc', 'error', False, 1))
-        self.write_history('other-board', ('stack', 'fail', True, 2), kind=None)  # an old S3 report names no kind
-        for name, text in (('no-tests', '{"run": {"board_kind": "h723"}}'), ('cut-short', '{"run"'), ('list', '[]')):
-            (self.run / name).mkdir()
-            (self.run / name / 'report.json').write_text(text, encoding='utf-8')
-        history = hil.case_history(self.run, 'h723')
-        self.assertEqual(history, {'stack': dict(runs=3, failed=1, reruns=2), 'time': dict(runs=1, failed=0, reruns=0),
-                                   'cdc': dict(runs=1, failed=1, reruns=0)})
-        self.assertEqual(hil.case_history(self.run, 'esp32s3'), {'stack': dict(runs=1, failed=1, reruns=1)})
-
-        report = self.write_history('d', ('stack', 'pass-after-rerun', True, 2), ('time', 'pass', False, 1))
-        hil.add_history(report, self.run, 'h723')
-        self.assertEqual(report['tests'][0]['history'], dict(runs=4, failed=1, reruns=3))
-        self.assertNotIn('history', report['tests'][1])
-
-        for more, cases in ((False, ['stack', 'cdc']), (True, ['stack', 'cdc', 'time'])):
-            with patch.object(hil, 'selected_kind', return_value='h723'), \
-                    redirect_stdout(io.StringIO()) as printed:
-                self.assertEqual(hil.reruns_cmd(Namespace(lock_path=self.args.lock_path, all=more)), 0)
-            lines = printed.getvalue().splitlines()
-            self.assertEqual([line.split(':')[0] for line in lines[:-1]], cases)
-            self.assertEqual(lines[0], 'stack: 4 runs, 1 failed, 3 reruns')
-            self.assertEqual(lines[-1], '2 of 3 h723 cases failed or needed a rerun in the kept runs')
 
     def test_stricter_stack_baseline_and_floor(self):
         require_baseline({'diag': 1500}, {'diag': 1756})
@@ -969,30 +807,36 @@ class HilTest(unittest.TestCase):
         self.assertEqual(report['boards']['main']['images'][0]['slot'], 1)
         self.assertEqual(report['boards']['main']['images'][0]['via'], 'ota')
 
-    def test_a_rerun_after_recovery_cases_starts_in_a_new_boot(self):
+    def test_the_recovery_cases_run_in_their_own_session_after_all_others(self):
+        """They install updates, and the boot after one has less stack left (hw_tests/D-60)."""
         stack, recovery = 'test_h723.py::test_h723_stack', RECOVERY_CASE + 'test_h723_unconfirmed_rollback'
-        for ids, steps in (((stack, recovery), ['reboot', 'verify', stack, 'verify', recovery]),
-                           ((stack,), ['verify', stack])):
+        for active, before_recovery in (('a', 'verify'), ('b', 'switch')):
             done = []
-            run = hil.Run(self.args, self.run, {})
-            run.kind = 'h723'
-            run.reboot = lambda reason, done=done: done.append('reboot')
+            run = self.new_run(kind='h723')
+            run.images['normal'], run.active = Mock(elf_sha='a'), active
+            run.switch = lambda mode, done=done: done.append('switch')
             run.verify = lambda mode, done=done: done.append('verify')
-            run.run_group = lambda mode, rows, name, done=done: done.extend(row['id'] for row in rows)
-            passed = dict(id='test_h723.py::test_h723_cdc', verdict='pass')
-            run.rerun_failed('normal', [*(dict(id=case, verdict='fail') for case in ids), passed])
-            self.assertEqual(done, steps)
+
+            def run_group(mode, rows, name, done=done):
+                done.append((name, *(row['id'] for row in rows)))
+                for row in rows:
+                    row['verdict'] = 'fail' if name != 'normal-rerun-1' else 'pass'
+
+            run.run_group = run_group
+            run.run_sessions([dict(id=node, image='normal', verdict='pending') for node in (recovery, stack)]
+                             + [dict(id='test_h723.py::test_h723_cdc', image='normal', verdict='deferred')])
+            self.assertEqual(done, ['switch', ('normal-initial', stack), 'verify', ('normal-rerun-1', stack),
+                                    before_recovery, ('normal-recovery', recovery), 'verify', ('normal-rerun-1', recovery)])
 
     def restore_run(self, mutated):
         report = {'errors': [], 'restore': {}, 'tests': []}
-        run = hil.Run(self.args, self.run, report)
+        run = self.new_run(report=report)
         run.guard, run.recovery = self.guarded(mutated)
         run.images['normal'] = Mock()
         run.slot, run.snapshot, run.device = 0, Mock(), Mock()
         return run, report
 
     def test_h723_restore_does_not_reset_for_deferred_recovery(self):
-        self.args.suite = 'nightly-recovery'
         for recovery_verdict in ('deferred', 'pass'):
             with self.subTest(recovery_verdict=recovery_verdict):
                 run, report = self.restore_run(mutated=True)
@@ -1007,17 +851,16 @@ class HilTest(unittest.TestCase):
                 self.assertFalse(run.guard.exists())
 
     def test_h723_restore_resets_only_a_changed_board_of_a_recovery_run_with_the_fixture(self):
-        for suite, mutated, fixture_lock, reset in (
-                ('recovery', True, Mock(), True), ('nightly-recovery', True, Mock(), True),
-                ('recovery', True, None, False), ('nightly', True, Mock(), False),
-                ('recovery', False, Mock(), False)):
-            with self.subTest(suite=suite, mutated=mutated, fixture_lock=bool(fixture_lock)):
-                self.args.suite = suite
+        recovery, measured = RECOVERY_CASE + 'test_h723_fixture_qual', 'test_h723_fixture.py::test_h723_fixture_pwm'
+        for case_run, mutated, fixture_lock, reset in (
+                (recovery, True, Mock(), True), (recovery, True, None, False),
+                (measured, True, Mock(), False), (recovery, False, Mock(), False)):
+            with self.subTest(case=case_run, mutated=mutated, fixture_lock=bool(fixture_lock)):
                 run, report = self.restore_run(mutated)
                 writer = Mock(allow_existing_dfu=None)
                 run.kind, run.fixture_lock, run.inventory = 'h723', fixture_lock, Mock()
                 run.flash = hil.GuardedFlash(writer, run.guard, run.recovery)
-                report['tests'] = [{'id': RECOVERY_CASE + 'test_h723_fixture_qual', 'verdict': 'pass'}]
+                report['tests'] = [{'id': case_run, 'verdict': 'pass'}]
                 with patch.object(hil, 'restore_board'), \
                         patch.object(boards, 'h723_reach_dfu', return_value=False) as reach_dfu:
                     run.restore()
@@ -1029,7 +872,7 @@ class HilTest(unittest.TestCase):
         image = self.run / 'built.bin'
         image.write_bytes(h723_image.description(bytes.fromhex('cd' * 32)) + b'app')
         for verdict, modes in (('pending', ['normal', 'variant', 'fault', 'hang']), ('deferred', ['normal'])):
-            run = hil.Run(self.args, self.run, {'errors': []})
+            run = self.new_run(kind='h723')
             run.kind, run.inventory, run.device, run.lock = 'h723', Mock(), Mock(), Mock()
             rows = [dict(id='test_h723.py::test_h723_cdc', image='normal', verdict='pending'),
                     dict(id=RECOVERY_CASE + 'test_h723_fixture_qual', image='normal', verdict=verdict)]
@@ -1050,8 +893,7 @@ class HilTest(unittest.TestCase):
         self.assertTrue(report['restore']['unchanged_verified'])
         self.assertEqual(hil.overall(report), 'error')  # the restore itself still failed
         self.assertIn('unchanged', hil.draft_log({**report, 'verdict': 'error', 'boards': {}, 'stacks': {},
-                                                  'run': dict(id='demo', suite='bare', started='2026-12-08',
-                                                              git={'sha': '1234567'})}, self.run))
+                                                  'run': RUN}, self.run))
 
     def test_changed_or_unverified_board_keeps_the_record(self):
         for mutated, check in ((True, None), (False, RuntimeError('layout differs'))):
@@ -1186,7 +1028,7 @@ class HilTest(unittest.TestCase):
         with BenchLock(self.run / 'aux-peer.lock'):  # aux_hil_bench.py is reading the F411's console
             self.assertIn('busy: ', self.status_all(example, connected))
         with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
-            hil.main(['status', '--all', '--board', 'h723'])
+            hil.main(['status', 'h723', '--all'])
 
     def test_an_explicit_port_that_does_not_exist_is_not_connected(self):
         listing = Mock(comports=Mock(return_value=[Mock(device='COM3')]))
@@ -1216,320 +1058,25 @@ class HilTest(unittest.TestCase):
                     self.assertEqual(wsl_serial.main(['run', 'fake-command']), wsl_serial.REFUSED)
                 mocked.assert_called_once()
         self.assertFalse(self.args.lock_path.exists())
+    def test_a_target_is_a_known_name_or_a_main_of_the_inventory(self):
+        path = self.inventory.path
+        for target, kind in ((None, 'esp32s3'), ('s3', 'esp32s3'), ('h723', 'h723')):
+            self.assertEqual(hil.runner_kind(target, self.run / 'absent.toml'), kind)  # these need no inventory
+        self.assertEqual(hil.runner_kind('main', path), 'esp32s3')
+        with self.assertRaisesRegex(ValueError, 'bench_fw.py f411'):
+            hil.runner_kind('f411', path)
+        with self.assertRaisesRegex(ValueError, "no bench board 'nightly'"):
+            hil.runner_kind('nightly', path)
+        with self.assertRaisesRegex(ValueError, 'one board'):
+            hil.selected_kind(Namespace(command='recover', target='all', inventory=path))
 
-    def test_affected_component_mappings_escalation_and_fallback(self):
-        servo = hil.select_affected('origin/main', files=['firmware/components/mod_servo/src/servo_pwm.cpp'])
-        self.assertEqual(servo['suite'], 'bare')
-        self.assertEqual(servo['only'], 'test_servo or test_hardware_smoke or test_conformance')
-
-        motor = hil.select_affected('origin/main', files=['firmware/components/mod_motor/src/pwm_dir.cpp'])
-        self.assertEqual(motor['suite'], 'bare-bench')
-        self.assertEqual(motor['only'], 'test_motor or test_hardware_smoke or test_conformance')
-
-        for path in ('firmware/components/mod_imu_i2c/src/module.cpp',
-                     'firmware/components/imu_fusion/src/orientation_filter.cpp', 'vendor/xio_fusion/Fusion/FusionAhrs.c'):
-            with self.subTest(path=path):
-                imu = hil.select_affected('origin/main', files=[path])
-                self.assertEqual(imu['suite'], 'bare')
-                self.assertEqual(imu['only'], 'test_imu or test_hardware_smoke or test_conformance')
-
-        aux = hil.select_affected('origin/main', files=['firmware/components/mod_aux_link/src/engine.cpp'])
-        self.assertEqual(aux['suite'], 'bare')
-        self.assertEqual(aux['only'], 'test_aux or test_hardware_smoke or test_conformance')
-        self.assertEqual(aux['notes'], ['aux cases need the aux-pair suite (Phase E); deferred on a bare bench'])
-
-        for path in ('firmware/platforms/esp_idf/bus_master_idf/src/i2c.cpp',
-                     'firmware/components/mod_bus/include/mod_bus/i2c_ports.hpp'):
-            with self.subTest(path=path):
-                selected = hil.select_affected('origin/main', files=[path])
-                self.assertEqual((selected['suite'], selected['only']),
-                                 ('bare', 'test_aux or test_imu or test_hardware_smoke or test_conformance'))
-
-        for path in ('firmware/platforms/esp_idf/motor_hal/src/esp_motor.cpp',
-                     'firmware/platforms/esp_idf/module_adapters_idf/src/motor_hw_idf.cpp'):
-            with self.subTest(path=path):
-                selected = hil.select_affected('origin/main', files=[path])
-                self.assertEqual((selected['suite'], selected['only']), (motor['suite'], motor['only']))
-
-        # Link and its device dependencies also need the UART app. Test-only changes narrow.
-        uart = hil.select_affected('origin/main', files=['firmware/test/uart_comm/pytest_uart_comm.py'])
-        self.assertEqual(uart['suite'], 'nightly')
-        self.assertIsNone(uart['only'])
-        uart_test = hil.select_affected('origin/main', files=['host/test/hil/test_uart_comm.py'])
-        self.assertEqual((uart_test['suite'], uart_test['only']), ('nightly', 'test_uart_comm'))
-        for path in ('firmware/components/link/src/link.cpp',
-                     'firmware/platforms/esp_idf/uart_comm/src/uart_transport.cpp',
-                     'firmware/components/rtos_util/include/rtos_sync.hpp',
-                     'firmware/components/rtos_util/backend/freertos/src/rtos_sync.cpp',
-                     'firmware/platforms/esp_idf/rtos_util/src/task_platform.cpp',
-                     'firmware/components/os_base/include/core_os/clock.hpp',
-                     'firmware/components/os_base/backend/freertos/src/sync.cpp',
-                     'firmware/platforms/esp_idf/os_base/src/clock.cpp'):
-            with self.subTest(path=path):
-                selected = hil.select_affected('origin/main', files=[path])
-                self.assertEqual((selected['suite'], selected['only']), ('nightly', None))
-
-        mock = hil.select_affected('origin/main', files=['firmware/components/mod_mock/src/modules.cpp'])
-        self.assertEqual(mock['suite'], 'bare')
-        self.assertIn('test_conformance', mock['only'])
-
-        # Escalates suite and merges unique -k terms.
-        merged = hil.select_affected(
-            'origin/main',
-            files=[
-                'firmware/components/mod_servo/src/servo_pwm.cpp',
-                'firmware/components/mod_motor/src/pwm_dir.cpp',
-            ],
-        )
-        self.assertEqual(merged['suite'], 'bare-bench')
-        self.assertEqual(merged['only'], 'test_motor or test_hardware_smoke or test_conformance or test_servo')
-
-        # Core clears narrow -k filter and runs full bare-bench suite.
-        core = hil.select_affected(
-            'origin/main',
-            files=[
-                'firmware/components/mod_servo/src/servo_pwm.cpp',
-                'firmware/components/core/src/core.cpp',
-            ],
-        )
-        self.assertEqual(core['suite'], 'bare-bench')
-        self.assertIsNone(core['only'])
-
-        # Uncovered firmware path falls back to full bare.
-        fw_other = hil.select_affected('origin/main', files=['firmware/components/new_widget/src/widget.cpp'])
-        self.assertEqual(fw_other['suite'], 'bare')
-        self.assertIsNone(fw_other['only'])
-
-        # The wire library, harness and runner run under every case: full bare-bench.
-        for path in ('protocol/defs/actuator.servo_pwm.yaml', 'host/test/hil/_conformance.py',
-                     'host/test/bench/layout.py', 'tools/hil.py', 'tools/bench_fw.py', 'tools/s3_images.py',
-                     'host/test/aux_bus_bench.py',
-                     'firmware/targets/esp32s3/main/main.cpp', 'firmware/targets/esp32s3/CMakeLists.txt',
-                     'firmware/targets/esp32s3/partitions.csv', 'firmware/targets/esp32s3/sdkconfig.defaults'):
-            selection = hil.select_affected('origin/main', files=[path])
-            self.assertEqual((selection['suite'], selection['only']), ('bare-bench', None), path)
-
-        # Smoke scripts map to the tests that import them.
-        servo_smoke = hil.select_affected('origin/main', files=['host/test/servo_smoke.py'])
-        self.assertEqual((servo_smoke['suite'], servo_smoke['only']), ('bare', 'test_servo'))
-        motor_smoke = hil.select_affected('origin/main', files=['host/test/motor_smoke.py'])
-        self.assertEqual(motor_smoke['suite'], 'bare-bench')
-        self.assertEqual(motor_smoke['only'], 'test_motor or test_aux or test_capture or test_servo or test_testgen')
-        other = hil.select_affected('origin/main', files=['host/test/new_helper.py'])
-        self.assertEqual((other['suite'], other['only']), ('bare', None))
-
-    def test_affected_ignores_non_hil_paths_and_skips_board_io(self):
-        none = hil.select_affected('origin/main', files=[
-            'docs/bench.md', 'plans/hil_automation/roadmap.md', 'host/gui/Main.qml', 'firmware/README.md',
-            'firmware/components/core/README.md', 'firmware/test/native/test_core.cpp',
-            'host/test/hil/tests/test_conformance_unit.py', 'host/test/bench/tests/test_lock.py',
-            'host/test/test_aux_bus_bench.py'])
-        self.assertIsNone(none['suite'])
-        self.assertIsNone(none['only'])
-        self.assertEqual(none['matched'], [])
-
-        with patch.object(hil, 'select_affected', return_value=none), \
-                patch.object(hil, 'load_inventory') as inv, \
-                patch.object(hil, 'collect') as collect, \
-                patch.object(boards, 'Device') as device, \
-                patch.object(hil, 'runs_root', return_value=self.run):
-            code = hil.run(Namespace(
-                affected='origin/main', worktree=False, lock_path=self.args.lock_path,
-                inventory=self.inventory.path, cli=None, suite=None, only=None,
-                probe_async=None, probe_link=None, stack_baseline=self.args.stack_baseline,
-                ota_baseline=None, ota_candidate=None,
-            ))
-        self.assertEqual(code, 0)
-        inv.assert_not_called()
-        collect.assert_not_called()
-        device.assert_not_called()
-        self.assertEqual(list(self.run.glob('*/report.json')), [])  # no run folder, nothing to log
-
-    def test_affected_git_error_exits_3_and_worktree_unions_paths(self):
-        error = subprocess.CalledProcessError(128, ['git'], stderr=b'bad rev')
-        with patch.object(hil.state, 'git', side_effect=error):
-            with self.assertRaisesRegex(RuntimeError, 'git diff failed: bad rev; pass --suite instead'):
-                hil.select_affected('bad-ref')
-            stderr = io.StringIO()
-            with redirect_stderr(stderr), patch.object(hil, 'runs_root', return_value=self.run):
-                self.assertEqual(hil.main(['run', '--affected', 'bad-ref',
-                                           '--lock-path', str(self.args.lock_path)]), hil.EXIT['error'])
-                self.assertEqual(hil.main(['affected', 'bad-ref']), hil.EXIT['error'])
-        self.assertIn('git diff failed', stderr.getvalue())
-        self.assertEqual(list(self.run.glob('*/report.json')), [])
-
-        renamed = []
-        with patch.object(hil.state, 'git', side_effect=lambda *args: renamed.append(args) or b''):
-            hil.changed_files('origin/main', worktree=True)
-        self.assertTrue(all('--no-renames' in args for args in renamed if args[0] == 'diff'))
-
-        responses = [
-            b'docs/notes.md\x00',
-            b'firmware/components/mod_servo/a.cpp\x00',
-            b'firmware/components/mod_imu_i2c/b.cpp\x00',
-            b'host/test/hil/test_conformance.py\x00',
-        ]
-        with patch.object(hil.state, 'git', side_effect=responses) as git_mock:
-            paths = hil.changed_files('origin/main', worktree=True)
-        self.assertEqual(git_mock.call_count, 4)
-        self.assertEqual(paths, [
-            'docs/notes.md',
-            'firmware/components/mod_imu_i2c/b.cpp',
-            'firmware/components/mod_servo/a.cpp',
-            'host/test/hil/test_conformance.py',
-        ])
-
-    def test_affected_cli_flags_and_subcommand(self):
-        with redirect_stderr(io.StringIO()):
-            with self.assertRaises(SystemExit):
-                hil.main(['run', '--affected', 'origin/main', '--suite', 'bare'])
-            with self.assertRaises(SystemExit):
-                hil.main(['run', '--affected', 'origin/main', '--only', 'test_core'])
-            with self.assertRaises(SystemExit):
-                hil.main(['run', '--worktree'])
-
-        stdout = io.StringIO()
-        sample = {
-            'base': 'origin/main', 'worktree': True, 'suite': 'bare', 'only': 'test_servo or test_conformance',
-            'files': ['firmware/components/mod_servo/x.cpp'],
-            'matched': ['firmware/components/mod_servo/x.cpp'],
-            'reason': '1 affected file(s)',
-        }
-        with patch.object(hil, 'select_affected', return_value=sample), redirect_stdout(stdout):
-            code = hil.main(['affected', 'origin/main', '--worktree', '--json'])
-        self.assertEqual(code, 0)
-        parsed = json.loads(stdout.getvalue())
-        self.assertEqual(parsed['suite'], 'bare')
-        self.assertEqual(parsed['only'], 'test_servo or test_conformance')
-
-
-    # V7: the generic S3 image (design §10 of the finished esp32s3_images plan).
-    def test_affected_paths_that_differ_between_images_also_run_bare_on_generic(self):
-        for path in ('firmware/targets/esp32s3/sdkconfig.defaults', 'firmware/targets/esp32s3/sdkconfig.r8-xip',
-                     'firmware/targets/esp32s3/sdkconfig.r2-xip', 'firmware/targets/esp32s3/partitions.csv',
-                     'firmware/targets/esp32s3/main/app_descriptor.cpp',
-                     'firmware/targets/esp32s3/main/Kconfig.projbuild',
-                     'firmware/platforms/esp_idf/core_os/src/core_os_idf.cpp',
-                     'firmware/platforms/esp_idf/core_os/src/device_identity.cpp',
-                     'firmware/components/core_os/include/core_os/memory.hpp',
-                     'firmware/components/core_os/include/core_os/capture_memory.hpp',
-                     'firmware/components/core/src/boot.cpp', 'firmware/components/core/src/core.cpp',
-                     'firmware/components/core/include/core/core_config.hpp',
-                     'firmware/components/core/src/link_settings.cpp',
-                     'firmware/components/core/src/layout_validation.cpp',
-                     'firmware/components/core/src/pending_layout.cpp',
-                     'firmware/components/core/src/command_service.cpp',
-                     'firmware/components/core/src/command_system.cpp',
-                     'firmware/components/core/src/command_layout.cpp',
-                     'firmware/components/core/src/command_groups.cpp',
-                     'firmware/components/core/src/command_describe.cpp',
-                     'firmware/components/core/priv_include/command_helpers.hpp',
-                     'tools/bench_fw.py', 'tools/s3_images.py'):
-            with self.subTest(path=path):
-                selected = hil.select_affected('origin/main', files=[path])
-                self.assertEqual((selected['suite'], selected['only'], selected['generic']),
-                                 ('bare-bench', None, True))
-                self.assertIn('bare cases on generic', selected['reason'])
-        # The S3 board's pin groups in hwcaps select the bare suite, on both images.
-        for path in ('hwcaps/defs/boards/esp32s3_devkit.yaml', 'hwcaps/boards/board_esp32s3_devkit.cpp',
-                     'hwcaps/defs/mcus/esp32s3.yaml', 'hwcaps/mcus/mcu_esp32s3.cpp',
-                     'hwcaps/include/drivelink/hwcaps/pin_set.hpp', 'hwcaps/src/mcu.cpp', 'hwcaps/src/checker.cpp',
-                     'hwcaps/include/drivelink/hwcaps/drive.hpp', 'hwcaps/src/drive.cpp', 'hwcaps/src/find_first.hpp',
-                     'tools/hwcaps/model.py', 'tools/hwcaps/emit_cpp.py'):
-            with self.subTest(path=path):
-                selected = hil.select_affected('origin/main', files=[path])
-                self.assertEqual((selected['suite'], selected['only'], selected['generic']), ('bare', None, True))
-        # Changes that are the same on every image stay on r8-xip.
-        for path in ('firmware/components/core/src/loop.cpp', 'firmware/components/mod_servo/src/servo_pwm.cpp',
-                     'firmware/components/mod_motor/src/pwm_dir.cpp', 'tools/hil.py',
-                     'firmware/targets/esp32s3/sdkconfig.bench', 'firmware/targets/esp32s3/sdkconfig.debug',
-                     'firmware/test/uart_comm/pytest_uart_comm.py', 'host/test/servo_smoke.py'):
-            with self.subTest(path=path):
-                selected = hil.select_affected('origin/main', files=[path])
-                self.assertIsNotNone(selected['suite'])
-                self.assertFalse(selected['generic'])
-        self.assertFalse(hil.select_affected('origin/main', files=['docs/bench.md'])['generic'])
-        # I2C pin groups are checked by the core layout validator. Both
-        # clients exercise the same transport on each S3 image.
-        i2c = hil.select_affected('origin/main', files=['firmware/components/mod_bus/src/bus_i2c.cpp'])
-        self.assertEqual((i2c['suite'], i2c['generic']), ('bare', False))
-        self.assertIn('test_imu', i2c['only'])
-        self.assertIn('test_aux', i2c['only'])
-        # Every image-specific path also selects a suite, and none is ignored.
-        for pattern in hil.AFFECTED_GENERIC:
-            with self.subTest(pattern=pattern):
-                self.assertIsNotNone(hil.select_affected('origin/main', files=[pattern])['suite'])
-        mixed = hil.select_affected('origin/main', files=['firmware/components/mod_servo/src/servo_pwm.cpp',
-                                                         'firmware/targets/esp32s3/partitions.csv'])
-        self.assertEqual((mixed['suite'], mixed['only'], mixed['generic']), ('bare-bench', None, True))
-        # The H723 has no generic image.
-        h723 = hil.select_affected('origin/main', files=['tools/bench_fw.py'], kind='h723')
-        self.assertEqual((h723['suite'], h723['generic']), ('bare', False))
-
-    def test_run_images_add_generic_for_normal_cases_in_nightly_and_generic_bare_runs(self):
-        def case(image='normal', needs=('bare',), boards=('esp32s3',)):
-            return dict(nodeid='test_x.py::test_x', image=image, needs=needs, targets=('bench',), boards=boards)
-
-        normal, bench, app = case(), case('bench'), case('hil-app')
-        fixture, stall = case(needs=('bare', 'fixture')), case(needs=('bare', 'bench-stall'))
-        expect = {
-            ('nightly', False): [('normal', 'generic'), ('bench',), ('hil-app',), ('normal', 'generic'),
-                                 ('normal', 'generic')],
-            ('bare', False): [('normal',), (), (), (), ()],
-            ('bare', True): [('normal', 'generic'), (), (), (), ()],
-            ('bare-bench', True): [('normal', 'generic'), ('bench',), (), (), ()],
-            ('fixture', True): [(), (), (), ('normal',), ()],
-            ('aux-pair', True): [(), (), (), (), ()],
-        }
-        for (suite, generic), images in expect.items():
-            with self.subTest(suite=suite, generic=generic):
-                self.assertEqual([hil.run_images(c, suite, generic=generic)
-                                  for c in (normal, bench, app, fixture, stall)], images)
-        h723 = case(boards=('h723',))
-        self.assertEqual(hil.run_images(h723, 'nightly', 'h723'), ('normal',))
-        self.assertEqual(hil.run_images(h723, 'bare', 'h723', generic=True), ('normal',))
-
-    def test_generic_defers_ota_and_rejects_the_h723(self):
-        ota = dict(nodeid='test_ota.py::test_ota_round_trip', image='normal', needs=('bare',), drives=(), pool=None,
-                   checklist=())
-        ports = {'main': 'COM99'}
-        args = Namespace(ota_baseline=Path('a.bin'))
-        self.assertEqual(hil.case_deferrals(ota, self.inventory, ports, args), [])
-        self.assertEqual(hil.case_deferrals(ota, self.inventory, ports, args, 'generic'),
-                         ['OTA runs from the r8-xip normal image only'])
-        row = hil.test_row(ota, [], 'generic')
-        self.assertEqual((row['image'], row['id']), ('generic', ota['nodeid']))
-        self.args.generic = True
-        self.args.board = 'h723'
-        report = {'bench': {}, 'boards': {}, 'tests': [], 'run': {'board_kind': 'h723'}, 'errors': []}
-        with patch.object(boards, 'Device') as device, patch.object(hil, 'collect') as collect, \
-                BenchLock(self.args.lock_path) as lock:
-            with self.assertRaisesRegex(ValueError, 'generic image is ESP32-S3 only'):
-                hil.Run(self.args, self.run, report).execute(lock)
-        collect.assert_not_called()
-        device.assert_not_called()
-
-    def test_an_f411_board_is_not_a_hil_board(self):
-        args = Namespace(board='f411', inventory=None)
-        for kind in ('esp32s3', 'h723', 'f411'):
-            board = Namespace(main=Namespace(kind=kind))
-            with self.subTest(kind=kind), patch.object(hil, 'inventory_for_args', return_value=board):
-                if kind == 'f411':
-                    with self.assertRaisesRegex(ValueError, 'bench_fw.py f411'):
-                        hil.selected_kind(args)
-                else:
-                    self.assertEqual(hil.selected_kind(args), kind)
-
-    def test_nightly_builds_normal_on_r8_xip_then_runs_normal_cases_on_generic(self):
-        self.args.suite = 'nightly'
+    def test_everything_builds_normal_on_r8_xip_then_runs_the_normal_cases_on_generic(self):
         self.args.ota_baseline, self.args.ota_candidate = self.run / 'base.bin', self.run / 'cand.bin'
-        cases = [dict(nodeid=f'test_{name}.py::test_{name}', needs=['bare'], image=image, drives=[],
-                      checklist=[], targets=['bench'], pool=None)
+        cases = [case(f'test_{name}.py::test_{name}', image=image)
                  for name, image in (('core', 'normal'), ('stall', 'bench'), ('uart_comm', 'hil-app'))]
-        report = {'bench': {}, 'boards': {}, 'tests': [], 'run': {}, 'errors': [], 'stacks': {}, 'restore': {}}
         (self.run / 'cli.exe').touch()
         builds, groups, flashed = [], [], []
-        sha = {name: name[0] * 64 for name in hil.RUN_IMAGES}
+        sha = {name: name[0] * 64 for name in boards.Esp32S3.images}
 
         def fake_build(mode, logfile, image=None):
             builds.append((logfile.name, mode, image))
@@ -1543,9 +1090,6 @@ class HilTest(unittest.TestCase):
             return hil.bench_fw.AppImage(Path(path), sha[name], 'v', 'drivelink_v2')
 
         def fake_pytest(argv, logfile, **kwargs):
-            if '--collect-only' in argv:
-                write_json(Path(argv[argv.index('--hil-collect') + 1]), cases)
-                return 0
             dest = logfile.parent
             nodes = [Path(arg).name for arg in argv if arg.endswith(tuple(c['nodeid'] for c in cases))]
             if dest.name == 'generic-initial':  # fails once on generic, then passes on the rerun
@@ -1577,7 +1121,7 @@ class HilTest(unittest.TestCase):
                 patch.object(hil, 'open_ready', return_value=(Mock(), None)), \
                 patch.object(hil.bench_fw, 'SlotFlash', return_value=flash), \
                 BenchLock(self.args.lock_path) as lock:
-            runner = hil.Run(self.args, self.run, report)
+            runner = self.new_run(cases=cases)
             runner.execute(lock)
         # The recovery record and the restore name the r8-xip normal build.
         self.assertEqual(runner.recovery['normal_sha'], sha['normal'])
@@ -1596,104 +1140,15 @@ class HilTest(unittest.TestCase):
         ])
         self.assertNotIn('r2-xip', [group[2] for group in groups])
         self.assertEqual(flashed, ['b', 'h', 'g'])
-        self.assertEqual([(row['id'], row['image'], row['verdict']) for row in report['tests']], [
+        self.assertEqual([(row['id'], row['image'], row['verdict']) for row in runner.report['tests']], [
             ('test_core.py::test_core', 'normal', 'pass'),
             ('test_core.py::test_core', 'generic', 'pass-after-rerun'),
             ('test_stall.py::test_stall', 'bench', 'pass'), ('test_uart_comm.py::test_uart_comm', 'hil-app', 'pass'),
         ])
-        self.assertEqual([image['mode'] for image in report['boards']['main']['images']],
+        self.assertEqual([image['mode'] for image in runner.report['boards']['main']['images']],
                          ['normal', 'bench', 'hil-app', 'generic'])
         # The board goes back to the r8-xip normal image.
         self.assertEqual(fakes.restore.call_args.args[3].elf_sha, sha['normal'])
-
-    def write_report(self, run_id, *, sha='1' * 40, suite='nightly', verdict='pass', dirty=False,
-                     images=('normal', 'bench', 'hil-app', 'generic'), generic_verdict='pass', kind=None,
-                     only=None, extra=(), restored=True):
-        directory = self.run / run_id
-        directory.mkdir()
-        (directory / 'pytest.log').touch()
-        tests = [dict(id='test_core.py::test_core', image='normal', verdict=verdict, evidence=['pytest.log']),
-                 dict(id='test_core.py::test_core', image='generic', verdict=generic_verdict, evidence=[]),
-                 *extra]
-        run = dict(id=run_id, suite=suite, started='2026-12-14', ended='2026-12-14', git={'sha': sha, 'dirty': dirty},
-                   only=only)
-        if kind:
-            run['board_kind'] = kind
-        write_json(directory / 'report.json', {
-            'schema': 1, 'verdict': verdict, 'errors': [], 'stacks': {}, 'run': run, 'tests': tests,
-            'boards': {'main': {'images': [dict(mode=mode, elf_sha='a' * 64) for mode in images]}},
-            'restore': dict(attempted=True, image='normal', image_verified=restored, layout_verified=True,
-                            disarmed=True, bench_refused=True),
-            'artifacts': ['pytest.log']})
-
-    def test_release_check_needs_a_clean_passing_nightly_on_both_images(self):
-        sha = '1' * 40
-        self.assertEqual(hil.release_check(sha, self.run), (None, 'no nightly report for 111111111111'))
-        self.write_report('20261214-010000-a', suite='bare')
-        self.write_report('20261214-020000-b', sha='2' * 40, images=('normal',), generic_verdict='deferred')
-        self.write_report('20261214-030000-c', kind='h723')
-        self.write_report('20261214-040000-d', images=('normal', 'bench', 'hil-app'), generic_verdict='deferred')
-        self.write_report('20261214-050000-e', dirty=True)
-        self.write_report('20261214-060000-f', verdict='fail', generic_verdict='fail')
-        (self.run / '20261214-070000-g').mkdir()
-        (self.run / '20261214-070000-g' / 'report.json').write_text('{}', encoding='utf-8')  # unreadable
-        self.write_report('20261214-071000-i', only='test_core')
-        self.write_report('20261214-072000-j', restored=False)
-        ota = dict(id='test_ota.py::test_ota_round_trip', image='normal', verdict='pass', evidence=[])
-        self.write_report('20261214-073000-k', extra=(ota, dict(id='test_x.py::test_x', image='normal',
-                                                                verdict='pass', evidence=[])))
-        run_id, reason = hil.release_check(sha, self.run)
-        self.assertIsNone(run_id)
-        self.assertEqual(reason.split('; '), [
-            '20261214-073000-k: passed on r8-xip but not on generic: test_x.py::test_x',
-            '20261214-072000-j: invalid report: passing report lacks verified normal restoration',
-            "20261214-071000-i: filtered nightly (-k 'test_core')",
-            '20261214-060000-f: fail', '20261214-050000-e: run from a checkout with uncommitted changes',
-            '20261214-040000-d: no passing case on generic'])
-        # The OTA case passes on r8-xip only.
-        self.write_report('20261214-074000-l', extra=(ota,))
-        self.assertEqual(hil.release_check(sha, self.run), ('20261214-074000-l', None))
-        self.write_report('20261214-080000-h', verdict='pass-after-rerun')
-        self.assertEqual(hil.release_check(sha, self.run), ('20261214-080000-h', None))
-
-        stdout = io.StringIO()
-        with redirect_stdout(stdout), patch.object(hil, 'output', return_value=sha):
-            self.assertEqual(hil.main(['release-check', 'v1.2.3', '--lock-path', str(self.args.lock_path)]), 0)
-            self.assertEqual(hil.main(['release-check', '--lock-path', str(self.args.lock_path)]), 0)
-        self.assertIn('nightly 20261214-080000-h passed on r8-xip and generic at 111111111111', stdout.getvalue())
-        stdout = io.StringIO()
-        with redirect_stdout(stdout), patch.object(hil, 'output', return_value='2' * 40):
-            self.assertEqual(hil.main(['release-check', '--lock-path', str(self.args.lock_path)]), 1)
-        self.assertIn('no passing case on generic', stdout.getvalue())
-
-    def test_generic_cli_flag_and_affected_selection(self):
-        with redirect_stderr(io.StringIO()):
-            for argv in (['run', '--suite', 'fixture', '--generic'], ['run', '--suite', 'aux-pair', '--generic'],
-                         ['run', '--affected', 'origin/main', '--generic']):
-                with self.subTest(argv=argv), self.assertRaises(SystemExit):
-                    hil.main(argv)
-        seen = []
-        selection = dict(base='origin/main', worktree=False, suite='bare-bench', only=None, generic=True,
-                         files=['tools/bench_fw.py'], matched=['tools/bench_fw.py'], notes=[], reason='1 file')
-        with patch.object(hil, 'select_affected', return_value=selection), \
-                patch.object(hil, 'run_with_report', side_effect=lambda args, *a, **k: seen.append(args) or 0):
-            self.assertEqual(hil.main(['run', '--affected', 'origin/main', '--lock-path', str(self.args.lock_path)]), 0)
-        self.assertEqual((seen[0].suite, seen[0].generic), ('bare-bench', True))
-        stdout = io.StringIO()
-        with patch.object(hil, 'select_affected', return_value=selection), redirect_stdout(stdout):
-            self.assertEqual(hil.main(['affected', 'origin/main']), 0)
-        self.assertIn('generic: bare cases also run on generic', stdout.getvalue())
-        stdout = io.StringIO()
-        h723 = dict(selection, generic=False)
-        with patch.object(hil, 'select_affected', return_value=h723), redirect_stdout(stdout):
-            self.assertEqual(hil.main(['affected', 'origin/main', '--board', 'h723',
-                                       '--inventory', str(self.inventory.path)]), 0)
-        self.assertNotIn('generic', stdout.getvalue())
-        # --generic is refused for the H723 before the lock or a report folder.
-        with redirect_stderr(io.StringIO()), patch.object(hil, 'BenchLock') as lock:
-            self.assertEqual(hil.main(['run', '--board', 'h723', '--generic', '--inventory', str(self.inventory.path),
-                                       '--lock-path', str(self.args.lock_path)]), hil.EXIT['error'])
-        lock.assert_not_called()
 
     def test_harness_firmware_choices_are_the_s3_images(self):
         import ast
@@ -1702,7 +1157,7 @@ class HilTest(unittest.TestCase):
         value = next(node.value for node in tree.body if isinstance(node, ast.Assign)
                      and any(getattr(t, 'id', None) == 'VALID_FIRMWARE' for t in node.targets))
         self.assertEqual(set(ast.literal_eval(value)), set(s3_images.IMAGES))
-        self.assertEqual({build.firmware for build in hil.S3.images.values() if build.firmware}, {'r8-xip', 'generic'})
+        self.assertEqual({build.firmware for build in boards.Esp32S3.images.values() if build.firmware}, {'r8-xip', 'generic'})
 
 
 if __name__ == '__main__':

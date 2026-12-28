@@ -168,31 +168,34 @@ def test_fixture_signal(fixture):
     assert json.loads((ev2 / 'deferred.json').read_text(encoding='utf-8'))['deferred'] == []
 
 
-def test_an_h723_case_measured_by_the_fixture_needs_confirm_pins_under_the_runner_too(tmp_path: Path) -> None:
+@pytest.mark.parametrize('board', ('main', 'h723'))
+def test_a_wired_case_needs_confirm_pins_under_the_runner_too(tmp_path: Path, board: str) -> None:
     inventory = (EXAMPLE_TOML.read_text(encoding='utf-8')
                  .replace('usb_serial = "5A7B000001"', 'port = "COM99"')
                  .replace('usb_serial = "4BDA4C051B115DBB"', 'port = "COM98"')
+                 .replace('tags = ["bare", "aux-pair"]', 'tags = ["bare", "fixture"]')
                  .replace('tags = ["bare"]', 'tags = ["bare", "fixture"]')
                  .replace('# [boards.h723.fixture]\n# reset_target = 2\n# led = 26\n',
                           '[boards.h723.fixture]\nreset_target = 2\nled = 26\n'))
     suite, inv_path = _write_temp_suite(tmp_path, """
 import pytest
 
-@pytest.mark.hil(group='core', needs=('bare', 'fixture', 'usb-link'), targets=('bench',))
+@pytest.mark.hil(group='measured', needs=('bare', 'fixture'), targets=('bench',))
 def test_measured():
     pass
 """, inventory)
     evidence, snapshot = tmp_path / 'evidence', tmp_path / 'snapshot.json'
-    loaded = load_inventory(inv_path, 'h723')
+    loaded = load_inventory(inv_path, board)
+    kind = loaded.main.kind
     assert loaded.has_tag('fixture')
     snapshot.write_text(json.dumps(Snapshot(loaded.main.device_id, [], [], []).to_json()), encoding='utf-8')
-    with BenchLock(tmp_path / 'bench-h723.lock') as lock, pytest.MonkeyPatch.context() as env:
+    with BenchLock(tmp_path / 'mine.lock') as lock, pytest.MonkeyPatch.context() as env:
         env.setenv(OWNER_ENV, lock.info.token)
-        recovery_path(lock.path, 'h723').write_text(json.dumps(dict(
-            run=str(tmp_path), inventory_sha=loaded.sha256, slot=0, kind='h723', board='h723',
+        recovery_path(lock.path, kind).write_text(json.dumps(dict(
+            run=str(tmp_path), inventory_sha=loaded.sha256, slot=0, kind=kind, board=board,
             device_id=loaded.main.device_id)), encoding='utf-8')
         result = _run_pytest(
-            suite, '--target', 'bench', '--board', 'h723', '--inventory', str(inv_path), '--lock-held',
+            suite, '--target', 'bench', '--board', board, '--inventory', str(inv_path), '--lock-held',
             '--lock-path', str(lock.path), '--inventory-sha', loaded.sha256, '--run-snapshot', str(snapshot),
             '--image-sha', 'a' * 64, '--image-slot', '0', '--cli', 'fake-cli', '--evidence', str(evidence))
     assert result.returncode in (0, 5), (result.stdout, result.stderr)

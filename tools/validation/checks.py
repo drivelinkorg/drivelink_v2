@@ -172,8 +172,8 @@ CHECKS = [
                  reads_also=('.github',), inputs=TOOLS_INPUTS),
     config.Check('hil-unit', 'hardware-free bench library, pytest harness and runner tests',
                  plans.plan_hil_unit,
-                 inputs=('host/test', 'tools/hil.py', 'tools/bench_fw.py', 'tools/s3_images.py', 'tools/h723_ota.py',
-                         'tools/wsl_serial.py', 'tools/tests/hil', *VALIDATE_INPUTS, 'docs/bench.example.toml',
+                 inputs=('host/test', 'tools/hil.py', 'tools/hilrun', 'tools/bench_fw.py', 'tools/s3_images.py',
+                         'tools/h723_ota.py', 'tools/wsl_serial.py', 'tools/tests/hil', *VALIDATE_INPUTS, 'docs/bench.example.toml',
                          'firmware/test/uart_comm', f'{config.FW_S3}/partitions.csv', 'protocol',
                          # the inventory test reads the S3 board's generated pin table, and the
                          # H723 pin test the WeAct board, its MCU and the vendor pin data

@@ -324,8 +324,9 @@ def inventory_path(override: Path | str | None = None) -> Path:
         raise ValueError(str(exc)) from exc
 
 
-def load_inventory(path: Path | str | None = None, board: str | None = None) -> Inventory:
-    """Load and validate a bench inventory TOML file (`inventory_path` when `path` is None)."""
+def load_inventory(path: Path | str | None = None, board: str | None = None, *, of_kind: str = 'esp32s3') -> Inventory:
+    """Load and validate a bench inventory TOML file (`inventory_path` when `path` is None) for one main board:
+    the entry named `board`, or without a name the one of the kind `of_kind`."""
     inv_path = inventory_path(path)
     raw_bytes = inv_path.read_bytes()
     try:
@@ -374,9 +375,10 @@ def load_inventory(path: Path | str | None = None, board: str | None = None) -> 
                 if first_value and second_value and first_value.casefold() == second_value.casefold():
                     raise ValueError(f'boards.{first.name} and boards.{second.name}: duplicate protocol {attr}')
     s3 = next((item for item in main_boards.values() if item.kind == 'esp32s3'), None)
-    main_board = s3 if board is None else main_boards.get(board)
+    main_board = (next((item for item in main_boards.values() if item.kind == of_kind), None) if board is None
+                  else main_boards.get(board))
     if main_board is None:
-        raise ValueError(f'no bench board {board or "esp32s3"!r}; choose from {", ".join(sorted(main_boards))}')
+        raise ValueError(f'no bench board {board or of_kind!r}; choose from {", ".join(sorted(main_boards))}')
 
     aux_board = None
     if 'aux' in boards_tbl:
