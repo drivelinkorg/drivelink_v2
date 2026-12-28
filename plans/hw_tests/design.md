@@ -131,11 +131,11 @@ question. Typical times come from the last passing reports.
 ## 6. Wiring confirmation
 
 - The inventory gains `[harness.<name>]` entries: `wired`, and the lines of each board. The cases that they
-  allow follow from the lines (D-81, D-84). The present `aux_roles`, `motor_roles` and `fixture_roles` move there.
-  One entry holds both mains on the fixture (D-82).
+  allow follow from the lines (D-87, D-90). The present `aux_roles`, `motor_roles` and `fixture_roles` move there.
+  One entry holds both mains on the fixture (D-88).
 - `confirm` stores harness, digest of its declared wiring, time, and who entered it, beside
   the locks. It ends after 12 hours, with another digest, or by `--withdraw` (D-11). A run that
-  has started isn't cut off by the 12 hours; a withdrawal stops it before its next wired session (D-84).
+  has started isn't cut off by the 12 hours; a withdrawal stops it before its next wired session (D-90).
 - **One harness at a time** (D-48): `confirm` withdraws every other confirmation that shares a
   board or the fixture, and the question names them.
 - **Unwired cases on wired pins** (D-53): the inventory refuses a case that drives pins as
@@ -246,11 +246,11 @@ Checked against the old rules over the last 50 merged PRs (D-35).
 | Step | Adds | Pins |
 |---|---|---|
 | T9a | The pin plan for all steps below, before anything is wired | – |
-| T11 | A reset target for the F411 beside the S3 aux's (`GP20`) | `GP28`, locked from T9a on (D-83) |
+| T11 | A reset target for the F411 beside the S3 aux's (`GP20`) | `GP28`, locked from T9a on (D-89) |
 | T15 | Hold SDA or SCL, open-drain through 330 Ω; release on SCL edges; cut the request line | `GP12`, `GP13`; `GP17` for a switch in the request line |
 | T17 | Edges of one bus line, CS or SCL, as the start of the cutoff time | `GP16` (CS) or `GP13` (SCL); the aux's PWM, DIR and servo on `GP6` to `GP8`, in place of the S3 main's |
 
-The [pin plan](phase-t9a.md#the-pin-plan) (D-80) shares `GP16` and `GP17` with the UART endpoint of `hil_automation` phase D,
+The [pin plan](phase-t9a.md#the-pin-plan) (D-86) shares `GP16` and `GP17` with the UART endpoint of `hil_automation` phase D,
 and `GP6` to `GP8` with the S3 main: neither is wired together with T17. Each change of the fixture protocol is agreed with the user.
 
 ## 13. Coverage ledger

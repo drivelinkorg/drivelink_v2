@@ -1,7 +1,7 @@
 # T9a — Harness entries and wiring confirmation
 
 [Roadmap](roadmap.md#t9a--harness-entries-and-wiring-confirmation) · Design [§6](design.md#6-wiring-confirmation),
-[§12](design.md#12-fixture) · Decisions D-11, D-12, D-40, D-48, D-49, D-52, D-53 and D-80 to D-84 · Finding HWT-22.
+[§12](design.md#12-fixture) · Decisions D-11, D-12, D-40, D-48, D-49, D-52, D-53 and D-86 to D-90 · Finding HWT-22.
 
 The bench file names each harness and says which one is wired. The user confirms a harness once, and the
 runner stores that for 12 hours. `--confirm-pins` goes from the runner and from pytest. The fixture's pin plan
@@ -14,7 +14,7 @@ for T9b, T11, T15 and T17 is agreed ([below](#the-pin-plan)).
 
 ## Part 1: steps
 
-1. **The bench file** (D-81, D-82), in `host/test/bench/inventory.py`. The [format](#the-bench-file) is below.
+1. **The bench file** (D-87, D-88), in `host/test/bench/inventory.py`. The [format](#the-bench-file) is below.
    - `[harness.<name>]` holds `wired`, an optional `note`, and one table for each board with its lines. The S3's own
      `[harness]` and `[equipment]` move to `[boards.<s3>.harness]` and `[boards.<s3>.equipment]`, the places the H723 has
      today. Both mains go through one parser. `revision`, `[boards.<h723>.fixture]`, `[fixture.reset_targets]` and
@@ -71,7 +71,7 @@ for T9b, T11, T15 and T17 is agreed ([below](#the-pin-plan)).
    - Without a terminal and without `--by-agent` or `--client vscode` it refuses and names the ways.
    - `status` and `status --all` show the state of each harness.
    - Tests: each row, and each refusal, in `tools/tests/hil/test_confirm.py`.
-4. **Runs** (D-11, D-12, D-14, D-40, D-84).
+4. **Runs** (D-11, D-12, D-14, D-40, D-90).
    - Before the plan, a run that would start wired cases without a valid confirmation asks for it: at a terminal, or as a
      `question` event of the kind `wiring` for `--client vscode` (`person_present` decides). The choices are `confirm` and
      `skip`. The event has one more field, `harness`, with the dialog data; null for other kinds. One question for a
@@ -99,7 +99,7 @@ for T9b, T11, T15 and T17 is agreed ([below](#the-pin-plan)).
    - The recovery record and the locks don't change. Tests for the interrupted cases: a run killed in a wired case, then the
      confirmation expired, withdrawn, or the harness changed (the changed inventory is refused as today); CDC or DFU
      there, so nothing is asked; the hold with yes, no and no terminal.
-6. **`GP28` is locked** (D-83): `Reserved` in `fixture/common/`'s pin policy, `test_pin_policy.cpp`, the table in
+6. **`GP28` is locked** (D-89): `Reserved` in `fixture/common/`'s pin policy, `test_pin_policy.cpp`, the table in
    `fixture/docs/protocol.md` §5. No message and no version number changes.
 7. **The pin plan in the documents:** `fixture/README.md` (a table of the planned lines, with the phase that brings each) and
    `docs/bench.md`. Add the [levels](#levels), and the RP2350's output-low voltage from its datasheet, which wasn't read here.
@@ -153,10 +153,13 @@ The phases beside this one may merge first. Before Part 1 ends, and again before
 - **T3** puts the ST-Link rescue at the end of `recover`. The order is then: USB, the fixture's pulse if allowed, ST-Link. A refused pulse
   goes on to ST-Link, which needs no confirmation (D-3). `swd.py` reads `is_powered()` and board entries.
 - **T10a** rewrites `changed.py` and names `--confirm-pins` in its documents. It decides what is selected, this phase what may run.
-- **T8** adds cases that drive pins. They need the new places in the example file. Its choice of free pins (D-53) can use the
-  effective unconnected pins of step 1.
-- **T7** gets the question `wiring`, `confirm --json` and `confirm --client vscode`.
-- **Decision numbers:** T3 has D-61 to D-63 and T10a D-78 and D-79. If D-80 to D-84 are taken by then, renumber those of this PR.
+- **T8** gives the H723's bare bus cases pins of their own in `[boards.h723.harness.roles]`, clear of harness A, and lets the inventory
+  take the pins of the TFT header as unconnected. Keep both in the new layout. Its documents and its Part 2 name
+  `--confirm-pins`. Its B0 edits the PC's bench file, so B0 here copies the file as it is then.
+- **T7** passes `--confirm-pins` after a dialog of its own for each run. Whichever merges second changes the extension to the question
+  `wiring` and its `harness` field, and removes the option there, with its tests and the recorded stream.
+- **Decision numbers:** T3 has D-61 to D-63, T10a D-78 and D-79, T7 and T8 both start at D-80 (T8 up to D-85). If D-86 to D-90 are taken
+  by then, renumber those of this PR.
 
 ## The bench file
 
@@ -193,7 +196,7 @@ motor_roles = { motor_pwm = "PD0", motor_dir = "PD1", encoder_a = "PE7", encoder
 
 - A name is lower case letters, digits and `-`. `wired` and `note` can't name a board.
 - A harness uses the fixture when one of its boards has `fixture_roles`, `reset_target` or `led`. A board needs the reset and the LED for
-  `recovery`, and `fixture_roles` too for `measured`, as today. Which cases a harness allows follows from its lines; nobody lists them (D-84).
+  `recovery`, and `fixture_roles` too for `measured`, as today. Which cases a harness allows follows from its lines; nobody lists them (D-90).
 - A harness with `aux_roles` also holds the aux boards that `[boards.aux]` names: the F411 entry, the S3 aux, the peer. `[boards.aux]`
   itself stays as it is; T9b gives the aux its own entry (design §7).
 - `[boards.h723.uart_link]` stays until T13a.
@@ -213,7 +216,7 @@ The PC's present file declares `aux_roles` though nothing is wired there: they g
 
 ## The pin plan
 
-Agreed on 2026-12-29 (D-80). The user wires `GP12`, `GP13`, `GP20` and `GP28` in one go for T9b. The fixture's firmware refuses
+Agreed on 2026-12-29 (D-86). The user wires `GP12`, `GP13`, `GP20` and `GP28` in one go for T9b. The fixture's firmware refuses
 the first two, `GP28` from this phase on, and leaves `GP20` released.
 
 | Pico | Line | Through | Used from | Firmware until then |
