@@ -3,8 +3,8 @@
 [Design](design.md) · [Decisions](decisions.md) · [Status](status.md) ·
 [Workflow](workflow.md).
 
-The audit is finished ([report](audit.md)). Only the audit and the planning are laid out. SIM2 adds the implementation
-phases. One PR for each phase, documents only, no `ci:full` and no bench.
+The audit ([report](audit.md)) and the plan are finished; SIM3 to SIM15 build it. One PR for each phase. Each phase
+stays under about 4000 changed lines (*estimate*); its own planning sizes it again. Only SIM10 uses the bench.
 
 ## Order
 
@@ -13,11 +13,22 @@ phases. One PR for each phase, documents only, no `ci:full` and no bench.
 | 1 | SIM1a, SIM1b, SIM1c, at the same time if wanted |
 | 2 | SIM1d |
 | 3 | SIM2 |
-| Later | Implementation, after the user has approved the plan |
+| 4 | SIM3, SIM6, SIM8 |
+| 5 | SIM4a, SIM7, SIM12a |
+| 6 | SIM4b, SIM5 |
+| 7 | SIM9, SIM12b |
+| 8 | SIM10, once hw_tests T10a has merged |
+| 9 | SIM11, SIM13 |
+| 10 | SIM14 |
+| Last | SIM15, 30 firmware PRs after SIM11 |
 
-Three SIM1 sessions at once use up the usual limit of three, so `hw_tests` work waits meanwhile.
+- At most three sessions at once, those of `hw_tests` included. If places are short, the way to SIM10 goes first:
+  SIM3, SIM4a, SIM4b, SIM5, SIM6, SIM9.
+- SIM12a has a date from outside: hw_tests T12 waits for it with the end of the old aux script.
+- **Conflicts:** SIM4a and SIM7 both edit `host/vdev/src/main.cpp` and `CMakeLists.txt`. The one that merges second
+  takes `main` in. SIM4b and SIM5 both touch the native `rtos_util`.
 
-The user's request calls these Phase 1 (SIM0), Phase 2 (SIM1a to SIM1d) and Phase 3 (SIM2).
+The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
 
 ## SIM1 — Audit
 
@@ -137,3 +148,163 @@ The user's request calls these Phase 1 (SIM0), Phase 2 (SIM1a to SIM1d) and Phas
     parts open.
 - **Gate:** the user has approved the plan. No implementation phase starts before that.
 - **Plan:** [phase-sim2.md](phase-sim2.md)
+
+## SIM3 — Dependable tests, easier use
+
+- **Scope:**
+  - The four native cases that fail on a busy PC retry a request that was withdrawn, as the
+    [test rules](../../firmware/test/CLAUDE.md) allow (#439, #544).
+  - The stall sweep of the MPU6050 gets much faster without losing a combination of rate and tick, or moves its bulk to a nightly run (#545).
+  - vdev refuses an unknown scenario action or a bad argument with a line of its own, and the Python helper raises on it (#542).
+  - `dev.py vdev` passes on board, state, scenario file and test options, and sends one scenario action to a running
+    vdev. VS Code gets debug entries for vdev and for one native test (SF-13).
+- **Depends on:** SIM2.
+- **Gate:** affected CI jobs.
+- **Acceptance:** the four cases pass 200 times each under the load of the [audit](audit-simulation.md#this-pc), and
+  still fail when the state they check is wrong. The native suite takes at most half of its time in CI
+  before. Every combination that the sweep covered is named with where it runs now. Tests show a refused scenario.
+
+## SIM4 — The device's link in vdev
+
+[Design §9](design.md#the-devices-own-link-and-reporter), D-34.
+
+### SIM4a
+
+- **Scope:** `Link` and `CoreLink` in vdev over a transport for TCP and PTY; platform hooks, identity, reboot handler;
+  the scenarios as faults on frames, and `slow` in the command task (#546). vdev's own command dispatch, status, events and
+  time answers go. The native tests of `CoreLink` cover a full queue, retries, every status flag, events and a DISARM that overtakes an ARM.
+- **Depends on:** SIM3.
+- **Gate:** affected CI jobs.
+- **Acceptance:** PR-4 and PR-5 of the [audit](audit-simulation.md#fault-probes), planted once more, each fail a native and a vdev test.
+  Every option and scenario of the [vdev README](../../host/vdev/README.md) works as before or its change is named there. All host, GUI,
+  agent, ROS and HIL tests pass with no weaker assertion. No firmware source changes. A search finds no second status or time encoder.
+- **Notes:** the largest change of the plan. If its planning finds over 4000 lines, it splits by TCP and PTY.
+
+### SIM4b
+
+- **Scope:** `diag.cpp`, `diag_reporter.cpp` and the device's diagnostics sink in vdev and in native tests of their own, over a small
+  FreeRTOS header; a native `StoppableTask`. vdev's reporter and its record queue go (#543).
+- **Depends on:** SIM4a.
+- **Gate:** affected CI jobs.
+- **Acceptance:** native tests cover the Boot event, latched, record, cleared and counter messages, flags, a full queue, retries and
+  every query. A fault planted in each of these fails a test. No firmware source changes.
+
+## SIM5 — A clock that waits
+
+- **Scope:** the rule of [design §9](design.md#a-clock-that-waits) (D-35) in the native backends, on in vdev and off for tests that step by
+  hand; injected stalls outside the rule; the vdev and HIL tests go from 10 Hz to the rates of the boards where they stand for a bench case.
+- **Depends on:** SIM4a.
+- **Gate:** affected CI jobs.
+- **Acceptance:** the four HIL parts on vdev and `host-integration` pass 10 times in a row under the load of the
+  [audit](audit-simulation.md#this-pc). A test halts vdev's process for 300 ms while it is armed: it stays armed. An injected loop stall still disarms in
+  the time that the core sets. The HIL suite on vdev takes no longer than before.
+
+## SIM6 — Fault catalog
+
+- **Scope:** `tools/faults.py`, the format and its check ([design §10](design.md#10-fault-catalog), D-36); the job for PRs, the nightly job and its issue;
+  the first entries: PR-6 and PR-7 of the audit, and faults for three cases of core services that native tests cover.
+- **Depends on:** SIM2.
+- **Gate:** `ci:full` once, for the new jobs.
+- **Acceptance:** tests of the tool: a fault that survives, a build error, a text that matches twice, a test that fails without
+  the fault, and a run that is cut off each give the right answer and leave the checkout untouched. A PR that touches nothing in the catalog spends
+  no time on it. The nightly run fits in 60 min.
+
+## SIM7 — Motor, encoder and SPI in vdev
+
+- **Scope:** [design §9](design.md#models-for-both-boards): models behind the motor and SPI seams; servo, I2C errors and simulated aux by board; vdev
+  takes the list of `module_catalog`; the motor, encoder and SPI cases of the HIL suite run on vdev for both profiles.
+- **Depends on:** SIM3.
+- **Gate:** affected CI jobs.
+- **Acceptance:** `EXPECTED_UNREGISTERED` is empty for vdev. S3-10, S3-11, S3-15, S3-17, H7-05 and H7-06 run on vdev with the bodies of the bench. Each rule of a model
+  names its source and has a test that breaks it. A layout with `bus.spi`, `link.aux` and an aux motor reaches its target.
+- **Notes from earlier phases:** SIM1d: `_conformance.py` gives the dropped phase D2 of `hil_automation` as the reason for skipping the full IMU
+  checks. The skip gets a new reason here, or the checks run on vdev's sensor models.
+
+## SIM8 — The S3 image in QEMU
+
+- **Scope:** a CI job with Espressif's QEMU ([trial T-1](audit-external-tools.md#t-1-s3-in-espressifs-qemu)): `hardware_smoke`, `capture_smoke`,
+  `ota_smoke` and the crash loop into safe mode, on the images of the firmware job. The archive is pinned by its checksum. One command
+  runs the same in WSL or a container. A page on what a pass doesn't show.
+- **Depends on:** SIM2.
+- **Gate:** `ci:full` once, for the new job.
+- **Acceptance:** the four tests pass 10 times in a row in CI. The median CI time stays within D-10. A fault planted in the ESP-IDF code
+  of storage, one in OTA and one in the crash counter each fail the job.
+
+## SIM9 — Proofs for the first four areas
+
+- **Scope:** catalog entries for the behavior of the cases about core services, IMU, wire library and catalog: S3-01 to S3-03, S3-05 to S3-08, S3-14,
+  S3-16 and H7-04, and for S3-04 and S3-24, which these areas select today (D-15). Missing tests are written. The history half goes through the
+  defects of [HW §6](audit-hardware-tests.md#6-defects-that-hardware-found).
+- **Depends on:** SIM4b, SIM5, SIM6.
+- **Gate:** affected CI jobs.
+- **Acceptance:** `faults.py cover` finds no behavior of these cases without an entry, a Keep part aside, which is named. Every past defect in
+  these areas has an entry or its reason. The user has seen the list of what stays unproven.
+
+## SIM10 — The new bench rule
+
+- **Scope:**
+  - [Design §11](design.md#11-the-new-bench-rule): the field in T10a's area table, `hil.py`, the wording in the root `CLAUDE.md`, `docs/development.md`,
+    `docs/bench.md`, the agent workflow and the skills `/phase`, `/bench-run`, `/change` and `/review-pr`.
+  - [Design §12](design.md#12-full-bench-run-on-main): the count, the nightly issue, `hil.py list`, the procedure in `docs/bench.md`.
+  - **Part 2** (bench PC, `/bench-run`): the first full bench run, on the commit of `main` that the PR is based on. Then the four areas become free.
+- **Depends on:** SIM9, hw_tests T10a.
+- **Gate:** affected CI jobs. **Bench:** S3 and H723, the fixture and the wired pair as they stand. **User:** the yes for each wired run and for each of the four areas.
+- **Acceptance:** over the 53 PRs of the baseline the tool frees the PRs of scenario A of the [audit](audit.md#4-how-far-the-main-measure-can-go), and each difference is
+  explained. Tests: a safety file, a platform file and an option in a build file each keep the run. The count is right with a full run, without one and with a failed one.
+  The full bench run has passed as §12 says.
+- **Notes:** any check that a later phase defers under D-4 closes with a full bench run.
+
+## SIM11 — Proofs for the other portable code
+
+- **Scope:** entries and missing tests for the portable parts of storage, motor and encoder, servo, pins and capabilities, bus modules, aux common code and link module,
+  OS layer and host link. Each area that has its proofs is marked free with the user's yes. An area that fails stays on the bench, with the reason.
+- **Depends on:** SIM7, SIM10.
+- **Gate:** affected CI jobs. No full bench run may be overdue.
+- **Acceptance:** as SIM9, for each area. S3-09 stays on the bench until HD-27 has a cause. The count over the baseline's PRs is compared with the scenarios B and C.
+- **Notes:** if the proofs exceed one PR, it splits by area. SIM12b's entries serve the aux part.
+
+## SIM12 — Aux in the simulation
+
+### SIM12a
+
+- **Scope:** an aux layout on `bus.sim` in the agent and ROS tests, with the checks that the cases `agent` and `ros` of the old aux script make
+  (AX-20, D-32): instances visible, a cut link reported, recovery.
+- **Depends on:** SIM2.
+- **Gate:** affected CI jobs, the ROS job included.
+- **Acceptance:** each check of the two old cases has its counterpart, listed in the PR. A fault planted in the report of a lost link fails both tests.
+- **Notes:** hw_tests T12 removes the script's two cases after this phase.
+
+### SIM12b
+
+- **Scope:** late, malformed and cut replies and a cut in one direction in `bus.sim` (D-30); the transfer time of the bus; the aux's link task (`link_runner.cpp`) in native tests over the
+  FreeRTOS header of SIM4b; entries for AX-03, AX-05, AX-06, AX-09 to AX-11, AX-14 and AX-17.
+- **Depends on:** SIM4b, SIM5, SIM6.
+- **Gate:** affected CI jobs.
+- **Acceptance:** the device-side pass criteria of the malformed and cut replies in `aux-fixture-timing` and `f411-aux-timing` are tests with entries, and those
+  parts leave the checks with the user's yes. Which wired cases a PR of aux code no longer needs stands in the area table once hw_tests T10b has the pairs.
+
+## SIM13 — Hardware rules for the STM32 drivers
+
+- **Scope:** rules of order and waiting from RM0468 and RM0383 in the register shims, beginning with those that PR-1 to PR-3 broke; tests of the code that joins drivers and modules
+  (`bus_master`, `motor_hw`, `servo_hw`; SF-08); a late poll in the NOR test (HD-10) and an encoder input that settles (HD-11).
+- **Depends on:** SIM6.
+- **Gate:** affected CI jobs.
+- **Acceptance:** PR-1 to PR-3 fail as catalog entries. Each rule names its section in the manual. The three joining files are compiled and run in a test.
+- **Notes:** code_duplication/D-58 keeps the four I2C masters apart; the shims may share rules, not the drivers.
+
+## SIM14 — Renode, go or no-go
+
+- **Scope:** the H723's loader and update in Renode ([trial T-2](audit-external-tools.md#t-2-h723-in-renode)) as a nightly job on trial: install, rollback, an interrupted install, a crashing and a hanging app.
+  Each own model is checked against the manual, and against runs of the boards that exist already.
+- **Depends on:** SIM13.
+- **Gate:** affected CI jobs; the job isn't required.
+- **Acceptance:** a table for the user: lines of own models, days of work, false alarms, faults found of at least six planted in loader, flash and NOR code, and which of H7-R2 to H7-R4, H7-R6 and BX-09 could change class.
+  **Go** needs at least four of the six found, no false alarm in 14 nights, and the user's yes to keep the models. Otherwise the code goes and the result stays in the PR.
+
+## SIM15 — Count again
+
+- **Scope:** every measure of [design §4](design.md#4-measures) with the audit's scripts and that of the [bench length](bench-length.md), over the first 30 firmware PRs after SIM11. Targets and limits of [§13](design.md#13-targets-and-limits) met or not, with the reasons.
+  The user decides what follows, or that the initiative is finished.
+- **Depends on:** SIM11, and 30 merged firmware PRs.
+- **Gate:** documents only.
+- **Acceptance:** each number can be counted again from its rule. Each escaped defect is examined.
