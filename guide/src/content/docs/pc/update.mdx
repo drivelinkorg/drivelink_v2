@@ -17,7 +17,7 @@ A board on release 0.3.2 or earlier can’t install a release that has a zip per
 
 1. Disarm, switch off motor power, and **Save** any settings you want to keep. Check that **Unsaved** clears. Download and extract the firmware zip. You should see `drivelink-app.bin`, the image for updates through the app. Keep the USB cable connected throughout the update.
 
-2. Open **Device → Firmware update → Choose image…**. Select `drivelink-app.bin`. Check the reported version and file details before continuing.
+2. Open **Device → Firmware update → Choose image…**. Select `drivelink-app.bin` and then **Open**. The board must be disarmed. Choosing a file installs nothing. Check the reported version and file details before continuing.
 
 3. Select **Install** with **Install without confirming (a reset rolls back)** left unchecked. The app should write and verify the image, wait for the board to restart, then reconnect and confirm it. Wait for **Firmware updated** and the message that the new version is confirmed before closing the dialog.
 
@@ -42,7 +42,7 @@ The new firmware can find that part of the saved layout is no longer valid. It l
 
 <Steps>
 
-1. Find what the new firmware refused. On **Device**, select **Open faults** on the **Faults** card. Each refused instance has an entry. On **Layout**, those instances show as invalid.
+1. Find what the new firmware refused. On **Device**, select **Open** beside **Faults** on the **Arming** card. Each refused instance has an entry. On **Layout**, those instances show as invalid.
 
 2. To keep the new firmware, select **Confirm running build** on the **Firmware update** card. Then fix or remove each invalid instance on **Layout**, and **Save and reboot**. **Configuration** should read **Loaded from storage**, and the board can arm again.
 
