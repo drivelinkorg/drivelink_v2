@@ -70,7 +70,7 @@ def _probe_baud_trial(probe: str, endpoint: str) -> None:
             assert restored['OUTCOME'] == ['Confirmed'], restored
 
 
-@pytest.mark.hil(needs=('bare',), image='normal', targets=('vdev', 'bench'),
+@pytest.mark.hil(needs=('bare', 'uart-rate'), image='normal', targets=('vdev', 'bench'),
                  checklist=('HIL-LINK-RATE',))
 def test_link_rate_trial(bench):
     if bench.target == 'vdev':

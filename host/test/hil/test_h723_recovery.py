@@ -25,7 +25,7 @@ IMAGES = ('normal', 'variant', 'fault', 'hang')
 
 
 def recovery(*checklist):
-    return pytest.mark.hil(targets=('bench',), boards=('h723',), needs=('bare', 'fixture'), checklist=checklist)
+    return pytest.mark.hil(targets=('bench',), needs=('bare', 'fixture', 'loader'), checklist=checklist)
 
 
 @pytest.fixture(scope='session')

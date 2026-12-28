@@ -1,0 +1,88 @@
+"""Tests for bench.ledger."""
+from pathlib import Path
+import tempfile
+import unittest
+
+from bench.ledger import count, load_ledger, parity, problems, update
+
+KINDS = ('esp32s3', 'h723')
+TEXT = '''# Head.
+
+[cases]
+A = { vdev = 1, esp32s3 = 2 }
+B = { h723 = 1 }
+
+# Why.
+[gaps.h723]
+A = "T8, until then B"
+
+[retired]
+'''
+
+
+def case(name, checklist, boards=(), targets=('bench',)):
+    return dict(nodeid=f'test_x.py::{name}', checklist=checklist, boards=boards, targets=targets)
+
+
+CASES = [case('a1', ('A',), ('esp32s3',), ('vdev', 'bench')), case('a2', ('A',), ('esp32s3',)),
+         case('b', ('B',), ('h723',))]
+
+
+class LedgerTest(unittest.TestCase):
+    def ledger(self, text=TEXT):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / 'coverage.toml'
+        path.write_text(text, encoding='utf-8')
+        return path
+
+    def problems(self, cases, text=TEXT):
+        return problems(load_ledger(self.ledger(text)), cases, KINDS)
+
+    def test_counts_match(self):
+        self.assertEqual(count(CASES), {'A': {'vdev': 1, 'esp32s3': 2}, 'B': {'h723': 1}})
+        self.assertEqual(self.problems(CASES), [])
+
+    def test_a_lost_id_target_or_case_is_a_problem(self):
+        for left, text in ((CASES[:2], 'B is proved by no case'),
+                           ([dict(CASES[0], targets=('bench',)), *CASES[1:]], 'A@vdev is proved by no case'),
+                           ([CASES[0], CASES[2]], "A: the ledger has {'vdev': 1, 'esp32s3': 2}, the cases give"),
+                           ([*CASES, case('c', (), ('h723',))], 'test_x.py::c names no checklist ID'),
+                           ([*CASES, case('c', ('C',), ('h723',))], 'C: the ledger has no row')):
+            with self.subTest(text=text):
+                self.assertIn(text, '\n'.join(self.problems(left)))
+
+    def test_a_retired_id_or_target_needs_a_reason(self):
+        path = self.ledger(TEXT + 'B = "the loader is gone"\n"A@vdev" = "not simulated any more"\n')
+        cases = [dict(CASES[0], targets=('bench',)), CASES[1]]
+        self.assertTrue(update(cases, path))
+        self.assertEqual(problems(load_ledger(path), cases, KINDS), [])
+        self.assertIn('[retired] names B, which a case still proves', '\n'.join(
+            problems(load_ledger(path), [*cases, CASES[2]], KINDS)))
+        with self.assertRaisesRegex(ValueError, 'retired.B needs a reason'):
+            load_ledger(self.ledger(TEXT + 'B = " "\n'))
+
+    def test_update_refuses_a_loss_and_keeps_everything_but_the_counts(self):
+        path = self.ledger()
+        for cases, gone in ((CASES[:2], 'B'), ([dict(CASES[0], targets=('bench',)), *CASES[1:]], 'A@vdev')):
+            with self.assertRaisesRegex(ValueError, f'reason in .*: {gone}'):
+                update(cases, path)
+        self.assertEqual(path.read_text(encoding='utf-8'), TEXT)
+        self.assertFalse(update(CASES, path))
+        self.assertTrue(update([*CASES, case('c', ('C',), ('h723',))], path))
+        self.assertEqual(path.read_text(encoding='utf-8'), TEXT.replace('B = { h723 = 1 }\n',
+                                                                        'B = { h723 = 1 }\nC = { h723 = 1 }\n'))
+
+    def test_a_gap_must_name_a_known_board_and_a_case_it_does_not_run(self):
+        ran = [*CASES, case('a3', ('A',), ('h723',))]
+        self.assertIn('[gaps.h723] names A, which h723 runs', self.problems(ran))
+        text = TEXT.replace('[retired]', '[gaps.f411]\nB = "T8"\nC = "T8"\n\n[retired]')
+        found = self.problems(CASES, text)
+        self.assertIn('[gaps.f411] is no main board of bench.boards', found)
+        self.assertIn('[gaps.f411] names C, which no case proves', found)
+        with self.assertRaisesRegex(ValueError, 'unknown table'):
+            load_ledger(self.ledger(TEXT + '[gap]\n'))
+
+    def test_parity_lists_the_gaps_of_each_board(self):
+        self.assertEqual(parity(load_ledger(self.ledger()), KINDS),
+                         'esp32s3: 0 shared IDs not run yet\nh723: 1 shared IDs not run yet\n  A: T8, until then B')

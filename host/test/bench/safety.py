@@ -1,16 +1,19 @@
 """Read-only preflight and layout checks shared by the runner and pytest."""
+from .boards import DEFAULT_KIND, adapter
 from .endpoints import is_vdev
 from .layout import Snapshot, layout_keys
 
 
-def check_identity(info, expected_id, kind='esp32s3'):
+def check_identity(info, expected_id, kind=DEFAULT_KIND):
     if is_vdev(info) or info['device_id'].lower() != expected_id.lower():
         raise RuntimeError(f"expected physical board {expected_id}, got {info['device_id']}")
-    if kind == 'h723' and (info.get('mcu_kind'), info.get('board_id')) != (3, 4):
-        raise RuntimeError('expected a WeAct MiniSTM32H723 running DriveLink')
+    board = adapter(kind)
+    identity = board.identity
+    if board.checks_identity and (info.get('mcu_kind'), info.get('board_id')) != (identity.mcu, identity.board):
+        raise RuntimeError(f'expected {identity.name} running DriveLink')
 
 
-def checked_board(device, expected_id, kind='esp32s3'):
+def checked_board(device, expected_id, kind=DEFAULT_KIND):
     info = device.connect()
     check_identity(info, expected_id, kind)
     if info['flags'] & 11 or not info['flags'] & 4 or info['link_trial_ms']:

@@ -92,8 +92,8 @@ def test_motor_real_no_motor(bench, evidence):
     motor_smoke.run_real(bench.cli_path, args.endpoint, args)
 
 
-@pytest.mark.hil(needs=('bare',), image='normal', targets=('bench',),
-                 pool=(14, tuple(motor_smoke.POOL_PINS)), checklist=('HIL-MOTOR-POOL',))
+@pytest.mark.hil(needs=('bare', 'mcpwm-pool'), image='normal', targets=('bench',),
+                 pool=(14, 'mcpwm'), checklist=('HIL-MOTOR-POOL',))
 def test_motor_pool(device, bench):
     args = argparse.Namespace(stack_wait=0.0)
-    motor_smoke.pool_check(device, args, pins=bench.inventory.pool_pins(motor_smoke.POOL_PINS)[:14])
+    motor_smoke.pool_check(device, args, pins=bench.pool('mcpwm')[:14])

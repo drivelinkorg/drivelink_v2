@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 import bench.layout
+from bench.boards import adapter
 from bench.cli import CliError
 from bench.layout import Snapshot
 from bench.lock import LOCK_ENV
@@ -800,7 +801,6 @@ def test_gpio_test_defers_when_any_type_lacks_pins(monkeypatch) -> None:
     from hil import test_conformance
 
     dev = FakeDevice(*_catalog_subset((0x70, 0x21, 0x30)), is_vdev=False)
-    monkeypatch.setattr(test_conformance, 'Device', lambda *_args: dev)
     monkeypatch.setattr(test_conformance, 'MODULE_CATALOG', {'actuator.pwm_dir', 'imu.i2c', 'bus.sim'})
     monkeypatch.setattr(conf, 'ACTION_POLICY', TEST_POLICY)
     written = {}
@@ -813,8 +813,7 @@ def test_gpio_test_defers_when_any_type_lacks_pins(monkeypatch) -> None:
         raise Deferred(reason)
 
     evidence = SimpleNamespace(path=lambda name: name, metric=lambda *_args: None, defer=defer)
-    bench_env = SimpleNamespace(protocol_port='COM99', cli_path='fake-cli',
-                                inventory=SimpleNamespace(pool_pins=lambda _eligible: (39, 40, 41)))
+    bench_env = SimpleNamespace(board=adapter('esp32s3'), pool=lambda _name: (39, 40, 41))
     # imu.i2c is excluded on bench; pwm_dir (2 pins) runs; a 4-pin type would not.
     items = dev._items
     items[0x21] = [*items[0x21], *(
@@ -822,6 +821,6 @@ def test_gpio_test_defers_when_any_type_lacks_pins(monkeypatch) -> None:
                                   flags=conf.FLAG_REBOOT | conf.FLAG_PERSIST | conf.FLAG_GPIO, default_bits=255)
         for i in (3, 4))]
     with pytest.raises(Deferred, match=r'actuator.pwm_dir \(needs 4\)'):
-        test_conformance.test_conformance_gpio(bench_env, evidence)
+        test_conformance.test_conformance_gpio(dev, bench_env, evidence)
     assert written['conformance_gpio.json']['skipped_insufficient_pins'] == {
         'actuator.pwm_dir': {'required': 4, 'available': 3}}

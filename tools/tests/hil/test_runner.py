@@ -20,11 +20,13 @@ import hil
 import bench_fw
 import h723_ota
 import wsl_serial
-from bench import Snapshot, load_inventory, write_json
+from bench import Snapshot, boards, load_inventory, write_json
 from bench.lock import (LOCK_ENV, OWNER_ENV, BenchLock, BenchLockError, bench_lock_path,
                         board_lock_path, recovery_path)
 from bench.safety import checked_board
 from bench.stacks import require_baseline
+
+RECOVERY_CASE = boards.WeActH723.recovery_cases
 
 
 def ota_bytes(seq, state=2):
@@ -112,7 +114,7 @@ class HilTest(unittest.TestCase):
             lock = Mock(path=board_lock_path('h723'))
             client.led_trace.side_effect = led(two_blinks)
             with patch.object(bench_fw, 'h723_wait_dfu', side_effect=[None, 'USB1']) as wait:
-                self.assertTrue(hil.h723_reach_dfu(inventory, lock, log, open_fixture=opened,
+                self.assertTrue(boards.h723_reach_dfu(inventory, lock, log, open_fixture=opened,
                                                    programmer='cli', sleep=Mock()))
             opened.assert_called_once_with(inventory, 'h723')
             self.assertEqual(client.timed_reset_pulse.call_count, 2)
@@ -123,7 +125,7 @@ class HilTest(unittest.TestCase):
             client.reset_mock()
             client.led_trace.side_effect = led(install)
             with patch.object(bench_fw, 'h723_wait_dfu', return_value=None):
-                self.assertFalse(hil.h723_reach_dfu(inventory, lock, log, open_fixture=opened,
+                self.assertFalse(boards.h723_reach_dfu(inventory, lock, log, open_fixture=opened,
                                                     programmer='cli', sleep=Mock(), hold_wait_s=10))
             client.timed_reset_pulse.assert_not_called()
 
@@ -131,21 +133,21 @@ class HilTest(unittest.TestCase):
             client.led_trace.side_effect = led(two_blinks)
             with patch.object(bench_fw, 'h723_wait_dfu', return_value=None), \
                     self.assertRaisesRegex(RuntimeError, 'did not bring the H723 into ROM DFU.*K1'):
-                hil.h723_reach_dfu(inventory, lock, log, open_fixture=opened, programmer='cli', sleep=Mock())
+                boards.h723_reach_dfu(inventory, lock, log, open_fixture=opened, programmer='cli', sleep=Mock())
 
             # Already in DFU, a CDC port that answers, no NRST binding or another lock: no fixture at all.
             opened.reset_mock()
             with patch.object(bench_fw, 'h723_wait_dfu', return_value='USB1'):
-                self.assertFalse(hil.h723_reach_dfu(inventory, lock, log, open_fixture=opened, programmer='cli'))
+                self.assertFalse(boards.h723_reach_dfu(inventory, lock, log, open_fixture=opened, programmer='cli'))
             inventory.main.protocol.resolve.side_effect = None
-            self.assertFalse(hil.h723_reach_dfu(inventory, lock, log, open_fixture=opened, programmer='cli'))
+            self.assertFalse(boards.h723_reach_dfu(inventory, lock, log, open_fixture=opened, programmer='cli'))
             fixture.reset_targets = {}
-            self.assertFalse(hil.h723_reach_dfu(inventory, lock, log, open_fixture=opened, programmer='cli'))
+            self.assertFalse(boards.h723_reach_dfu(inventory, lock, log, open_fixture=opened, programmer='cli'))
             fixture.reset_targets = {'h723': 2}
             fixture.led_pin = None
-            self.assertFalse(hil.h723_reach_dfu(inventory, lock, log, open_fixture=opened, programmer='cli'))
+            self.assertFalse(boards.h723_reach_dfu(inventory, lock, log, open_fixture=opened, programmer='cli'))
             fixture.led_pin = 26
-            self.assertFalse(hil.h723_reach_dfu(inventory, Mock(path=self.run / 'other.lock'), log,
+            self.assertFalse(boards.h723_reach_dfu(inventory, Mock(path=self.run / 'other.lock'), log,
                                                 open_fixture=opened, programmer='cli'))
             opened.assert_not_called()
 
@@ -197,7 +199,7 @@ class HilTest(unittest.TestCase):
 
     def test_defers_wired_missing_and_insufficient_pool_pins(self):
         case = dict(nodeid='test.py::test_real', image='normal', needs=['bare'],
-                    drives=['absent', 'linked'], pool=[9, list(range(9))])
+                    drives=['absent', 'linked'], pool=[9, 'ledc'])
         self.inventory.harness.roles['linked'] = 4
         reasons = hil.case_deferrals(case, self.inventory, {'main': 'COM99'}, self.args)
         self.assertEqual(reasons, ['missing-harness-role: absent',
@@ -205,7 +207,7 @@ class HilTest(unittest.TestCase):
                                    'needs 9 eligible unconnected GPIOs for pool check'])
 
     def test_empty_unsupported_suite_is_reported_without_board_io(self):
-        with patch.object(hil, 'collect', return_value=[]), patch.object(hil, 'Device') as connect, \
+        with patch.object(hil, 'collect', return_value=[]), patch.object(boards, 'Device') as connect, \
                 patch.object(hil, 'available_ports', return_value={'main': 'COM99'}):
             self.args.suite = 'aux-pair'
             report = {'bench': {}, 'boards': {}, 'tests': [], 'run': {}, 'errors': []}
@@ -226,7 +228,7 @@ class HilTest(unittest.TestCase):
         self.args.only = 'encoder or stall_recovery'
         report = {'bench': {}, 'boards': {}, 'tests': [], 'run': {}, 'errors': []}
         with patch.object(hil, 'available_ports', return_value={'main': 'COM99', 'fixture': None}), \
-                patch.object(hil, 'Device') as connect, BenchLock(self.args.lock_path) as lock:
+                patch.object(boards, 'Device') as connect, BenchLock(self.args.lock_path) as lock:
             hil.Run(self.args, self.run, report).execute(lock)
         connect.assert_not_called()
         self.assertEqual([row['id'] for row in report['tests']],
@@ -288,7 +290,7 @@ class HilTest(unittest.TestCase):
                 patch.object(hil, 'load_inventory', return_value=self.inventory), \
                 patch.object(hil, 'available_ports', return_value={'main': 'COM99', 'fixture': None}), \
                 patch.object(hil, 'cli_defaults', side_effect=ValueError('leave board untouched')), \
-                patch.object(hil, 'Device') as connect, BenchLock(self.args.lock_path) as lock:
+                patch.object(boards, 'Device') as connect, BenchLock(self.args.lock_path) as lock:
             with self.assertRaisesRegex(ValueError, 'leave board untouched'):
                 hil.Run(self.args, self.run, report).execute(lock)
         connect.assert_not_called()
@@ -311,7 +313,7 @@ class HilTest(unittest.TestCase):
         self.args.inventory = inv_path
         report = {'bench': {}, 'boards': {}, 'tests': [], 'run': {}, 'errors': []}
         with patch.object(hil, 'available_ports', return_value={'main': 'COM99', 'fixture': None}), \
-                patch.object(hil, 'Device') as connect, BenchLock(self.args.lock_path) as lock:
+                patch.object(boards, 'Device') as connect, BenchLock(self.args.lock_path) as lock:
             with self.assertRaisesRegex(RuntimeError, 'qualified fixture coverage failure'):
                 hil.Run(self.args, self.run, report).execute(lock)
         connect.assert_not_called()
@@ -368,7 +370,7 @@ class HilTest(unittest.TestCase):
         with patch.dict(os.environ, {hil.FIXTURE_LOCK_ENV: str(fix_lock)}), \
                 patch.object(hil, 'available_ports', return_value={'main': 'COM99', 'fixture': 'COM88'}), \
                 patch.object(hil, 'cli_defaults', return_value=(self.run / 'cli.exe', {})), \
-                patch.object(hil, 'Device'), \
+                patch.object(boards, 'Device'), \
                 patch.object(hil, 'checked_board', return_value=({'device_id': '02444c010203', 'loops': []}, [], {'elf_sha256': 'a' * 64, 'running_slot': 0})), \
                 patch.object(hil, 'snapshot_board', return_value=Snapshot('02444c010203', [], [], [])), \
                 patch.object(hil, 'verify_snapshot'), \
@@ -922,11 +924,12 @@ class HilTest(unittest.TestCase):
         self.assertEqual(report['boards']['main']['images'][0]['via'], 'ota')
 
     def test_a_rerun_after_recovery_cases_starts_in_a_new_boot(self):
-        stack, recovery = 'test_h723.py::test_h723_stack', hil.H723_RECOVERY_CASE + 'test_h723_unconfirmed_rollback'
+        stack, recovery = 'test_h723.py::test_h723_stack', RECOVERY_CASE + 'test_h723_unconfirmed_rollback'
         for ids, steps in (((stack, recovery), ['reboot', 'verify', stack, 'verify', recovery]),
                            ((stack,), ['verify', stack])):
             done = []
             run = hil.Run(self.args, self.run, {})
+            run.kind = 'h723'
             run.reboot = lambda reason, done=done: done.append('reboot')
             run.verify = lambda mode, done=done: done.append('verify')
             run.run_group = lambda mode, rows, name, done=done: done.extend(row['id'] for row in rows)
@@ -949,10 +952,10 @@ class HilTest(unittest.TestCase):
                 run, report = self.restore_run(mutated=True)
                 run.kind, run.flash, run.fixture_lock, run.inventory = 'h723', Mock(), Mock(), Mock()
                 report['tests'] = [
-                    {'id': hil.H723_FIXTURE_CASE + 'test_h723_fixture_pwm', 'verdict': 'pass'},
-                    {'id': hil.H723_RECOVERY_CASE + 'test_h723_fixture_qual', 'verdict': recovery_verdict},
+                    {'id': 'test_h723_fixture.py::test_h723_fixture_pwm', 'verdict': 'pass'},
+                    {'id': RECOVERY_CASE + 'test_h723_fixture_qual', 'verdict': recovery_verdict},
                 ]
-                with patch.object(hil, 'restore_board'), patch.object(hil, 'h723_reach_dfu') as reach_dfu:
+                with patch.object(hil, 'restore_board'), patch.object(boards, 'h723_reach_dfu') as reach_dfu:
                     run.restore()
                 self.assertEqual(reach_dfu.called, recovery_verdict == 'pass')
                 self.assertFalse(run.guard.exists())
@@ -1248,7 +1251,7 @@ class HilTest(unittest.TestCase):
         with patch.object(hil, 'select_affected', return_value=none), \
                 patch.object(hil, 'load_inventory') as inv, \
                 patch.object(hil, 'collect') as collect, \
-                patch.object(hil, 'Device') as device, \
+                patch.object(boards, 'Device') as device, \
                 patch.object(hil, 'runs_root', return_value=self.run):
             code = hil.run(Namespace(
                 affected='origin/main', worktree=False, lock_path=self.args.lock_path,
@@ -1419,7 +1422,7 @@ class HilTest(unittest.TestCase):
         self.args.generic = True
         self.args.board = 'h723'
         report = {'bench': {}, 'boards': {}, 'tests': [], 'run': {'board_kind': 'h723'}, 'errors': []}
-        with patch.object(hil, 'Device') as device, patch.object(hil, 'collect') as collect, \
+        with patch.object(boards, 'Device') as device, patch.object(hil, 'collect') as collect, \
                 BenchLock(self.args.lock_path) as lock:
             with self.assertRaisesRegex(ValueError, 'generic image is ESP32-S3 only'):
                 hil.Run(self.args, self.run, report).execute(lock)
@@ -1496,7 +1499,7 @@ class HilTest(unittest.TestCase):
         flash.write.side_effect = write
         with patch.object(hil, 'available_ports', return_value={'main': 'COM99', 'fixture': None}), \
                 patch.object(hil, 'cli_defaults', return_value=(self.run / 'cli.exe', {})), \
-                patch.object(hil, 'Device'), \
+                patch.object(boards, 'Device'), \
                 patch.object(hil, 'checked_board', side_effect=lambda *a: ({'device_id': '02444c010203', 'loops': []},
                                                                            [], dict(board))), \
                 patch.object(hil, 'open_ready', return_value=(Mock(), None)), \
@@ -1636,7 +1639,7 @@ class HilTest(unittest.TestCase):
         value = next(node.value for node in tree.body if isinstance(node, ast.Assign)
                      and any(getattr(t, 'id', None) == 'VALID_FIRMWARE' for t in node.targets))
         self.assertEqual(set(ast.literal_eval(value)), set(s3_images.IMAGES))
-        self.assertEqual({image for _, image in hil.BUILDS.values() if image}, {'r8-xip', 'generic'})
+        self.assertEqual({build.firmware for build in hil.S3.images.values() if build.firmware}, {'r8-xip', 'generic'})
 
 
 if __name__ == '__main__':

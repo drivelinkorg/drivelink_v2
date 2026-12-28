@@ -29,7 +29,7 @@ def servo_pulse_us(position):
     return PARK_US + position / (math.pi / 2) * 500.0
 
 
-@pytest.mark.hil(targets=('bench',), boards=('h723',), drives=('pwm', 'dir', 'enc_a', 'enc_b'),
+@pytest.mark.hil(targets=('bench',), drives=('pwm', 'dir', 'enc_a', 'enc_b'),
                  checklist=('HIL-H723-MOTOR',))
 def test_h723_motor_no_motor(device, bench, evidence):
     """motor_smoke's no-motor run on the H723: the modules start on timer pins, the force
@@ -49,7 +49,7 @@ def test_h723_motor_no_motor(device, bench, evidence):
     motor_smoke.run_real(bench.cli_path, None, args, cli=device)
 
 
-@pytest.mark.hil(targets=('bench',), boards=('h723',),
+@pytest.mark.hil(needs=('bare', 'shared-timers'), targets=('bench',),
                  drives=('pwm', 'dir', 'pwm_b', 'dir_b', 'servo', 'enc_a', 'enc_b',
                          'pwm_freq', 'pwm_busy', 'pwm_reserved'),
                  checklist=('HIL-H723-SHARED',))

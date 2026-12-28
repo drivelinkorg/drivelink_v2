@@ -11,7 +11,7 @@ from hil._helpers import run_uart_comm_script
 import time_smoke
 
 
-@pytest.mark.hil(targets=('bench',), boards=('h723',), checklist=('HIL-H723-CDC',))
+@pytest.mark.hil(needs=('bare', 'usb-link'), targets=('bench',), checklist=('HIL-H723-CDC',))
 def test_h723_cdc(bench, evidence):
     board = bench.inventory.main
     result = run_uart_comm_script('smoke_h723_cdc.py', '--port', board.protocol.resolve(),
@@ -19,7 +19,7 @@ def test_h723_cdc(bench, evidence):
     write_json(evidence.path('cdc.json'), json.loads(result.stdout))
 
 
-@pytest.mark.hil(targets=('bench',), boards=('h723',), checklist=('HIL-H723-TIME',))
+@pytest.mark.hil(targets=('bench',), checklist=('HIL-H723-TIME',))
 @pytest.mark.parametrize('traffic', (False, True), ids=('idle', 'traffic'))
 def test_h723_time(device, bench, evidence, traffic):
     summary = time_smoke.run(Namespace(cli=bench.cli_path, endpoint=device.endpoint,
@@ -31,7 +31,7 @@ def test_h723_time(device, bench, evidence, traffic):
     evidence.metric('time', summary)
 
 
-@pytest.mark.hil(targets=('bench',), boards=('h723',), checklist=('HIL-H723-STACK',))
+@pytest.mark.hil(targets=('bench',), checklist=('HIL-H723-STACK',))
 def test_h723_stack(device, evidence):
     fixed = {'main', 'link_rx', 'link_tx', 'diag', 'timer', 'core_cfg', 'usb_service', 'watchdog'}
     loops = {f"core_loop_{loop['id']}" for loop in device('info')['loops']}

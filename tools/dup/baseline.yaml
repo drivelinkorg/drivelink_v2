@@ -6175,12 +6175,12 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 78
+    tokens: 51
     files:
       - host/test/hil/test_aux.py
       - host/test/hil/test_aux.py
     keys:
-      - "a11c1908c5a8fbba"
+      - "0667b552e11bd4f9"
     category: test-arrange
     reason: "Each HIL test declares its own marker and calls its own smoke script."
   - kind: renamed
@@ -6221,15 +6221,6 @@ groups:
       - host/test/hil/test_h723_fixture.py
     keys:
       - "00159652a882e56b"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 154
-    files:
-      - host/test/hil/test_fixture.py
-      - host/test/hil/test_h723_fixture.py
-    keys:
-      - "09bf9a52a4fe783b"
     category: existing
     reason: ""
   - kind: renamed
@@ -6305,15 +6296,6 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
-    tokens: 56
-    files:
-      - host/test/hil/test_fixture.py
-      - host/test/hil/test_h723_fixture.py
-    keys:
-      - "4e4f9944f8dbab2e"
-    category: existing
-    reason: ""
-  - kind: renamed
     tokens: 138
     files:
       - host/test/hil/test_fixture.py
@@ -6347,6 +6329,15 @@ groups:
       - host/test/hil/test_h723_fixture.py
     keys:
       - "6a4f2d34d3f283b2"
+    category: existing
+    reason: ""
+  - kind: renamed
+    tokens: 138
+    files:
+      - host/test/hil/test_fixture.py
+      - host/test/hil/test_h723_fixture.py
+    keys:
+      - "75985d43dd316e96"
     category: existing
     reason: ""
   - kind: renamed
@@ -6422,6 +6413,15 @@ groups:
     category: existing
     reason: ""
   - kind: renamed
+    tokens: 56
+    files:
+      - host/test/hil/test_fixture.py
+      - host/test/hil/test_h723_fixture.py
+    keys:
+      - "d453f804115e91c4"
+    category: existing
+    reason: ""
+  - kind: renamed
     tokens: 80
     files:
       - host/test/hil/test_fixture.py
@@ -6493,15 +6493,6 @@ groups:
       - host/test/hil/test_motor.py
     keys:
       - "6983bf5a0e78f909"
-    category: existing
-    reason: ""
-  - kind: renamed
-    tokens: 52
-    files:
-      - host/test/hil/test_loop_affinity.py
-      - host/test/hil/test_motor.py
-    keys:
-      - "1a5fcf9db946d634"
     category: existing
     reason: ""
   - kind: exact

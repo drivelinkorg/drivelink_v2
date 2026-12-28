@@ -1,0 +1,116 @@
+# The coverage ledger of the hardware tests (hw_tests/D-64); host/test/hil/README.md explains it.
+# `python tools/hil.py ledger --write` writes [cases]; the other tables are written by hand.
+
+[cases]
+C2B-CROSS-CLOCK = { esp32s3 = 1 }
+C2B-DISARM = { esp32s3 = 1 }
+C2B-ENCODER = { esp32s3 = 1 }
+C2B-PICO = { esp32s3 = 1 }
+C2B-PWM = { esp32s3 = 1 }
+C2B-RESET = { esp32s3 = 1 }
+C2B-REVERSAL = { esp32s3 = 1 }
+C2B-WATCHDOG = { esp32s3 = 1 }
+HIL-AFFINITY = { vdev = 1, esp32s3 = 1 }
+HIL-AUX-BARE = { esp32s3 = 1 }
+HIL-AUX-LOOP-VDEV = { vdev = 1 }
+HIL-AUX-UPDATE-VDEV = { vdev = 1 }
+HIL-AUX-VDEV = { vdev = 1 }
+HIL-CAPTURE-MOCK = { vdev = 1, esp32s3 = 1 }
+HIL-CLOCK = { vdev = 1, esp32s3 = 1 }
+HIL-CONFORMANCE = { vdev = 1, esp32s3 = 1, h723 = 1 }
+HIL-CONFORMANCE-GPIO = { esp32s3 = 1 }
+HIL-CORE-LAYOUT = { esp32s3 = 1 }
+HIL-CORE-SMOKE = { vdev = 1, esp32s3 = 1 }
+HIL-H723-CDC = { h723 = 1 }
+HIL-H723-ERASED-HOLD = { h723 = 1 }
+HIL-H723-FIXTURE-QUAL = { h723 = 1 }
+HIL-H723-INSTALL-RESET = { h723 = 3 }
+HIL-H723-INSTALL-TIME = { h723 = 1 }
+HIL-H723-MOTOR = { h723 = 1 }
+HIL-H723-ROLLBACK-RESET = { h723 = 2 }
+HIL-H723-SHARED = { h723 = 1 }
+HIL-H723-STACK = { h723 = 1 }
+HIL-H723-STARTUP-HOLD = { h723 = 2 }
+HIL-H723-TIME = { h723 = 2 }
+HIL-H723-UNCONFIRMED-ROLLBACK = { h723 = 1 }
+HIL-IDENTITY = { vdev = 1, esp32s3 = 1 }
+HIL-IMU-MISSING = { esp32s3 = 2 }
+HIL-LINK-RATE = { vdev = 1, esp32s3 = 1 }
+HIL-MOTOR-FUNCTION = { esp32s3 = 1 }
+HIL-MOTOR-MOCK = { vdev = 1, esp32s3 = 1 }
+HIL-MOTOR-POOL = { esp32s3 = 1 }
+HIL-MOTOR-STALL = { vdev = 1, esp32s3 = 1 }
+HIL-OTA = { esp32s3 = 1 }
+HIL-OTA-VDEV = { vdev = 1 }
+HIL-PROTOCOL = { esp32s3 = 1 }
+HIL-SAFE-MODE = { esp32s3 = 1 }
+HIL-SAFETY = { esp32s3 = 1 }
+HIL-SAFETY-BENCH = { esp32s3 = 1 }
+HIL-SERVO-VDEV = { vdev = 1 }
+HIL-SOURCES = { esp32s3 = 1 }
+HIL-STACK-BENCH = { esp32s3 = 1 }
+HIL-STACK-NORMAL = { esp32s3 = 1 }
+HIL-TESTGEN-MOCK = { vdev = 1, esp32s3 = 1 }
+HIL-UART-APP = { esp32s3 = 22 }
+HIL-WATCHDOG = { esp32s3 = 1 }
+M10B-CROSS-CLOCK = { h723 = 1 }
+M10B-DISARM = { h723 = 1 }
+M10B-ENCODER = { h723 = 1 }
+M10B-PICO = { h723 = 1 }
+M10B-PWM = { h723 = 1 }
+M10B-REVERSAL = { h723 = 1 }
+M10B-SERVO = { h723 = 1 }
+M10B-SHARED-FORCE = { h723 = 1 }
+M10B-WATCHDOG = { h723 = 1 }
+S5-1-FUNCTION = { esp32s3 = 1 }
+S5-1-POOL = { esp32s3 = 1 }
+S5-2 = { esp32s3 = 1 }
+
+# Shared IDs a board does not run yet: the phase of plans/hw_tests that adds them, and what covers the
+# behavior until then. Delete the line when the board runs the cases.
+[gaps.esp32s3]
+HIL-H723-MOTOR = "T8, until then HIL-MOTOR-FUNCTION"
+HIL-H723-STACK = "T8, until then HIL-STACK-NORMAL"
+HIL-H723-TIME = "T8, until then HIL-CLOCK"
+M10B-CROSS-CLOCK = "T14, until then C2B-CROSS-CLOCK"
+M10B-DISARM = "T14, until then C2B-DISARM"
+M10B-ENCODER = "T14, until then C2B-ENCODER"
+M10B-PICO = "T14, until then C2B-PICO"
+M10B-PWM = "T14, until then C2B-PWM"
+M10B-REVERSAL = "T14, until then C2B-REVERSAL"
+M10B-SERVO = "T14, until then S5-2"
+M10B-WATCHDOG = "T14, until then C2B-WATCHDOG"
+
+[gaps.h723]
+C2B-CROSS-CLOCK = "T14, until then M10B-CROSS-CLOCK"
+C2B-DISARM = "T14, until then M10B-DISARM"
+C2B-ENCODER = "T14, until then M10B-ENCODER"
+C2B-PICO = "T14, until then M10B-PICO"
+C2B-PWM = "T14, until then M10B-PWM"
+C2B-RESET = "T14"
+C2B-REVERSAL = "T14, until then M10B-REVERSAL"
+C2B-WATCHDOG = "T14, until then M10B-WATCHDOG"
+HIL-AUX-BARE = "T8"
+HIL-CAPTURE-MOCK = "T8"
+HIL-CLOCK = "T8, until then HIL-H723-TIME"
+HIL-CONFORMANCE-GPIO = "T8"
+HIL-CORE-LAYOUT = "T8"
+HIL-CORE-SMOKE = "T8"
+HIL-IDENTITY = "T8"
+HIL-IMU-MISSING = "T8"
+HIL-MOTOR-FUNCTION = "T8, until then HIL-H723-MOTOR"
+HIL-MOTOR-MOCK = "T8"
+HIL-MOTOR-STALL = "T8"
+HIL-OTA = "T8, until then HIL-H723-UNCONFIRMED-ROLLBACK and HIL-H723-INSTALL-RESET"
+HIL-PROTOCOL = "T8"
+HIL-SAFE-MODE = "T5"
+HIL-SAFETY = "T5"
+HIL-SAFETY-BENCH = "T5"
+HIL-SOURCES = "T8"
+HIL-TESTGEN-MOCK = "T8"
+HIL-WATCHDOG = "T5"
+S5-1-FUNCTION = "T8"
+S5-2 = "T14, until then M10B-SERVO"
+
+# "ID" or "ID@target" = why no case proves it any more.
+[retired]

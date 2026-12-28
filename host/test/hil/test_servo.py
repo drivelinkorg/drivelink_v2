@@ -10,7 +10,7 @@ from motor_smoke import VDEV_LOOP_HZ
 import servo_smoke
 
 
-@pytest.mark.hil(needs=('bare',), image='normal', targets=('vdev',))
+@pytest.mark.hil(needs=('bare',), image='normal', targets=('vdev',), checklist=('HIL-SERVO-VDEV',))
 def test_servo_vdev(bench, vdev, evidence):
     args = argparse.Namespace(
         cli=bench.cli_path,
@@ -60,8 +60,8 @@ def test_servo_real_no_servo(bench, evidence):
     servo_smoke.run(bench.cli_path, endpoint, args)
 
 
-@pytest.mark.hil(needs=('bare',), image='normal', targets=('bench',),
-                 pool=(9, tuple(servo_smoke.POOL_PINS)), checklist=('S5-1-POOL',))
+@pytest.mark.hil(needs=('bare', 'ledc-pool'), image='normal', targets=('bench',),
+                 pool=(9, 'ledc'), checklist=('S5-1-POOL',))
 def test_servo_pool(device, bench):
     args = argparse.Namespace(loop_rate=1000, modules='real')
-    servo_smoke.run_pool_check(device, args, pins=bench.inventory.pool_pins(servo_smoke.POOL_PINS)[:9])
+    servo_smoke.run_pool_check(device, args, pins=bench.pool('ledc')[:9])
