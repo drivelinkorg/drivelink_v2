@@ -9,6 +9,7 @@ import hil  # noqa: F401  (puts host/test on the path)
 from bench import boards, h723_recovery as rec
 from bench.cli import CliError
 from bench.fixture import ResetAction
+from bench.tests.fakes import group_state
 
 US = 1_000_000
 
@@ -16,12 +17,7 @@ US = 1_000_000
 def led_state(code, ms):
     """`stm32_boot::ledStateAt()`; a blink code is its count, and a tuple is a report of groups."""
     if isinstance(code, tuple):
-        phase = ms % (2200 + sum(count * 300 + 1100 for count in code))
-        for count in code:
-            if phase < count * 300 + 1100:
-                return phase < count * 300 and phase % 300 < 150
-            phase -= count * 300 + 1100
-        return False
+        return group_state(code, ms)
     if code == 'heartbeat':
         return ms % 1000 < 120
     if code == 'dfu_arming':

@@ -4,16 +4,7 @@ import unittest
 
 from bench.h723_led import (BLINKS, DFU_ARMING, HEARTBEAT, INSTALL, OFF, ON, ROLLBACK, LedSegment, decode,
                             decode_groups, find, number, summary)
-
-
-def group_state(groups, ms):
-    """Python copy of `stm32_boot::ledGroupStateAt()`, in the same file."""
-    phase = ms % (2200 + sum(count * 300 + 1100 for count in groups))
-    for count in groups:
-        if phase < count * 300 + 1100:
-            return phase < count * 300 and phase % 300 < 150
-        phase -= count * 300 + 1100
-    return False
+from bench.tests.fakes import group_state
 
 
 def led_state(code, ms):

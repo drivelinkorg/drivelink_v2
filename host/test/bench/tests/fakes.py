@@ -21,6 +21,16 @@ def held_locks(directory):
     return {path.name for path in Path(directory).glob('*.lock')}
 
 
+def group_state(groups, ms):
+    """Python copy of `stm32_boot::ledGroupStateAt()` (firmware/platforms/stm32/boot/src/led_code.cpp)."""
+    phase = ms % (2200 + sum(count * 300 + 1100 for count in groups))
+    for count in groups:
+        if phase < count * 300 + 1100:
+            return phase < count * 300 and phase % 300 < 150
+        phase -= count * 300 + 1100
+    return False
+
+
 class BenchCli:
     endpoint = 'serial://COM3'
     cli_path = Path('drivelink-cli')
