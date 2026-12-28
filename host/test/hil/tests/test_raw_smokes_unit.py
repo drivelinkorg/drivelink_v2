@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 from bench.boards import ADAPTERS, adapter
+from hil import test_core
 import hil.test_uart_comm  # noqa: F401  (puts firmware/test/uart_comm on the path)
 from protocol import UartCommProto, encode_frame
 
@@ -74,6 +75,18 @@ def test_a_smoke_accepts_the_board_of_its_adapter_only(smoke, monkeypatch, kind)
     other = next(entry for entry in ADAPTERS.values() if entry is not board)
     with pytest.raises(AssertionError):
         client(smoke, monkeypatch, board.raw_args(), other.identity).info()
+
+
+@pytest.mark.parametrize('kind', ADAPTERS)
+def test_the_cases_pass_the_board_to_the_smokes(monkeypatch, kind):
+    calls = []
+    monkeypatch.setattr(test_core, 'run_uart_comm_script', lambda *args: calls.append(args))
+    bench = SimpleNamespace(protocol_port='COM99', board=adapter(kind))
+    test_core.test_smoke_safety_wdt(bench)
+    test_core.test_smoke_protocol_firmware(bench)
+    assert calls == [
+        ('smoke_safety_firmware.py', '--port', 'COM99', *adapter(kind).raw_args(), '--bench', '--wdt'),
+        ('smoke_protocol_firmware.py', '--port', 'COM99', '--baud', str(adapter(kind).raw_baud))]
 
 
 def test_by_hand_a_smoke_expects_the_s3(smoke, monkeypatch):

@@ -723,9 +723,10 @@ class Run:
                                             recovery=any(self.board.is_recovery(row['id']) for row in pending)))
         if self.args.ota_baseline:
             self.check_ota_images()
-        flash = self.board.flash(self.inventory.main, self.device, port, self.directory,
+        artifacts = self.board.artifacts(self.directory)
+        flash = self.board.flash(self.inventory.main, self.device, port, self.directory, artifacts,
                                  self.directory / 'flash.log', self.lock)
-        return flash, self.board.artifacts(self.directory)
+        return flash, artifacts
 
     def check_ota_images(self):
         a, b = (bench_fw.app_image(path) for path in (self.args.ota_baseline, self.args.ota_candidate))
@@ -1123,7 +1124,7 @@ def recover(args):
         flash_log = directory / 'recovery-flash.log'
         board.check_artifacts(directory, record)
         normal = board.read_image(normal_file)
-        flash = board.flash(inventory.main, cli, port, directory, flash_log, lock)
+        flash = board.flash(inventory.main, cli, port, directory, record, flash_log, lock)
         if board.reach_for_restore(flash, inventory, lock, flash_log, mutated=record.get('mutated', True), reset=True):
             print(RESET_NOTE)
         if (normal.elf_sha != record['normal_sha'] or snapshot.device_id != record['device_id']

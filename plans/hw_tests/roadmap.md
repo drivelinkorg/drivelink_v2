@@ -138,6 +138,8 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
   - T4: `Client` in `smoke_core_firmware.py` keeps one serial handle. On the H723 the port
     vanishes at each reboot, so it must open the port again (D-66). `open_cdc` in
     `smoke_h723_cdc.py` opens it without DTR.
+  - T4: `hil.py affected --board h723` doesn't match `coverage.toml` or a shared case file such as
+    `test_core.py` before T10. Name the H723 suite in the PR when a gap goes.
 
 ## T6 — Names, list and events
 
@@ -200,6 +202,10 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
     placement. The H723's twin is `HIL-H723-STACK`.
   - T4: `test_h723.py` and `test_h723_pins.py` leave `BOARD_FILES` in `test_markers_unit.py` once
     their cases have merged.
+  - T4: `hil.py affected --board h723` doesn't match `coverage.toml` or a shared case file before
+    T10. Name the H723 suite in the PR when a gap goes.
+  - T4: the limits of design §3 (stack floor, tolerances, timer width) aren't in the adapters yet.
+    They move there with the shared case that needs them.
 
 ## T9a — Harness entries and wiring confirmation
 

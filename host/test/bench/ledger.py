@@ -42,9 +42,11 @@ def load_ledger(path=LEDGER):
 
 
 def count(cases):
-    """{checklist ID: {target: number of cases}} of the collected cases, sorted."""
+    """{checklist ID: {target: number of cases}} of the collected cases, sorted. A skipped case proves nothing."""
     found = Counter()
     for case in cases:
+        if case.get('skipped'):
+            continue
         targets = [VDEV] if VDEV in case['targets'] else []
         targets += case['boards'] if 'bench' in case['targets'] else []
         found.update((name, target) for name in case['checklist'] for target in targets)
@@ -79,6 +81,15 @@ def problems(ledger, cases, kinds):
         name, _, target = key.partition('@')
         if name in counted and (not target or target in counted[name]):
             found.append(f'[retired] names {key}, which a case still proves')
+    for case in cases:
+        if 'bench' not in case['targets'] or case.get('skipped'):
+            continue
+        for kind in kinds:
+            # A gap on one ID, or a missing image, leaves out the whole case.
+            if kind not in case['boards'] and (not case['capabilities'] or ledger.gap(kind, case['checklist'])):
+                found += [f'{case["nodeid"]} does not run on {kind}, but {name} has no line in [gaps.{kind}]'
+                          for name in case['checklist']
+                          if name not in ledger.gaps.get(kind, {}) and kind not in counted.get(name, {})]
     for kind, rows in ledger.gaps.items():
         if kind not in kinds:
             found.append(f'[gaps.{kind}] is no main board of bench.boards')

@@ -721,6 +721,43 @@ class HilTest(unittest.TestCase):
         self.assertFalse(guard.exists())
         self.assertTrue(hil.read_json(directory / 'recovery-result.json')['layout_verified'])
 
+    def test_h723_recover_refuses_changed_artifacts_and_keeps_the_record(self):
+        args, directory, _, guard = self.h723_recovery_run()
+        for name in ('normal.bin', 'memory_map.json'):
+            path = directory / name
+            saved = path.read_bytes()
+            path.write_bytes(saved + b' ')
+            with self.subTest(name=name), patch.object(hil, 'restore_board') as restore:
+                with self.assertRaisesRegex(ValueError, 'app or memory map'):
+                    hil.recover(args)
+                restore.assert_not_called()
+                self.assertTrue(guard.is_file())
+            path.write_bytes(saved)
+
+    def test_h723_recover_gives_the_writer_the_recorded_digest(self):
+        # The writer's own check must hold also if the check of the artifacts did not.
+        args, directory, _, guard = self.h723_recovery_run()
+        recorded = hil.read_json(guard)['normal_bin_sha']
+        with (directory / 'normal.bin').open('ab') as image:
+            image.write(b' ')
+        with patch.object(boards.WeActH723, 'check_artifacts'), patch.object(hil, 'restore_board') as restore, \
+                redirect_stdout(io.StringIO()):
+            hil.recover(args)
+        writer = restore.call_args.args[1].flash
+        self.assertEqual((writer.image_sha, writer.dfu.image_sha), (recorded, recorded))
+
+    def test_h723_recover_resets_a_held_board_only_after_a_change(self):
+        args, _, _, guard = self.h723_recovery_run()
+        record = hil.read_json(guard)
+        for mutated in (True, False):
+            write_json(guard, dict(record, mutated=mutated))
+            with self.subTest(mutated=mutated), patch.object(hil, 'restore_board') as restore, \
+                    patch.object(boards, 'h723_reach_dfu', return_value=False) as reach_dfu, \
+                    redirect_stdout(io.StringIO()):
+                hil.recover(args)
+                self.assertEqual(reach_dfu.called, mutated)
+                self.assertIs(restore.call_args.args[1].flash.allow_existing_dfu, mutated)
+
     def test_restore_fails_closed_on_wrong_board(self):
         device = Mock()
         device.connect.return_value = {'device_id': 'wrong', 'firmware_version': '0.3.2'}
@@ -968,6 +1005,40 @@ class HilTest(unittest.TestCase):
                     run.restore()
                 self.assertEqual(reach_dfu.called, recovery_verdict == 'pass')
                 self.assertFalse(run.guard.exists())
+
+    def test_h723_restore_resets_only_a_changed_board_of_a_recovery_run_with_the_fixture(self):
+        for suite, mutated, fixture_lock, reset in (
+                ('recovery', True, Mock(), True), ('nightly-recovery', True, Mock(), True),
+                ('recovery', True, None, False), ('nightly', True, Mock(), False),
+                ('recovery', False, Mock(), False)):
+            with self.subTest(suite=suite, mutated=mutated, fixture_lock=bool(fixture_lock)):
+                self.args.suite = suite
+                run, report = self.restore_run(mutated)
+                writer = Mock(allow_existing_dfu=None)
+                run.kind, run.fixture_lock, run.inventory = 'h723', fixture_lock, Mock()
+                run.flash = hil.GuardedFlash(writer, run.guard, run.recovery)
+                report['tests'] = [{'id': RECOVERY_CASE + 'test_h723_fixture_qual', 'verdict': 'pass'}]
+                with patch.object(hil, 'restore_board'), \
+                        patch.object(boards, 'h723_reach_dfu', return_value=False) as reach_dfu:
+                    run.restore()
+                self.assertEqual(reach_dfu.called, reset)
+                # The writer inside the guard takes a board that is already in ROM DFU only after a change.
+                self.assertIs(writer.allow_existing_dfu, mutated)
+
+    def test_h723_recovery_images_are_built_only_for_a_pending_recovery_case(self):
+        image = self.run / 'built.bin'
+        image.write_bytes(h723_image.description(bytes.fromhex('cd' * 32)) + b'app')
+        for verdict, modes in (('pending', ['normal', 'variant', 'fault', 'hang']), ('deferred', ['normal'])):
+            run = hil.Run(self.args, self.run, {'errors': []})
+            run.kind, run.inventory, run.device, run.lock = 'h723', Mock(), Mock(), Mock()
+            rows = [dict(id='test_h723.py::test_h723_cdc', image='normal', verdict='pending'),
+                    dict(id=RECOVERY_CASE + 'test_h723_fixture_qual', image='normal', verdict=verdict)]
+            with self.subTest(verdict=verdict), patch.object(bench_fw, 'find_stm32_programmer'), \
+                    patch.object(bench_fw, 'build_h723_app', return_value=Mock(path=image)) as build, redirect_stdout(io.StringIO()):
+                flash, artifacts = run.prepare_flash(None, rows)
+                self.assertEqual([call.args[1] if len(call.args) > 1 else 'normal' for call in build.call_args_list],
+                                 modes)
+                self.assertEqual(flash.image_sha, artifacts['normal_bin_sha'])
 
     def test_unchanged_board_clears_the_record_when_the_restore_write_cannot_start(self):
         run, report = self.restore_run(mutated=False)

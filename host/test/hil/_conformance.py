@@ -6,7 +6,6 @@ import struct
 from typing import Iterable, Iterator
 
 from bench import preflight, preserve_layout
-from bench.boards import Esp32S3
 from bench.layout import layout_keys
 
 BUILTIN_TYPES = frozenset({0, 5})  # system (0x00), loop (0x05)
@@ -104,7 +103,6 @@ EXPECTED_UNREGISTERED: dict[str, frozenset[str]] = {
     'h723': frozenset({'bus.sim'}),
 }
 
-CONFORMANCE_ELIGIBLE_GPIOS = Esp32S3.pools['gpio']
 VDEV_SYNTHETIC_GPIOS = (1, 2, 4, 5, 6, 7, 8, 9)
 REQUIRED_GPIO_OVERRIDES = {'bus.spi': 3, 'bus.i2c': 2, 'link.aux': 0}
 # Units are explicit (multi_controller/D-87): the staged configuration names each one. The

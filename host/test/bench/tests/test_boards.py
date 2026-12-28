@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 from bench import load_inventory
 from bench.boards import ADAPTERS, CAPABILITIES, Board, adapter, exclusion
 from bench.cli import CdcDevice, Device
+from bench.fixture import Capability
 from bench.ledger import Ledger
 from bench.lock import board_lock_path, recovery_path
 from bench.safety import check_identity
@@ -31,6 +32,29 @@ class BoardsTest(unittest.TestCase):
         self.assertEqual(set().union(*(board.capabilities for board in ADAPTERS.values())), set(CAPABILITIES))
         with self.assertRaisesRegex(ValueError, "no main board adapter for 'f411'"):
             adapter('f411')
+
+    def test_the_values_that_guard_a_board(self):
+        names = ('checks_identity', 'checks_every_case', 'reboot_before_tests', 'drives_only_bare',
+                 'confirms_measured_cases', 'logical_slot', 'keeps_port', 'explicit_ota_images', 'recovery_cases',
+                 'conformance_target', 'lock_env')
+        for kind, identity, values in (
+                ('esp32s3', (1, 2, 1, 1, 'esp32s3'),
+                 (False, False, False, False, False, False, True, True, None, 'bench', 'DRIVELINK_BENCH_LOCK')),
+                ('h723', (3, 1, 4, 2, 'stm32h723'),
+                 (True, True, True, True, True, True, False, False, 'test_h723_recovery.py::', 'h723',
+                  'DRIVELINK_H723_BENCH_LOCK'))):
+            board, found = adapter(kind), adapter(kind).identity
+            with self.subTest(kind=kind):
+                self.assertEqual({name: getattr(board, name) for name in names}, dict(zip(names, values, strict=True)))
+                self.assertEqual((found.mcu, found.cores, found.board, found.transport, found.image), identity)
+        self.assertEqual(adapter('esp32s3').fixture_capabilities, Capability(0))
+        self.assertEqual(adapter('h723').fixture_capabilities, Capability.H723_RESET | Capability.H723_SIGNALS)
+        self.assertIn('CDC port unavailable', adapter('h723').missing_port_note)
+
+    def test_s3_pool_pins_avoid_the_pins_with_another_use(self):
+        taken = {0, 3, 45, 46, 8, 9, 38, 48, 19, 20, 43, 44, *range(26, 38)}
+        for name in ('mcpwm', 'ledc'):
+            self.assertFalse(taken & set(adapter('esp32s3').pools[name]))
 
     def test_the_device_follows_the_h723_port_and_keeps_the_s3_port(self):
         s3 = adapter('esp32s3').device('cli', load_inventory(EXAMPLE_TOML).main, 'COM99')

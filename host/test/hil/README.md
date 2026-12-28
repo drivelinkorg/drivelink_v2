@@ -87,12 +87,13 @@ lacks.
 | Table | Holds |
 |---|---|
 | `[cases]` | For each ID the number of cases on `vdev` and on each main |
-| `[gaps.<board>]` | Shared IDs the board does not run yet, with the phase that adds them. **A gap also keeps the cases from being selected there** |
+| `[gaps.<board>]` | Shared IDs the board does not run yet, with the phase that adds them. **A gap also keeps the cases from being selected there**, so every ID of such a case needs one |
 | `[retired]` | IDs, or single targets (`"ID@target"`), that are gone, each with its reason |
 
 - **New or moved cases:** run `python tools/hil.py ledger --write` and commit the
   counts. It refuses while an ID or a target is lost without a line in `[retired]`. A
   lower count shows in the diff only: say why in the PR.
+- **A skipped case** (`@pytest.mark.skip`) proves nothing and doesn't count.
 - **A board gets a shared case:** delete its gap, then write the counts.
 - `tests/test_markers_unit.py` compares the ledger with the collected cases. With a made-up
   third main it checks that every shared case reaches a new board, and it refuses the name of a

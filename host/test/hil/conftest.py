@@ -312,7 +312,8 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
             raise pytest.UsageError(f'{item.nodeid}: invalid @pytest.mark.hil pool={pool!r}; '
                                     'expected (number of pins, pool name)')
         metadata = dict(nodeid=item.nodeid, needs=needs, capabilities=capabilities, image=image, drives=drives,
-                        checklist=checklist, targets=targets, pool=pool)
+                        checklist=checklist, targets=targets, pool=pool,
+                        skipped=item.get_closest_marker('skip') is not None)
         metadata['boards'] = tuple(kind for kind, board in ADAPTERS.items()
                                    if 'bench' in targets and exclusion(board, metadata, ledger) is None)
         for kind in metadata['boards']:

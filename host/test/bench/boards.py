@@ -130,8 +130,11 @@ class Board:
     def read_image(self, path):
         raise NotImplementedError
 
-    def flash(self, board, device, port, directory, logfile, lock):
-        """The writer: `write(slot, image)` returns the slot the board runs then, or None for the same one."""
+    def flash(self, board, device, port, directory, artifacts, logfile, lock):
+        """The writer: `write(slot, image)` returns the slot the board runs then, or None for the same one.
+
+        `artifacts` holds the digests as built: those of `artifacts()` in a run, the record in a recovery.
+        """
         raise NotImplementedError
 
     def reach_for_restore(self, flash, inventory, lock, logfile, *, mutated, reset):
@@ -191,7 +194,7 @@ class Esp32S3(Board):
 
         return bench_fw.app_image(path)
 
-    def flash(self, board, device, port, directory, logfile, lock):
+    def flash(self, board, device, port, directory, artifacts, logfile, lock):
         import bench_fw
 
         return bench_fw.SlotFlash(port, board.device_id, directory / 'partition-table.bin', logfile, lock=lock)
@@ -251,14 +254,14 @@ class WeActH723(Board):
 
         return bench_fw.h723_app_image(path)
 
-    def flash(self, board, device, port, directory, logfile, lock):
+    def flash(self, board, device, port, directory, artifacts, logfile, lock):
         """OTA when the running app takes it, else reboot-to-loader and DFU (multi_controller/D-146)."""
         import bench_fw
         import h723_ota
 
         from .evidence import read_json
 
-        mmap, image_sha = read_json(directory / 'memory_map.json'), file_sha(directory / 'normal.bin')
+        mmap, image_sha = read_json(directory / 'memory_map.json'), artifacts['normal_bin_sha']
         dfu = bench_fw.H723Flash(board, device, logfile, lock, mmap, image_sha)
         return h723_ota.H723OtaFlash(dfu, board, device, logfile, lock, mmap, image_sha)
 

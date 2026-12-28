@@ -20,12 +20,13 @@ A = "T8, until then B"
 '''
 
 
-def case(name, checklist, boards=(), targets=('bench',)):
-    return dict(nodeid=f'test_x.py::{name}', checklist=checklist, boards=boards, targets=targets)
+def case(name, checklist, boards=(), targets=('bench',), capabilities=(), **more):
+    return dict(nodeid=f'test_x.py::{name}', checklist=checklist, boards=boards, targets=targets,
+                capabilities=capabilities, **more)
 
 
 CASES = [case('a1', ('A',), ('esp32s3',), ('vdev', 'bench')), case('a2', ('A',), ('esp32s3',)),
-         case('b', ('B',), ('h723',))]
+         case('b', ('B',), ('h723',), capabilities=('loader',))]
 
 
 class LedgerTest(unittest.TestCase):
@@ -82,6 +83,26 @@ class LedgerTest(unittest.TestCase):
         self.assertIn('[gaps.f411] names C, which no case proves', found)
         with self.assertRaisesRegex(ValueError, 'unknown table'):
             load_ledger(self.ledger(TEXT + '[gap]\n'))
+
+    def test_every_id_a_gap_leaves_out_needs_its_own_gap(self):
+        both = case('both', ('A', 'C'), ('esp32s3',))
+        message = 'test_x.py::both does not run on h723, but C has no line in [gaps.h723]'
+        self.assertIn(message, self.problems([*CASES, both]))
+        gapped = TEXT.replace('[retired]', 'C = "T8"\n\n[retired]')
+        self.assertNotIn(message, self.problems([*CASES, both], gapped))
+        # Another case proves C there.
+        self.assertNotIn(message, self.problems([*CASES, both, case('c', ('C',), ('h723',))]))
+        # A shared case that a board leaves out without any gap, for example for its image.
+        self.assertIn('test_x.py::c does not run on h723, but C has no line in [gaps.h723]',
+                      self.problems([*CASES, case('c', ('C',), ('esp32s3',))]))
+        # A capability that the board lacks needs none.
+        self.assertFalse([line for line in self.problems([*CASES, case('c', ('C',), ('esp32s3',),
+                                                                       capabilities=('two-cores',))])
+                          if 'does not run on' in line])
+
+    def test_a_skipped_case_proves_nothing(self):
+        self.assertIn('B is proved by no case and has no line in [retired]',
+                      self.problems([*CASES[:2], dict(CASES[2], skipped=True)]))
 
     def test_parity_lists_the_gaps_of_each_board(self):
         self.assertEqual(parity(load_ledger(self.ledger()), KINDS),

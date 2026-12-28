@@ -51,15 +51,21 @@ def test_a_new_main_gets_every_shared_case(cases):
         assert not [reason for reason in reasons if 'has no image' in reason]
 
 
+def board_names(source):
+    """The lines of `source` that name a board kind outside a comment."""
+    kinds = (tokenize.NAME, tokenize.STRING, getattr(tokenize, 'FSTRING_MIDDLE', None))
+    return [f'{token.start[0]}: {token.string}' for token in tokenize.generate_tokens(io.StringIO(source).readline)
+            if token.type in kinds and any(kind in token.string.lower() for kind in ADAPTERS)]
+
+
 def test_shared_case_files_name_no_board_kind():
+    assert board_names("a = 'h723'\nb = f'esp32s3 {a}'\nh723_c = 1  # h723\n") == [
+        "1: 'h723'", board_names("\nb = f'esp32s3 {a}'\n")[0], '3: h723_c']
     named = []
     for path in sorted(HIL_DIR.glob('test_*.py')):
         if path.name in BOARD_FILES:
             continue
-        for token in tokenize.generate_tokens(io.StringIO(path.read_text(encoding='utf-8')).readline):
-            if token.type in (tokenize.NAME, tokenize.STRING) and any(
-                    kind in token.string.lower() for kind in ADAPTERS):
-                named.append(f'{path.name}:{token.start[0]}: {token.string}')
+        named += [f'{path.name}:{line}' for line in board_names(path.read_text(encoding='utf-8'))]
     assert not named, named
 
 
