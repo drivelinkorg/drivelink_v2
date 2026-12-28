@@ -44,6 +44,9 @@ Hard rules). The code and the
   harness, each rewiring and each reset line toggled outside an approved run.
   Flashing and unwired runs need no question. Never write option bytes
   ([approvals](../../../docs/bench.md#approvals)).
+- `python tools/hil.py list` shows the groups and cases of a runner step, and which are wired. Pass
+  `--confirm-pins` only after the user's yes. You can't start attended cases: give the user the
+  command with `--attended` for a terminal of their own.
 - Keep each run's evidence under the bench state folder and note its path.
 - A step that fails: find the cause before rerunning. A fix goes in a
   commit on the branch (`<id>: <what the bench found>`), with its tests, and

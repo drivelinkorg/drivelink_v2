@@ -139,8 +139,8 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
   - T4: `Client` in `smoke_core_firmware.py` keeps one serial handle. On the H723 the port
     vanishes at each reboot, so it must open the port again (D-66). `open_cdc` in
     `smoke_h723_cdc.py` opens it without DTR.
-  - T4: `hil.py affected --board h723` doesn't match `coverage.toml` or a shared case file such as
-    `test_core.py` before T10. Name the H723 suite in the PR when a gap goes.
+  - T4: `hil.py list h723 --changed` doesn't match `coverage.toml` or a shared case file such as
+    `test_core.py` before T10. Name the H723 group in the PR when a gap goes.
 
 ## T6 — Names, list and events
 
@@ -178,6 +178,11 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
   a single case, a group and a stopped run on one board, and the 5 minute question.
 - **Bench:** one main, nothing wired. **User:** accept the extension once and try it.
 - **Coverage:** a test compares the tree with `list --json`.
+- **Notes from earlier phases:**
+  - T6: the event format, the answers and the stop are in `host/test/hil/README.md`. A recorded stream
+    of a whole run with both kinds of question is `tools/tests/hil/events.jsonl`; a test keeps it current.
+  - T6: start a run with `--events --client vscode`. With another name, `--attended` is refused.
+  - T6: `list --json` and the stream each have a version number. The IDs in both are what `--ids` takes.
 
 ## T8 — Shared cases on both mains, and depth
 
@@ -204,8 +209,8 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
     placement. The H723's twin is `HIL-H723-STACK`.
   - T4: `test_h723.py` and `test_h723_pins.py` leave `BOARD_FILES` in `test_markers_unit.py` once
     their cases have merged.
-  - T4: `hil.py affected --board h723` doesn't match `coverage.toml` or a shared case file before
-    T10. Name the H723 suite in the PR when a gap goes.
+  - T4: `hil.py list h723 --changed` doesn't match `coverage.toml` or a shared case file before
+    T10. Name the H723 group in the PR when a gap goes.
   - T4: the limits of design §3 (stack floor, tolerances, timer width) aren't in the adapters yet.
     They move there with the shared case that needs them.
 
@@ -225,6 +230,9 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
   one confirmation.
 - **Bench:** H723 on the fixture, as wired today. **User:** confirm once.
 - **Coverage:** no case changes.
+- **Notes from earlier phases:** T6: `--confirm-pins` guards every wired case on both mains, in the runner
+  (`WIRED_REASON` in `tools/hilrun/selection.py`) and in direct pytest (`conftest.py`). The report holds it
+  as `run.confirm_pins`.
 
 ## T9b — Pairs in the runner
 
@@ -252,8 +260,10 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
   `host/cli/`, `host/libdrivelink/` or `tools/hil.py` selects cases on every board.
 - **Bench:** none.
 - **Coverage:** a test fails when a case is reachable by no path.
-- **Notes from earlier phases:** `hil.py reruns` (T2) reads the `report.json` of the kept
-  runs. Deleting a run folder takes its runs out of the counts.
+- **Notes from earlier phases:**
+  - `hil.py reruns` (T2), and since T6 `list` and `--failed`, read the `report.json` of the kept runs.
+    Deleting a run folder takes its runs out of the counts, the usual times and the last passes.
+  - T6: the rules are in `tools/hilrun/changed.py`, one table for each main, with the same cases as before.
 
 ## T11 — Bench actions and the other aux cases
 

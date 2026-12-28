@@ -11,7 +11,7 @@ shared clock and `rtos_util`'s mutexes and queues alone.
 
 ## Run
 
-- `python tools/hil.py run --suite nightly --only test_uart_comm`
+- `python tools/hil.py run s3 link --only test_uart_comm`
 
 ## Pass
 
