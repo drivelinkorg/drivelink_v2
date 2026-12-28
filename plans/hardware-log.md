@@ -4,6 +4,9 @@ One row per hardware run, newest first, kept short: the date, the step, what ran
 
 | Date | Step | What was run | Result |
 |---|---|---|---|
+| 2026-12-28 | HIL bare-bench | 20261228-091121-412344d, 412344d, 1cdbd446ff38 on COM3, normal c300d00c099604cd, bench 4523023066e0c9c6 | pass (2 pass). Minimum free stack 1192 B. Normal image and layout restored. X9b S3 stack marks (closes s3-fixture-suite) Evidence: C:/hil/state/20261228-091121-412344d/report.json |
+| 2026-12-28 | HIL fixture | 20261228-090642-412344d, 412344d, 1cdbd446ff38 on COM3, normal c300d00c099604cd, bench 4523023066e0c9c6 | pass (9 pass). Normal image and layout restored. X9b B1 (S3, H723 harness wired) Evidence: C:/hil/state/20261228-090642-412344d/report.json |
+| 2026-12-27 | HIL fixture | 20261227-082418-412344d, 412344d, 13003b000251353036343835 on COM10, normal aed5dcae0c12af26 | pass (9 pass). Normal image and layout restored. X9b B2 (H723) Evidence: C:/hil/state/20261227-082418-412344d/report.json |
 | 2026-12-26 | HIL nightly-recovery | 20261226-191636-0b4179a, 0b4179a, 13003b000251353036343835 on COM10, normal b5ff6e28a7001a3d | pass (27 pass). Minimum free stack 1872 B. Normal image and layout restored. X8 B2 (H723) Evidence: C:/hil/state/20261226-191636-0b4179a/report.json |
 | 2026-12-26 | HIL fixture | 20261226-184657-0b4179a, 0b4179a, 1cdbd446ff38 on COM3, normal 69db723d3a96bcde, bench d8388c1dadf3e348 | pass (9 pass). Normal image and layout restored. X8 B1 (S3) Evidence: C:/hil/state/20261226-184657-0b4179a/report.json |
 | 2026-12-27 | X8 B0 Pico fixture | Pico 2 4bda4c051b115dbb on COM11 (0b4179a): bench_fw.py fixture flash, HELLO v4, SELF_QUAL | pass (0.3.2+g0b4179a, proto v4, 23 ch, handoff/clk/4 PWM/2 quad pass, 0 underruns). Evidence: C:/hil/state/x8-bench-20261227/b0-pico-flash.log, b0-pico-qual.json |
