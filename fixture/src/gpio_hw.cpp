@@ -1,5 +1,7 @@
 #include "gpio_hw.hpp"
 
+#include "board_pins.hpp"
+
 #include "hardware/gpio.h"
 #include "pico/time.h"
 
@@ -37,6 +39,9 @@ void gpioInitSafe()
 {
     g_pin_guard.reset();
     releaseUserPins();
+    // No command reaches this one, but its pad starts with a pull-down, which would load the F411's NRST.
+    releasePinHiZ(pins::kF411Nrst);
+    gpio_set_input_enabled(pins::kF411Nrst, false); // as in reset_lines.cpp
 }
 
 void gpioReleaseAll()

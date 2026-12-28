@@ -348,10 +348,10 @@ class FixtureClientTest(unittest.TestCase):
                     client.gpio_config(ro_pin, GpioMode.OUTPUT)
                 self.assertEqual(ctx.exception.status, Status.ERR_BAD_ARG)
 
-            cfg = client.gpio_config(28, GpioMode.OUTPUT, initial_level=1)
+            cfg = client.gpio_config(14, GpioMode.OUTPUT, initial_level=1)
             self.assertEqual(cfg.level, 1)
             self.assertEqual(client.gpio_read(0x40).levels_mask, 0x40)
-            self.assertEqual(client.gpio_write(28, 0).level, 0)
+            self.assertEqual(client.gpio_write(14, 0).level, 0)
 
             gl = client.quad_glitch(0x01, 400, 5000, 12, target_id=2)
             self.assertEqual(gl.emitted, 12)
