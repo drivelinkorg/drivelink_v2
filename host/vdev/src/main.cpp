@@ -35,7 +35,6 @@
 #include <asio.hpp>
 #include <cmath>
 #include <cstdlib>
-#include <cstring>
 #include <deque>
 #include <filesystem>
 #include <fstream>
@@ -529,7 +528,7 @@ struct Server
                 info.records_dropped = diag->dropped;
                 info.events_tx_dropped = diag->tx_dropped;
                 info.version = drivelink::vdev::version();
-                info.version_len = std::strlen(info.version);
+                info.version_len = std::string_view(info.version).size();
                 n = dp::encodeInfoBody(info, bytes.data(), bytes.size());
                 result = dp::ResultCode::Ok;
             }
