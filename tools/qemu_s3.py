@@ -51,8 +51,9 @@ BENCH_BUILD = s3_images.TARGET / 'build_bench'
 OUT = ROOT / 'build/qemu-s3'
 
 FLASH_BYTES = 4 << 20       # the flash size of every image (tools/s3_images.py)
-# How many tests run at once. Each QEMU keeps up to two CPUs busy, and a test on a machine without a free
-# one misses the firmware's 1 s command watchdog.
+# How many tests run at once. Each keeps almost one CPU busy, and on an overloaded machine a command comes later
+# than the firmware's 1 s command watchdog allows. More than two save nothing: on CI's machine `ota` takes 104 s,
+# the other three 38 s together.
 JOBS = 2
 BOOT_LIMIT_S = 60           # until the device answers; it takes about 2 s
 PROBE_LIMIT_S = 10          # for one question to it
@@ -135,14 +136,14 @@ class Test:
     script: str
     image: str          # the one in the flash at the start
     link: str           # 'tcp', or 'pty' for a script that opens a serial port
-    limit_s: int        # about four times what it takes on a CI machine
+    limit_s: int        # far above what it takes on CI's machine: 104 s for ota, 8, 24 and 7 s for the others
     arguments: object   # (the CLI, where the device answers, {name: Image}) -> the script's arguments
 
 
 TESTS = (
     Test('ota', 'host/test/ota_smoke.py', 'release', 'tcp', 480, lambda cli, device, images: [
         '--cli', cli, '--endpoint', device, '--baseline', images['release'].app, '--candidate', images['bench'].app]),
-    Test('hardware', 'host/test/hardware_smoke.py', 'release', 'tcp', 240, lambda cli, device, images: [
+    Test('hardware', 'host/test/hardware_smoke.py', 'release', 'tcp', 120, lambda cli, device, images: [
         '--cli', cli, '--port', device]),
     # Over TCP it doesn't judge the timing of the control loop, which QEMU can't show.
     Test('capture', 'host/test/capture_smoke.py', 'release', 'tcp', 120, lambda cli, device, images: [

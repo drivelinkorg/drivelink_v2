@@ -38,8 +38,9 @@ python3 tools/qemu_s3.py --cli host/superbuild/build/linux-no-gui/cli/drivelink-
 - **Each test** gets its own QEMU and its own copy of the 4 MB flash, built from the parts at the offsets that the
   build recorded. The safe-mode test opens a serial port and gets a pseudo terminal, the others TCP on
   `127.0.0.1`.
-- **Two run at a time** (`--jobs`). Each QEMU keeps up to two CPUs busy, and on an overloaded machine a command comes
-  later than the firmware's 1 s command watchdog allows.
+- **Two run at a time** (`--jobs`). `ota` takes longer than the other three together, so more save nothing. Each test
+  keeps almost one CPU busy, and on an overloaded machine a command comes later than the firmware's 1 s command
+  watchdog allows.
 
 ## Read a failure
 
