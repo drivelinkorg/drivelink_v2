@@ -13,7 +13,6 @@ python tools/dup.py gate                    # what CI runs: exit 1 on a new, gro
 python tools/dup.py nightly                 # adds near-miss copies; reports only
 python tools/dup.py deep                    # adds semantic copies, priority scores and the trend; reports only
 python tools/dup.py update                  # refresh the baseline after a known copy is edited, renamed or removed
-python tools/dup.py update --init           # record today's copies (only when there is no baseline)
 python tools/dup.py accept FILE:LINE --category CATEGORY --reason "why" [--measurement TEXT]
                                             [--issue URL --expires WHEN]
 python tools/dup.py issue LEVEL --current FILE [--run-url URL]
@@ -36,7 +35,7 @@ Each level writes under `build/dup/<level>/`:
 |---|---|
 | `dup-report.txt` | One line per copy group, grouped by component, cross-component groups first, with state and category: read this first |
 | `dup-report.json` | Every group: kind, tokens, places (file, lines, component), components, cross-component flag, state and category (near-miss and semantic groups add similarity and method), the stale baseline entries and the gate's counts; nightly and deep add the reported counts and expired entries, deep each group's co-change count (`cochanges`), priority `score` and `reasons`, and the trend |
-| `summary.md` | Per component: groups, duplicated lines, `existing` entries, and the change against the baseline; nightly and deep add near-miss and semantic groups per component, deep the highest priority groups and the trend (the CI job summary) |
+| `summary.md` | Per component: groups, duplicated lines, and the change against the baseline; nightly and deep add near-miss and semantic groups per component, deep the highest priority groups and the trend (the CI job summary) |
 | `jscpd-report.json`, `jscpd-report.sarif` | jscpd's own reports of the level's run; `dup.py` reads each copy's key from the SARIF |
 | `jscpd-gate.json`, `jscpd-gate.sarif` | Nightly and deep: jscpd's reports of the gate's settings, where the baseline state comes from (the near-miss run merges some exact and renamed copies into bigger similar ones) |
 | `html/index.html` | Nightly and deep: jscpd's HTML report |
@@ -127,8 +126,8 @@ groups:
       - firmware/components/mod_motor/src/quadrature.cpp
     keys:                          # SARIF partialFingerprints["jscpdCloneHash/v1"] of its pairs
       - "0f3a9c41d2b7e865"
-    category: existing
-    reason: ""
+    category: coincidental
+    reason: "Two pin tables of different drivers"
 ```
 
 Paths are repo-relative with forward slashes. Files and keys are sorted, and
@@ -144,7 +143,6 @@ When each category applies is in
 
 | Category | Needs |
 |---|---|
-| `existing` | Nothing: recorded by `update --init`, not yet reviewed. `accept` refuses it |
 | `per-mcu-hot-path` | `reason`, and `measurement`: the measured constraint, or the explicit reasoning |
 | `test-arrange` | `reason` |
 | `coincidental` | `reason` |
@@ -153,8 +151,9 @@ When each category applies is in
 | `disproportionate-cost` | `reason` |
 | `temporary` | `reason`, `issue` (the tracking issue URL) and `expires` (a date, `YYYY-MM-DD`, or an event) |
 
-The nightly and deep runs list `temporary` entries whose date has passed;
-the gate never fails on a date.
+An entry without a category, or with another one, is an error; one run names all of them. The
+nightly and deep runs list `temporary` entries whose date has passed; the gate
+never fails on a date.
 
 ## Near-miss and semantic copies
 

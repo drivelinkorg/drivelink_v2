@@ -63,6 +63,15 @@ class TempCase(unittest.TestCase):
         for p in parts:
             self.assertIn(p, str(cm.exception))
 
+    def check_cases(self, cases: list[tuple[str, str, str, str, str]]) -> None:
+        """Each case is a label, a file, one replacement in it, and the error it must give."""
+        for label, file, old, new, expected in cases:
+            with self.subTest(label):
+                shutil.rmtree(self.defs)
+                shutil.copytree(FIXTURES, self.defs)
+                self.mutate(file, old, new)
+                self.assertSpecError(file, expected)
+
 
 class GoldenOutput(TempCase):
     def setUp(self) -> None:
@@ -381,12 +390,7 @@ class RegistryErrors(TempCase):
             ("entry at a range's tail", "{name: fx_event,     value: 0xC0,", "{name: fx_event,     value: 0xBF,",
              "lies inside the range"),
         ]
-        for label, old, new, expected in cases:
-            with self.subTest(label):
-                shutil.rmtree(self.defs)
-                shutil.copytree(FIXTURES, self.defs)
-                self.mutate("registry.yaml", old, new)
-                self.assertSpecError("registry.yaml", expected)
+        self.check_cases([(label, "registry.yaml", old, new, expected) for label, old, new, expected in cases])
 
     def test_error_names_the_entry(self) -> None:
         self.mutate("registry.yaml", "name: fx_response", "name: fx_command")
@@ -452,14 +456,6 @@ class RetiredTypes(TempCase):
 
 class TypeErrors(TempCase):
     FULL = "fixture.full.yaml"
-
-    def check_cases(self, cases: list[tuple[str, str, str, str, str]]) -> None:
-        for label, file, old, new, expected in cases:
-            with self.subTest(label):
-                shutil.rmtree(self.defs)
-                shutil.copytree(FIXTURES, self.defs)
-                self.mutate(file, old, new)
-                self.assertSpecError(file, expected)
 
     def test_type_level(self) -> None:
         f = self.FULL
@@ -654,12 +650,7 @@ class GpioAndRefOrder(TempCase):
              "name: gain, type: u32, min: 0, max: 100, default: 1, flags: [reboot_required], frequency: true}",
              "'frequency' needs a motor_pwm or servo_pwm gpio param"),
         ]
-        for label, file, old, new, expected in cases:
-            with self.subTest(label):
-                shutil.rmtree(self.defs)
-                shutil.copytree(FIXTURES, self.defs)
-                self.mutate(file, old, new)
-                self.assertSpecError(file, expected)
+        self.check_cases(cases)
 
 
 class PinNeeds(TempCase):
@@ -849,12 +840,7 @@ class EmergencyStop(TempCase):
              "actuators are on the emergency-stop list implicitly"),
             ("not a bool", self.ESTOP, "emergency_stop: true", "emergency_stop: 1", "emergency_stop must be true or false"),
         ]
-        for label, file, old, new, expected in cases:
-            with self.subTest(label):
-                shutil.rmtree(self.defs)
-                shutil.copytree(FIXTURES, self.defs)
-                self.mutate(file, old, new)
-                self.assertSpecError(file, expected)
+        self.check_cases(cases)
 
     def test_rejected_on_the_loop_type(self) -> None:
         shutil.copy(gen.DEFAULT_DEFS / "loop.yaml", self.defs / "loop.yaml")

@@ -137,9 +137,7 @@ def isolated(cli, snapshot, recovery_file):
             print(saved.recovery_instruction(saved.RECOVERY_SCRIPT, cli, recovery_file), file=sys.stderr, flush=True)
             if failure is None:
                 raise
-            failure.add_note(f'Cleanup also failed: {cleanup}')
-            for note in getattr(cleanup, '__notes__', ()):
-                failure.add_note(note)
+            saved.note_cleanup(failure, cleanup)
         else:
             if failure is not None:
                 recovery_file.unlink()

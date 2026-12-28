@@ -209,75 +209,31 @@ def test_uses_bench(bench):
     assert 'should not run when lock is held' not in (result.stdout + result.stderr)
 
 
-def test_uart_comm_collects_all_22_tests_under_hil_app(tmp_path: Path) -> None:
+def _deferred(tmp_path: Path, inventory: str, module: str, *options: str) -> list[dict]:
+    """The cases `module` defers on the bench of `inventory` with the normal image."""
     inv_path = tmp_path / 'bench.local.toml'
-    inv_path.write_text(
-        EXAMPLE_TOML.read_text(encoding='utf-8').replace('usb_serial = "5A7B000001"', 'port = "COM99"'),
-        encoding='utf-8',
-    )
+    inv_path.write_text(inventory, encoding='utf-8')
     evidence = tmp_path / 'evidence'
     result = subprocess.run(
-        [
-            sys.executable,
-            '-m',
-            'pytest',
-            '-c',
-            str(HIL_DIR / 'pytest.ini'),
-            str(HIL_DIR / 'test_uart_comm.py'),
-            '--target',
-            'bench',
-            '--inventory',
-            str(inv_path),
-            '--image',
-            'normal',
-            '--evidence',
-            str(evidence),
-            '-rs',
-        ],
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
+        [sys.executable, '-m', 'pytest', '-c', str(HIL_DIR / 'pytest.ini'), str(HIL_DIR / module), '--target', 'bench',
+         *options, '--inventory', str(inv_path), '--image', 'normal', '--evidence', str(evidence), '-rs'],
+        capture_output=True, text=True, timeout=30)
     assert result.returncode in (0, 5), (result.stdout, result.stderr)
-    deferred_data = json.loads((evidence / 'deferred.json').read_text(encoding='utf-8'))
-    assert len(deferred_data['deferred']) == 22
-    assert all(entry['image'] == 'hil-app' for entry in deferred_data['deferred'])
+    return json.loads((evidence / 'deferred.json').read_text(encoding='utf-8'))['deferred']
+
+
+def test_uart_comm_collects_all_22_tests_under_hil_app(tmp_path: Path) -> None:
+    inventory = EXAMPLE_TOML.read_text(encoding='utf-8').replace('usb_serial = "5A7B000001"', 'port = "COM99"')
+    deferred = _deferred(tmp_path, inventory, 'test_uart_comm.py')
+    assert len(deferred) == 22
+    assert all(entry['image'] == 'hil-app' for entry in deferred)
 
 
 def test_h723_fixture_cases_defer_without_fixture_tag(tmp_path: Path) -> None:
-    inv_path = tmp_path / 'bench.local.toml'
-    raw = EXAMPLE_TOML.read_text(encoding='utf-8')
-    raw = raw.replace('usb_serial = "4BDA4C051B115DBB"', 'port = "COM98"')
-    inv_path.write_text(raw, encoding='utf-8')
-    evidence = tmp_path / 'evidence'
-    result = subprocess.run(
-        [
-            sys.executable,
-            '-m',
-            'pytest',
-            '-c',
-            str(HIL_DIR / 'pytest.ini'),
-            str(HIL_DIR / 'test_h723_fixture.py'),
-            '--target',
-            'bench',
-            '--board',
-            'h723',
-            '--inventory',
-            str(inv_path),
-            '--image',
-            'normal',
-            '--evidence',
-            str(evidence),
-            '-rs',
-        ],
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
-    assert result.returncode in (0, 5), (result.stdout, result.stderr)
-    deferred_data = json.loads((evidence / 'deferred.json').read_text(encoding='utf-8'))
-    assert len(deferred_data['deferred']) == 9
-    assert all('missing-tag: fixture' in entry['reasons'] for entry in deferred_data['deferred'])
+    inventory = EXAMPLE_TOML.read_text(encoding='utf-8').replace('usb_serial = "4BDA4C051B115DBB"', 'port = "COM98"')
+    deferred = _deferred(tmp_path, inventory, 'test_h723_fixture.py', '--board', 'h723')
+    assert len(deferred) == 9
+    assert all('missing-tag: fixture' in entry['reasons'] for entry in deferred)
 
 
 def test_the_h723_device_carries_the_inventory_of_the_run_into_the_recovery_hint() -> None:

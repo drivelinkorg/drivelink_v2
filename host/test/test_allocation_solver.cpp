@@ -58,6 +58,41 @@ AllocationInstance encoder(std::string label, AllocationField a, AllocationField
             hw::kNoParamId, 0};
 }
 
+// Why the solver proves `domain` infeasible within `work`.
+AllocationDiagnostic infeasible(AllocationDomain &domain, size_t work = kDefaultAllocationWorkLimit)
+{
+    AllocationBudget budget{work};
+    const auto result = solveAllocationDomain(domain, budget);
+    REQUIRE(result.status == AllocationStatus::Infeasible);
+    REQUIRE(result.diagnostic.has_value());
+    return *result.diagnostic;
+}
+
+// `count` servos with every field automatic, the first at 50 Hz and each next one `step_hz` faster.
+AllocationDomain autoServos(const hw::Board &board, int count, int step_hz = 0)
+{
+    AllocationDomain domain{board, {}, {}, {}};
+    for (int i = 0; i < count; ++i)
+    {
+        const auto name = "s" + std::to_string(i);
+        domain.instances.push_back(servo(name, automatic(name + ".pin"), automatic(name + ".unit"),
+                                         automatic(name + ".timer"), static_cast<uint32_t>(50 + i * step_hz)));
+    }
+    return domain;
+}
+
+AllocationDomain autoEncoders(const hw::Board &board, int count)
+{
+    AllocationDomain domain{board, {}, {}, {}};
+    for (int i = 0; i < count; ++i)
+    {
+        const auto name = "enc" + std::to_string(i);
+        domain.instances.push_back(
+            encoder(name, automatic(name + ".a"), automatic(name + ".b"), automatic(name + ".unit")));
+    }
+    return domain;
+}
+
 void verifyLayoutWithChecker(const AllocationDomain &domain)
 {
     std::array<std::array<hw::PinClaimRequest, hw::kMaxPinsPerInstance>, hw::kMaxInstances> claim_bufs{};
@@ -312,14 +347,11 @@ TEST_CASE("allocation matches an independent exhaustive oracle and distinguishes
     auto impossible = original;
     impossible.instances[0].fields.at(1) = fixed(2, "a.pin");
     impossible.instances[1].fields.at(1) = fixed(2, "b.pin");
-    AllocationBudget proof{limit};
-    const auto failed = solveAllocationDomain(impossible, proof);
-    REQUIRE(failed.status == AllocationStatus::Infeasible);
-    REQUIRE(failed.diagnostic.has_value());
-    CHECK(failed.diagnostic->severity == AllocationDiagnosticSeverity::Error);
-    CHECK(failed.diagnostic->resource.conflict == hw::ConflictKind::PinConflict);
-    CHECK(failed.diagnostic->path == "b.pin");
-    CHECK(failed.diagnostic->competing_path == "a.pin");
+    const auto diagnostic = infeasible(impossible, limit);
+    CHECK(diagnostic.severity == AllocationDiagnosticSeverity::Error);
+    CHECK(diagnostic.resource.conflict == hw::ConflictKind::PinConflict);
+    CHECK(diagnostic.path == "b.pin");
+    CHECK(diagnostic.competing_path == "a.pin");
     CHECK(impossible.instances[0].fields.at(2).value == hw::kNoPin);
     CHECK(impossible.instances[1].fields.at(2).value == hw::kNoPin);
 }
@@ -457,74 +489,38 @@ TEST_CASE("allocation proves infeasibility immediately on over-subscribed pools"
 {
     SUBCASE("9 servos on S3 exceed 8 LEDC channels")
     {
-        AllocationDomain domain{hw::kBoardEsp32s3Devkit, {}, {}, {}};
-        for (int i = 0; i < 9; ++i)
-        {
-            const auto name = "s" + std::to_string(i);
-            domain.instances.push_back(servo(name, automatic(name + ".pin"), automatic(name + ".unit"),
-                                             automatic(name + ".timer"), 50));
-        }
-        AllocationBudget budget{kDefaultAllocationWorkLimit};
-        const auto res = solveAllocationDomain(domain, budget);
-        REQUIRE(res.status == AllocationStatus::Infeasible);
-        REQUIRE(res.diagnostic.has_value());
-        CHECK(res.diagnostic->resource.conflict == hw::ConflictKind::PoolExhausted);
-        CHECK(res.diagnostic->message.find("LEDC") != std::string::npos);
+        auto domain = autoServos(hw::kBoardEsp32s3Devkit, 9);
+        const auto diagnostic = infeasible(domain);
+        CHECK(diagnostic.resource.conflict == hw::ConflictKind::PoolExhausted);
+        CHECK(diagnostic.message.find("LEDC") != std::string::npos);
         CHECK(domain.instances[0].fields.at(1).value == hw::kNoPin);
     }
 
     SUBCASE("5 servos at 5 frequencies on S3 exceed 4 LEDC timers")
     {
-        AllocationDomain domain{hw::kBoardEsp32s3Devkit, {}, {}, {}};
-        for (int i = 0; i < 5; ++i)
-        {
-            const auto name = "s" + std::to_string(i);
-            domain.instances.push_back(servo(name, automatic(name + ".pin"), automatic(name + ".unit"),
-                                             automatic(name + ".timer"), static_cast<uint32_t>(50 + i * 10)));
-        }
-        AllocationBudget budget{kDefaultAllocationWorkLimit};
-        const auto res = solveAllocationDomain(domain, budget);
-        REQUIRE(res.status == AllocationStatus::Infeasible);
-        REQUIRE(res.diagnostic.has_value());
-        CHECK(res.diagnostic->resource.conflict == hw::ConflictKind::FrequencyConflict);
-        CHECK(res.diagnostic->message.find("LEDC") != std::string::npos);
+        auto domain = autoServos(hw::kBoardEsp32s3Devkit, 5, 10);
+        const auto diagnostic = infeasible(domain);
+        CHECK(diagnostic.resource.conflict == hw::ConflictKind::FrequencyConflict);
+        CHECK(diagnostic.message.find("LEDC") != std::string::npos);
     }
 
     SUBCASE("5 encoders on S3 exceed 4 PCNT units without blaming encoder pairs")
     {
-        AllocationDomain domain{hw::kBoardEsp32s3Devkit, {}, {}, {}};
-        for (int i = 0; i < 5; ++i)
-        {
-            const auto name = "enc" + std::to_string(i);
-            domain.instances.push_back(encoder(name, automatic(name + ".a"), automatic(name + ".b"),
-                                               automatic(name + ".unit")));
-        }
-        AllocationBudget budget{kDefaultAllocationWorkLimit};
-        const auto res = solveAllocationDomain(domain, budget);
-        REQUIRE(res.status == AllocationStatus::Infeasible);
-        REQUIRE(res.diagnostic.has_value());
-        CHECK(res.diagnostic->resource.conflict == hw::ConflictKind::PoolExhausted);
-        CHECK(res.diagnostic->competing_path.empty());
-        CHECK(res.diagnostic->message.find("PCNT") != std::string::npos);
+        auto domain = autoEncoders(hw::kBoardEsp32s3Devkit, 5);
+        const auto diagnostic = infeasible(domain);
+        CHECK(diagnostic.resource.conflict == hw::ConflictKind::PoolExhausted);
+        CHECK(diagnostic.competing_path.empty());
+        CHECK(diagnostic.message.find("PCNT") != std::string::npos);
     }
 
     SUBCASE("6 and 8 encoders on WeAct exceed 5 usable encoder timers")
     {
         for (const int count : {6, 8})
         {
-            AllocationDomain domain{hw::kBoardWeactMiniStm32h723, {}, {}, {}};
-            for (int i = 0; i < count; ++i)
-            {
-                const auto name = "enc" + std::to_string(i);
-                domain.instances.push_back(encoder(name, automatic(name + ".a"), automatic(name + ".b"),
-                                                   automatic(name + ".unit")));
-            }
-            AllocationBudget budget{kDefaultAllocationWorkLimit};
-            const auto res = solveAllocationDomain(domain, budget);
-            REQUIRE(res.status == AllocationStatus::Infeasible);
-            REQUIRE(res.diagnostic.has_value());
-            CHECK(res.diagnostic->resource.conflict == hw::ConflictKind::PoolExhausted);
-            CHECK(res.diagnostic->message.find("Timer") != std::string::npos);
+            auto domain = autoEncoders(hw::kBoardWeactMiniStm32h723, count);
+            const auto diagnostic = infeasible(domain);
+            CHECK(diagnostic.resource.conflict == hw::ConflictKind::PoolExhausted);
+            CHECK(diagnostic.message.find("Timer") != std::string::npos);
         }
     }
 
@@ -534,12 +530,9 @@ TEST_CASE("allocation proves infeasibility immediately on over-subscribed pools"
             spiBus("spi0", 4, automatic("spi0.unit")),
             spiBus("spi1", 4, automatic("spi1.unit")),
         }};
-        AllocationBudget budget{kDefaultAllocationWorkLimit};
-        const auto res = solveAllocationDomain(domain, budget);
-        REQUIRE(res.status == AllocationStatus::Infeasible);
-        REQUIRE(res.diagnostic.has_value());
-        CHECK(res.diagnostic->resource.conflict == hw::ConflictKind::CsLimit);
-        CHECK(res.diagnostic->message.find("SPI") != std::string::npos);
+        const auto diagnostic = infeasible(domain);
+        CHECK(diagnostic.resource.conflict == hw::ConflictKind::CsLimit);
+        CHECK(diagnostic.message.find("SPI") != std::string::npos);
     }
 }
 
@@ -551,13 +544,10 @@ TEST_CASE("allocation diagnostics blame exact conflicting unit, frequency, or ch
             encoder("enc0", fixed(4, "enc0.a"), fixed(5, "enc0.b"), fixed(0, "enc0.unit")),
             encoder("enc1", fixed(6, "enc1.a"), fixed(7, "enc1.b"), fixed(0, "enc1.unit")),
         }};
-        AllocationBudget budget{0};
-        const auto res = solveAllocationDomain(domain, budget);
-        REQUIRE(res.status == AllocationStatus::Infeasible);
-        REQUIRE(res.diagnostic.has_value());
-        CHECK(res.diagnostic->resource.conflict == hw::ConflictKind::UnitBusy);
-        CHECK(res.diagnostic->path == "enc1.unit");
-        CHECK(res.diagnostic->competing_path == "enc0.unit");
+        const auto diagnostic = infeasible(domain, 0);
+        CHECK(diagnostic.resource.conflict == hw::ConflictKind::UnitBusy);
+        CHECK(diagnostic.path == "enc1.unit");
+        CHECK(diagnostic.competing_path == "enc0.unit");
     }
 
     SUBCASE("fixed LEDC frequency conflict names timer fields")
@@ -566,13 +556,10 @@ TEST_CASE("allocation diagnostics blame exact conflicting unit, frequency, or ch
             servo("s0", fixed(4, "s0.pin"), fixed(0, "s0.unit"), fixed(0, "s0.timer"), 50),
             servo("s1", fixed(5, "s1.pin"), fixed(1, "s1.unit"), fixed(0, "s1.timer"), 100),
         }};
-        AllocationBudget budget{0};
-        const auto res = solveAllocationDomain(domain, budget);
-        REQUIRE(res.status == AllocationStatus::Infeasible);
-        REQUIRE(res.diagnostic.has_value());
-        CHECK(res.diagnostic->resource.conflict == hw::ConflictKind::FrequencyConflict);
-        CHECK(res.diagnostic->path == "s1.timer");
-        CHECK(res.diagnostic->competing_path == "s0.timer");
+        const auto diagnostic = infeasible(domain, 0);
+        CHECK(diagnostic.resource.conflict == hw::ConflictKind::FrequencyConflict);
+        CHECK(diagnostic.path == "s1.timer");
+        CHECK(diagnostic.competing_path == "s0.timer");
     }
 
     SUBCASE("fixed WeAct shared timer frequency conflict names unit fields")
@@ -581,13 +568,10 @@ TEST_CASE("allocation diagnostics blame exact conflicting unit, frequency, or ch
             servo("s0", fixed(hw::stm32Pin('A', 0), "s0.pin"), fixed(2, "s0.unit"), fixed(hw::kNoUnit, "s0.timer"), 50),
             servo("s1", fixed(hw::stm32Pin('A', 1), "s1.pin"), fixed(2, "s1.unit"), fixed(hw::kNoUnit, "s1.timer"), 100),
         }};
-        AllocationBudget budget{0};
-        const auto res = solveAllocationDomain(domain, budget);
-        REQUIRE(res.status == AllocationStatus::Infeasible);
-        REQUIRE(res.diagnostic.has_value());
-        CHECK(res.diagnostic->resource.conflict == hw::ConflictKind::FrequencyConflict);
-        CHECK(res.diagnostic->path == "s1.unit");
-        CHECK(res.diagnostic->competing_path == "s0.unit");
+        const auto diagnostic = infeasible(domain, 0);
+        CHECK(diagnostic.resource.conflict == hw::ConflictKind::FrequencyConflict);
+        CHECK(diagnostic.path == "s1.unit");
+        CHECK(diagnostic.competing_path == "s0.unit");
     }
 
     SUBCASE("WeAct channel conflict names the exact pin owning that channel")
@@ -604,13 +588,10 @@ TEST_CASE("allocation diagnostics blame exact conflicting unit, frequency, or ch
         });
         domain.instances.push_back(servo("s1", fixed(hw::stm32Pin('A', 5), "s1.pin"),
                                         fixed(2, "s1.unit"), fixed(hw::kNoUnit, "s1.timer"), 50));
-        AllocationBudget budget{0};
-        const auto res = solveAllocationDomain(domain, budget);
-        REQUIRE(res.status == AllocationStatus::Infeasible);
-        REQUIRE(res.diagnostic.has_value());
-        CHECK(res.diagnostic->resource.conflict == hw::ConflictKind::ChannelConflict);
-        CHECK(res.diagnostic->path == "s1.pin");
-        CHECK(res.diagnostic->competing_path == "pair0.ch1");
+        const auto diagnostic = infeasible(domain, 0);
+        CHECK(diagnostic.resource.conflict == hw::ConflictKind::ChannelConflict);
+        CHECK(diagnostic.path == "s1.pin");
+        CHECK(diagnostic.competing_path == "pair0.ch1");
     }
 
     SUBCASE("coupled infeasibility passing counting bounds does not fabricate a competing peer")
@@ -626,12 +607,9 @@ TEST_CASE("allocation diagnostics blame exact conflicting unit, frequency, or ch
         // Replace fixed s0/s1 units with auto restricted to TIM2 so counting passes (1 timer needed, 1 available).
         domain.instances[0].fields.at(2) = automatic("s0.unit", {}, 2, 2);
         domain.instances[1].fields.at(2) = automatic("s1.unit", {}, 2, 2);
-        AllocationBudget budget{10'000};
-        const auto res = solveAllocationDomain(domain, budget);
-        REQUIRE(res.status == AllocationStatus::Infeasible);
-        REQUIRE(res.diagnostic.has_value());
-        CHECK(res.diagnostic->severity == AllocationDiagnosticSeverity::Error);
-        CHECK(res.diagnostic->competing_path.empty());
+        const auto diagnostic = infeasible(domain, 10'000);
+        CHECK(diagnostic.severity == AllocationDiagnosticSeverity::Error);
+        CHECK(diagnostic.competing_path.empty());
         CHECK(domain.instances[0].fields.at(1).value == hw::kNoPin);
         CHECK(domain.instances[1].fields.at(1).value == hw::kNoPin);
     }

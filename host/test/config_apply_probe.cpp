@@ -325,14 +325,19 @@ void verifyFailedServo(Client &client)
 
     const auto servo = verify.non_running.front();
     const Ref speed{servo.type, servo.instance, defs::actuator_servo_pwm::kMaxSpeed};
+    const auto checkStoppedServo = [&](const ConfigApplyResult &result) {
+        checkRefused(result, ConfigApplyStage::Verify, "verification failed");
+        check(result.verification && result.verification->non_running.size() == 1 &&
+              result.verification->non_running.front().label == servo.label &&
+              result.rollback == ConfigRollbackState::Restored,
+              "the stopped instance fails verification and the apply rolls back");
+    };
     auto touched = overlay();
     touched.instances = std::map<std::string, InstanceConfig>{
         {servo.label, {"actuator.servo_pwm", "sensor", {{"max_speed", {10.0, {}}}}}}};
     const auto result = applyConfig(client, snapshot(client), touched, patch, {.no_save = true});
-    checkRefused(result, ConfigApplyStage::Verify, "verification failed");
-    check(result.verification && result.verification->non_running.size() == 1 &&
-          result.verification->non_running.front().label == servo.label &&
-          result.rollback == ConfigRollbackState::Restored && get(client, speed) == valueBits(0.0F),
+    checkStoppedServo(result);
+    check(get(client, speed) == valueBits(0.0F),
           "touching an offline instance fails verification and rolls back with no-save");
 
     auto was_running = snapshot(client);
@@ -340,10 +345,8 @@ void verifyFailedServo(Client &client)
     was_running.configured.at({servo.type, servo.instance}).instance.state = 0;
     const auto transition = applyConfig(client, was_running, overlay({{"watchdog_ms", {uint64_t{600}, {}}}}),
                                         patch, {.no_save = true});
-    checkRefused(transition, ConfigApplyStage::Verify, "verification failed");
-    check(transition.verification && transition.verification->non_running.size() == 1 &&
-          transition.verification->non_running.front().label == servo.label &&
-          transition.rollback == ConfigRollbackState::Restored && get(client, watchdog) == 500,
+    checkStoppedServo(transition);
+    check(get(client, watchdog) == 500,
           "verification reports an instance that stopped after the baseline");
 
     const auto saved = applyConfig(client, snapshot(client), touched, patch);

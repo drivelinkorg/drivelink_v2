@@ -151,9 +151,9 @@ keeps its own baseline instead.
     visible baseline change that review sees. There are no inline
     `jscpd:ignore` markers.
 - **First baseline**: X1a records today's copies with the category
-  `existing` ("not yet reviewed"). `accept` refuses `existing`, so only the
-  first baseline has it. A reduction phase either removes such a copy or
-  gives it a real category. The summary shows how many remain.
+  `existing` ("not yet reviewed"). A reduction phase either removes such a
+  copy or gives it a real category. X9b settles the last ones and removes
+  the category and the command that wrote it (D-69).
 - **CI**: the `dup` check is registered in `tools/validation/checks.py`
   with every scanned path, `tools/dup*` and the pin as inputs, so
   `--affected` selects it for any code change. Its own CI job installs the

@@ -138,15 +138,8 @@ class SyntheticXmlAndGenTest(unittest.TestCase):
             self.assertEqual(gen.run(defs, vdir, out, check=True), 1)
             self.assertEqual(gen.run(defs, vdir, out, check=False), 0)
 
-            # Orphan mcu_*.cpp fails --check and is removed on regenerate.
-            orphan = out / "hwcaps/mcus/mcu_orphan.cpp"
-            orphan.write_text("// orphan\n", encoding="utf-8")
-            self.assertEqual(gen.run(defs, vdir, out, check=True), 1)
-            self.assertEqual(gen.run(defs, vdir, out, check=False), 0)
-            self.assertFalse(orphan.exists())
-
-            # Orphan board sources and docs are owned too.
-            for rel in ("hwcaps/boards/board_orphan.cpp", "docs/boards/orphan.md"):
+            # An orphan MCU or board source, or board page, fails --check and is removed on regenerate.
+            for rel in ("hwcaps/mcus/mcu_orphan.cpp", "hwcaps/boards/board_orphan.cpp", "docs/boards/orphan.md"):
                 orphan = out / rel
                 orphan.parent.mkdir(parents=True, exist_ok=True)
                 orphan.write_text("// orphan\n", encoding="utf-8")

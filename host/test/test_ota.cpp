@@ -1,4 +1,5 @@
 #include "doctest.h"
+#include "peer.hpp"
 #include "test_options.hpp"
 #include "drivelink/client.hpp"
 #include "drivelink/ota.hpp"
@@ -22,29 +23,17 @@ static_assert(kOtaFixtureHwcapsHash==drivelink::hwcaps::kBoardEsp32s3DevkitHash,
 namespace {
 using namespace drivelink;
 namespace p=drivelink::protocol;
-using Socket=asio::ip::tcp::socket;
-Bytes readFrame(Socket &s) {
-    std::array<uint8_t,7> h{};asio::read(s,asio::buffer(h));
-    const size_t n=size_t(h[4])+(size_t(h[5])<<8);if (n>1024) { throw std::runtime_error("bad request"); }
-    Bytes b(n+2);asio::read(s,asio::buffer(b));b.resize(n);return b;
-}
-void send(Socket &s,const Bytes &payload) {
-    Bytes frame(p::frameSize(payload.size()));p::encodeFrame(frame.data(),frame.size(),p::defs::msg::kCoreResponse,payload.data(),payload.size());
-    asio::write(s,asio::buffer(frame));
-}
+using drivelink_test::readFrame;
+using drivelink_test::Socket;
+void send(Socket &s,const Bytes &payload) { drivelink_test::sendFrame(s,p::defs::msg::kCoreResponse,payload); }
 void answer(Socket &s,const Bytes &req,uint32_t offset) {
-    Bytes out{p::core_wire::kVersion,req[1],req[2],req[3],0,0};
-    for (unsigned i=0;i<4;++i) { out.push_back(static_cast<uint8_t>(offset>>(8*i))); }send(s,out);
+    Bytes body;for (unsigned i=0;i<4;++i) { body.push_back(static_cast<uint8_t>(offset>>(8*i))); }
+    drivelink_test::answer(s,req,body);
 }
-struct Device {
-    asio::io_context io;asio::ip::tcp::acceptor listener{io,{asio::ip::address_v4::loopback(),0}};
-    std::thread worker;
-    explicit Device(std::function<void(Socket &)> fn) : worker([this,fn] {
-        try { Socket socket(io);listener.accept(socket);socket.set_option(asio::ip::tcp::no_delay(true));fn(socket); }
-        catch (const asio::system_error &e) { CHECK((e.code()==asio::error::eof || e.code()==asio::error::connection_reset)); }
-    }) {}
-    ~Device() { worker.join(); }
-    std::string endpoint() const { return "tcp://127.0.0.1:"+std::to_string(listener.local_endpoint().port()); }
+// The script ends when the SDK closes the connection.
+struct Device : drivelink_test::Peer {
+    using drivelink_test::Peer::Peer;
+    ~Device() { joinClosed(); }
 };
 // A core whose replies `change` may alter; it returns false to drop one.
 using ChangeReply=std::function<bool(const Bytes &request,Bytes &reply)>;
@@ -56,11 +45,13 @@ void serveCommands(Socket &s,core::Core &core,const core::DeviceInfo &info,const
         if (change(req,reply)) { send(s,reply); }
     }
 }
-// The same on an ordinary core, after `prepare`.
+bool unchanged(const Bytes &,Bytes &) { return true; }
+// The same on an ordinary core, after `prepare`; `board` is the core's own when set.
 void serveCore(Socket &s,const ChangeReply &change,const std::function<void(core::Core &)> &prepare={},
-               const core::DeviceInfo &info={"native","native",1024,false,4}) {
-    core_os::KvStore store;core::Core core({});REQUIRE(core.init(mod_mock::kTypes).ok());
-    REQUIRE(core.boot(core::prepareBoot(store,drivelink::hwcaps::kBoardEsp32s3Devkit)).ok());
+               const core::DeviceInfo &info={"native","native",1024,false,4},const hwcaps::Board *board=nullptr) {
+    core_os::KvStore store;core::CoreConfig config;if (board) { config.board=board; }
+    core::Core core(config);REQUIRE(core.init(mod_mock::kTypes).ok());
+    REQUIRE(core.boot(core::prepareBoot(store,board?*board:hwcaps::kBoardEsp32s3Devkit)).ok());
     if (prepare) { prepare(core); }
     serveCommands(s,core,info,change);
 }
@@ -384,11 +375,7 @@ TEST_CASE("SDK aborts its upload when a FINISH without a usable reply was not ap
     CHECK(peer.aborts==1);CHECK(client.otaStatus().state==0);
 }
 TEST_CASE("SDK cancellation attempts ABORT and clears update state") {
-    Device device([](Socket &s) {
-        core_os::KvStore store;core::Core core({});REQUIRE(core.init(mod_mock::kTypes).ok());REQUIRE(core.boot(core::prepareBoot(store, drivelink::hwcaps::kBoardEsp32s3Devkit)).ok());
-        core::CommandService commands(core,{});std::array<uint8_t,1024> response{};
-        for (;;) { const auto req=readFrame(s);const auto n=commands.handle(req,response);send(s,Bytes(response.begin(),response.begin()+n)); }
-    });
+    Device device([](Socket &s) { serveCore(s,unchanged,{},{}); });
     Session session(device.endpoint(),testOptions());Client client(session);const auto image=otaFixture();
     CHECK_THROWS_AS(client.otaUpload(image,1,[](const OtaProgress &){return false;}),Error);
     CHECK(client.otaStatus().state==0);
@@ -486,11 +473,20 @@ TEST_CASE("OTA image check warns when the file's image name differs from the dev
     const auto warning=otaImageWarning(image,info);
     CHECK(warning.find("esp32s3-r2-xip")!=std::string::npos);CHECK(warning.find("esp32s3-r8-xip")!=std::string::npos);
 }
+namespace {
+// `image`, uploaded while slot 0 ran, now runs in slot 1 and awaits CONFIRM.
+struct TrialBoot { OtaCandidate candidate;DeviceInfo info;OtaStatus status; };
+TrialBoot trialBoot(const OtaImage &image) {
+    TrialBoot boot{{image.elf_sha256,0,image.platform},{},{}};
+    boot.info.build_id=image.buildId();boot.info.platform=image.platform;
+    boot.status.running_slot=1;boot.status.boot_slot=1;boot.status.pending_confirm=true;
+    boot.status.elf_sha256=image.elf_sha256;
+    return boot;
+}
+}
 TEST_CASE("OTA boot classification confirms only the uploaded build in the new slot") {
     const auto image=describeOtaImage(otaFixture(4096,5));
-    const OtaCandidate candidate{image.elf_sha256,0,image.platform};
-    DeviceInfo info;info.build_id=image.buildId();info.platform=image.platform;
-    OtaStatus s;s.running_slot=1;s.boot_slot=1;s.pending_confirm=true;s.elf_sha256=image.elf_sha256;
+    auto [candidate,info,s]=trialBoot(image);
     CHECK(classifyOtaBoot(candidate,info,s)==OtaBoot::Confirmable);
     auto invalidLayout=info;invalidLayout.flags=0x02;
     CHECK(classifyOtaBoot(candidate,invalidLayout,s)==OtaBoot::LayoutInvalid);
@@ -550,7 +546,7 @@ TEST_CASE("OTA update names the way back when the new image has another core ver
         ready.wait();
         try { serveCore(s,[](const Bytes &,Bytes &) { return true; }); }
         catch (const asio::system_error &) {} // the reboot closed the first session
-        Socket next(device->io);device->listener.accept(next);
+        Socket next(device->io);device->acceptor.accept(next);
         readFrame(next);send(next,{uint8_t(p::core_wire::kVersion+1),0,0xFF,0xFF,1,1});
         readFrame(next); // until the client closes
     });
@@ -656,13 +652,7 @@ TEST_CASE("OTA accepts an STM32H723 image by its descriptor and uploads it to an
     // A second descriptor in the scanned prefix makes the image ambiguous.
     auto twice=h723Fixture();std::copy_n(twice.begin()+716,p::kAppDescriptorBytes,twice.begin()+2048);
     CHECK_THROWS_AS(describeOtaImage(twice),Error);
-    Device device([](Socket &s) {
-        core_os::KvStore store;core::CoreConfig config;config.board=&hw::kBoardWeactMiniStm32h723;
-        core::Core core(config);REQUIRE(core.init(mod_mock::kTypes).ok());
-        REQUIRE(core.boot(core::prepareBoot(store,hw::kBoardWeactMiniStm32h723)).ok());
-        core::CommandService commands(core,{});std::array<uint8_t,1024> response{};
-        for (;;) { const auto req=readFrame(s);const auto n=commands.handle(req,response);send(s,Bytes(response.begin(),response.begin()+n)); }
-    });
+    Device device([](Socket &s) { serveCore(s,unchanged,{},{},&hw::kBoardWeactMiniStm32h723); });
     Session session(device.endpoint(),testOptions());Client client(session);client.info();
     // An ESP32-S3 build is refused before BEGIN; the H723 build uploads and finishes.
     CHECK_THROWS_AS(client.otaUpload(otaFixture()),Error);CHECK(client.otaStatus().state==0);
@@ -675,9 +665,7 @@ TEST_CASE("OTA boot classification follows the H723 logical slot flip") {
     // multi_controller/D-140: the loader flips the generation bit after an install, so the
     // running slot moves 0 to 1 like an ESP partition switch, and back on rollback.
     const auto image=describeOtaImage(h723Fixture(8192,21));
-    const OtaCandidate candidate{image.elf_sha256,0,image.platform};
-    DeviceInfo info;info.build_id=image.buildId();info.platform=image.platform;
-    OtaStatus trial;trial.running_slot=1;trial.boot_slot=1;trial.pending_confirm=true;trial.elf_sha256=image.elf_sha256;
+    auto [candidate,info,trial]=trialBoot(image);
     CHECK(classifyOtaBoot(candidate,info,trial)==OtaBoot::Confirmable);
     trial.pending_confirm=false;CHECK(classifyOtaBoot(candidate,info,trial)==OtaBoot::Confirmed);
     DeviceInfo old=info;old.build_id="0000000000000000";

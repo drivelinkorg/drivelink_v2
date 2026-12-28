@@ -10,8 +10,9 @@ import tempfile
 import unittest
 from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
 import bench_fw
+import h723_image
 from bin2uf2 import bin_to_uf2
 import s3_images
 from validation import config, plans, runner, toolchains
@@ -28,6 +29,23 @@ def temp_root(case):
     folder = tempfile.TemporaryDirectory()
     case.addCleanup(folder.cleanup)
     return Path(folder.name).resolve()
+
+
+def patch_bench_fw(case, **values):
+    """Set these bench_fw names for one test."""
+    for name, value in values.items():
+        patch = mock.patch.object(bench_fw, name, value)
+        patch.start()
+        case.addCleanup(patch.stop)
+
+
+@contextlib.contextmanager
+def lock_held_by_another(lock, path):
+    """The bench lock at `path` is held by a live hil.py run in another process."""
+    with lock.BenchLock(path, command='hil.py run', pid_alive=lambda _pid: True), \
+            mock.patch.object(lock, '_pid_alive', return_value=True), \
+            mock.patch.object(lock.os, 'getpid', return_value=-5):
+        yield
 
 
 def setUpModule():
@@ -49,10 +67,7 @@ class BenchTest(unittest.TestCase):
         self.enabled = False
         self.debug = False
         self.built_as = None  # an image whose settings the fake build writes instead of the requested one
-        for name, value in [('FIRMWARE', self.firmware), ('OUT', self.root / 'logs')]:
-            patch = mock.patch.object(bench_fw, name, value)
-            patch.start()
-            self.addCleanup(patch.stop)
+        patch_bench_fw(self, FIRMWARE=self.firmware, OUT=self.root / 'logs')
         self.lock_path = self.root / 'hil' / 'bench.lock'
         environ = mock.patch.dict('os.environ', {'DRIVELINK_BENCH_LOCK': str(self.lock_path)})
         environ.start()
@@ -176,10 +191,8 @@ class BenchTest(unittest.TestCase):
         self.assertEqual(seen[0].command, 'bench_fw.py normal --image r8-xip')
         self.assertFalse(self.lock_path.exists())
         self.calls.clear()
-        with self.lock.BenchLock(self.lock_path, command='hil.py run', pid_alive=lambda _pid: True):
-            with mock.patch.object(self.lock, '_pid_alive', return_value=True), \
-                    mock.patch.object(self.lock.os, 'getpid', return_value=-5):
-                self.assertEqual(self.run_main('normal'), 1)
+        with lock_held_by_another(self.lock, self.lock_path):
+            self.assertEqual(self.run_main('normal'), 1)
         self.assertEqual(self.calls, [])
 
     def test_pending_recovery_blocks_bench_but_not_the_normal_restore(self):
@@ -418,30 +431,15 @@ class H723BenchTest(unittest.TestCase):
     UID = bytes.fromhex('1f0041000851333037363634')
 
     def test_hil_h723_flash_rejects_changed_binary_and_targets_only_matching_app(self):
-        app = self.root / 'normal.bin'
-        identity = bytes.fromhex('ab' * 32)
-        description = bytearray(bench_fw.SIZE)
-        description[:8] = bench_fw.MAGIC
-        description[8:12] = bytes((bench_fw.FORMAT, bench_fw.STM32H723, 4, 0))
-        description[16:19] = b'0.3'
-        description[bench_fw.FIELDS] = identity[:8] + identity
-        blob = bytes(description) + bytes(range(256)) * 600  # over one 128 KiB sector
-        app.write_bytes(blob)
-        image = bench_fw.h723_app_image(app)
-        self.assertEqual(image.elf_sha, identity.hex())
-        uid = self.UID.hex()
-        board = mock.Mock(device_id=uid)
-        device = mock.Mock(cli_path='cli.exe', env={})
-        device.connect.return_value = dict(device_id=uid, firmware_version='0.3', mcu_kind=3, board_id=4)
-        device.return_value = {'arm_state': 0}
-        with self.lock.BenchLock(self.h723_lock) as lock:
-            flash = bench_fw.H723Flash(board, device, self.root / 'flash.log', lock,
-                                        bench_fw.h723_memory_map(self.h723), hashlib.sha256(blob).hexdigest())
+        image = self.h723_app()
+        app, blob = image.path, image.path.read_bytes()
+        self.assertEqual(image.elf_sha, 'cd' * 32)
+        board, device = self.answering_board()
+        with self.h723_flash(image, board, device) as flash:
             with mock.patch.object(bench_fw, 'h723_enter_dfu', return_value=('USB2', 'matched')) as dfu, \
                     mock.patch.object(runner, 'run_step', side_effect=self.keep_writes) as run:
-                board.protocol.resolve.return_value = 'COM10'
                 flash.write(0, image)
-                self.assertEqual(dfu.call_args.kwargs['expected_uid'], uid)
+                self.assertEqual(dfu.call_args.kwargs['expected_uid'], self.UID.hex())
                 command = run.call_args.args[1].argv
                 self.assertIn('sn=matched', command)
                 self.assertEqual(command[command.index('-e') + 1:command.index('-w')], ['[1', '7]'])
@@ -522,15 +520,28 @@ class H723BenchTest(unittest.TestCase):
                     self.assertEqual(len(parts), 1)
 
     def h723_app(self):
-        identity = bytes.fromhex('cd' * 32)
-        description = bytearray(bench_fw.SIZE)
-        description[:8] = bench_fw.MAGIC
-        description[8:12] = bytes((bench_fw.FORMAT, bench_fw.STM32H723, 4, 0))
-        description[16:19] = b'0.3'
-        description[bench_fw.FIELDS] = identity[:8] + identity
         app = self.root / 'normal.bin'
-        app.write_bytes(bytes(description) + bytes(range(256)) * 600)  # over one 128 KiB sector
+        # Over one 128 KiB sector.
+        app.write_bytes(h723_image.description(bytes.fromhex('cd' * 32)) + bytes(range(256)) * 600)
         return bench_fw.h723_app_image(app)
+
+    def answering_board(self):
+        """The board on COM10, disarmed, and the CLI that reaches it."""
+        uid = self.UID.hex()
+        board = mock.Mock(device_id=uid)
+        board.protocol.resolve.return_value = 'COM10'
+        device = mock.Mock(cli_path='cli.exe', env={})
+        device.connect.return_value = dict(device_id=uid, firmware_version='0.3', mcu_kind=3, board_id=4)
+        device.return_value = {'arm_state': 0}
+        return board, device
+
+    @contextlib.contextmanager
+    def h723_flash(self, image, board, device, mmap=None):
+        """The HIL runner's H723Flash for `image`, with the board's lock held."""
+        with self.lock.BenchLock(self.h723_lock) as lock:
+            yield bench_fw.H723Flash(board, device, self.root / 'flash.log', lock,
+                                     mmap or bench_fw.h723_memory_map(self.h723),
+                                     hashlib.sha256(image.path.read_bytes()).hexdigest())
 
     def test_hil_h723_flash_uses_existing_rom_dfu_only_after_a_recorded_write(self):
         image = self.h723_app()
@@ -542,10 +553,7 @@ class H723BenchTest(unittest.TestCase):
         board.protocol.resolve.side_effect = PortUnavailable('absent')
         device = mock.Mock(cli_path='cli.exe', env={})
         listing = self.dfu_listing(('USB1', 'FFFF00000000'), ('USB3', serial.lower()))
-        with self.lock.BenchLock(self.h723_lock) as lock:
-            flash = bench_fw.H723Flash(board, device, self.root / 'flash.log', lock,
-                                        bench_fw.h723_memory_map(self.h723),
-                                        hashlib.sha256(image.path.read_bytes()).hexdigest())
+        with self.h723_flash(image, board, device) as flash:
             with mock.patch.object(bench_fw, 'capture', return_value=listing) as listed, \
                     mock.patch.object(bench_fw, 'h723_enter_dfu') as dfu, \
                     mock.patch.object(runner, 'run_step', side_effect=self.keep_writes) as run:
@@ -580,10 +588,7 @@ class H723BenchTest(unittest.TestCase):
         from bench.inventory import PortUnavailable
         board.protocol.resolve.side_effect = PortUnavailable('absent')
         device = mock.Mock(cli_path='cli.exe', env={})
-        with self.lock.BenchLock(self.h723_lock) as lock:
-            flash = bench_fw.H723Flash(board, device, self.root / 'flash.log', lock,
-                                        bench_fw.h723_memory_map(self.h723),
-                                        hashlib.sha256(image.path.read_bytes()).hexdigest())
+        with self.h723_flash(image, board, device) as flash:
             flash.allow_existing_dfu = True
             with mock.patch.object(bench_fw, 'capture', return_value=self.dfu_listing(('USB2', serial))), \
                     mock.patch.object(runner, 'run_step') as run:
@@ -625,10 +630,7 @@ class H723BenchTest(unittest.TestCase):
         board.protocol.resolve.return_value = 'COM10'
         device = mock.Mock(cli_path='cli.exe', env={})
         device.connect.side_effect = CliError(('info',), 4, None, '', 'no response')
-        with self.lock.BenchLock(self.h723_lock) as lock:
-            flash = bench_fw.H723Flash(board, device, self.root / 'flash.log', lock,
-                                        bench_fw.h723_memory_map(self.h723),
-                                        hashlib.sha256(image.path.read_bytes()).hexdigest())
+        with self.h723_flash(image, board, device) as flash:
             flash.allow_existing_dfu = True
             with mock.patch.object(bench_fw, 'capture') as listed, \
                     mock.patch.object(bench_fw, 'h723_enter_dfu') as dfu, \
@@ -719,9 +721,18 @@ class H723BenchTest(unittest.TestCase):
         self.assertIn('found 0', out)
         self.assertNotIn('flash', [s.title for s in self.calls])
 
-    def test_h723_via_port_app_only_updates_over_ota_without_the_programmer(self):
+    def app_only_over_ota(self, says, **ota):
+        """`--via-port --app-only` with a fake OTA update and no programmer passes and prints `says`."""
         cli = self.root / 'drivelink-cli.exe'
         cli.write_text('stub', encoding='utf-8')
+        with mock.patch.object(bench_fw, 'h723_ota_flash', **ota) as flash, \
+                mock.patch.object(bench_fw, 'find_stm32_programmer', side_effect=AssertionError('no DFU')):
+            rc, out = self.run_h723('--via-port', 'COM9', '--cli', str(cli), '--app-only')
+        self.assertEqual(rc, 0, out)
+        self.assertIn(says, out)
+        return flash
+
+    def test_h723_via_port_app_only_updates_over_ota_without_the_programmer(self):
         held = []
 
         def ota(args, build_dir, log):
@@ -729,23 +740,13 @@ class H723BenchTest(unittest.TestCase):
             self.assertEqual(build_dir, self.h723 / 'build')
             return 1, True
 
-        with mock.patch.object(bench_fw, 'h723_ota_flash', side_effect=ota) as flash, \
-                mock.patch.object(bench_fw, 'find_stm32_programmer', side_effect=AssertionError('no DFU')):
-            rc, out = self.run_h723('--via-port', 'COM9', '--cli', str(cli), '--app-only')
-        self.assertEqual(rc, 0, out)
-        self.assertIn('OTA, running confirmed in slot 1', out)
+        flash = self.app_only_over_ota('OTA, running confirmed in slot 1', side_effect=ota)
         flash.assert_called_once()
         self.assertEqual(held, [True])
         self.assertNotIn('flash', [s.title for s in self.calls])
 
     def test_h723_via_port_passes_when_the_board_already_runs_the_image(self):
-        cli = self.root / 'drivelink-cli.exe'
-        cli.write_text('stub', encoding='utf-8')
-        with mock.patch.object(bench_fw, 'h723_ota_flash', return_value=(0, False)), \
-                mock.patch.object(bench_fw, 'find_stm32_programmer', side_effect=AssertionError('no DFU')):
-            rc, out = self.run_h723('--via-port', 'COM9', '--cli', str(cli), '--app-only')
-        self.assertEqual(rc, 0, out)
-        self.assertIn('already running this image confirmed in slot 0', out)
+        self.app_only_over_ota('already running this image confirmed in slot 0', return_value=(0, False))
 
     def test_h723_via_port_falls_back_to_dfu_when_ota_is_unavailable(self):
         serial = bench_fw.stm32_dfu_serial(self.UID)
@@ -842,11 +843,9 @@ class H723BenchTest(unittest.TestCase):
             self.assertNotEqual(bench_fw.h723_lock_path(), self.s3_lock)
             self.assertEqual(bench_fw.h723_lock_path().name, 'bench-h723.lock')
 
-        with self.lock.BenchLock(self.s3_lock, command='hil.py run', pid_alive=lambda _pid: True):
-            with mock.patch.object(self.lock, '_pid_alive', return_value=True), \
-                    mock.patch.object(self.lock.os, 'getpid', return_value=-5):
-                rc, _ = self.run_h723()
-                self.assertEqual(rc, 0)
+        with lock_held_by_another(self.lock, self.s3_lock):
+            rc, _ = self.run_h723()
+            self.assertEqual(rc, 0)
         self.assertEqual([s.title for s in self.calls], ['configure', 'build', 'flash'])
 
     def test_h723_full_flash_uses_memory_map_and_start_by_default(self):
@@ -1050,17 +1049,9 @@ class H723BenchTest(unittest.TestCase):
 
     def test_hil_h723_flash_refuses_an_older_loader_before_writing(self):
         image = self.h723_app()
-        uid = self.UID.hex()
-        board = mock.Mock(device_id=uid)
-        board.protocol.resolve.return_value = 'COM10'
-        device = mock.Mock(cli_path='cli.exe', env={})
-        device.connect.return_value = dict(device_id=uid, firmware_version='0.3', mcu_kind=3, board_id=4)
-        device.return_value = {'arm_state': 0}
+        board, device = self.answering_board()
         self.loader = b'\xff' * 12
-        with self.lock.BenchLock(self.h723_lock) as lock:
-            flash = bench_fw.H723Flash(board, device, self.root / 'flash.log', lock,
-                                        bench_fw.h723_memory_map(self.h723),
-                                        hashlib.sha256(image.path.read_bytes()).hexdigest())
+        with self.h723_flash(image, board, device) as flash:
             with mock.patch.object(bench_fw, 'h723_enter_dfu', return_value=('USB2', 'matched')), \
                     mock.patch.object(runner, 'run_step', side_effect=self.keep_writes) as run:
                 # Not FlashNotStarted: the board was left in ROM DFU.
@@ -1076,17 +1067,10 @@ class H723BenchTest(unittest.TestCase):
         # A HIL recovery record pins the memory map of its run; one from before boot ABIs has no
         # loader_descriptor, and its app checks no loader.
         image = self.h723_app()
-        uid = self.UID.hex()
-        board = mock.Mock(device_id=uid)
-        board.protocol.resolve.return_value = 'COM10'
-        device = mock.Mock(cli_path='cli.exe', env={})
-        device.connect.return_value = dict(device_id=uid, firmware_version='0.3', mcu_kind=3, board_id=4)
-        device.return_value = {'arm_state': 0}
+        board, device = self.answering_board()
         mmap = bench_fw.h723_memory_map(self.h723)
         del mmap['loader_descriptor']
-        with self.lock.BenchLock(self.h723_lock) as lock:
-            flash = bench_fw.H723Flash(board, device, self.root / 'flash.log', lock, mmap,
-                                        hashlib.sha256(image.path.read_bytes()).hexdigest())
+        with self.h723_flash(image, board, device, mmap) as flash:
             with mock.patch.object(bench_fw, 'h723_enter_dfu', return_value=('USB2', 'matched')), \
                     mock.patch.object(runner, 'run_step', side_effect=self.keep_writes) as run:
                 flash.write(0, image)
@@ -1501,10 +1485,7 @@ class FixtureFlashTest(unittest.TestCase):
         self.root = temp_root(self)
         self.fix_dir = self.root / 'fixture'
         self.fix_dir.mkdir()
-        for name, value in [('FIXTURE_DIR', self.fix_dir), ('OUT', self.root / 'logs')]:
-            patch = mock.patch.object(bench_fw, name, value)
-            patch.start()
-            self.addCleanup(patch.stop)
+        patch_bench_fw(self, FIXTURE_DIR=self.fix_dir, OUT=self.root / 'logs')
         self.fix_lock = self.root / 'hil' / 'fixture.lock'
         self.bench_lock = self.root / 'hil' / 'bench.lock'
         environ = mock.patch.dict('os.environ', {
