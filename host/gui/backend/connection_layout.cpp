@@ -414,7 +414,12 @@ void LocalConnection::sendParam(const Ref &ref,uint32_t bits,const QString &text
                     [this,ref,bits,text,generation=m_snapshot->generation] {
                         if(m_snapshot && m_snapshot->generation==generation && itemOf(*m_snapshot,ref)) {sendParam(ref,bits,text);}
                     },
-                    [this,key] {m_edits.remove(key);updateParams();emit changed();})) {
+                    [this,key] {
+                        // Nothing was sent, so neither the value nor the edit's state
+                        // would change: the short "cancelled" makes the row drop its text.
+                        m_edits[key]={"cancelled",{},{}};updateParams();
+                        m_edits.remove(key);updateParams();emit changed();
+                    })) {
         return;
     }
     auto c=m_context;auto session=c?c->getSession():nullptr;

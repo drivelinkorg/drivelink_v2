@@ -384,16 +384,10 @@ def host_env(*, windows=None):
         # GCC's -fuse-ld=lld finds ld.lld on PATH. Last on PATH, so the tests
         # still load Qt's MinGW runtime, never the UCRT64 one beside lld.
         env['PATH'] = ';'.join(path for path in (env.get('PATH', ''), str(lld.path.parent)) if path)
-        env['DRIVELINK_QT_LLD'] = lld.path.as_posix()
+    # The windows-mingw preset's CMAKE_LINKER_TYPE. Always set, so a build
+    # directory configured with lld returns to GNU ld when lld goes away.
+    env['DRIVELINK_QT_LINKER'] = 'LLD' if lld.ok else 'BFD'
     return ccache_env(env, windows=windows)
-
-
-def host_linker_options(env):
-    """CMake options that pick host-win's linker: lld when host_env found it, else GNU ld.
-
-    Always explicit, so a build directory configured with lld returns to GNU ld
-    when lld goes away."""
-    return (f"-DCMAKE_LINKER_TYPE={'LLD' if env.get('DRIVELINK_QT_LLD') else 'BFD'}",)
 
 
 def native_env():

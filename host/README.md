@@ -18,7 +18,9 @@ The [superbuild presets](superbuild/CMakePresets.json) include `linux` and
 `windows-mingw` for GUI builds.
 
 - **Windows**, from the repo root, to configure:
-  `python tools/devenv.py host -- cmake -S host/superbuild --preset windows-mingw`
+  `python tools/devenv.py host -- cmake -S host/superbuild --preset windows-mingw`.
+  It links with [MSYS2's lld](../docs/development.md#toolchain-locations) when the
+  launcher finds it, else with GNU ld, which takes minutes for the GUI programs.
 - **Linux**, to build and test from the repo root:
 
   ```sh

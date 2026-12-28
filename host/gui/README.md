@@ -154,7 +154,8 @@ captured crash over the DriveLink connection.
   card and the Discard dialog own them.
 - Rows reuse Layout's field, parser, range and note code (`DLParamRow`,
   `setParamText`, `sendParam`): each SET is sent once, then read back; Esc and
-  DISARM cancel an open edit unsent.
+  DISARM cancel an open edit unsent. Cancel in "Apply live edit?" puts the
+  device's value back in the field.
 - Live rows (`status.rate_hz`, `diag.*`, `watchdog_ms` while disarmed) apply at
   once and show Unsaved until SAVE or REVERT.
 - Reboot rows (`limits.*`) stage a value and show

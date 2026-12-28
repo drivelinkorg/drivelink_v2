@@ -790,7 +790,16 @@ Window { width: 800; height: 1200; visible: true
         a.c.setParamText("5:0:1","20");
         QVERIFY(!a.c.liveEdit().isEmpty());QVERIFY(a.c.liveEdit()["holder"].toString().contains("gui-b"));
         QTest::qWait(300);QCOMPARE(a.param(rate),before);
-        a.c.cancelLiveEdit();QVERIFY(a.c.liveEdit().isEmpty());QTest::qWait(300);QCOMPARE(a.param(rate),before);
+        // The row hears of the cancel, although its value and state end as before.
+        QStringList states;
+        auto *rows=a.c.params();const auto found=rows->match(rows->index(0,0),ParamTable::Key,"5:0:1",1,Qt::MatchExactly);QCOMPARE(found.size(),1);
+        const auto watch=connect(rows,&QAbstractItemModel::dataChanged,&a.c,[&] {states<<found[0].data(ParamTable::EditState).toString();});
+        // An edit made while the question is open is dropped the same way; the question stays.
+        const auto asked=a.c.liveEdit();
+        a.c.setParamText("5:0:1","21");QCOMPARE(states,(QStringList{"cancelled",""}));QCOMPARE(a.c.liveEdit(),asked);
+        states.clear();
+        a.c.cancelLiveEdit();disconnect(watch);QCOMPARE(states,(QStringList{"cancelled",""}));
+        QVERIFY(a.c.liveEdit().isEmpty());QTest::qWait(300);QCOMPARE(a.param(rate),before);
         a.c.setParamText("5:0:1","20");QVERIFY(!a.c.liveEdit().isEmpty());
         a.c.applyLiveEdit(false);QVERIFY(a.c.liveEdit().isEmpty());
         QVERIFY(waitFor([&]{return a.param(rate)==20;}));

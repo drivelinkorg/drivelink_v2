@@ -34,7 +34,9 @@ Item {
     property string choiceCurrent
     property string choicePending
     property real valueBits: 0
-    property string editState         // sending, applied, clamped, rejected, uncertain
+    // sending, applied, clamped, rejected, uncertain; cancelled for a moment when
+    // an edit held for the operator's confirmation is dropped unsent.
+    property string editState
     property string editNote
     property string editText
     // Why the editor is disabled (armed, rebooting, busy); empty when enabled.
