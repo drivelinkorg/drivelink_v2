@@ -49,6 +49,8 @@ class Refused(Exception):
 
 
 def parsed(text):
+    if not isinstance(text, str):
+        return text
     if text in ('true', 'false'):
         return text == 'true'
     try:
@@ -64,13 +66,14 @@ class MockBoard:
     MONITOR_S = 0.065  # what the safety monitor allows a loop to miss
     IMU_ITEMS = ('yaw', 'quaternion.w', 'valid', 'sample_age_us', 'calibration_write', 'mpu6050.gyro_range',
                  'mpu6050.accel_range', 'mpu6050.dlpf', 'mpu6050.sample_rate_div', 'mpu6050.gyro_bias_z')
+    CORES = dict(core_0=0, core_1=1, any=2)
     TASKS = ('main', 'link_rx', 'link_tx', 'diag', 'timer', 'core_cfg')
 
-    def __init__(self, kind='esp32s3', clock=None, *, capacity=None, bench=False, faults=True, free=2048):
+    def __init__(self, kind='esp32s3', clock=None, *, capacity=None, bench=False, faults=True, free=None):
         self.board = adapter(kind)
         self.clock = clock or Clock()
         self.capacity = capacity or CAPACITIES[kind]
-        self.bench, self.faults, self.free = bench, faults, free
+        self.bench, self.faults, self.free = bench, faults, free or {}
         self.usb = not self.board.keeps_port
         self.endpoint = None if self.usb else 'serial://COM7'
         self.port = 7
@@ -80,7 +83,7 @@ class MockBoard:
         self.tick_us, self.stage, self.away = 80, 2, False
         self.saved = {(LOOP, 0): ('control', 255), (LOOP, 1): ('sensor', 255)}
         self.saved_values = {(LOOP, 0, 1): 1000, (LOOP, 1, 1): 100, (LOOP, 0, 2): True, (LOOP, 1, 2): False,
-                             (0, 0, 3): 0, (0, 0, 4): 200, (0, 0, 16): 16, (0, 0, 22): 16, (0, 0, 48): 3}
+                             (LOOP, 0, 3): 0, (LOOP, 1, 3): 0, (0, 0, 3): 0, (0, 0, 4): 200, (0, 0, 16): 16, (0, 0, 22): 16, (0, 0, 48): 3}
         self.saved_name = 'bench'
         self.boot()
 
@@ -126,6 +129,7 @@ class MockBoard:
                 end = self.stalled[2]
                 if end > now:
                     break
+                self.monitor(end)  # it runs during the stall, or right after it on one core
                 state['overruns'] += round((end - state['at']) * self.rate(loop)) - 1
                 state['at'], self.stalled = end, None
                 continue
@@ -441,7 +445,12 @@ class MockBoard:
     def do_types(self):
         return [dict(type=type_, name=str(type_)) for type_ in (0, LOOP, PID, ACTUATOR, FEEDBACK, FUSION, I2C, IMU)]
 
+    def do_enums(self, _type, _item):
+        return [dict(name=name, value=value) for name, value in self.CORES.items()]
+
     def do_items(self, type_):
+        if int(type_) == LOOP:
+            return [dict(id=3, name='core', value_type=6, default_bits=2, flags=1)]
         names = {I2C: ('sda', 'scl', 'unit'), IMU: ('bus', 'address', 'model', *self.IMU_ITEMS)}.get(int(type_))
         return ([dict(id=number, name=name) for number, name in enumerate(names, 1)] if names
                 else [dict(id=260, name='waiting_for_command', value_type=0)])
@@ -457,9 +466,14 @@ class MockBoard:
 
     def do_task_stats(self):
         names = [*self.TASKS, *(('usb_service', 'watchdog') if self.usb else ()), *(f'core_loop_{i}' for i in self.loops)]
-        cores = self.board.identity.cores
-        return [dict(name=name, free_bytes=self.free, requested=-1, initial=-1 if self.bench else -2, initial_cpu=0,
-                     effective=0 if self.bench and cores > 1 else -1, cpu=0) for name in names]
+        rows = []
+        for name in names:
+            loop = name.startswith('core_loop_') and self.board.identity.cores > 1
+            core = self.value(LOOP, int(name[-1]), 3) if loop else 2
+            asked = -1 if core == 2 else core
+            rows.append(dict(name=name, free_bytes=self.free.get(name, 2048), requested=asked, initial_cpu=0, cpu=0,
+                             initial=asked if self.bench else -2, effective=0 if loop else -1))
+        return rows
 
     def do_heap_stats(self):
         return dict(free=1)
@@ -480,7 +494,8 @@ class MockBoard:
         instance = next(i for i in range(32) if (type_, i) not in self.pending)
         self.pending[type_, instance] = (label, 255 if type_ == LOOP else loop)
         if type_ == LOOP:
-            self.pending_values.update({(LOOP, instance, 1): 100, (LOOP, instance, 2): False, (LOOP, instance, 4): 5})
+            self.pending_values.update({(LOOP, instance, 1): 100, (LOOP, instance, 2): False, (LOOP, instance, 3): 2,
+                                        (LOOP, instance, 4): 5})
         return dict(instance=instance)
 
     def do_remove(self, type_, instance):
@@ -500,7 +515,12 @@ class MockBoard:
         reboot, values = False, []
         for item in items:
             text, _, value = item.partition('=')
-            ref, value = self.ref(text), parsed(value)
+            ref, value = self.ref(text), parsed(self.CORES.get(value, value))
+            if ref[0] == LOOP and ref[2] == 3:
+                if value not in (0, 1, 2):
+                    raise Refused(code=2)
+                if value == 1 and self.board.identity.cores == 1:
+                    raise Refused(BAD_VALUE)
             values.append(value)
             self.pending_values[ref] = value
             if ref[:2] in self.running and not (ref[0] == LOOP and ref[2] != 1) and ref[0] != FEEDBACK or ref[0] == 0:

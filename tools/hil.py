@@ -512,6 +512,8 @@ class Run:
             argv.append('--confirm-pins')
         if self.args.attended:
             argv.append('--attended')
+        if self.args.long:
+            argv.append('--long')
         if needs_ota_candidate(rows):
             argv += ['--ota-baseline', str(self.directory / 'normal.bin'),
                      '--ota-candidate', str(self.directory / OTA_CANDIDATE)]
@@ -941,7 +943,7 @@ def run_board(args, selection, cases, asked, events):
     """Run one board under its lock and return the report."""
     lock = BenchLock(board_lock_path(selection.kind, args.lock_path))
     asked = dict(target=adapter(selection.kind).target, board_kind=selection.kind, groups=list(args.groups),
-                 filters=dict(only=args.only, generic=args.generic, **asked), confirm_pins=args.confirm_pins,
+                 filters=dict(only=args.only, generic=args.generic, long=args.long, **asked), confirm_pins=args.confirm_pins,
                  attended=args.attended, client=args.client)
     with ExitStack() as stack:
         try:
@@ -1119,6 +1121,8 @@ def asked_for(run):
         words.append(f"changed since {filters['changed']['base']}")
     if filters['only']:
         words.append(f"-k {filters['only']}")
+    if filters.get('long'):  # reports from before it have no such field
+        words.append('--long')
     return ' '.join(words) + (' + generic' if filters['generic'] else '')
 
 
@@ -1344,6 +1348,8 @@ def main(argv=None):
         if name == 'run':
             command.add_argument('--confirm-pins', action='store_true',
                                  help='the wiring was verified for this run: start the wired cases too')
+            command.add_argument('--long', action='store_true',
+                                 help='run each clock case for 180 s, not 75 s; it selects no other cases')
             command.add_argument('--attended', action='store_true',
                                  help='a person is at the bench and answers: start the cases that need one too')
             command.add_argument('--events', action='store_true',

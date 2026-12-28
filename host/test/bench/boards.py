@@ -265,7 +265,7 @@ class WeActH723(Board):
     # meanwhile (hw_tests/D-84).
     stall_ms = 500
     status_during_stall = False
-    one_reset_s = 8.0  # supervision 1 s, IWDG 4 s and the boot; two resets need 9 s and more
+    one_reset_s = 8.0  # supervision 1 s, IWDG 4 s and the boot; two resets need 9 s and more. Not measured yet.
     checks_every_case = True
     reboot_before_tests = True
     recovery_cases = 'test_h723_recovery.py::'

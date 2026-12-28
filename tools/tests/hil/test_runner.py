@@ -1366,6 +1366,25 @@ class HilTest(unittest.TestCase):
         # The board goes back to the r8-xip normal image.
         self.assertEqual(fakes.restore.call_args.args[3].elf_sha, sha['normal'])
 
+    def test_long_reaches_pytest_and_the_report(self):
+        for given in (False, True):
+            with self.subTest(long=given), tempfile.TemporaryDirectory() as folder:
+                run, seen = Path(folder).resolve() / 'demo', []
+                run.mkdir()
+                self.args = run_args(run, self.inventory.path, long=given)
+                runner = hil.Run(self.args, run, empty_report(), by_groups('esp32s3', ('clock',)))
+                runner.lock, runner.cli, runner.stack_file, runner.slot, runner.flash = Mock(), 'cli', 'baseline', 0, Mock()
+                runner.probes = {}
+                runner.images = {'normal': Mock(elf_sha='a' * 64)}
+                with patch.object(hil, 'invoke', side_effect=lambda argv, *_, seen=seen, **__: seen.append(argv) or 1), \
+                        self.assertRaisesRegex(RuntimeError, 'infrastructure failed'):
+                    runner.inventory = self.inventory
+                    runner.run_group('normal', [dict(id='test_time.py::test_time', image='normal', verdict='pending')], 'clock')
+                self.assertEqual('--long' in seen[0], given)
+        report = dict(RUN, target='h723', groups=['clock'])
+        self.assertEqual(hil.asked_for(report), 'h723 clock')
+        self.assertEqual(hil.asked_for(dict(report, filters=dict(report['filters'], long=True))), 'h723 clock --long')
+
     def test_harness_firmware_choices_are_the_s3_images(self):
         import ast
         import s3_images

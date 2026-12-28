@@ -175,7 +175,7 @@ def loop0_overruns(status):
     return next(o['overruns'] for o in status['overruns'] if o['loop_id'] == 0)
 
 
-def stall_check(cli, io, values, stall_ms, loop_rate, real=False, motor=None):
+def stall_check(cli, io, values, stall_ms, loop_rate, real=False, motor=None, status_during_stall=True):
     """Stall control loop 0 while armed and driving `values`.
 
     Samples are (pos, vel, duty, ...); index 5 is the applied duty, and with
@@ -189,10 +189,19 @@ def stall_check(cli, io, values, stall_ms, loop_rate, real=False, motor=None):
     therefore receive a frame sent during the stall, so status is read at the
     link's known rate: finding the rate can take as long as the stall
     (Device.frames).
+
+    On a board with one core the stalled loop blocks the task that sends STATUS
+    (`status_during_stall=False`, hw_tests/D-84). The first Fault frame then comes
+    after the stall, and the check shows less: Fault/LoopStalled, the overruns of
+    the stall, zero duty, and ACK_FAULT with re-ARM.
     """
     # One CLI call between watchdog feeds, as in Stream.drive: on the CH343
     # two calls can outlast the 1 s watchdog.
     io.command(values)
+    before_stall = None
+    if not status_during_stall:
+        before_stall = loop0_overruns(cli('status'))
+        io.command(values)
     baud = cli.link_baud()
     end = time.monotonic() + .3
     while True:
@@ -213,16 +222,18 @@ def stall_check(cli, io, values, stall_ms, loop_rate, real=False, motor=None):
         frames += cli.frames('status', 10, baud=baud)
         if fault is None:
             fault = next((f for f in frames if f['arm_state'] == 2), None)
-        if fault is not None and loop0_overruns(frames[-1]) >= loop0_overruns(fault) + jump:
+        if fault is not None and before_stall is None:
+            before_stall = loop0_overruns(fault)
+        if fault is not None and loop0_overruns(frames[-1]) >= before_stall + jump:
             break
     assert fault is not None, ('no Fault after the stall request',
                                {'count': len(frames), 'last_frames': frames[-3:]})
     assert fault['last_disarm_reason'] == 4, ('Fault, but not LoopStalled',
                                             {'count': len(frames), 'last_frames': frames[-3:]})
-    assert loop0_overruns(frames[-1]) >= loop0_overruns(fault) + jump, (
+    assert loop0_overruns(frames[-1]) >= before_stall + jump, (
         'the stall\'s overruns were already counted when Fault was reported: not provably '
-        'the monitor during the stall', 'fault_overruns', loop0_overruns(fault),
-        {'count': len(frames), 'last_frames': frames[-3:]})
+        'the monitor during the stall' if status_during_stall else 'the stall added no overruns',
+        'overruns before', before_stall, {'count': len(frames), 'last_frames': frames[-3:]})
     after, deadline = None, time.monotonic() + 5
     while time.monotonic() < deadline:  # skip samples queued from before the stall
         after = io.sample()
@@ -245,7 +256,8 @@ def stall_check(cli, io, values, stall_ms, loop_rate, real=False, motor=None):
     if real:
         assert s[6] is False, ('re-arm releases the force', s)
     print(f'PASS loop stall: Fault/LoopStalled sent with loop-0 overruns at {loop0_overruns(fault)}, '
-          f'before the stall added {loop0_overruns(frames[-1]) - loop0_overruns(fault)}; '
+          f'{"before" if status_during_stall else "after"} the stall added '
+          f'{loop0_overruns(frames[-1]) - before_stall}; '
           'zero duty after it, ACK_FAULT and re-arm')
 
 
@@ -309,7 +321,8 @@ def repeat_boots(cli, pid, motor, loop_rate, trace, boots):
     assert not failures, ('boots failed before or while tracking', failures)
 
 
-def run(cli_path, endpoint, loop_rate=None, report=None, stack_wait=0, stall_ms=0, boots=0, cli=None):
+def run(cli_path, endpoint, loop_rate=None, report=None, stack_wait=0, stall_ms=0, boots=0, cli=None,
+        status_during_stall=True):
     """`boots`: only repeat the start and the velocity check, on that many boots. `cli` as in `run_real`."""
     cli = cli or Device(cli_path, endpoint)
     info, snapshot = preflight(cli, stall_ms=stall_ms)
@@ -333,7 +346,7 @@ def run(cli_path, endpoint, loop_rate=None, report=None, stack_wait=0, stall_ms=
             return
         io = start_tracking(cli, pid, motor, loop_rate, trace)
         if stall_ms:
-            stall_check(cli, io, [0, 2, 0], stall_ms, loop_rate)
+            stall_check(cli, io, [0, 2, 0], stall_ms, loop_rate, status_during_stall=status_during_stall)
         io.command()
         cli('set', f'{pid}:16=2')
         io.command(); held = io.sample(); assert held[4] is True

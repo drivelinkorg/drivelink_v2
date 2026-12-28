@@ -98,7 +98,7 @@ class BenchCli:
         if op == 'set':
             for item in args:
                 ref, val = item.split('=')
-                self.values[ref] = int(val)
+                self.values[ref] = val == 'true' if val in ('true', 'false') else int(val)
             return {}
         if op == 'remove':
             self.removals.append(args)

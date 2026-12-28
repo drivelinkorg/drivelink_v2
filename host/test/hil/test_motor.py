@@ -40,7 +40,8 @@ def test_motor_mock_stall(request, bench, evidence):
         bench.cli_path,
         device.endpoint,
         report=str(evidence.path('motor_stall.json')),
-        stall_ms=2000,
+        stall_ms=bench.board.stall_ms,
+        status_during_stall=bench.board.status_during_stall,
         cli=device,
     )
 

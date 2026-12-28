@@ -247,7 +247,7 @@ def test_the_safety_smoke_fails_without_its_command_frames(bench, monkeypatch, k
 @BOTH
 def test_the_cases_pass_the_board_to_the_smokes(monkeypatch, kind):
     calls, saved = [], []
-    monkeypatch.setattr(test_core, 'run_uart_comm_script', lambda *args: calls.append(args))
+    monkeypatch.setattr(test_core, 'run_uart_comm_script', lambda *args, timeout: calls.append(args))
     monkeypatch.setattr(test_core, 'preflight', lambda device, extra_refs: ({}, Snapshot('id', [], [], [])))
     monkeypatch.setattr(test_core, 'preserve_layout',
                         lambda device, info, snapshot: saved.append(snapshot.temporary) or nullcontext())

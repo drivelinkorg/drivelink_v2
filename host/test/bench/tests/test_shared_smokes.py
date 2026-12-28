@@ -17,10 +17,12 @@ import capture_smoke
 import hardware_smoke
 import identity_smoke
 import imu_smoke
+import loop_affinity_smoke
 import motor_smoke
 import testgen_smoke
+import time_smoke
 
-SMOKES = (capture_smoke, hardware_smoke, identity_smoke, imu_smoke, motor_smoke, testgen_smoke)
+SMOKES = (capture_smoke, hardware_smoke, identity_smoke, imu_smoke, loop_affinity_smoke, motor_smoke, testgen_smoke, time_smoke)
 
 
 class SharedSmokesTest(unittest.TestCase):
@@ -120,6 +122,44 @@ class SharedSmokesTest(unittest.TestCase):
                 with self.subTest(smoke=smoke.__name__, kind=kind), self.assertRaises(AssertionError), \
                         contextlib.redirect_stdout(io.StringIO()):
                     smoke.run('cli', None, cli=board)
+
+    def stacks(self, board):
+        report = self.folder / 'stacks.json'
+        loop_affinity_smoke.run('cli', None, check_stacks=True, bench=board.bench, report=str(report), cli=board,
+                                tasks=board.board.fixed_tasks)
+        return json.loads(report.read_text(encoding='utf-8'))['stacks']
+
+    def test_stacks_cover_every_task_of_the_board_and_both_added_loops(self):
+        def body(board):
+            began = self.clock.now
+            found = self.stacks(board)
+            self.assertGreater(self.clock.now - began, 35)
+            self.assertLessEqual(board.board.fixed_tasks | {f'core_loop_{loop}' for loop in range(4)}, set(found))
+
+        for bench in (False, True):
+            self.on_every_board(body, bench=bench)
+
+    def test_a_low_stack_of_any_task_fails(self):
+        for kind, board in ADAPTERS.items():
+            for task in (*board.fixed_tasks, 'core_loop_0', 'core_loop_3'):
+                with self.subTest(kind=kind, task=task), self.assertRaisesRegex(AssertionError, 'stack high-water'), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    self.stacks(MockBoard(kind, self.clock, free={task: 1024}))
+
+    def test_the_stall_shows_what_the_board_can_show(self):
+        def stall(board, **more):
+            motor_smoke.run('cli', None, cli=board, **{'stall_ms': board.board.stall_ms,
+                                                       'status_during_stall': board.board.status_during_stall, **more})
+
+        self.on_every_board(stall, bench=True)
+        for options, more, message in (
+                (dict(kind='h723'), dict(status_during_stall=True), 'not provably the monitor'),  # no frame came during it
+                (dict(kind='h723', faults=False), {}, 'no Fault'), (dict(kind='esp32s3', faults=False), {}, 'no Fault')):
+            board = MockBoard(clock=self.clock, bench=True, **options)
+            with self.subTest(**options), contextlib.redirect_stdout(io.StringIO()):
+                with self.assertRaisesRegex(AssertionError, message):
+                    stall(board, **more)
+                self.assert_restored(board)
 
     def test_motor(self):
         self.on_every_board(lambda board: motor_smoke.run('cli', None, cli=board))

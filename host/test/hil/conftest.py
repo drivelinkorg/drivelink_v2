@@ -224,6 +224,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         help='Verify the parent runner owns the shared bench lock',
     )
     group.addoption('--lock-path', default=None, help='Override bench lock path (default build/hil/bench.lock)')
+    group.addoption('--long', action='store_true', help='Run the clock cases for 180 s, not 75 s (hw_tests/D-32)')
     group.addoption('--attended', action='store_true',
                     help='From hil.py: a person is there, so start the cases that need one (hw_tests/D-49)')
     group.addoption('--runner-events', default=None, metavar='FILE',

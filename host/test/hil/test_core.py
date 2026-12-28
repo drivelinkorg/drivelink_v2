@@ -13,10 +13,11 @@ CORE_MODULES = [(112, 'f3b_motor'), (113, 'f3b_encoder'), (115, 'f3b_fusion')]
 SAFETY_MODULES = [(112, 'safety_mock')]
 
 
-def run_smoke(bench, script, *args):
+def run_smoke(bench, script, *args, timeout=120):
     """A raw smoke of the main firmware, told which board to expect."""
     assert bench.protocol_port is not None
-    run_uart_comm_script(script, *bench.board.raw_args(bench.protocol_port, bench.inventory.main.device_id), *args)
+    run_uart_comm_script(script, *bench.board.raw_args(bench.protocol_port, bench.inventory.main.device_id), *args,
+                         timeout=timeout)
 
 
 def run_saving_smoke(bench, device, modules, script, *args):
@@ -73,11 +74,12 @@ def test_smoke_safety_wdt(bench, device):
 
 @pytest.mark.hil(group='safety', needs=('bare',), image='bench', targets=('bench',),
                  checklist=('HIL-LOOP-ATTRIBUTION',))
-def test_loop_attribution(device, evidence):
-    evidence.metric('loop_attribution', loop_attribution(device))
+def test_loop_attribution(device, bench, evidence):
+    evidence.metric('loop_attribution', loop_attribution(device, one_reset_s=bench.board.one_reset_s))
 
 
 @pytest.mark.hil(group='clock', needs=('bare',), image='normal', targets=('bench',),
                  checklist=('HIL-SOURCES',))
 def test_smoke_sources_firmware(bench, evidence):
-    run_smoke(bench, 'smoke_sources_firmware.py', '--report', str(evidence.path('smoke_sources.json')))
+    # Two windows of 35 s and five reboots, each up to several seconds until a USB port is back.
+    run_smoke(bench, 'smoke_sources_firmware.py', '--report', str(evidence.path('smoke_sources.json')), timeout=180)
