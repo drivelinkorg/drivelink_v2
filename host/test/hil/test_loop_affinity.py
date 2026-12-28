@@ -31,7 +31,7 @@ def observe(device, bench, evidence):
 
 
 @pytest.mark.hil(group='core', needs=('bare',), image='normal', targets=('bench',),
-                 checklist=('HIL-STACK-NORMAL',))
+                 checklist=('HIL-STACK-NORMAL',), generic=True)
 def test_stacks(device, bench, evidence):
     observe(device, bench, evidence)
 

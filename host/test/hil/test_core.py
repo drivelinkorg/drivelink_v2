@@ -29,7 +29,7 @@ def run_saving_smoke(bench, device, modules, script, *args):
 
 
 @pytest.mark.hil(group='core', needs=('bare',), image='normal', targets=('vdev', 'bench'),
-                 checklist=('HIL-CORE-SMOKE',))
+                 checklist=('HIL-CORE-SMOKE',), generic=True)
 def test_hardware_smoke(device, bench, evidence):
     hardware_smoke.run(bench.cli_path, device.endpoint, cli=device, report=str(evidence.path('hardware_smoke.json')))
 
@@ -41,7 +41,7 @@ def test_smoke_protocol_firmware(bench):
 
 
 @pytest.mark.hil(group='core', needs=('bare',), image='normal', targets=('bench',),
-                 checklist=('HIL-CORE-LAYOUT',))
+                 checklist=('HIL-CORE-LAYOUT',), generic=True)
 def test_smoke_core_firmware(bench, device):
     run_saving_smoke(bench, device, CORE_MODULES, 'smoke_core_firmware.py')
 

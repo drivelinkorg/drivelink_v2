@@ -898,9 +898,10 @@ Verify the selected board's identity, ports and unloaded wiring before starting.
 
 - **Groups** are named by what a case is for: `core`, `safety`, `outputs`
   ([all of them](../host/test/hil/README.md#groups)). `run s3` without one prints them.
-  `everything` holds every group, and on the S3 the normal-image cases again on the
+  `everything` holds every group with its [full-only cases](../host/test/hil/README.md#markers-and-deferral),
+  which a run of groups leaves out, and on the S3 the cases marked `generic` again on the
   generic image (`normal` and `bench` are r8-xip builds).
-- **One part alone:** `run s3 link --only test_uart_comm` is the UART
+- **One part alone:** `run s3 everything --only test_uart_comm` is the UART
   campaign, `run s3 core --only test_conformance` the descriptor-driven module
   conformance. `--ids FILE` takes single cases: `list` prints their IDs.
 - **`--changed [BASE]`** selects the cases that the changes in `BASE...HEAD` need

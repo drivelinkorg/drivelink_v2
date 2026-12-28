@@ -68,7 +68,7 @@ and the rules for [wired runs](../../../docs/bench.md#wired-runs) are in the doc
 | `recovery` | Interrupted installs, holds, rollback and startup images, through the fixture |
 | `measured` | Outputs measured by the fixture |
 | `aux` | Main and aux controller together; no case yet |
-| `everything` | Every group, and the cases of the normal image on the S3's generic image too |
+| `everything` | Every group with its [full-only cases](#markers-and-deferral), and the cases marked `generic` on the S3's generic image too |
 
 ### What exists and when it last ran
 
@@ -76,6 +76,8 @@ and the rules for [wired runs](../../../docs/bench.md#wired-runs) are in the doc
 pass, and what stays outside the runner ([other_checks.toml](other_checks.toml)). `list TARGET GROUP...` prints
 the cases, with IDs that `run --ids FILE` takes. It needs no board, lock or CLI.
 
+- **Full-only cases** run in `everything` and not in their group, which counts them apart: its other numbers, its
+  time and its last pass leave them out. `everything` counts them in.
 - **Last pass:** of a group, the oldest last pass of its cases, so all of them have passed since. A `+` after
   the commit marks a run with uncommitted changes.
 - **Usual time:** the median of a case's last ten passes, without the time that a person took. A run's time
@@ -168,6 +170,11 @@ Every HIL test must carry `@pytest.mark.hil(...)`:
   (hw_tests/D-19). Required.
 - **`attended`.** `True` for a case that needs a person at the bench ([attended cases](#attended-cases)).
   Default `False`.
+- **`full_only`.** `True` for a long mock or transport case that a run of its group leaves out
+  (hw_tests/D-81). It is listed as "only in everything", and an image that only such cases need is not
+  built. `everything`, `--ids`, `--failed` and `--changed` run it. Never for a safety case.
+- **`generic`.** `True` for an unwired case of the normal image that also runs on the S3's generic image, by
+  `everything`, `--generic` and `--changed` (hw_tests/D-82).
 - **`needs`.** Equipment tags of the inventory (`bare`, `fixture` …) and
   capabilities of the main board (`CAPABILITIES` in
   [`bench.boards`](../bench/README.md#board-adapters)). Any other name fails

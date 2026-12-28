@@ -12,7 +12,7 @@ DURATION_S = 75  # hw_tests/D-32: no recorded run of 180 s gives another verdict
 
 @pytest.mark.parametrize('traffic', (False, True), ids=('idle', 'traffic'))
 @pytest.mark.hil(group='clock', needs=('bare',), image='normal', targets=('vdev', 'bench'),
-                 checklist=('HIL-CLOCK',))
+                 checklist=('HIL-CLOCK',), generic=True)
 def test_time_sync(request, device, bench, evidence, traffic):
     vdev_mode = bench.target == 'vdev'
     args = argparse.Namespace(

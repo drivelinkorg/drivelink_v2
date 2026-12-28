@@ -24,7 +24,7 @@ class Scope:
     """What a rule selects."""
     groups: frozenset[str]
     images: frozenset[str]
-    generic: bool = False  # the cases of the normal image also run on generic
+    generic: bool = False  # the cases marked with it also run on generic
 
 
 NORMAL = Scope(frozenset(UNWIRED_GROUPS), frozenset({'normal'}))
@@ -96,7 +96,7 @@ S3_RULES = (
     (('host/cli/', 'host/libdrivelink/', 'firmware/'), NORMAL, None),
 )
 # What differs between the S3 images: a change here also runs the cases
-# of the normal image on generic. The sdkconfig fragments and partitions, the PSRAM and capture
+# marked `generic` on that image. The sdkconfig fragments and partitions, the PSRAM and capture
 # memory code, the pin-group logic (the PSRAM mode closing groups at boot, every
 # check that takes the closed groups, the S3 pin groups in hwcaps) and the image
 # builds. Each path is also in S3_RULES. Only the image fragments count:
@@ -117,13 +117,17 @@ GENERIC_PATHS = (
     *S3_HWCAPS,
     'tools/bench_fw.py', 'tools/s3_images.py',
 )
-# The H723's cases and everything they import: smoke_h723_cdc.py loads the uart_comm protocol helpers,
-# and the pin cases (test_h723_pins.py) run motor_smoke.
+# The H723's cases and everything they import: smoke_h723_cdc.py loads the uart_comm protocol helpers.
 H723_PATHS = (f'{config.FW_H723}/', 'firmware/platforms/stm32/', 'firmware/components/', 'vendor/xio_fusion/',
               'firmware/test/uart_comm/smoke_protocol_firmware.py', 'protocol/', 'hwcaps/',
-              'host/cli/', 'host/libdrivelink/', 'host/test/bench/', 'host/test/time_smoke.py',
-              'host/test/motor_smoke.py', 'host/test/hil/pytest.ini', 'host/test/hil/*h723*',
-              'host/test/hil/*conformance*', 'tools/stamp_h723_descriptor.py')
+              'host/cli/', 'host/libdrivelink/', 'host/test/bench/',
+              *(f'host/test/{name}.py' for name in (
+                  'aux_bus_bench', 'aux_smoke', 'capture_smoke', 'hardware_smoke', 'identity_smoke', 'imu_smoke',
+                  'motor_smoke', 'ota_smoke', 'servo_smoke', 'testgen_smoke', 'time_smoke')),
+              'host/test/hil/pytest.ini', 'host/test/hil/*h723*', 'host/test/hil/*conformance*',
+              *(f'host/test/hil/test_{name}.py' for name in (
+                  'aux', 'capture', 'identity', 'imu', 'ota', 'servo', 'testgen', 'time')),
+              'tools/stamp_h723_descriptor.py')
 # H723 paths whose changes also need its `bench` image (hw_tests/D-68): the core with its safety, crash and
 # watchdog code, the smokes and cases that inject their faults, with the helpers they import, and the
 # runner, which builds and flashes that image.
@@ -133,8 +137,10 @@ H723_BENCH_PATHS = ('firmware/components/core/', 'firmware/components/core_os/',
                     f'{config.FW_H723}/src/platform_hooks.*', f'{config.FW_H723}/config/core_link_platform_config.hpp',
                     *(f'firmware/test/uart_comm/{name}.py' for name in (
                         'smoke_core_firmware', 'smoke_safety_firmware', 'smoke_h723_cdc', 'protocol')),
-                    'host/test/bench/boards.py', 'host/test/hil/_helpers.py', 'host/test/hil/test_core.py',
-                    'host/test/hil/test_h723.py', 'host/test/hil/stack_baseline_h723.json',
+                    'host/test/bench/boards.py', 'host/test/loop_affinity_smoke.py', 'host/test/motor_smoke.py',
+                    'host/test/hil/_helpers.py', 'host/test/hil/test_core.py', 'host/test/hil/test_h723.py',
+                    'host/test/hil/test_loop_affinity.py', 'host/test/hil/test_motor.py',
+                    'host/test/hil/stack_baseline_h723.json',
                     'tools/hil.py', 'tools/hilrun/', 'tools/bench_fw.py')
 # H723 paths whose changes also need the measured cases.
 H723_MEASURED_PATHS = ('firmware/platforms/stm32/tim/', 'firmware/platforms/stm32/gpio/',
@@ -157,6 +163,27 @@ H723_RECOVERY_PATHS = (f'{config.FW_H723}/bootloader/', f'{config.FW_H723}/app/m
 H723_RULES = ((H723_PATHS, NORMAL, None), (H723_BENCH_PATHS, UNWIRED, None),
               (H723_MEASURED_PATHS, Scope(UNWIRED.groups | {'measured'}, UNWIRED.images), None),
               (H723_RECOVERY_PATHS, Scope(UNWIRED.groups | {'recovery'}, UNWIRED.images), None))
+# The full-only cases and the OTA case, about 7 min together, run on the H723 only when their own code
+# changed: checklist ID -> that code (hw_tests/D-85). Each path is also in H723_RULES.
+H723_OWN_CODE = {
+    'HIL-CAPTURE-MOCK': ('firmware/components/core/src/capture_service.cpp',
+                         'firmware/components/core/include/core/capture_service.hpp',
+                         'firmware/components/core_os/include/core_os/capture_memory.hpp',
+                         'firmware/components/core_os/include/core_os/gen/capture_limits.hpp',
+                         'firmware/platforms/stm32/core_os/src/core_os_stm32.cpp',
+                         'host/test/capture_smoke.py', 'host/test/hil/test_capture.py'),
+    'HIL-TESTGEN-MOCK': ('firmware/components/core/src/testgen_service.cpp',
+                         'firmware/components/core/include/core/testgen_service.hpp',
+                         'host/test/testgen_smoke.py', 'host/test/hil/test_testgen.py'),
+    'HIL-MOTOR-MOCK': ('firmware/components/mod_mock/', 'firmware/components/cascade/', 'firmware/components/pid/',
+                       'firmware/components/velocity_estimator/', 'host/test/motor_smoke.py',
+                       'host/test/hil/test_motor.py'),
+    'HIL-OTA': ('firmware/components/fw_update/', 'firmware/components/core/src/ota_service.cpp',
+                'firmware/components/core/include/core/ota_service.hpp',
+                'firmware/components/core_os/include/core_os/ota.hpp',
+                'firmware/platforms/stm32/core_os/src/ota_stm32.cpp', f'{config.FW_H723}/bootloader/',
+                'host/test/bench/ota_return.py', 'host/test/ota_smoke.py', 'host/test/hil/test_ota.py'),
+}
 WIRED_AUX_NOTE = 'cases with a wired aux controller run with host/test/aux_hil_bench.py, not here'
 WIRED_AUX_PATHS = ('firmware/components/mod_bus/', 'firmware/components/mod_aux_link/',
                    'firmware/components/bus_master/', 'firmware/platforms/esp_idf/bus_master_idf/',
@@ -177,7 +204,8 @@ class Changed:
     def to_dict(self):
         found = self.selection
         chosen = dict(groups=list(found.groups), images=[*found.images, *([GENERIC] if found.generic else [])],
-                      only=found.only) if found else dict(groups=[], images=[], only=None)
+                      only=found.only, without=sorted(found.without)) if found else dict(
+                          groups=[], images=[], only=None, without=[])
         return dict(base=self.base, worktree=self.worktree, **chosen, files=self.files, matched=self.matched,
                     notes=self.notes, reason=self.reason)
 
@@ -249,12 +277,15 @@ def select_changed(base, *, worktree=False, files=None, kind=DEFAULT_KIND):
     scope = _merge([rule[1] for found_rules in hits.values() for rule in found_rules],
                    s3 and any(matches(path, GENERIC_PATHS) for path in matched))
     terms = [rule[2] for found_rules in hits.values() for rule in found_rules]
+    left_out = frozenset() if s3 else frozenset(
+        name for name, code in H723_OWN_CODE.items() if not any(matches(path, code) for path in matched))
     only = None if None in terms else ' or '.join(dict.fromkeys(term for group in terms for term in group))
     selection = Selection(kind, tuple(name for name in GROUPS if name in scope.groups),
                           tuple(name for name in IMAGE_ORDER if name in scope.images),
-                          'all' if scope.generic else None, only)
+                          scope.generic, only, without=left_out)
     groups = 'every group' if scope.groups == WHOLE.groups else ', '.join(selection.groups)
     reason = (f'{len(matched)} of {len(paths)} changed files since {base} -> {groups}'
               + (f' (-k {only!r})' if only else '')
-              + f' on {", ".join([*selection.images, *([GENERIC] if scope.generic else [])])}')
+              + f' on {", ".join([*selection.images, *([GENERIC] if scope.generic else [])])}'
+              + (f', without {", ".join(sorted(left_out))}' if left_out else ''))
     return Changed(selection, reason=reason, **found)

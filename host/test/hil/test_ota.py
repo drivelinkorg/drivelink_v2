@@ -16,7 +16,7 @@ def test_ota_simulated(bench):
 
 
 @pytest.mark.hil(group='update', needs=('bare',), image='normal', targets=('bench',),
-                 checklist=('HIL-OTA',))
+                 checklist=('HIL-OTA',), generic=True)
 def test_ota_bench(device, bench, evidence):
     if not bench.ota_baseline or not bench.ota_candidate:
         evidence.defer('missing --ota-baseline/--ota-candidate')

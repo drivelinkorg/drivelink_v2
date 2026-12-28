@@ -353,11 +353,11 @@ turn) and the [groups](../host/test/hil/README.md#groups) of cases to run:
 - `normal` and `bench` are built on r8-xip, the image the bench board runs.
   `generic` is the normal firmware on the generic S3 image. Every run restores
   the r8-xip normal image.
-- **`everything`** runs each case on its own image, then every normal-image case again
-  on generic. `bench` and `hil-app` are not rebuilt on generic.
+- **`everything`** runs each case on its own image, then the cases marked `generic` again
+  on generic: hardware smoke, core layout, identity, stacks, clock, OTA and capture (hw_tests/D-82). `bench` and `hil-app` are not rebuilt on generic.
 - **`--changed`** stays on r8-xip unless a change touches what differs between the
-  images (`GENERIC_PATHS` in `tools/hilrun/changed.py`). Then the unwired
-  normal-image cases also run on generic, and `list --changed` shows them.
+  images (`GENERIC_PATHS` in `tools/hilrun/changed.py`). Then the
+  marked cases also run on generic, and `list --changed` shows them.
   `--generic` asks for the same in a run of groups.
 - **The wired cases** (`measured`, with `bench-stall` `EN` recovery on `normal` and
   `bench`) need the tag `fixture`. With it, missing fixture ports, identity mismatches, missing

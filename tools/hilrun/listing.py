@@ -9,11 +9,11 @@ from bench.groups import EVERYTHING, GROUPS
 from validation import config
 
 from .history import Case
-from .selection import by_groups, case_id, is_wired
+from .selection import FULL_ONLY_REASON, by_groups, case_id, is_wired
 
 VERSION = 1  # of the JSON
 OTHER_CHECKS = config.ROOT / 'host' / 'test' / 'hil' / 'other_checks.toml'
-EVERYTHING_TEXT = 'Every group, and the cases of the normal image on generic too'
+EVERYTHING_TEXT = 'Every group with its full-only cases, and the cases marked generic on that image too'
 NEVER = Case()
 
 
@@ -53,16 +53,23 @@ def _result(result, commits):
 def case_entry(kind, case, image, kept, commits):
     found = kept.get((case['nodeid'], image), NEVER)
     return dict(id=case_id(kind, case['nodeid'], image), node=case['nodeid'], image=image, group=case['group'],
-                wired=is_wired(case), attended=case['attended'], checklist=list(case['checklist']),
+                wired=is_wired(case), attended=case['attended'], full_only=case['full_only'], generic=case['generic'], checklist=list(case['checklist']),
                 typical_s=found.typical_s, last=_result(found.last, commits), last_pass=_result(found.last_pass, commits))
 
 
 def group_entry(kind, name, pairs, kept, commits):
-    """A group passed when the last of its cases did: the oldest last pass among them (hw_tests/D-73)."""
+    """A group passed when the last of its cases did: the oldest last pass among them (hw_tests/D-73).
+
+    A run of a group leaves its full-only cases out, so its entry counts them apart in `full_only`. They
+    count as cases of `everything` (hw_tests/D-81).
+    """
+    left_out = [] if name == EVERYTHING else [pair for pair in pairs if pair[0]['full_only']]
+    pairs = [pair for pair in pairs if pair not in left_out]
     cases = [kept.get((case['nodeid'], image), NEVER) for case, image in pairs]
     passes = [case.last_pass for case in cases if case.last_pass is not None]
     seconds, untimed = expected(kind, pairs, kept)
     return dict(name=name, holds=GROUPS.get(name, EVERYTHING_TEXT), cases=len(pairs),
+                full_only=len(left_out),
                 wired=sum(is_wired(case) for case, _ in pairs), attended=sum(case['attended'] for case, _ in pairs),
                 expected_s=seconds, untimed=untimed,
                 last_pass=_result(min(passes, key=lambda result: result.started, default=None), commits),
@@ -100,6 +107,8 @@ def age(result):
 
 
 def passed_text(group):
+    if not group['cases']:
+        return FULL_ONLY_REASON
     if group['never_passed'] == group['cases']:
         text = 'never'
     else:
@@ -108,6 +117,8 @@ def passed_text(group):
 
 
 def time_text(group):
+    if not group['cases']:
+        return '-'
     if group['untimed'] == group['cases']:
         return 'unknown'
     return duration(group['expected_s']) + (f" + {group['untimed']} untimed" if group['untimed'] else '')
@@ -119,8 +130,8 @@ def table(rows):
 
 
 def group_lines(entry):
-    rows = [('group', 'cases', 'wired', 'attended', 'time', 'last passed')]
-    rows += [(group['name'], str(group['cases']), str(group['wired'] or '-'), str(group['attended'] or '-'),
+    rows = [('group', 'cases', 'full only', 'wired', 'attended', 'time', 'last passed')]
+    rows += [(group['name'], str(group['cases']), str(group['full_only'] or '-'), str(group['wired'] or '-'), str(group['attended'] or '-'),
               time_text(group), passed_text(group)) for group in entry['groups']]
     return [f"{entry['target']} ({entry['title']})", *table(rows)]
 
@@ -129,7 +140,7 @@ def case_lines(entry):
     """One line for each case. The first column is an ID for `--ids`."""
     rows = []
     for case in entry['cases']:
-        tags = [name for name in ('wired', 'attended') if case[name]]
+        tags = [name.replace('_', '-') for name in ('wired', 'attended', 'full_only', 'generic') if case[name]]
         last = f"{case['last']['verdict']} {age(case['last'])}" if case['last'] else 'never ran'
         rows.append((case['id'], ' '.join([case['group'], *tags]),
                      '-' if case['typical_s'] is None else duration(case['typical_s']), last))

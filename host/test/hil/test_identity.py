@@ -8,7 +8,7 @@ import identity_smoke
 
 
 @pytest.mark.hil(group='core', needs=('bare',), image='normal', targets=('vdev', 'bench'),
-                 checklist=('HIL-IDENTITY',))
+                 checklist=('HIL-IDENTITY',), generic=True)
 def test_identity(request, bench):
     if bench.target == 'vdev':
         assert bench.vdev_path is not None

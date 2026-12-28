@@ -1,4 +1,4 @@
-"""The rules from changed paths to cases. They select what the suites before the groups did (hw_tests/D-72)."""
+"""The rules from changed paths to cases (hw_tests/D-72, hw_tests/D-85)."""
 import subprocess
 import unittest
 from unittest.mock import patch
@@ -111,6 +111,46 @@ class S3Tests(unittest.TestCase):
 
 
 class H723Tests(unittest.TestCase):
+    def left_out(self, *files):
+        return set(select_changed('origin/main', files=files, kind=H723).selection.without)
+
+    def test_the_long_cases_come_only_with_their_own_code(self):
+        """hw_tests/D-85. The S3 keeps them under its rules."""
+        everything = set(changed.H723_OWN_CODE)
+        core, loader = 'firmware/components/core/src/loop.cpp', 'firmware/targets/stm32h723/bootloader/main.cpp'
+        self.assertEqual(self.left_out(core), everything)
+        self.assertEqual(self.left_out(core, loader), everything - {'HIL-OTA'})
+        self.assertEqual(self.left_out('host/test/capture_smoke.py', 'firmware/components/pid/src/pid.cpp'),
+                         {'HIL-TESTGEN-MOCK', 'HIL-OTA'})
+        found = select_changed('origin/main', files=[core], kind=H723)
+        self.assertEqual(found.to_dict()['without'], sorted(everything))
+        self.assertIn('without HIL-CAPTURE-MOCK, HIL-MOTOR-MOCK, HIL-OTA, HIL-TESTGEN-MOCK', found.reason)
+        nodes = {case['nodeid'] for case, _ in found.selection.pick(real_cases())}
+        self.assertIn('test_motor.py::test_motor_mock_stall', nodes)  # a safety case, never left out
+        self.assertFalse(nodes & {'test_capture.py::test_capture_mock', 'test_testgen.py::test_testgen_mock',
+                                  'test_motor.py::test_motor_mock', 'test_ota.py::test_ota_bench'})
+        s3 = select_changed('origin/main', files=[core]).selection
+        self.assertEqual(s3.without, frozenset())
+        self.assertIn('test_capture.py::test_capture_mock', {case['nodeid'] for case, _ in s3.pick(real_cases())})
+
+    def test_own_code_is_a_path_that_selects_a_real_case(self):
+        named = {name for case in real_cases() if H723 in case['boards'] for name in case['checklist']}
+        full_only = {name for case in real_cases() if H723 in case['boards'] and case['full_only'] for name in case['checklist']}
+        self.assertEqual(set(changed.H723_OWN_CODE), full_only | {'HIL-OTA'})
+        self.assertLessEqual(set(changed.H723_OWN_CODE), named)
+        for name, code in changed.H723_OWN_CODE.items():
+            for path in code:
+                with self.subTest(name=name, path=path):
+                    self.assertTrue((ROOT / path).exists())
+                    self.assertNotIn(name, self.left_out(path + 'x.cpp' if path.endswith('/') else path))
+
+    def test_every_case_file_of_the_h723_selects_it(self):
+        for file in {case['nodeid'].split('::')[0] for case in real_cases() if H723 in case['boards']}:
+            with self.subTest(file):
+                images = set(chosen(f'host/test/hil/{file}', kind=H723)[1])
+                self.assertLessEqual({case['image'] for case in real_cases()
+                                      if H723 in case['boards'] and case['nodeid'].startswith(file)}, images)
+
     def groups(self, *files, images=BENCH):
         found = chosen(*files, kind=H723)
         self.assertEqual(found[1:], (images, False, None))
@@ -125,9 +165,9 @@ class H723Tests(unittest.TestCase):
         for path in ('fixture/src/capture_hw.cpp', 'host/test/bench/fixture.py'):
             self.assertEqual(self.groups(path), {'measured', 'recovery'})
         self.assertEqual(self.groups('host/test/hil/_fixture_checks.py'), {'measured'})
-        # The CDC smoke imports this helper, and the pin cases run motor_smoke.
+        # The CDC smoke imports this helper.
         for path in ('firmware/test/uart_comm/smoke_protocol_firmware.py', 'host/test/hil/pytest.ini',
-                     'host/test/motor_smoke.py', 'firmware/targets/stm32h723/src/clocks.cpp'):
+                     'host/test/servo_smoke.py', 'firmware/targets/stm32h723/src/clocks.cpp'):
             self.assertEqual(self.groups(path, images=NORMAL), set())
 
     def test_safety_changes_select_the_images_that_inject_faults(self):
@@ -141,7 +181,7 @@ class H723Tests(unittest.TestCase):
                  'firmware/platforms/stm32/cortex_m/src/fault_trampolines.cpp',
                  'firmware/targets/stm32h723/src/platform_hooks.cpp', 'host/test/bench/boards.py',
                  'host/test/hil/_helpers.py', 'host/test/hil/test_core.py', 'host/test/hil/test_h723.py',
-                 'host/test/hil/stack_baseline_h723.json', 'tools/hil.py', 'tools/hilrun/selection.py', 'tools/bench_fw.py')
+                 'host/test/hil/stack_baseline_h723.json', 'host/test/motor_smoke.py', 'host/test/hil/test_loop_affinity.py', 'tools/hil.py', 'tools/hilrun/selection.py', 'tools/bench_fw.py')
         startup = ('firmware/targets/stm32h723/src/m7b_bench.cpp', 'firmware/targets/stm32h723/src/m7b_bench.hpp',
                    'firmware/targets/stm32h723/app/main.cpp', 'firmware/targets/stm32h723/CMakeLists.txt',
                    'firmware/platforms/stm32/core_os/src/kv_store_stm32.cpp',

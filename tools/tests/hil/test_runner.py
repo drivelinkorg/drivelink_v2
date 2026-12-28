@@ -213,11 +213,10 @@ class HilTest(unittest.TestCase):
                 run.execute(lock)
         connect.assert_not_called()
         rows = run.report['tests']
-        # Every normal-image case on r8-xip, then again on generic.
         self.assertEqual([(row['id'], row['image']) for row in rows if row['verdict'] == 'pending'],
-                         [(c['nodeid'], image) for c in unwired for image in ('normal', 'generic')])
+                         [(c['nodeid'], 'normal') for c in unwired])
         deferred = [row for row in rows if row['verdict'] == 'deferred']
-        self.assertEqual(len(deferred), 9 + len([c for c in wired if c['image'] == 'normal']))
+        self.assertEqual(len(deferred), 9)
         self.assertTrue(all(row['reasons'] == [WIRED_REASON] for row in deferred))
 
     def test_qualified_fixture_fails_closed_when_roles_or_port_missing(self):
@@ -1382,8 +1381,22 @@ class HilTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'one board'):
             hil.selected_kind(Namespace(command='recover', target='all', inventory=path))
 
-    def test_everything_builds_normal_on_r8_xip_then_runs_the_normal_cases_on_generic(self):
-        cases = [case(f'test_{name}.py::test_{name}', image=image)
+    def test_an_image_that_only_left_out_cases_need_is_not_built(self):
+        cases = [case('test_core.py::test_core'), case('test_uart_comm.py::test_uart_comm', image='hil-app', full_only=True)]
+        (self.run / 'cli.exe').touch()
+        for group, images in (('core', {'normal'}), ('everything', {'normal', 'hil-app'})):
+            with self.subTest(group), fake_bench(self.run, None, {'elf_sha256': 'n' * 64, 'running_slot': 0}, build=None,
+                                                 image=None, pytest=None), \
+                    patch.object(boards.Esp32S3, 'build', side_effect=RuntimeError('no build here')) as build, \
+                    BenchLock(self.args.lock_path) as lock:
+                run = self.new_run(group, cases=cases)
+                with self.assertRaisesRegex(RuntimeError, 'no build here'):
+                    run.execute(lock)
+                self.assertEqual(build.call_args.args[-2], images)
+        self.assertEqual([row['reasons'] for row in run.report['tests']], [[], []])
+
+    def test_everything_builds_normal_on_r8_xip_then_runs_the_marked_cases_on_generic(self):
+        cases = [case(f'test_{name}.py::test_{name}', image=image, full_only=image == 'hil-app', generic=image == 'normal')
                  for name, image in (('core', 'normal'), ('ota', 'normal'), ('stall', 'bench'), ('uart_comm', 'hil-app'))]
         (self.run / 'cli.exe').touch()
         builds, groups, flashed, pairs = [], [], [], []
@@ -1443,7 +1456,7 @@ class HilTest(unittest.TestCase):
                                   ('build-ota-candidate.log', 'ota-image', 'r8-xip'),
                                   ('build-ota-candidate-generic.log', 'ota-image', 'generic')])
         self.assertIn((hil.bench_fw.partition_table('r8-xip'), 'partition-table.bin'), fakes.copies)
-        # The full suite on r8-xip, then the normal-image cases on generic, OTA with a pair of its own.
+        # The full suite on r8-xip, then the cases marked for it on generic, OTA with a pair of its own.
         self.assertEqual(groups, [
             ('normal-initial', 'normal', 'r8-xip', 'n', True, ['test_core.py::test_core', 'test_ota.py::test_ota']),
             ('bench-initial', 'bench', 'r8-xip', 'b', False, ['test_stall.py::test_stall']),

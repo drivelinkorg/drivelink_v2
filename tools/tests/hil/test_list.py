@@ -23,7 +23,7 @@ OLD, NEW, GONE = '1' * 40, '2' * 40, '3' * 40
 class ListTests(FolderTest):
     def setUp(self):
         super().setUp()
-        self.cases = [case(A, boards=(S3, H723), checklist=['HIL-A']), case(B, image='bench'),
+        self.cases = [case(A, boards=(S3, H723), checklist=['HIL-A'], generic=True), case(B, image='bench'),
                       case(W, group='measured', needs=('bare', 'fixture'), attended=True)]
 
     def keep(self, name, sha, *rows, kind=S3, schema=2, dirty=False):
@@ -62,18 +62,27 @@ class ListTests(FolderTest):
         self.keep('2026-12-24', NEW, (A, 'normal', 'pass', 30))
         lines = self.lines('s3')
         # Two cases of 20 s each, with 2.4 s for a case and 60 s for an image.
-        self.assertIn('core 2 - - 3 min 2026-12-20 at 11111111, 7 commits back', lines)
-        self.assertIn('measured 1 1 1 unknown never', lines)
+        self.assertIn('core 2 - - - 3 min 2026-12-20 at 11111111, 7 commits back', lines)
+        self.assertIn('measured 1 - 1 1 unknown never', lines)
         self.keep('2026-12-25', NEW, (B, 'bench', 'fail', 1), dirty=True)
         lines = self.lines('s3')
-        self.assertIn('core 2 - - 3 min 2026-12-20 at 11111111, 7 commits back; 1 failed last', lines)
+        self.assertIn('core 2 - - - 3 min 2026-12-20 at 11111111, 7 commits back; 1 failed last', lines)
         self.keep('2026-12-26', NEW, (B, 'bench', 'pass', 20), dirty=True)
         self.keep('2026-12-27', GONE, (A, 'normal', 'pass', 20))
-        self.assertIn('core 2 - - 3 min 2026-12-26 at 22222222+', self.lines('s3'))
+        self.assertIn('core 2 - - - 3 min 2026-12-26 at 22222222+', self.lines('s3'))
         self.keep('2026-12-28', NEW, (B, 'bench', 'pass', 20))
-        self.assertIn('core 2 - - 3 min 2026-12-27 at 33333333, not in this checkout', self.lines('s3'))
+        self.assertIn('core 2 - - - 3 min 2026-12-27 at 33333333, not in this checkout', self.lines('s3'))
         # Generic is another image: everything holds it, and it never ran.
-        self.assertIn('everything 5 2 2 3 min + 3 untimed 2026-12-27 at 33333333, not in this checkout; 3 never', self.lines('s3'))
+        self.assertIn('everything 4 - 1 1 3 min + 2 untimed 2026-12-27 at 33333333, not in this checkout; 2 never', self.lines('s3'))
+
+    def test_a_group_counts_its_full_only_cases_apart_and_everything_counts_them_in(self):
+        self.cases = [case(A), case(B, image='bench', full_only=True), case(W, group='link', full_only=True)]
+        self.keep('2026-12-24', NEW, (A, 'normal', 'pass', 20))
+        lines = self.lines('s3')
+        self.assertIn('core 1 1 - - 82 s 2026-12-24 at 22222222', lines)
+        self.assertIn('link 0 1 - - - only in everything', lines)
+        self.assertIn('everything 3 - - - 82 s + 2 untimed 2026-12-24 at 22222222; 2 never', lines)
+        self.assertIn(f's3 {W}@normal link full-only - never ran', self.lines('s3', 'link'))
 
     def test_without_a_target_every_main_and_what_stays_outside(self):
         lines = self.lines()
@@ -85,12 +94,12 @@ class ListTests(FolderTest):
         self.keep('2026-12-20', OLD, (A, 'normal', 'pass', 10))
         self.keep('2026-12-24', NEW, (A, 'normal', 'fail', 100))
         self.assertEqual(self.lines('s3', 'core', 'measured'), [
-            f's3 {A}@normal core 10 s fail 2026-12-24 at 22222222', f's3 {B}@bench core - never ran',
+            f's3 {A}@normal core generic 10 s fail 2026-12-24 at 22222222', f's3 {B}@bench core - never ran',
             f's3 {W}@normal measured wired attended - never ran'])
         path = self.folder / 'ids'
         path.write_text(f's3 {A}@generic\n', encoding='utf-8')
-        self.assertEqual(self.lines('s3', '--ids', str(path)), [f's3 {A}@generic core - never ran'])
-        self.assertEqual(self.lines('s3', '--failed'), [f's3 {A}@normal core 10 s fail 2026-12-24 at 22222222'])
+        self.assertEqual(self.lines('s3', '--ids', str(path)), [f's3 {A}@generic core generic - never ran'])
+        self.assertEqual(self.lines('s3', '--failed'), [f's3 {A}@normal core generic 10 s fail 2026-12-24 at 22222222'])
 
     def test_changed_shows_the_rule_the_files_and_the_cases(self):
         with patch('hilrun.changed.changed_files', return_value=['docs/x.md', 'firmware/components/mod_bus/x.cpp']):
@@ -99,7 +108,7 @@ class ListTests(FolderTest):
         self.assertIn('cases with a wired aux controller run with', lines[0])
         self.assertIn('1 of 2 changed files since origin/main', lines[1])
         self.assertEqual(lines[2], 'firmware/components/mod_bus/x.cpp')
-        self.assertIn(f's3 {A}@normal core - never ran', lines)
+        self.assertIn(f's3 {A}@normal core generic - never ran', lines)
         self.assertEqual(found['changed']['s3']['matched'], ['firmware/components/mod_bus/x.cpp'])
         self.assertEqual([target['target'] for target in found['targets']], ['s3', 'h723'])
         self.assertEqual(found['other'], [])
@@ -111,11 +120,11 @@ class ListTests(FolderTest):
         self.assertEqual((code, found['version'], len(found['head'])), (0, 1, 40))
         h723 = found['targets'][1]
         self.assertEqual(h723['groups'][0], dict(
-            name='core', holds=GROUPS['core'], cases=1, wired=0, attended=0, expected_s=60, untimed=0, never_passed=0,
+            name='core', holds=GROUPS['core'], cases=1, full_only=0, wired=0, attended=0, expected_s=60, untimed=0, never_passed=0,
             failed_last=0, last_pass=dict(verdict='pass', run='2026-12-20', date='2026-12-20', commit=OLD, dirty=False,
                                           behind=7)))
-        self.assertEqual({key: h723['cases'][0][key] for key in ('id', 'image', 'checklist', 'typical_s')},
-                         dict(id=f'h723 {A}@normal', image='normal', checklist=['HIL-A'], typical_s=10))
+        self.assertEqual({key: h723['cases'][0][key] for key in ('id', 'image', 'checklist', 'full_only', 'generic', 'typical_s')},
+                         dict(id=f'h723 {A}@normal', image='normal', checklist=['HIL-A'], full_only=False, generic=True, typical_s=10))
         self.assertEqual(h723['cases'][0]['last'], h723['cases'][0]['last_pass'])
         self.assertEqual({check['path'] for check in found['other']}, {check['path'] for check in listing.other_checks()})
         # A board without a case is still JSON, with the reason in the notes.

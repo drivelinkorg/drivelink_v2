@@ -373,7 +373,8 @@ class Run:
                                              port=ports['main'], images=[])
         for case, image in cases:
             rows.append(test_row(case, image, not_run_reasons(
-                case, image, inventory, ports, confirm_pins=args.confirm_pins, attended=args.attended)))
+                case, image, inventory, ports, confirm_pins=args.confirm_pins, attended=args.attended,
+                full=self.selection.full)))
         if self.board.missing_port_note and not ports['main']:
             self.report['run']['note'] = self.board.missing_port_note
         if not any(row['verdict'] == 'pending' for row in rows):
@@ -839,7 +840,7 @@ def failed_last(args, selection, cases, tell):
     failed = {key for key, case in kept.items() if case.last is not None and case.last.failed}
     for node, image in sorted(failed - known):
         tell(f'{adapter(selection.kind).target}: {node}@{image} failed last, but no case has that ID now')
-    return replace(selection, ids=frozenset(failed & known))
+    return replace(selection, ids=frozenset(failed & known), full=True)
 
 
 def filtered(args):
@@ -960,7 +961,7 @@ def make_plan(args, chosen):
         kept, start = history.load(kept_runs(kind, args.lock_path), kind), []
         for case, image in selection.pick(cases):
             reasons = not_run_reasons(case, image, inventory, ports, confirm_pins=args.confirm_pins,
-                                      attended=args.attended)
+                                      attended=args.attended, full=selection.full)
             rows.append(dict(id=case_id(kind, case['nodeid'], image), group=case['group'], wired=is_wired(case),
                              attended=case['attended'], reasons=reasons,
                              expected_s=kept.get((case['nodeid'], image), listing.NEVER).typical_s))
@@ -1387,7 +1388,7 @@ def main(argv=None):
             command.add_argument('--only', metavar='EXPR', help='of the selected cases, those that match this pytest -k '
                                                                 'expression')
             command.add_argument('--generic', action='store_true',
-                                 help=f'also run the unwired cases of the normal image on the {GENERIC} S3 image '
+                                 help=f'also run the cases marked `generic` on the {GENERIC} S3 image '
                                       f'({EVERYTHING} always does)')
         if name == 'run':
             command.add_argument('--confirm-pins', action='store_true',

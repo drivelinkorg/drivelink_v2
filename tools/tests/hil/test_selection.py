@@ -40,17 +40,30 @@ class GroupTests(unittest.TestCase):
             self.assertEqual(set(names), {entry for entry in picked('everything', kind=kind) if entry[1] != 'generic'})
             self.assertEqual({node for node, _ in names}, {found['nodeid'] for found in real_cases() if kind in found['boards']})
 
-    def test_generic_repeats_the_normal_image(self):
-        cases = [case('a'), case('b', image='bench'), case('c', group='measured', needs=('bare', 'fixture')),
-                 case('vdev', targets=['vdev'], boards=())]
-        plain = [('a', 'normal'), ('b', 'bench'), ('c', 'normal')]
-        self.assertEqual(picked('core', 'measured', cases=cases), plain)
-        # --generic adds the unwired cases, everything also the wired ones.
-        self.assertEqual(picked('core', 'measured', cases=cases, generic=True),
-                         [('a', 'normal'), ('a', 'generic'), ('b', 'bench'), ('c', 'normal')])
-        self.assertEqual(picked('everything', cases=cases), [
-            ('a', 'normal'), ('a', 'generic'), ('b', 'bench'), ('c', 'normal'), ('c', 'generic')])
+    def test_generic_repeats_the_cases_marked_for_it(self):
+        cases = [case('a', generic=True), case('b', image='bench'), case('c'), case('vdev', targets=['vdev'], boards=())]
+        self.assertEqual(picked('core', cases=cases), [('a', 'normal'), ('b', 'bench'), ('c', 'normal')])
+        both = [('a', 'normal'), ('a', 'generic'), ('b', 'bench'), ('c', 'normal')]
+        self.assertEqual(picked('core', cases=cases, generic=True), both)
+        self.assertEqual(picked('everything', cases=cases), both)
         self.assertNotIn('generic', {image for _, image in picked('everything', kind=H723)})
+
+    def test_the_generic_image_runs_the_agreed_cases(self):
+        """hw_tests/D-82. No wired case is among them."""
+        marked = {name for found in real_cases() if found['generic'] for name in found['checklist']}
+        self.assertEqual(marked, {'HIL-CORE-SMOKE', 'HIL-CORE-LAYOUT', 'HIL-IDENTITY', 'HIL-STACK-NORMAL', 'HIL-CLOCK',
+                                  'HIL-CAPTURE-MOCK', 'HIL-OTA'})
+        self.assertEqual(len([image for _, image in picked('everything') if image == 'generic']), 8)
+
+    def test_full_only_cases_are_not_run_in_a_run_of_groups(self):
+        """hw_tests/D-81. They stay in the selection, so a run lists them with the reason."""
+        self.assertEqual({name for found in real_cases() if found['full_only'] for name in found['checklist']},
+                         {'HIL-CAPTURE-MOCK', 'HIL-TESTGEN-MOCK', 'HIL-MOTOR-MOCK', 'HIL-UART-APP'})
+        inventory, long = load_inventory(EXAMPLE), case('a', full_only=True)
+        for chosen, reasons in ((by_groups(S3, ['core']), ['only in everything']), (by_groups(S3, ['everything']), []),
+                                (by_groups(S3, ['everything', 'core']), []), (Selection(S3, ids=frozenset({('a', 'normal')})), [])):
+            self.assertEqual(chosen.pick([long]), [(long, 'normal')])
+            self.assertEqual(not_run_reasons(long, 'normal', inventory, {'main': 'COM99'}, full=chosen.full), reasons)
 
     def test_an_unknown_group_is_refused_with_the_names(self):
         with self.assertRaisesRegex(ValueError, 'unknown group nightly; the groups are core, .*everything'):
@@ -84,7 +97,7 @@ class ReasonTests(unittest.TestCase):
 class IdTests(FolderTest):
     def setUp(self):
         super().setUp()
-        self.cases = [case('test_a.py::test_a[x y@1]', boards=(S3, H723)), case('test_b.py::test_b', image='bench'),
+        self.cases = [case('test_a.py::test_a[x y@1]', boards=(S3, H723), generic=True), case('test_b.py::test_b', image='bench'),
                       case('test_v.py::test_v', targets=['vdev'], boards=())]
 
     def ids(self, text, kinds=(S3,)):
@@ -117,7 +130,7 @@ class RunSelectionTests(FolderTest):
 
     def setUp(self):
         super().setUp()
-        self.cases = [case('test_a.py::test_a', boards=(S3, H723)), case('test_b.py::test_b', group='safety', image='bench'),
+        self.cases = [case('test_a.py::test_a', boards=(S3, H723), generic=True), case('test_b.py::test_b', group='safety', image='bench'),
                       case('test_w.py::test_w', group='measured', needs=('bare', 'fixture'))]
 
     def start(self, *argv, ports=('main', 'h723'), reports=None, stop_after=None):
@@ -183,10 +196,20 @@ class RunSelectionTests(FolderTest):
         self.assertEqual((code, seen), (0, [(S3, [(a, 'generic'), (b, 'bench'), (w, 'normal')])]))
         self.assertIn('gone@normal failed last, but no case has that ID now', out)
         self.assertEqual(self.start('s3', 'safety', '--failed')[1], [(S3, [(b, 'bench')])])
+        with patch.dict(self.cases[1], full_only=True):  # a failure of a full-only case runs again too, group or not
+            self.assertEqual(self.failing_reasons('safety'), {(b, 'bench'): []})
         self.keep('5', (a, 'generic', 'pass'), (b, 'bench', 'pass'), (w, 'normal', 'pass'))
         code, seen, out = self.start('s3', '--failed')
         self.assertEqual((code, seen), (0, []))
         self.assertIn('no case matches', out)
+
+    def failing_reasons(self, group):
+        """{case: why it doesn't run} of `run s3 GROUP --failed`, as its plan has it."""
+        plans = []
+        with patch.object(hil, 'start_long_run', side_effect=lambda args, plan, events: plans.append(plan)):
+            self.start('s3', group, '--failed')
+        return {(row['id'].removeprefix('s3 ').rpartition('@')[0], row['id'].rpartition('@')[2]): row['reasons']
+                for row in plans[0]['cases']}
 
     def test_ids_come_from_a_file_and_only_narrows(self):
         path = self.folder / 'ids'

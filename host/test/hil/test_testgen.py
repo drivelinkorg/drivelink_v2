@@ -7,7 +7,7 @@ import testgen_smoke
 
 
 @pytest.mark.hil(group='core', needs=('bare',), image='normal', targets=('vdev', 'bench'),
-                 checklist=('HIL-TESTGEN-MOCK',))
+                 checklist=('HIL-TESTGEN-MOCK',), full_only=True)
 def test_testgen_mock(device, bench, evidence):
     vdev_mode = bench.target == 'vdev'
     testgen_smoke.run(

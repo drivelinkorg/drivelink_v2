@@ -58,7 +58,9 @@ VALID_TARGETS = ('vdev', 'bench')
 VALID_FIRMWARE = ('generic', 'r8-xip', 'r2-xip')
 ATTENDED_REASON = 'needs a person: start it with tools/hil.py run --attended'
 VDEV_KEY = pytest.StashKey[Vdev]()  # on the module whose `vdev` fixture runs
-_HIL_KWARGS = frozenset({'group', 'attended', 'needs', 'image', 'drives', 'checklist', 'targets', 'pool'})
+# full_only: not in a run of named groups (hw_tests/D-81). generic: also on the generic image (hw_tests/D-82).
+_HIL_FLAGS = ('attended', 'full_only', 'generic')
+_HIL_KWARGS = frozenset({'group', 'needs', 'image', 'drives', 'checklist', 'targets', 'pool', *_HIL_FLAGS})
 
 
 @dataclass
@@ -360,9 +362,11 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
         group = marker.kwargs.get('group')
         if not isinstance(group, str) or group not in GROUPS:
             raise pytest.UsageError(f'{item.nodeid}: @pytest.mark.hil group={group!r} is not one of {", ".join(GROUPS)}')
-        attended = marker.kwargs.get('attended', False)
-        if not isinstance(attended, bool):
-            raise pytest.UsageError(f'{item.nodeid}: @pytest.mark.hil attended={attended!r} is not True or False')
+        flags = {name: marker.kwargs.get(name, False) for name in _HIL_FLAGS}
+        for name, value in flags.items():
+            if not isinstance(value, bool):
+                raise pytest.UsageError(f'{item.nodeid}: @pytest.mark.hil {name}={value!r} is not True or False')
+        attended = flags['attended']
         wanted = _as_str_tuple(marker.kwargs.get('needs', ('bare',)), 'needs', item.nodeid)
         strange = [name for name in wanted if name not in KNOWN_TAGS and name not in CAPABILITIES]
         if strange:
@@ -385,7 +389,9 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
                 or not isinstance(pool[1], str) or pool[0] <= 0):
             raise pytest.UsageError(f'{item.nodeid}: invalid @pytest.mark.hil pool={pool!r}; '
                                     'expected (number of pins, pool name)')
-        metadata = dict(nodeid=item.nodeid, group=group, attended=attended, needs=needs, capabilities=capabilities,
+        if flags['generic'] and (image != 'normal' or 'fixture' in needs or 'bench' not in targets):
+            raise pytest.UsageError(f'{item.nodeid}: only an unwired bench case of the normal image can be generic=True')
+        metadata = dict(nodeid=item.nodeid, group=group, **flags, needs=needs, capabilities=capabilities,
                         image=image, drives=drives, checklist=checklist, targets=targets, pool=pool,
                         skipped=item.get_closest_marker('skip') is not None)
         metadata['boards'] = tuple(kind for kind, board in ADAPTERS.items()

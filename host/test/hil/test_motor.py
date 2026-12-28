@@ -11,7 +11,7 @@ import motor_smoke
 
 
 @pytest.mark.hil(group='safety', needs=('bare',), image='normal', targets=('vdev', 'bench'),
-                 checklist=('HIL-MOTOR-MOCK',))
+                 checklist=('HIL-MOTOR-MOCK',), full_only=True)
 def test_motor_mock(device, bench, evidence):
     motor_smoke.run(
         bench.cli_path,
