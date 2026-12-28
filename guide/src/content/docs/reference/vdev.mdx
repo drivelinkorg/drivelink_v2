@@ -44,7 +44,11 @@ drivelink-vdev [--state DIR] [--port PORT | --pty] [--allow-crash] \
   - `boot.state`: checksummed crash counter (3 consecutive crashes within 30 s trigger real safe mode; `SIGINT`/`SIGTERM`, `REBOOT`, and `EXIT_SAFE_MODE` are clean resets)
   - `ota.bin`: dual-slot OTA state modeling `BEGIN`, `WRITE`, `FINISH`, `REBOOT`, `pending_confirm`, `CONFIRM`, and rollback on reset (`GET_INFO` keeps a `-vdev` suffix so physical firmware preflight checks stay intact)
   - `process.lock`: exclusive OS lock preventing two `drivelink-vdev` processes from sharing one state directory
-- **Differences from physical hardware:** CPU load reports `255` (unavailable), `heap-stats` reports zeros, `reboot-to-loader` is refused as unsupported, the reset reason is `0` (or `1` after a simulated crash reset), Task WDT panic resets are hardware-only, and native OS scheduling jitters more than FreeRTOS on Core 1 (use slower loop rates such as 100 Hz for tight desktop arming tests; on Windows, `drivelink-vdev` requests 1 ms timer resolution automatically).
+- **Differences from physical hardware:** CPU load reports `255` (unavailable), `heap-stats` reports zeros, `reboot-to-loader` is refused as unsupported, the reset reason is `0` (or `1` after a simulated crash reset), Task WDT panic resets are hardware-only, and native OS scheduling jitters more than FreeRTOS on Core 1. Loops run at their set rate up to 1 kHz on Windows and Linux, but a busy PC can pause vdev for longer than a loop may be late. The safety monitor then disarms, as on a board. Use slower loops, such as 10 Hz, when a test has to stay armed.
+
+## Pin drive levels in vdev
+
+vdev has no real pins, so a [drive level](/drivelink_v2/concepts/pins/#set-how-strongly-a-pin-drives) changes nothing electrical. It prints a line such as `vdev: pin 4 drive low` on stderr when a level changes, so you can check your settings.
 
 ## Aux controllers in vdev
 
@@ -122,7 +126,7 @@ Restart `drivelink-agent`, then connect `drivelink-gui` (via **Connect → Agent
 | `drop-config-reply N` | Suppress the `N`th following `CMD_CONFIG` reply after applying the mutation (`0` disables, max `32`). |
 | `drop-set-reply N` | Suppress the `N`th following `PARAM SET` reply after applying the mutation (`0` disables, max `32`). |
 | `drop-disarm N` | Ignore the next `N` fast `DISARM` requests including their replies (max `32`). |
-| `drop-arm-reply N` | Suppress the `N`th following `ARM` reply after applying `ARM` (max `32`). |
+| `drop-arm-reply N` | Suppress the reply to the `N`th following `ARM` that is accepted (max `32`). A refused `ARM` is answered and not counted. |
 | `drop-reboot N` | Ignore the next `N` `SYSTEM REBOOT` requests without applying or replying (max `32`). |
 | `drop-aux-update N` | Ignore the next `N` aux update requests without applying or replying (max `1000`). |
 | `drop-action-reply N` | Suppress the `N`th following `ACTION RUN` reply after executing the action (max `32`). |

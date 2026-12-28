@@ -19,7 +19,7 @@ A board on release 0.3.2 or earlier can’t install a release that has a zip per
 
 2. Open **Device → Firmware update → Choose image…**. Select `drivelink-app.bin` and then **Open**. The board must be disarmed. Choosing a file installs nothing. Check the reported version and file details before continuing.
 
-3. Select **Install** with **Install without confirming (a reset rolls back)** left unchecked. The app should write and verify the image, wait for the board to restart, then reconnect and confirm it. Wait for **Firmware updated** and the message that the new version is confirmed before closing the dialog.
+3. Select **Install** with **Install without confirming (a reset rolls back)** left unchecked. The app should write and verify the image, wait for the board to restart, then reconnect and confirm it. An STM32H723 needs longer to restart than an ESP32-S3, because it first copies the new firmware into place. The app waits up to 90 seconds for it. Wait for **Firmware updated** and the message that the new version is confirmed before closing the dialog.
 
 4. Check the firmware version on **Device** and confirm the board is disarmed. Return to **Layout** and check the saved loops and labels.
 

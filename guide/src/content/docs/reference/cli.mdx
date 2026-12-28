@@ -52,7 +52,7 @@ All global options must appear **before** the command name (except `--timeout-ms
 | `--help` | — | Print usage and command list without opening any port. |
 
 <Aside type="note" title="Writes are never retried">
-  `drivelink-cli` reads `info` and checks for core protocol v15 before any mutation, and never retries a write command automatically. A board with other firmware fails with `incompatible core protocol; expected v15` and exit code `6`; update its firmware, or use tools from the same release as the firmware. A timeout on a write command has an unknown outcome; inspect device state (`info`, `instances`, `get`) before retrying.
+  `drivelink-cli` reads `info` and checks for core protocol v15 before any mutation, and never retries a write command automatically. Only `disarm` skips this check: see [Disarm a board that doesn’t answer](#disarm-a-board-that-doesnt-answer). A board with other firmware fails with a message that names both versions, such as `incompatible core protocol v14; expected v15`, and exit code `6`. Update its firmware, or use tools from the same release as the firmware. A timeout on a write command has an unknown outcome; inspect device state (`info`, `instances`, `get`) before retrying. With `--json`, such an error carries `"outcome_unknown": true`.
 </Aside>
 
 ## Reference syntax (`REF`)
@@ -118,7 +118,7 @@ Full files replace the layout. Use `--patch` to keep unlisted loops and instance
 | Command | Arguments | Purpose |
 | --- | --- | --- |
 | `arm` | — | Request `ARM`. Refusals exit with code `5` and report the wire `result` and `detail`. |
-| `disarm` | — | Send fast `DISARM` (`MSG_TYPE 0x03`), handled directly as the board receives it. |
+| `disarm` | — | Send fast `DISARM` (`MSG_TYPE 0x03`) as the first request on the connection, with no check before it. The board handles it directly as it arrives. Exit code `4` means no answer: the board may still be armed. |
 | `ack-fault` | — | Acknowledge a latched fault after its active condition has cleared while disarmed. |
 | `save` | — | Commit live parameters, device name, and pending layout/system settings to flash. |
 | `revert` | — | Revert live parameters and device name to the last saved configuration. |
@@ -128,6 +128,18 @@ Full files replace the layout. Use `--patch` to keep unlisted loops and instance
 | `link-confirm` | — | Confirm an active link trial (`LINK_CONFIRM`) after changing `link.baud`, `link.tx_pin`, `link.rx_pin` or `link.transport` (see [Device settings](/drivelink_v2/pc/settings/)). After a change of transport, run it on the new transport's port. A board with no UART link refuses it, and any `link.*` change, with `UartSettingsUnavailable` (detail `63`); a transport the board does not offer is refused with `TransportUnavailable` (detail `74`). |
 | `exit-safe-mode` | — | Clear the crash counter and reboot out of safe mode. |
 | `bench-crash` / `bench-stall` | *(none)* / `LOOP DURATION_MS` | Test hooks enabled only in `CONFIG_CORE_BENCH_CRASH` firmware or `drivelink-vdev --allow-crash`. Rejected by normal firmware. `--help` lists only `bench-stall`, but the CLI still accepts `bench-crash`. |
+
+#### Disarm a board that doesn’t answer
+
+`disarm` also reaches a board that is too busy or too stuck to answer anything else. With `--baud auto` it tries `DISARM` itself at each serial rate for up to 5 seconds, until a board answers.
+
+<Aside type="danger" title="Safety">
+  Exit code `4` means that `DISARM` was sent but not answered, so the board may still be armed. Run `disarm` again, or cut the motor supply. Don’t go near the machine before one of the two worked.
+</Aside>
+
+- Name the rate with `--baud 921600` if you know it. The command then doesn’t have to search.
+- Leave out `--lease`. Anyone may disarm without it, and taking it first costs time.
+- Through an agent, the board must be online there.
 
 ### Status, diagnostics, and events
 
@@ -177,7 +189,7 @@ Full files replace the layout. Use `--patch` to keep unlisted loops and instance
 | `time-ping` | — | Perform one 4-timestamp time ping (`time v1`). |
 | `time-sync` | `[DURATION_S]` | Sample clock offset and drift (default `180` s, range `1–3600` s; 100 ms warmup for 5 s, then 1 s). |
 | `ota-status` / `ota-abort` / `ota-confirm` | — | Query OTA state, abort an in-progress upload, or confirm a booted image. |
-| `ota-upload` | `IMAGE [--upload-only \| --no-confirm] [--window 1..4]` | Upload an application `.bin` image, verify SHA-256, reboot, reconnect, and confirm (unless `--upload-only` or `--no-confirm` is passed). When the file's image name differs from the device's (for example `esp32s3-r2-xip` on an `esp32s3-r8-xip` board), prints a warning to stderr, adds `image_warning` to the JSON result, and still uploads so an incompatible image fails at boot and rolls back. |
+| `ota-upload` | `IMAGE [--upload-only \| --no-confirm] [--window 1..4]` | Upload an application `.bin` image, verify SHA-256, reboot, reconnect, and confirm (unless `--upload-only` or `--no-confirm` is passed). It waits up to 30 seconds for the board to come back, and up to 90 seconds for an STM32H723, whose loader first copies the new firmware into place. When the file's image name differs from the device's (for example `esp32s3-r2-xip` on an `esp32s3-r8-xip` board), prints a warning to stderr, adds `image_warning` to the JSON result, and still uploads so an incompatible image fails at boot and rolls back. |
 | `ota-begin` / `ota-write` / `ota-finish` | `SIZE SHA256_HEX` / `OFFSET CHUNK_HEX` / — | Low-level OTA protocol operations. |
 
 ### Aux controller updates
@@ -208,7 +220,7 @@ These update an [aux controller](/drivelink_v2/concepts/aux-controller/#update-t
 With `--json`, stdout contains only JSON envelopes:
 
 - **Success:** `{"ok":true,"data":...}`
-- **Failure:** `{"ok":false,"error":"...","exit_code":5,"result":...,"detail":...}`
+- **Failure:** `{"ok":false,"error":"...","exit_code":5,"result":...,"detail":...}`. It also has `"outcome_unknown":true` when a write was sent and may have taken effect.
 - **Streaming commands (`status`, `events`, `sub-stream`):** one JSON envelope per line (NDJSON).
 - **Diagnostics:** if the board reports diagnostic records while a command runs, the envelope adds them as `"diag"`, up to 32, in the `events` format. After a refusal or a timeout the CLI waits another 250 ms for them. A failed `save` thus shows the flash error behind it. Without `--json` they appear on stderr as `diag:` lines.
 

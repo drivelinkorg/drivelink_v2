@@ -32,7 +32,7 @@ The CLI knows no module types. When you name a setting, it asks the device what 
 
 ### One call, one connection
 
-Each call is a new program with a new connection. Before the command runs, the CLI compares the protocol versions, so it never changes a device that it doesn't understand.
+Each call is a new program with a new connection. Before the command runs, the CLI compares the protocol versions, so it never changes a device that it doesn't understand. `disarm` is the exception. It sends DISARM first and reads nothing, because a device that is stuck may still carry out a DISARM when it can't answer a question any more. A device of another version refuses it, and the refusal names the version.
 
 Nothing outlives the call. That is easy to miss when the CLI works through an [agent](/drivelink_v2/handbook/host/agent-and-leases/), where a lease and command groups belong to a connection:
 
@@ -53,7 +53,7 @@ The exit code tells a script what kind of failure it was:
 | 1 | An error inside the CLI | Report it |
 | 2 | Wrong input, or a file that can't be used | Correct the input |
 | 3 | No connection | Check the port or address, and try again |
-| 4 | No answer in time | [Check the device](/drivelink_v2/handbook/host/lost-answers/) before trying again |
+| 4 | No answer in time | [Check the device](/drivelink_v2/handbook/host/lost-answers/) before trying again. After `disarm`: assume that the device is still armed. |
 | 5 | The device or the agent refused | Read the reason |
 | 6 | An answer that makes no sense or another protocol version, or the job was cancelled | Update the older side |
 
@@ -61,7 +61,7 @@ The planner for free pins uses 2 and 4 in its own way, see below.
 
 A refusal often has a second half. The device answers "no" and sends a diagnostic record that says why, such as a full flash. After a refusal or a timeout the CLI waits another 250 ms for such records and adds them to its answer.
 
-The CLI never repeats a change by itself. The only exception is a firmware image, of which it may send the same piece again.
+The CLI never repeats a change by itself, with two exceptions. It may send the same piece of a firmware image again. And while `disarm` looks for the serial rate, it sends DISARM at one rate after another, since that does no harm. If a change was sent and nobody knows what became of it, the JSON error says so with `outcome_unknown`.
 
 ## Applying a configuration file
 

@@ -90,7 +90,7 @@ If the device restarts while a request waits, the library says so. Changes that 
 
 ## The same rule in every program
 
-- The **CLI** ends with exit code 4 for a timeout. A script should check the device before it runs the command again.
+- The **CLI** ends with exit code 4 for a timeout, and its JSON output says `outcome_unknown`. A script should check the device before it runs the command again. An unanswered `disarm` can simply be repeated.
 - The **desktop app** reads the device again after an unanswered change. For an action it says that it may have run.
 - The **agent** stays silent if the device does. Each program then sees the timeout itself, as on a direct connection.
 - The **ROS 2 plugin** sends DISARM if ARM isn't answered.

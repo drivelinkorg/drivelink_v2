@@ -100,7 +100,7 @@ If nothing confirms in time, the board goes back to USB by itself. To go back la
 
 Once the board runs firmware with a current update-capable loader (flashed once over DFU with both loader and app), you can update it from **Firmware update** on **Device** or with `drivelink-cli ota-upload`, using the `drivelink_h723_app.bin` file from the build. The update works as on the ESP32-S3: the board keeps running its current firmware while the image uploads, restarts into the new one, and the app or the CLI confirms it once it reconnects.
 
-While the board installs an update after the restart, the LED blinks long on and short off. Don't unplug the board then. If power is cut anyway, the board finishes the install at the next start and reports one `core.OtaLoaderResumed` warning diagnostic.
+While the board installs an update after the restart, the LED blinks long on and short off. This can take most of a minute for a large image, and the app and the CLI wait up to 90 seconds. Don't unplug the board then. If power is cut anyway, the board finishes the install at the next start and reports one `core.OtaLoaderResumed` warning diagnostic.
 
 If the new firmware isn't confirmed, for example after `drivelink-cli ota-upload --no-confirm`, the next reset puts the previous firmware back. The LED then blinks short on and long off while the board restores it (and reports `core.OtaLoaderResumed` if a reset interrupted the rollback).
 

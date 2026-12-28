@@ -69,7 +69,7 @@ Every I2C bus carries four sensors: two BNO055 and two MPU6050, each at one of i
 
 ### Simulated aux controllers
 
-A simulated bus, `bus.sim`, takes the place of the wires. Behind it runs the same shared code that the aux firmware uses, with the simulated motors as its hardware. You can make an aux controller disappear and return, or lose a share of the messages.
+A simulated bus, `bus.sim`, takes the place of the wires. Behind it runs the same shared code that the aux firmware uses, with the simulated motors as its hardware. You can make an aux controller disappear and return, or lose a share of the messages. An update and the [recovery of a lost bootloader](/drivelink_v2/handbook/communication/aux-updates/#if-the-bootloader-itself-is-lost) work too, since the chip's built-in bootloader is simulated as well.
 
 ### State folder
 
@@ -89,7 +89,7 @@ An update runs through the real [update service](/drivelink_v2/handbook/firmware
 
 ## Limits and failures
 
-A desktop computer isn't a real-time system. It can pause a program for longer than a control loop allows. The safety monitor then disarms, as it would on a board, so an unexpected disarm on a busy computer isn't a fault in the firmware. Slow loops avoid it.
+A desktop computer isn't a real-time system. It can pause a program for longer than a control loop allows. The safety monitor then disarms, as it would on a board, so an unexpected disarm on a busy computer isn't a fault in the firmware. Slow loops avoid it. Apart from such pauses, loops keep their set rate up to 1000 Hz, because the program waits on the finest timers that the computer has.
 
 The virtual device can't show:
 
