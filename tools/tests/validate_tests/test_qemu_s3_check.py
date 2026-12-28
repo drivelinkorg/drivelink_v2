@@ -36,12 +36,13 @@ print('LOADED' + json.dumps([file for file in files if file]))
 class PlanTest(unittest.TestCase):
     def test_the_bench_image_is_the_one_of_bench_fw(self):
         with mock.patch.object(toolchains, 'idf_env', return_value={'IDF_PATH': '/idf'}):
-            build, check = BENCH.plan('4')
+            build, check, paths = BENCH.plan('4')
         self.assertTrue(build.warning_free)
         self.assertEqual(build.cwd, config.ROOT / config.FW_S3)
         self.assertEqual(build.argv[2:], [*bench_fw.idf_options('bench', 'generic'), 'build'])
         self.assertEqual(check.argv[1:], ['tools/bench_fw.py', '_check-config', 'bench', 'generic'])
         folder = f'{config.FW_S3}/{bench_fw.build_dir("bench", "generic")}'
+        self.assertEqual(paths.argv[1:], ['tools/s3_images.py', 'paths', f'{folder}/drivelink_v2.bin'])
         self.assertEqual((BENCH.locks, BENCH.artifacts_dir, BENCH.build_dir), ((folder,), folder, config.ROOT / folder))
         self.assertEqual(qemu_s3.BENCH_BUILD, config.ROOT / folder)
 

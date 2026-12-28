@@ -121,11 +121,13 @@ def plan_fw_package(jobs):
 
 
 def plan_fw_bench(jobs):
-    """Build the generic bench image as tools/bench_fw.py does, at zero warnings, then run its check of the settings."""
+    """Build the generic bench image as tools/bench_fw.py does, at zero warnings, then run its check of the
+    settings and the one of the paths."""
     sys.path.insert(0, str(config.ROOT / 'tools'))
     import bench_fw
     return [*idf_build(config.FW_S3, *bench_fw.idf_options('bench', 'generic'))(jobs),
-            config.Step('bench image settings', [config.python(), 'tools/bench_fw.py', '_check-config', 'bench', 'generic'])]
+            config.Step('bench image settings', [config.python(), 'tools/bench_fw.py', '_check-config', 'bench', 'generic']),
+            build_folder_check(f'{config.FW_S3}/{bench_fw.build_dir("bench", "generic")}/drivelink_v2.bin')]
 
 
 def unit_test_env():
