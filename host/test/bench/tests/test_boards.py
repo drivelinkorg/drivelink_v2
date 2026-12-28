@@ -104,6 +104,12 @@ class BoardsTest(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, message):
                         adapter(kind).check_artifacts(directory, record)
 
+    def test_every_board_has_an_image_with_fault_injection(self):
+        self.assertEqual({kind: board.images['bench'].mode for kind, board in ADAPTERS.items()},
+                         {'esp32s3': 'bench', 'h723': 'crash'})
+        self.assertEqual(adapter('esp32s3').crash_args(), [])
+        self.assertEqual(adapter('h723').crash_args(), ['--panic-cause', '0x10000', '--watchdog-names-task'])
+
     def test_the_fixture_resets_an_h723_for_a_restore_only_when_allowed(self):
         board, flash = adapter('h723'), Mock()
         with patch('bench.boards.h723_reach_dfu', return_value=True) as reach:

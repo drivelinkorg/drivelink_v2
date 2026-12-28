@@ -725,7 +725,7 @@ class Run:
             self.check_ota_images()
         artifacts = self.board.artifacts(self.directory)
         flash = self.board.flash(self.inventory.main, self.device, port, self.directory, artifacts,
-                                 self.directory / 'flash.log', self.lock)
+                                 self.directory / 'flash.log', self.lock, images=tuple(self.images))
         return flash, artifacts
 
     def check_ota_images(self):

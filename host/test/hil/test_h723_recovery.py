@@ -65,7 +65,8 @@ def rig(request, bench, device, h723_fixture, evidence, calibration):
     programmer = bench_fw.find_stm32_programmer()
 
     def dfu(name):
-        return bench_fw.H723Flash(board, device, log_path, lock, mmap, file_sha(images[name].path))
+        return bench_fw.H723Flash(board, device, log_path, lock, mmap,
+                                  {f'{name}.bin': file_sha(images[name].path)})
 
     def wait_dfu(timeout):
         with log_path.open('a', encoding='utf-8') as log:

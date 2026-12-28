@@ -183,12 +183,16 @@ class HilTest(unittest.TestCase):
         bare = {'test_conformance.py::test_conformance_pinless', 'test_h723.py::test_h723_cdc',
                 'test_h723.py::test_h723_time[idle]', 'test_h723.py::test_h723_time[traffic]',
                 'test_h723.py::test_h723_stack', 'test_h723_pins.py::test_h723_motor_no_motor',
-                'test_h723_pins.py::test_h723_shared_timer'}
+                'test_h723_pins.py::test_h723_shared_timer', 'test_core.py::test_smoke_safety_firmware'}
+        bench = {'test_h723.py::test_h723_stack_bench', 'test_core.py::test_smoke_core_safe_mode',
+                 'test_core.py::test_smoke_safety_bench', 'test_core.py::test_smoke_safety_wdt'}
+        for suite, expected in (('bare', bare), ('bare-bench', bare | bench)):
+            self.assertEqual({case['nodeid'] for case in cases if hil.selected(case, suite, 'h723')}, expected)
         fixture_cases = {case['nodeid'] for case in cases if hil.selected(case, 'fixture', 'h723')}
         self.assertEqual(len(fixture_cases), 9)
         self.assertTrue(all(n.startswith('test_h723_fixture.py::') for n in fixture_cases))
         selected = {case['nodeid'] for case in cases if hil.selected(case, 'nightly', 'h723')}
-        self.assertEqual(selected, bare | fixture_cases)
+        self.assertEqual(selected, bare | bench | fixture_cases)
         recovery = {case['nodeid'] for case in cases if hil.selected(case, 'recovery', 'h723')}
         self.assertEqual(len([n for n in recovery if n.startswith('test_h723_recovery.py::')]), 11)
         self.assertEqual({n for n in recovery if not n.startswith('test_h723_recovery.py::')}, bare)
@@ -744,7 +748,7 @@ class HilTest(unittest.TestCase):
                 redirect_stdout(io.StringIO()):
             hil.recover(args)
         writer = restore.call_args.args[1].flash
-        self.assertEqual((writer.image_sha, writer.dfu.image_sha), (recorded, recorded))
+        self.assertEqual((writer.digests, writer.dfu.digests), ({'normal.bin': recorded},) * 2)
 
     def test_h723_recover_resets_a_held_board_only_after_a_change(self):
         args, _, _, guard = self.h723_recovery_run()
@@ -1028,7 +1032,7 @@ class HilTest(unittest.TestCase):
     def test_h723_recovery_images_are_built_only_for_a_pending_recovery_case(self):
         image = self.run / 'built.bin'
         image.write_bytes(h723_image.description(bytes.fromhex('cd' * 32)) + b'app')
-        for verdict, modes in (('pending', ['normal', 'variant', 'fault', 'hang']), ('deferred', ['normal'])):
+        for verdict, modes in (('pending', ['off', 'variant', 'fault', 'hang']), ('deferred', ['off'])):
             run = hil.Run(self.args, self.run, {'errors': []})
             run.kind, run.inventory, run.device, run.lock = 'h723', Mock(), Mock(), Mock()
             rows = [dict(id='test_h723.py::test_h723_cdc', image='normal', verdict='pending'),
@@ -1036,9 +1040,82 @@ class HilTest(unittest.TestCase):
             with self.subTest(verdict=verdict), patch.object(bench_fw, 'find_stm32_programmer'), \
                     patch.object(bench_fw, 'build_h723_app', return_value=Mock(path=image)) as build, redirect_stdout(io.StringIO()):
                 flash, artifacts = run.prepare_flash(None, rows)
-                self.assertEqual([call.args[1] if len(call.args) > 1 else 'normal' for call in build.call_args_list],
-                                 modes)
-                self.assertEqual(flash.image_sha, artifacts['normal_bin_sha'])
+                self.assertEqual([call.args[1] for call in build.call_args_list], modes)
+                self.assertEqual(flash.digests, {'normal.bin': artifacts['normal_bin_sha']})
+
+    def h723_bench_run(self, build):
+        """A bare-bench run of an H723 that built both its images with `build`, on a board that runs `normal` in
+        slot 0. OTA installs work. Yields the run, its board's OTA status and its device."""
+        uid = '0123456789abcdef01234567'
+        ota = dict(state=0, pending_confirm=False, capacity=917504, running_slot=0, boot_slot=0, elf_sha256='')
+
+        def answer(op, *args, **kwargs):
+            answers = {'ota-status': dict(ota), 'status': {'arm_state': 0},
+                       'bench-crash': {'result': 1, 'detail': 9}}
+            return answers[op]
+
+        def install(device, path, elf_sha, *, log, check):
+            ota.update(elf_sha256=elf_sha, running_slot=1 - ota['running_slot'], boot_slot=1 - ota['running_slot'])
+            return ota['running_slot']
+
+        device = Mock(side_effect=answer)
+        device.connect.return_value = dict(device_id=uid, firmware_version='0.3', mcu_kind=3, board_id=4)
+        run = hil.Run(self.args, self.run, {'errors': [], 'boards': {'main': {'images': []}}})
+        run.kind, run.device, run.verify, run.reboot = 'h723', device, Mock(), Mock()
+        run.inventory = Mock()
+        run.inventory.main.device_id = uid
+        rows = [dict(id='test_h723.py::test_h723_cdc', image='normal', verdict='pending'),
+                dict(id='test_core.py::test_smoke_core_safe_mode', image='bench', verdict='pending')]
+        lock_path = self.run / 'bench-h723.lock'
+        with patch.dict(os.environ, {'DRIVELINK_H723_BENCH_LOCK': str(lock_path)}), BenchLock(lock_path) as run.lock, \
+                patch.object(bench_fw, 'find_stm32_programmer'), \
+                patch.object(bench_fw, 'build_h723_app', side_effect=build), \
+                patch.object(h723_ota, 'ota_update', side_effect=install), \
+                patch.object(h723_ota.H723OtaFlash, 'reboot'), \
+                patch.object(hil, 'checked_board'), patch.object(hil, 'verify_snapshot'), \
+                redirect_stdout(io.StringIO()):
+            flash, artifacts = run.prepare_flash(None, rows)
+            self.assertEqual(set(artifacts), {'memory_map_sha', 'normal_bin_sha'})  # all that a restore writes
+            run.guard, record = self.guarded()
+            run.recovery = dict(record, slot=0, **artifacts)
+            run.flash = hil.GuardedFlash(flash, run.guard, run.recovery)
+            run.slot, run.active = 0, run.images['normal'].elf_sha
+            ota['elf_sha256'] = run.active
+            yield run, ota, device, uid
+
+    def test_h723_bench_image_is_built_written_and_replaced_at_the_restore(self):
+        modes = []
+
+        def build(logfile, mode):
+            modes.append((logfile.name, mode))
+            path = self.run / f'built-{mode}.bin'
+            path.write_bytes(h723_image.description(mode.encode().ljust(32, b'.')) + mode.encode())
+            return Mock(path=path)
+
+        with contextmanager(self.h723_bench_run)(build) as (run, ota, device, uid):
+            self.assertEqual(modes, [('build-normal.log', 'off'), ('build-bench.log', 'crash')])
+            run.switch('normal')
+            self.assertEqual((run.slot, ota['running_slot']), (0, 0))
+            run.switch('bench')
+            self.assertEqual((run.slot, hil.read_json(run.guard)['slot']), (1, 1))
+            self.assertEqual(ota['elf_sha256'], run.images['bench'].elf_sha)
+            self.assertEqual([(row['mode'], row['flashed'], row['slot'], row.get('via'))
+                              for row in run.report['boards']['main']['images']],
+                             [('normal', False, 0, None), ('bench', True, 1, 'ota')])
+            result = {}
+            hil.restore_board(device, run.flash, run.slot, run.images['normal'], Snapshot(uid, [], [], []), result,
+                              kind='h723')
+            self.assertEqual((result['slot'], ota['elf_sha256']), (0, run.images['normal'].elf_sha))
+            # Neither writer takes an image that changed since the build.
+            run.active = None
+            for name in ('bench', 'normal'):
+                with (self.run / f'{name}.bin').open('ab') as stream:
+                    stream.write(b' ')
+                for writer in (run.flash, run.flash.flash.dfu):
+                    with self.subTest(name=name), self.assertRaisesRegex(bench_fw.FlashNotStarted,
+                                                                         f'{name}.bin differs'):
+                        writer.write(0, run.images[name])
+            self.assertEqual(ota['running_slot'], 0)
 
     def test_unchanged_board_clears_the_record_when_the_restore_write_cannot_start(self):
         run, report = self.restore_run(mutated=False)

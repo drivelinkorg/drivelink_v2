@@ -169,7 +169,8 @@ class FlashTest(unittest.TestCase):
     def flash(self, device):
         return h723_ota.H723OtaFlash(self.dfu, self.board, device, self.root / 'flash.log', self.lock,
                                      {'flash': {'app': {'size_bytes': 917504}}},
-                                     hashlib.sha256(b'app bytes').hexdigest())
+                                     {'normal.bin': hashlib.sha256(b'app bytes').hexdigest(),
+                                      'bench.bin': hashlib.sha256(b'bench bytes').hexdigest()})
 
     def test_ota_install_returns_the_new_slot(self):
         device = FakeDevice(**{'ota-status': [ota_status(), ota_status(), ota_status(
@@ -183,6 +184,22 @@ class FlashTest(unittest.TestCase):
         # Not in the boot that confirmed it: one reboot, and the image and slot read again.
         self.assertEqual([c[0] for c in device.commands][-6:],
                          ['ota-upload', 'connect', 'ota-status', 'reboot', 'connect', 'ota-status'])
+
+    def test_each_image_has_its_own_digest(self):
+        for name, data, written in (('bench.bin', b'bench bytes', True), ('bench.bin', b'app bytes', False),
+                                    ('normal.bin', b'bench bytes', False), ('other.bin', b'app bytes', False)):
+            path = self.root / name
+            path.write_bytes(data)
+            device = FakeDevice(**{'ota-status': [ota_status(), ota_status(), ota_status(
+                running_slot=1, boot_slot=1, elf_sha256=NEW)]})
+            image = bench_fw.AppImage(path, NEW, '0.3', 'drivelink_h723_app')
+            with self.subTest(name=name, data=data):
+                if written:
+                    self.assertEqual(self.flash(device).write(0, image), 1)
+                else:
+                    with self.assertRaisesRegex(bench_fw.FlashNotStarted, f'{name} differs'):
+                        self.flash(device).write(0, image)
+                    self.assertEqual(device.commands, [])
 
     def test_a_board_that_does_not_come_back_from_the_last_reboot_fails(self):
         installed = ota_status(running_slot=1, boot_slot=1, elf_sha256=NEW)

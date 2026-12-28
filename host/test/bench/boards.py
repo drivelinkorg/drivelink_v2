@@ -146,10 +146,11 @@ class Board:
     def read_image(self, path):
         raise NotImplementedError
 
-    def flash(self, board, device, port, directory, artifacts, logfile, lock):
+    def flash(self, board, device, port, directory, artifacts, logfile, lock, images=('normal',)):
         """The writer: `write(slot, image)` returns the slot the board runs then, or None for the same one.
 
         `artifacts` holds the digests as built: those of `artifacts()` in a run, the record in a recovery.
+        `images` names the images just built that it may write; a recovery writes only the normal one.
         """
         raise NotImplementedError
 
@@ -210,7 +211,7 @@ class Esp32S3(Board):
 
         return bench_fw.app_image(path)
 
-    def flash(self, board, device, port, directory, artifacts, logfile, lock):
+    def flash(self, board, device, port, directory, artifacts, logfile, lock, images=('normal',)):
         import bench_fw
 
         return bench_fw.SlotFlash(port, board.device_id, directory / 'partition-table.bin', logfile, lock=lock)
@@ -221,10 +222,10 @@ class WeActH723(Board):
     title = 'H723'
     identity = Identity(mcu=3, cores=1, board=4, transport=2, image='stm32h723', name='a WeAct MiniSTM32H723')
     capabilities = frozenset({'shared-timers', 'loader', 'usb-link'})
-    images = {'normal': Build('off')}
+    images = {'normal': Build('off'), 'bench': Build('crash')}
     lock_env = 'DRIVELINK_H723_BENCH_LOCK'
     stack_baseline = 'stack_baseline_h723.json'
-    stack_images = ('normal',)
+    stack_images = ('normal', 'bench')
     conformance_target = 'h723'
     fixture_capabilities = FixtureCapability.H723_RESET | FixtureCapability.H723_SIGNALS
     logical_slot = True
@@ -246,17 +247,20 @@ class WeActH723(Board):
     def build(self, directory, wanted, note, *, recovery=False):
         import bench_fw
 
-        note('Building H723 normal app')
+        def build(name, mode):
+            note(f'Building H723 {name} app')
+            built = bench_fw.build_h723_app(directory / f'build-{name}.log', mode)
+            shutil.copyfile(built.path, directory / f'{name}.bin')
+
         bench_fw.find_stm32_programmer()  # DFU is the fallback and the recovery path
-        built = bench_fw.build_h723_app(directory / 'build-normal.log')
-        shutil.copyfile(built.path, directory / 'normal.bin')
-        images = {'normal': self.read_image(directory / 'normal.bin')}
+        images = {}
+        for name, found in self.images.items():
+            if name == 'normal' or name in wanted:
+                build(name, found.mode)
+                images[name] = self.read_image(directory / f'{name}.bin')
         shutil.copyfile(bench_fw.H723_FIRMWARE / 'memory_map.json', directory / 'memory_map.json')
-        for mode in self.recovery_images if recovery else ():
-            # Beside normal.bin, for --h723-images.
-            note(f'Building H723 {mode} app')
-            built = bench_fw.build_h723_app(directory / f'build-{mode}.log', mode)
-            shutil.copyfile(built.path, directory / f'{mode}.bin')
+        for name in self.recovery_images if recovery else ():
+            build(name, name)  # beside normal.bin, for --h723-images
         return images
 
     def artifacts(self, directory):
@@ -272,16 +276,18 @@ class WeActH723(Board):
 
         return bench_fw.h723_app_image(path)
 
-    def flash(self, board, device, port, directory, artifacts, logfile, lock):
+    def flash(self, board, device, port, directory, artifacts, logfile, lock, images=('normal',)):
         """OTA when the running app takes it, else reboot-to-loader and DFU (multi_controller/D-146)."""
         import bench_fw
         import h723_ota
 
         from .evidence import read_json
 
-        mmap, image_sha = read_json(directory / 'memory_map.json'), artifacts['normal_bin_sha']
-        dfu = bench_fw.H723Flash(board, device, logfile, lock, mmap, image_sha)
-        return h723_ota.H723OtaFlash(dfu, board, device, logfile, lock, mmap, image_sha)
+        mmap = read_json(directory / 'memory_map.json')
+        digests = {'normal.bin': artifacts['normal_bin_sha'],
+                   **{f'{name}.bin': file_sha(directory / f'{name}.bin') for name in images if name != 'normal'}}
+        dfu = bench_fw.H723Flash(board, device, logfile, lock, mmap, digests)
+        return h723_ota.H723OtaFlash(dfu, board, device, logfile, lock, mmap, digests)
 
     def reach_for_restore(self, flash, inventory, lock, logfile, *, mutated, reset):
         flash.allow_existing_dfu = mutated

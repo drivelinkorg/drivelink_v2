@@ -808,12 +808,21 @@ def h723_head_last_parts(data, image_path, mmap):
     return ((tail, f'0x{origin + sector:08X}'), (head, f'0x{origin:08X}'))
 
 
+def h723_checked_app(image, digests, mmap):
+    """The bytes of an app image that may be written: those of its entry in `digests` (file name -> SHA-256)."""
+    data = image.path.read_bytes()
+    if (hashlib.sha256(data).hexdigest() != digests.get(image.path.name)
+            or len(data) > mmap['flash']['app']['size_bytes']):
+        raise FlashNotStarted(f'H723 app {image.path.name} differs from the validated app image')
+    return data
+
+
 class H723Flash:
     """Program the app sector span only, under the same lock as direct H723 flashing."""
 
-    def __init__(self, board, device, logfile, lock, mmap, image_sha):
+    def __init__(self, board, device, logfile, lock, mmap, digests):
         self.board, self.device, self.logfile, self.lock, self.mmap = board, device, logfile, lock, mmap
-        self.image_sha = image_sha
+        self.digests = digests
         self.allow_existing_dfu = False
 
     def _require_lock(self, slot):
@@ -855,10 +864,7 @@ class H723Flash:
         # and keeps the logical slot (multi_controller/D-140), so any recorded slot is accepted.
         self._require_lock(slot)
         # Split the bytes that passed the check, so a later change to the file cannot be written.
-        data = image.path.read_bytes()
-        if (hashlib.sha256(data).hexdigest() != self.image_sha
-                or len(data) > self.mmap['flash']['app']['size_bytes']):
-            raise FlashNotStarted('H723 app differs from the validated app image')
+        data = h723_checked_app(image, self.digests, self.mmap)
         parts = h723_head_last_parts(data, image.path, self.mmap)
         try:
             programmer = find_stm32_programmer()
