@@ -961,7 +961,7 @@ it rolls back.
   the app, `memory_map.json`, `flash_args.json`, `README.txt` and `SHA256SUMS`.
   It is a development package: it uses the shared test VID/PID and is not a
   release artifact.
-- **Reconnect window:** note how long an install takes against the CLI's 30 s
+- **Reconnect window:** note how long an install takes against the CLI's 90 s
   reconnect window.
 - **Runner over OTA:** when the runner starts from a normal build of another
   commit, the report's image entry for `normal` shows `via: ota` and its slot,
@@ -1016,7 +1016,7 @@ images](#startup-test-images), then runs these cases and those of `bare-bench`:
 | `startup_hold[fault, hang, late-start]` | The image over DFU; after the third failed start the LED shows 7 blinks (usage fault) or 8 (watchdog). One NRST shows the window and holds again; for `hang` the hold returns at least 8 s after the window, which proves the three watchdog-length starts ran (a `fault` start is too short to see on the LED). `late-start` answers for a few seconds in each start and holds on 8 blinks, again at least 24 s after the window. The double NRST reaches ROM DFU and DFU restores A. |
 | `startup_watchdog[starve, tim5-stall]` | The image over DFU: one watchdog reset, a crash record that names `link_rx` or `tim5_clock` and this image, 8 blinks on the LED, and no second reset over two watchdog windows. DFU restores A. |
 | `startup_selftest` | The image over DFU: the LED reports a [pass](#nor-kv-and-timer-self-test) with the storage mounted. After one NRST the boot counter is one higher. A failure names its stage and error. DFU restores A. |
-| `install_time_capacity` | B padded to about 4 KB under the 896 KiB app capacity. The install time from the LED and the confirm are recorded against the CLI's 30 s reconnect window; a longer time is recorded, not failed. |
+| `install_time_capacity` | B padded to about 4 KB under the 896 KiB app capacity. The install time from the LED and the confirm are recorded against the CLI's 90 s reconnect window; a longer time is recorded, not failed. |
 
 - Each case saves its LED traces (`led-NN-*.json`) with its evidence and ends
   with A running confirmed. The harness brings A back from whatever a failed

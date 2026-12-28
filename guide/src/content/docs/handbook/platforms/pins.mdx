@@ -9,6 +9,7 @@ sources:
   - hwcaps/src
   - docs/boards
   - firmware/components/core/README.md
+  - firmware/components/pin_drive
   - host/libdrivelink/src/allocation_solver.cpp
   - protocol/defs/actuator.pwm_dir.yaml
 ---
@@ -94,13 +95,23 @@ The device runs this check when [a layout is changed](/drivelink_v2/handbook/fir
 
 ### Automatic choice on the host
 
-A [configuration file](/drivelink_v2/handbook/host/cli/#choosing-free-pins) on the host can say `auto` for a pin or a unit. The host then searches for values that pass the same check and writes them into the layout it sends. It takes the pins with the fewest other abilities first, so the more useful ones stay free for later. Board-used pins come after the free ones, and the pins of an open PSRAM group come last.
+A [configuration file](/drivelink_v2/handbook/host/cli/#choosing-free-pins) on the host can say `auto` for a pin or a unit. The host then searches for values that pass the same check and writes them into the layout it sends. It plans all the chosen instances in one search, because an early choice can otherwise take a timer that a later module needs. It takes the pins with the fewest other abilities first, so the more useful ones stay free for later. Board-used pins come after the free ones, and the pins of an open PSRAM group come last.
+
+### How strongly a pin drives
+
+Every output pin has a **drive level** beside it: `low`, `medium`, `high`, `very_high` or `auto`. A higher level makes steeper edges, which a fast signal needs and which cause ringing on long loose wires. The chip's file says what each level means there: a clock rating on the STM32 chips, a current on the ESP32-S3.
+
+- **`auto`** is the default and takes the level the chip normally uses. On an SPI pin of an STM32 it takes the lowest level rated for at least twice the clock. It goes by the clock the driver really reached, which can be lower than the one that was asked for.
+- **A level that the pin lacks is refused**, never rounded.
+- **It is live**, but locked while the device is armed.
+
+The level belongs to the pin, whatever peripheral uses it. The same function works out the level in the firmware, for an aux controller and in the desktop app, so the app can say what `auto` will choose. The host's UART output, USB, flash and LED pins keep fixed levels.
 
 ## Configuration
 
 Pins and units are ordinary settings of each module. These are the ones of a PWM motor output:
 
-<SettingsTable groups={['actuator.pwm_dir']} names={['pwm_pin', 'dir_pin', 'unit', 'pwm_freq_hz']} />
+<SettingsTable groups={['actuator.pwm_dir']} names={['pwm_pin', 'pwm_pin.drive', 'dir_pin', 'dir_pin.drive', 'unit', 'pwm_freq_hz']} />
 
 ## Limits and failures
 
@@ -114,6 +125,7 @@ A refused change is answered with the reason. The [Guide's code tables](/driveli
 | `UnitRequired` | The pin needs a unit and none is named. |
 | `UnitPinMismatch` | On an STM32, the pin can't reach the named unit. |
 | `UnitBusy` | Another module already has the unit. |
+| `DriveUnavailable` | The chip or the pin lacks the drive level. |
 | `FrequencyConflict` | Two outputs share a timer but ask for different frequencies. |
 
 If an entry of a saved layout fails the check at boot, the device marks that instance as invalid, reports `core.LayoutInvalid` with the reason and starts the others.
@@ -138,6 +150,8 @@ The virtual device takes on either board's description, so it refuses the same l
 - [multi_controller/D-88](/drivelink_v2/handbook/decisions/#multi_controller-D-88): the check runs in memory set aside at startup.
 - [multi_controller/D-93](/drivelink_v2/handbook/decisions/#multi_controller-D-93): no outputs on pins that aren't safe at reset.
 - [multi_controller/D-96](/drivelink_v2/handbook/decisions/#multi_controller-D-96): a module type's pin needs live in its definition.
+- [pin_drive/D-1](/drivelink_v2/handbook/decisions/#pin_drive-D-1): named drive levels, with a table for each chip.
+- [pin_drive/D-9](/drivelink_v2/handbook/decisions/#pin_drive-D-9): what `auto` chooses.
 
 ## Related pages
 

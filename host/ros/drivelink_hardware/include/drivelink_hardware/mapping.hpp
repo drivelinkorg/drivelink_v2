@@ -334,6 +334,19 @@ struct SwitchPlan
 SwitchPlan planSwitch(const Resolved &resolved, const Claims &current, const std::vector<std::string> &start,
                       const std::vector<std::string> &stop);
 
+// What a Lease event means to the client `me` after its Take. `granted`: the event of
+// that Take's grant has arrived. The agent sends its events in order, so one before
+// the grant is about the time before the Take, such as another client's lease, and
+// loses nothing. Neither does one with reason Released: only the holder itself can
+// release the lease, so it is about an earlier release in on_deactivate.
+enum class LeaseNews
+{
+    None,
+    Granted,
+    Lost
+};
+LeaseNews leaseNews(const drivelink::agent::LeaseEvent &lease, uint16_t me, bool granted) noexcept;
+
 // The value write() sends for one command slot of kind `kind`:
 //   - the slot's joint claims this kind and `command` is finite -> command;
 //   - otherwise (unclaimed, claimed by another kind, NaN or infinite) the

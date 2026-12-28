@@ -6,7 +6,7 @@ unmodified normal images:
 - ESP32-S3 (main and aux) via USB-Serial-JTAG (`tools/jtag.py print`).
 
 Every bench subcommand holds the matching board lock and restores the original
-saved layout and settings on exit. See plans/pin_drive/phase-p5.md.
+saved layout and settings on exit. See host/test/README.md.
 """
 
 from __future__ import annotations

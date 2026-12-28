@@ -68,6 +68,9 @@ struct CoreConfig {
     LinkTrialTimes link_trial;
     /// How long after a normal boot the crash counter is cleared (safe mode).
     uint32_t crash_clear_delay_us = 30000000;
+    /// How many 10 ms sleeps (two ticks each on a device) ARM and ACK_FAULT
+    /// wait for the monitor's stop gate. Only tests change it.
+    uint16_t stop_gate_sleeps = 10;
     /// The system type's descriptor (type id 0x00). Only test setups replace
     /// it, with a copy of the generated one that has more items.
     const drivelink::protocol::defs::TypeDesc *system_type = &drivelink::protocol::defs::system::kDesc;

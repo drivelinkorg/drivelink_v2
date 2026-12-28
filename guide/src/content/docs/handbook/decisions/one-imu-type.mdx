@@ -11,11 +11,11 @@ sources:
 
 **Status:** accepted.
 
-**Summarises:** [imu_i2c/D-3](/drivelink_v2/handbook/decisions/#imu_i2c-D-3), [D-4](/drivelink_v2/handbook/decisions/#imu_i2c-D-4), [D-8](/drivelink_v2/handbook/decisions/#imu_i2c-D-8), [D-14](/drivelink_v2/handbook/decisions/#imu_i2c-D-14), [D-27](/drivelink_v2/handbook/decisions/#imu_i2c-D-27) and [D-28](/drivelink_v2/handbook/decisions/#imu_i2c-D-28).
+**Summarises:** [imu_i2c/D-3](/drivelink_v2/handbook/decisions/#imu_i2c-D-3), [D-4](/drivelink_v2/handbook/decisions/#imu_i2c-D-4), [D-8](/drivelink_v2/handbook/decisions/#imu_i2c-D-8), [D-14](/drivelink_v2/handbook/decisions/#imu_i2c-D-14), [D-27](/drivelink_v2/handbook/decisions/#imu_i2c-D-27), [D-28](/drivelink_v2/handbook/decisions/#imu_i2c-D-28) and [D-47](/drivelink_v2/handbook/decisions/#imu_i2c-D-47).
 
 ## Context
 
-An **IMU** measures rotation and acceleration. DriveLink had one type for it, `imu.bno055`, made for that sensor. Then the MPU6050 was to be added. The two differ a lot: the BNO055 computes its orientation itself and needs calibration data, while the MPU6050 delivers only raw measurements and lets you choose their range.
+An **IMU** measures rotation and acceleration. DriveLink had one type for it, `imu.bno055`, made for that sensor. Then the MPU6050 was to be added. The two differ a lot: the BNO055 computes its orientation itself and needs calibration data, while the MPU6050 delivers only raw measurements and lets you choose their range. The firmware has to compute its orientation.
 
 Saved layouts were a concern. A device leaves out a type it doesn't know and drops it at the next save. If the old type disappeared, saved sensors would be lost with their calibration.
 
@@ -43,7 +43,7 @@ The rows name these options. They give one reason: a saved BNO055 keeps its sett
 
 ## Consequences
 
-- A program that reads an IMU works with both sensors, but it has to look at `available`. The MPU6050 reports no orientation.
+- A program that reads an IMU works with both sensors, but it has to look at `available`. The MPU6050 has no magnetometer, and one bit of `available` says that its yaw is relative and drifts. The yaw of the two models also counts in opposite directions ([imu_i2c/D-47](/drivelink_v2/handbook/decisions/#imu_i2c-D-47)).
 - The list of settings is longer than either sensor needs.
 - The address is checked against the model at start. The definition itself allows a wider range ([imu_i2c/D-28](/drivelink_v2/handbook/decisions/#imu_i2c-D-28)).
 - Each sensor reports in its own axes. How it is mounted on the robot is a matter for the host ([imu_i2c/D-14](/drivelink_v2/handbook/decisions/#imu_i2c-D-14)).

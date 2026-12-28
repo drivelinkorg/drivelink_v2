@@ -334,13 +334,9 @@ over all of them.
 - [plans/code_duplication/](../plans/code_duplication/): the `dup` check
   and reductions.
 - [plans/imu_i2c/](../plans/imu_i2c/): MPU6050 and the `imu.i2c` type.
-- [plans/aux_controller/](../plans/aux_controller/): aux controller.
-- [plans/pin_drive/](../plans/pin_drive/): drive settings for output pins.
-- [plans/ci_gate/](../plans/ci_gate/): validation speed, CI stages and cloud
-  sessions.
 - [plans/agent_feedback/](../plans/agent_feedback/): how agents report problems
   outside their task, and triage.
 - [plans/static_analysis/](../plans/static_analysis/): compiler warnings, stack
   frames, sanitizers, firmware layers, clang-tidy and lint.
-- [plans/gui_file_picker/](../plans/gui_file_picker/): shared embedded file picker
-  and migration of the GUI file workflows.
+- [plans/simulation/](../plans/simulation/): vdev and simulation in place of
+  bench runs; an audit first.

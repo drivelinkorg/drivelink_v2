@@ -8,7 +8,6 @@
 #include "safety_keys.hpp"
 #include "style.hpp"
 #include "test_paths.hpp"
-#include "../../test/arm_retry.hpp"
 #include <drivelink/protocol/gen/type_system.hpp>
 #include <QDir>
 #include <QElapsedTimer>
@@ -77,22 +76,11 @@ inline bool waitFor(const std::function<bool()> &condition,int timeout=8000) {
     while(!condition() && elapsed.elapsed()<timeout) {QCoreApplication::processEvents();QTest::qWait(10);}
     return condition();
 }
-using drivelink_test::armDevice;
-// Presses ARM, unless the test just did, and waits until the device is armed
-// and `ready` holds. Pressed again only after Busy/DisarmRaced.
+// Presses ARM once, unless the test just did, and waits until the device is
+// armed and `ready` holds.
 inline bool armAndWait(Connection &c,const std::function<bool()> &ready={},int timeout=8000) {
-    bool raced=false;unsigned presses=1;
-    const auto refused=QObject::connect(&c,&Connection::armRefused,[&](const QString &why) {
-        // The agent's own refusal is not in lastError(), which then keeps an older one.
-        const auto e=c.lastError();raced=e["text"].toString()==why && drivelink_test::armRaced(e["result"].toInt(),e["detail"].toInt());
-    });
     if(!c.arming()) {c.arm();}
-    const bool ok=waitFor([&] {
-        if(raced && presses<drivelink_test::kArmAttempts && c.armEnabled()) {raced=false;++presses;c.arm();}
-        return c.armState()==1 && (!ready || ready());
-    },timeout);
-    QObject::disconnect(refused);
-    return ok;
+    return waitFor([&]{return c.armState()==1 && (!ready || ready());},timeout);
 }
 class ConnectionFailureLog {
 public:
@@ -305,13 +293,15 @@ struct Fixture {
     QString endpoint;
     QByteArray output;
     uint64_t sequence=0;
-    explicit Fixture(bool safe=false,bool pty=false,bool bench=false,int linkTrialMs=0,const char *psram=nullptr) {
+    explicit Fixture(bool safe=false,bool pty=false,bool bench=false,int linkTrialMs=0,const char *psram=nullptr,
+                     const char *board=nullptr) {
         QStringList args={"--port","0","--state",directory.path()+"/state","--scenario-file",directory.path()+"/control"};
         if(safe) {args<<"--safe-mode";}
         if(pty) {args<<"--pty";}
         if(bench) {args<<"--allow-crash";} // BENCH_STALL
         if(linkTrialMs>0) {args<<"--link-trial-ms"<<QString::number(linkTrialMs);}
         if(psram) {args<<"--psram"<<QString::fromUtf8(psram);}
+        if(board) {args<<"--board"<<QString::fromUtf8(board);}
         process.start(QString::fromUtf8(paths::vdev),args);
         try {
             if(!process.waitForStarted(10000)) {throw std::runtime_error("vdev did not start");}

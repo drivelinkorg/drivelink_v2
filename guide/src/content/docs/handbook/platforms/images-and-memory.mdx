@@ -52,7 +52,7 @@ PSRAM matters for more than size. A program normally runs straight from flash. W
 
 The general image is the safe choice: it runs on any module with quad flash. The XiP images stop on purpose when their memory is missing. They never run on without XiP. The `esp32s3-r2-xip` image has not run on hardware yet.
 
-All three images come from the same code and the same base settings. An XiP image adds one small file of settings. After each build, a check reads the finished configuration and fails if it doesn't match the image. The image also carries its own name. The device reports that name, so the host can tell which image a board runs.
+All three images come from the same code and the same base settings. The compiler builds them for small size. On the ESP32-S3 this was also the fastest of the settings that were measured. An XiP image adds one small file of settings. After each build, a check reads the finished configuration and fails if it doesn't match the image. The image also carries its own name. The device reports that name, so the host can tell which image a board runs.
 
 ### What PSRAM is used for
 

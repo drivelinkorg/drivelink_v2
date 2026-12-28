@@ -177,31 +177,36 @@ def group_refusals(cli, target, action):
 
 
 def testgen_wait(cli):
-    """`testgen-wait` on a test that still runs: its end comes as an event."""
+    """`testgen-wait` on a test that still runs returns the event of its end (feedback 509)."""
     motor = cli('add', MOCK_ACT, 'motor', 0)['instance']
     encoder = cli('add', MOCK_FB, 'encoder', 0)['instance']
     pid = f"{PID}:{cli('add', PID, 'pid', 0)['instance']}"
     motor_id = (MOCK_ACT << 8) | motor
     cli('set', f'{MOCK_FB}:{encoder}:1={motor_id}', f'{pid}:1={motor_id}', f'{pid}:2={(MOCK_FB << 8) | encoder}')
-    # 50 Hz: at the default 1000 Hz a pause of 8 ms on a busy PC counts as a stalled loop and disarms.
-    cli('set', '0:0:4=1000', '5:0:1=50', '5:1:1=50')
+    # 10 Hz: STATUS then nearly always tells the end before the event does. At the default
+    # 1000 Hz a pause of 8 ms on a busy PC also counts as a stalled loop and disarms.
+    cli('set', '0:0:4=1000', '5:0:1=10', '5:1:1=10')
     cli.reboot()
     cli('cmd-config', 0, 0, f'{pid}:514')
     group_refusals(cli, f'{pid}:514', f'{MOCK_ACT}:{motor}:770')
+    watched = []
     for _ in range(10):
         done = testgen_attempt(cli, f'{pid}:514')
-        if done and done['event']:
+        if done:
+            watched.append(done)
+        if len(watched) == 3:
             break
-    assert done and done['event'], done
+    # One may lack its event: a test that ended just before `testgen-wait` connected.
+    events = sum(done['event'] is not None for done in watched)
+    assert events and events >= len(watched) - 1, watched
     cli('disarm')
     print('PASS testgen-wait on a running test')
 
 
 def testgen_attempt(cli, target):
-    """What `testgen-wait` returns for a short test, or None when the device refused to start it.
+    """What `testgen-wait` returns for a short test, or None when it had no running test to watch.
 
-    A paused vdev can disarm at any point here. The event is None when the test ended before
-    `testgen-wait` connected, or when STATUS told its end first.
+    A paused vdev can disarm at any point here.
     """
     cli('disarm')
     cli('status')  # a START is refused until the last test's event is out: vdev sends it before a STATUS frame
@@ -212,6 +217,8 @@ def testgen_attempt(cli, target):
     if code:
         assert started['detail'] in (42, 46), started  # DisarmRaced, WrongState: not armed any more
         return None
+    if cli('testgen-status', 0)['state'] != 'running':
+        return None  # its event may have gone to an earlier command
     done = cli('testgen-wait', 0)
     assert (done['status']['run'], done['status']['state']) == (started['data']['run'], 'done'), done
     if done['event']:

@@ -17,7 +17,7 @@ sources:
 
 DriveLink doesn't sell a board. People run it on the ESP32-S3 module they have, and modules differ in their flash and in their extra memory, the **PSRAM**.
 
-An ESP32-S3 can run its program from PSRAM (**XiP**). Measurements on one board with fast PSRAM, without motors, showed the effect on the longest run of a 1 kHz loop:
+An ESP32-S3 can run its program from PSRAM (**XiP**). Measurements on one board with fast PSRAM, without motors, showed the effect on the longest run of a 1 kHz loop. They were made with an earlier compiler setting. Today's images are faster, and the [current numbers](/drivelink_v2/handbook/firmware/performance/#run-time-of-a-tick) are on another page.
 
 | Situation | From flash | From PSRAM |
 | --- | --- | --- |

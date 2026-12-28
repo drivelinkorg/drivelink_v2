@@ -14,7 +14,7 @@
 ///
 /// Both: the motor drivers' enable on GPIO 14 (high enables). It floats
 /// until the HAL drives it low at boot, so the motor driver board needs a
-/// pull-down on it (design §6.2). The pin table
+/// pull-down on it. The pin table
 /// is the S3 devkit's module pins (hwcaps/defs/boards/esp32s3_devkit.yaml)
 /// less the transport, strap and enable pins, the RGB LED pins 38 and 48,
 /// and GPIO 15/16 (kept for the straps on both boards). Strapping pins 0, 3,

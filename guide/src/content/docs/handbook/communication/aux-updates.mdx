@@ -1,6 +1,6 @@
 ---
 title: Aux controller updates
-description: How a host replaces the firmware of an aux controller through the device, and what is left if the update stops halfway.
+description: How a host replaces the firmware of an aux controller through the device, what is left if the update stops halfway, and how a lost bootloader is written back.
 kind: subsystem
 sources:
   - docs/protocol/aux-update.md
@@ -104,6 +104,40 @@ Starting the same update again usually continues where the last one stopped, bec
 
 If the host disappears in the middle, the device doesn't give up by itself. It waits, and arming stays refused, until a host continues the update or aborts it.
 
+### If the bootloader itself is lost
+
+Every STM32 chip contains a second bootloader in memory that can't be erased, made by ST. The device can talk to it over the wires of the aux link and write DriveLink's bootloader back. This is a **recovery**. It uses the same requests as an update, with RECOVER in place of BEGIN.
+
+The chip starts ST's bootloader only if its `BOOT0` pin is high during a reset, so the device needs two extra wires: `boot0`, which all aux controllers of a bus share, and `nrst` to each of them.
+
+```mermaid
+sequenceDiagram
+  accTitle: Writing a lost bootloader back
+  accDescr: The device holds every other aux controller on the bus in reset. It raises BOOT0 and pulses the reset line of the broken one, which starts the bootloader made by ST. The device checks the chip, erases only the bootloader's part of the flash, writes each block and reads it back. The first block is written last. Then BOOT0 goes low, a reset starts DriveLink's bootloader, and the other aux controllers are released.
+  participant D as Device
+  participant A as Broken aux controller
+  participant O as Other aux controllers
+  D->>O: hold in reset
+  D->>A: BOOT0 high, reset
+  Note over A: ST's bootloader starts
+  D->>A: which chip are you?
+  D->>A: erase the bootloader's part
+  loop each block but the first
+    D->>A: write, then read back
+  end
+  D->>A: write the first block
+  D->>A: BOOT0 low, reset
+  A-->>D: DriveLink's bootloader answers
+  D->>O: release
+```
+
+- **The others are held in reset** because they share `BOOT0`. One that restarted meanwhile would start ST's bootloader too.
+- **The first block comes last.** It holds the address where the chip starts. Until it is there, the chip can't start a half-written bootloader.
+- **The application isn't touched.** If it is still intact, it runs again right afterwards.
+- **A recovery can't be continued.** After an interruption it starts from the beginning.
+
+It makes one short transfer per tick, and each block takes several, so it is slow: on a 100 Hz loop it takes about 50 s over SPI and 25 s over I2C.
+
 ## Limits and failures
 
 | What happens | What follows |
@@ -118,6 +152,9 @@ If the host disappears in the middle, the device doesn't give up by itself. It w
 | It restarts later | The update ends with the error LinkLost. Repeat it. |
 | The flash doesn't match the checksum | The new application isn't started. Repeat the update. |
 | The new application doesn't answer | The update ends with the error StartFailed. |
+| `boot0` or an `nrst` isn't set | RECOVER is refused with `AuxRecoveryWiring`. |
+| ST's bootloader doesn't answer | The recovery ends in an error before anything is erased. A USB cable with data wires on the aux controller is a common cause. |
+| The device restarts during a recovery | The recovery is gone. Start it again. |
 
 The host tools also compare versions. An aux controller works only with a device of the same release, so they refuse an image of another version unless you insist.
 
@@ -130,6 +167,8 @@ An image isn't signed. The checksum shows that it arrived undamaged, not who mad
 - [aux_controller/D-38](/drivelink_v2/handbook/decisions/#aux_controller-D-38): what is compared before anything is erased.
 - [aux_controller/D-39](/drivelink_v2/handbook/decisions/#aux_controller-D-39): resetting an aux controller that doesn't answer.
 - [aux_controller/D-40](/drivelink_v2/handbook/decisions/#aux_controller-D-40): who checks the version.
+- [aux_controller/D-47](/drivelink_v2/handbook/decisions/#aux_controller-D-47): the other aux controllers are held in reset during a recovery.
+- [aux_controller/D-49](/drivelink_v2/handbook/decisions/#aux_controller-D-49): which images an update and a recovery accept.
 
 ## Related pages
 

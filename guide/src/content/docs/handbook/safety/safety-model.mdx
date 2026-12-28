@@ -55,7 +55,7 @@ Fault is Disarmed with a latch on top: something serious happened, and a person 
 
 ARM succeeds only if all of this is true:
 
-- no fault is latched, and no emergency stop is running at that moment;
+- no fault is latched;
 - the core is running, and not in safe mode;
 - the saved layout is valid, and every module in it started;
 - no reboot is waiting, and no trial of a new host link is running;
@@ -64,7 +64,7 @@ ARM succeeds only if all of this is true:
 - at least one command group is configured;
 - the connection that sent ARM is still open.
 
-The device checks them in one pass and then commits. If anything has disarmed since the ARM arrived, also while it still waited in the queue, the commit fails and the host gets `DisarmRaced`. This also holds for a DISARM that finds the device disarmed already. ARM on a device that is already armed runs the same checks and changes nothing. It doesn't restart the watchdog time.
+The device checks them in one pass and then commits. If the monitor is stopping outputs just then, the device waits for it, about 200 ms at most, and makes every check again. If anything has disarmed since the ARM arrived, also while it still waited in the queue, the commit fails and the host gets `DisarmRaced`. This also holds for a DISARM that finds the device disarmed already. ARM on a device that is already armed runs the same checks and changes nothing. It doesn't restart the watchdog time.
 
 Loops use only command values that arrived after ARM, so an older value has no effect. Arming still makes the outputs live. A motor controller begins at once to hold zero duty, zero speed or its present position, whichever its mode asks for.
 
@@ -89,7 +89,7 @@ Every 10 ms the monitor makes one pass:
 
 1. **Loops.** Each loop raises a counter, its *heartbeat*, at the start of every run. If the device is armed and a heartbeat hasn't moved for more than three of the loop's periods plus 5 ms, the loop has stalled. For a 1000 Hz loop that is more than 8 ms. Every running loop counts, also one that isn't real-time.
 2. **Commands.** If the device is armed and no loop has stalled, the monitor takes the newest arrival time over all command groups. If the watchdog time has passed since then, it disarms. Before the first frame, the time of ARM counts instead.
-3. **Outputs.** On a stall or a timeout, and on every pass while the device is not armed, it calls the emergency stop of each output on its list. While it does so, ARM is refused.
+3. **Outputs.** On a stall or a timeout, and on every pass while the device is not armed, it calls the emergency stop of each output on its list. An ARM that arrives meanwhile waits until this is finished.
 
 Step 3 repeats on purpose. If a loop that was late releases an output just after a stop, the next pass stops it again.
 

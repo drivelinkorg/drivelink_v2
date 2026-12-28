@@ -261,8 +261,9 @@ python host/test/aux_update_smoke.py --cli <cli> --vdev <vdev>
 
 It updates `bus.sim`'s aux through `link.aux`
 ([aux updates](../docs/protocol/aux-update.md)): the refusals, a full update, an
-image of another version, and the CLI killed mid-update. `test_aux.py` runs it
-in the CTest `host-hil-vdev-aux`.
+image of another version, and the CLI killed mid-update. It also checks that
+aborting a partial bootloader recovery releases the second aux and that a full
+recovery restores the target. `test_aux.py` runs it in the CTest `host-hil-vdev-aux`.
 
 ### Aux smoke
 

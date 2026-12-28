@@ -99,6 +99,8 @@ A controller that works with old positions is dangerous. The plugin looks at the
 
 Some sensors measure turning and acceleration but can't tell which way they point. The robot description says which kind an IMU is. For one with orientation, the plugin fails if the sensor doesn't deliver it. For one without, it reports a fixed neutral orientation, and the launch file marks it as unknown for the other ROS nodes. Without this, a robot could take "I don't know" for "I'm level".
 
+An MPU6050 is in between. Its roll and pitch are measured against gravity, but its yaw only counts turns from where it started, and drifts. The launch argument `imu_yaw_relative` marks yaw alone as unreliable, by giving it a very large variance. A program that combines several sensors then uses the tilt and takes the heading from elsewhere.
+
 ## When something goes wrong
 
 If one of these happens while the plugin is active, the next `read()` reports an error:

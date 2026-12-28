@@ -13,6 +13,8 @@ sources:
   - host/gui/tests/CMakeLists.txt
   - docs/development.md
   - docs/bench.md
+  - plans/hardware-checks/README.md
+  - tools/hwchecks.py
 ---
 
 DriveLink is tested in four layers: the firmware's logic compiled for a computer, the host programs against a virtual device, the firmware on a real board, and checks that a person does by hand. The lower layers are fast, need no hardware and run for every change they cover. Each higher layer needs more equipment, runs less often and finds what the layers below it can't see.
@@ -43,6 +45,8 @@ The firmware is written so that most of it doesn't know which chip it runs on. T
 
 These tests can do what is hard on a board: fail a flash write at an exact moment, cut the power between any two writes, or damage a saved block. They also watch the real-time rules. If code that runs in a loop allocates memory or waits where it must not, the test fails.
 
+Every night, the native tests and most host tests also run in a build that watches each memory access. [Code analysis](/drivelink_v2/handbook/testing/code-analysis/) describes it.
+
 A computer isn't a real-time system, so no native test checks how long something takes. The tests wait until something has happened, and a time limit only stops a test that hangs.
 
 ## Tests against the virtual device
@@ -67,7 +71,7 @@ CI doesn't run this layer. CI builds the firmware for every board and tests the 
 
 ## Checks by hand
 
-Some questions need equipment or judgment that the bench doesn't automate: tracking of a real motor, calibration of a real IMU, a servo under load, a Raspberry Pi with its wiring, a robot on the floor. The project keeps a list of these checks with the steps, the equipment and the pass criteria. A check that can't be done yet stays on the list and doesn't hold up a change.
+Some questions need equipment or judgment that the bench doesn't automate: tracking of a real motor, calibration of a real IMU, a servo under load, a Raspberry Pi with its wiring, a robot on the floor. The project keeps one file for each open check, with the steps, the equipment and the pass criteria. A check that can't be done yet stays open and doesn't hold up a change. Its file is deleted by the change that records the pass.
 
 Every check that moves something needs a person who has agreed to that run.
 
@@ -77,6 +81,7 @@ Every check that moves something needs a person who has agreed to that run.
 | --- | --- |
 | A wrong calculation or a missed state | Native tests |
 | A save that doesn't survive a power cut | Native tests |
+| A read past the end of an array | The nightly build of the native tests |
 | A host program that misreads a reply | Virtual device |
 | Two clients that disturb each other | Virtual device |
 | A PWM output with the wrong frequency | Hardware in the loop, with the fixture |

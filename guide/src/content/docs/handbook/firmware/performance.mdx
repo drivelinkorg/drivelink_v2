@@ -15,6 +15,7 @@ sources:
   - protocol/include/drivelink/protocol/framing.hpp
   - protocol/defs/loop.yaml
   - plans/hardware-log.md
+  - cmake/DriveLinkWarnings.cmake
 ---
 
 import SettingsTable from '../../../../components/SettingsTable.astro';
@@ -27,7 +28,7 @@ These tables list the numbers that decide how fast a device reacts and how much 
 - **Measured** means that the number was recorded on a real board. It describes that test, and your layout may give another result.
 - **Design** means that the number follows from how the firmware is built. Nothing checks it while the device runs.
 
-There are no measurements of how evenly the loops tick or how long a command takes from the host to a motor, so this page gives none. To see how your own layout does, read the loop statistics: the last and the longest run time, and the number of overruns.
+There are no measurements of how evenly the loops tick or how long a command takes from the host to a motor, so this page gives none. The [run time of a tick](#run-time-of-a-tick) was measured with simulated motors only. To see how your own layout does, read the loop statistics: the last and the longest run time, and the number of overruns.
 
 ## Time
 
@@ -44,6 +45,19 @@ There are no measurements of how evenly the loops tick or how long a command tak
 | Every important task has worked after the start within | 2 s | Enforced | STM32H723 |
 
 A loop at 1000 Hz therefore has 1 ms for all of its modules, and a settings change reaches it within 8 ms or not at all.
+
+### Run time of a tick
+
+These are the times that a 1000 Hz control loop on an ESP32-S3 spent in one tick, in µs. It ran four cascade controllers with simulated motors, and one host watched signals at 100 Hz.
+
+| Image and state | Average | 99 % of ticks below | Longest |
+| --- | --- | --- | --- |
+| Runs from PSRAM, disarmed | 52 µs | 64 µs | 95 µs |
+| Runs from PSRAM, armed | 77 µs | 101 µs | 137 µs |
+| Runs from flash, disarmed | 53 µs | 96 µs | 157 µs |
+| Runs from flash, armed | 80 µs | 130 µs | 167 µs |
+
+No tick was missed. Real motors and sensors take other times.
 
 ## Capacity
 
@@ -69,7 +83,8 @@ These limits can be changed, and they take effect at the next boot:
 | Memory kept free when a larger layout is checked | 24 KB | Enforced | all |
 | One command group or subscription | about 4 KB | Measured | ESP32-S3 |
 | One loop, without its stack | about 4.5 KB | Measured | ESP32-S3 |
-| Smallest free stack of any task in the hardware tests | 1488 B | Measured | ESP32-S3 |
+| Smallest free stack of any task in the hardware tests | 1120 B | Measured | ESP32-S3 |
+| Largest stack frame of one function in the firmware | 1024 B | Enforced | all microcontrollers |
 | Smallest free stack of any task in the hardware tests | 1872 B | Measured | STM32H723 |
 
 The stack numbers are the lowest ones recorded over many runs of the hardware tests. Those tests run on boards without a motor and use mostly simulated modules, so a layout with real motors and sensors can leave less.

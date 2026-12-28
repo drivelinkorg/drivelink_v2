@@ -91,7 +91,7 @@ public:
             // the count continues, but the time since the previous sample is
             // no interval and the speed across the gap is unknown. Re-prime:
             // this sample is the new base and the velocity starts from 0
-            // (design §4.6).
+            // (README.md "Counter timing").
             m_estimator.reset();
             m_estimator.rebase(count);
             m_measurement.velocity = 0.F;

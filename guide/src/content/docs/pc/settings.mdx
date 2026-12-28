@@ -14,19 +14,21 @@ The card lists the board’s own settings. Most are **capacity limits**: the max
 
 <Steps>
 
-1. Open **Device** and find **Device settings**. Rows marked **reboot** are the limits. The **Limits** card on the right, below, shows the limits in effect now. It should show `loops` as 4.
+1. Open **Device** and find **Device settings**. The card starts closed: click its title to open it. Rows marked **reboot** are the limits. `limits.loops` should read `4`, the limit in effect now.
 
-2. In the `limits.loops` row, type `6` and press **Enter**. The row should show **Current 4 → Pending 6 · after reboot**, and the card should show **1 pending**. A banner at the top says **Changes require a reboot**. The **Limits** card still shows `4` because nothing has restarted.
+2. In the `limits.loops` row, type `6` and press **Enter**. The row should show **Current 4 → Pending 6 · after reboot**, and the card should show **1 pending**. A banner at the top says **Changes require a reboot**. The board still runs with `4`, because nothing has restarted.
 
    <GuiScreenshot scenario="device-settings" />
 
 3. Select **Save and reboot** in the banner. The board restarts and the app should reconnect by itself.
 
-4. Check **Limits**. It should now show `loops` as `6`, and the banner and pending note should be gone. On [Layout](/drivelink_v2/pc/layout/), the count above the loop list should now read **of 6 loops**.
+4. Check `limits.loops` again. It should now read `6`, and the banner and pending note should be gone. On [Layout](/drivelink_v2/pc/layout/), the count above the loop list should now read **of 6 loops**.
 
 </Steps>
 
 While a limit is pending the app won’t let you arm. Finish the restart first.
+
+The card shows its badges also while it is closed. **1 edit to check** means that the board refused, changed or didn’t answer an edit: open the card to see which.
 
 If you type a number outside the allowed range, the app uses the nearest allowed value and says so, for example **Clamped to 100**.
 

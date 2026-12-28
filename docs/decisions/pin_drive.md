@@ -1,3 +1,9 @@
+> **Frozen record.** Moved unchanged from
+> `6625d032:plans/pin_drive/decisions.md` when the initiative finished and never
+> edited; its links are not checked (handbook/D-23). Outside `plans/`, cite a
+> row as `pin_drive/D-<n>`. The index of every decision log is
+> [README.md](README.md).
+
 # Pin drive — Decisions
 
 Every decision taken with the user, in order. A change adds a row and marks

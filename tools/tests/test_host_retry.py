@@ -42,19 +42,11 @@ class HostRetryTest(unittest.TestCase):
         self.assertEqual(Device('cli','endpoint')('sub-enable','0','false',code=5),rejection)
         self.assertEqual(run.call_count,1)
 
-    @mock.patch('bench.cli.time.sleep')
     @mock.patch('bench.cli.subprocess.run')
-    def test_arm_disarm_raced_then_success(self,run,sleep):
-        rejection={'ok':False,'result':5,'detail':42}
-        run.side_effect=[self.completed(5,rejection),
-                         self.completed(0,{'ok':True,'data':{'armed':True}})]
-        self.assertEqual(Device('cli','endpoint')('arm'),{'armed':True})
-        self.assertEqual(run.call_count,2)
-        sleep.assert_called_once_with(.02)
-        run.reset_mock()
-        run.side_effect=None
-        run.return_value=self.completed(5,rejection)
-        self.assertEqual(Device('cli','endpoint')('arm',code=5),rejection)
+    def test_a_raced_arm_is_not_repeated(self,run):
+        # A real DISARM cancelled it: repeating it could arm the device after that DISARM.
+        run.return_value=self.completed(5,{'ok':False,'result':5,'detail':42})
+        with self.assertRaises(AssertionError): Device('cli','endpoint')('arm')
         self.assertEqual(run.call_count,1)
 
     def test_whitelist_and_withdrawal(self):
@@ -62,13 +54,8 @@ class HostRetryTest(unittest.TestCase):
             self.assertTrue(retryable_rejection((cmd,),{'result':5,'detail':14}))
         for cmd in ('save','reboot','set','action'):
             self.assertFalse(retryable_rejection((cmd,),{'result':5,'detail':14}))
-        for cmd in ('arm','ack-fault','testgen-run','cmd-run'):
-            self.assertTrue(retryable_rejection((cmd,),{'result':5,'detail':42}))
-        for cmd in ('disarm','save','testgen-start'):
+        for cmd in ('arm','ack-fault','testgen-run','cmd-run','disarm','save','testgen-start'):
             self.assertFalse(retryable_rejection((cmd,),{'result':5,'detail':42}))
-        self.assertFalse(retryable_rejection(('arm',),{'result':9,'detail':42}))
-        self.assertFalse(retryable_rejection(('arm',),{'result':7,'detail':42}))
-        self.assertFalse(retryable_rejection(('testgen-run',),{'result':7,'detail':42}))  # NotArmed: START raced a disarm
         self.assertFalse(retryable_rejection(('testgen-run',),{'result':5,'detail':14}))
         self.assertFalse(retryable_rejection(('sub-enable',),{'result':9,'detail':14}))
         self.assertTrue(retryable_rejection(('set',),{'result':5,'detail':15}))

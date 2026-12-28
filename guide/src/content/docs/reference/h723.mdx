@@ -52,7 +52,7 @@ The board offers the same 16 hardware, controller, bus, aux, and mock module typ
 | `controller.cascade_pid` | Position/velocity/duty cascade controller wired to local, aux, or mock instances |
 | `bus.spi`, `bus.i2c`, `imu.i2c` | SPI (`SPI1`–`SPI4`) and I²C (`I2C1`–`I2C5`) buses, and an [IMU](/drivelink_v2/concepts/imu/) wired to `bus.i2c` |
 | `link.aux`, `actuator.aux_pwm_dir`, `feedback.aux_quadrature`, `actuator.aux_servo_pwm`, `controller.aux_cascade_pid` | [Aux controllers](/drivelink_v2/concepts/aux-controller/) over SPI or I²C |
-| `actuator.mock`, `feedback.mock`, `imu.mock`, `fusion.mock` | Simulated hardware, to try a layout with nothing wired |
+| `actuator.mock`, `feedback.mock`, `fusion.mock` | Simulated hardware, to try a layout with nothing wired |
 
 **Layout** lists all of these with board-filtered pin and unit pickers and **Auto-assign…**. [Module types](/drivelink_v2/reference/modules/) describes every parameter and signal.
 
@@ -100,7 +100,7 @@ If nothing confirms in time, the board goes back to USB by itself. To go back la
 
 Once the board runs firmware with a current update-capable loader (flashed once over DFU with both loader and app), you can update it from **Firmware update** on **Device** or with `drivelink-cli ota-upload`, using the `drivelink_h723_app.bin` file from the build. The update works as on the ESP32-S3: the board keeps running its current firmware while the image uploads, restarts into the new one, and the app or the CLI confirms it once it reconnects.
 
-While the board installs an update after the restart, the LED blinks long on and short off. Don't unplug the board then. If power is cut anyway, the board finishes the install at the next start and reports one `core.OtaLoaderResumed` warning diagnostic.
+While the board installs an update after the restart, the LED blinks long on and short off. This can take most of a minute for a large image, and the app and the CLI wait up to 90 seconds. Don't unplug the board then. If power is cut anyway, the board finishes the install at the next start and reports one `core.OtaLoaderResumed` warning diagnostic.
 
 If the new firmware isn't confirmed, for example after `drivelink-cli ota-upload --no-confirm`, the next reset puts the previous firmware back. The LED then blinks short on and long off while the board restores it (and reports `core.OtaLoaderResumed` if a reset interrupted the rollback).
 

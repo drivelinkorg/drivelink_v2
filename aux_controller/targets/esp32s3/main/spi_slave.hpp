@@ -1,6 +1,6 @@
 #pragma once
 
-// The S3 aux's SPI slave (design §5.7, §5.6) on SPI2 with DMA, through
+// The S3 aux's SPI slave (README.md "SPI slave") on SPI2 with DMA, through
 // ESP-IDF's spi_slave driver.
 //
 // - One transaction is queued at a time: the slave's prepared reply, copied
@@ -13,8 +13,8 @@
 //   started at the latest edge at or before it (aux_common/exchange_start.hpp).
 // - After a transfer the link task hands the RX bytes to LinkSlave and
 //   queues the next reply. The master must not clock the next exchange
-//   before that (about 18 µs after CS rises plus the reply build, design
-//   §5.7); an exchange with no reply queued reads zeros and is a lost cycle.
+//   before that (about 18 µs after CS rises plus the reply
+//   build); an exchange with no reply queued reads zeros and is a lost cycle.
 // - A reply LinkSlave rebuilds between exchanges (the watchdog latch) can't
 //   replace the one already queued: the queued reply goes out once more and
 //   the next one carries the change. Counted in `stale_replies`.

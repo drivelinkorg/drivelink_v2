@@ -10,7 +10,7 @@ sources:
 
 **Status:** accepted.
 
-**Summarises:** [imu_i2c/D-1](/drivelink_v2/handbook/decisions/#imu_i2c-D-1), [D-2](/drivelink_v2/handbook/decisions/#imu_i2c-D-2), [D-12](/drivelink_v2/handbook/decisions/#imu_i2c-D-12), [D-16](/drivelink_v2/handbook/decisions/#imu_i2c-D-16), [D-19](/drivelink_v2/handbook/decisions/#imu_i2c-D-19), [D-24](/drivelink_v2/handbook/decisions/#imu_i2c-D-24) and [D-34](/drivelink_v2/handbook/decisions/#imu_i2c-D-34).
+**Summarises:** [imu_i2c/D-1](/drivelink_v2/handbook/decisions/#imu_i2c-D-1), [D-2](/drivelink_v2/handbook/decisions/#imu_i2c-D-2), [D-12](/drivelink_v2/handbook/decisions/#imu_i2c-D-12), [D-16](/drivelink_v2/handbook/decisions/#imu_i2c-D-16), [D-19](/drivelink_v2/handbook/decisions/#imu_i2c-D-19), [D-34](/drivelink_v2/handbook/decisions/#imu_i2c-D-34), [D-53](/drivelink_v2/handbook/decisions/#imu_i2c-D-53), [D-59](/drivelink_v2/handbook/decisions/#imu_i2c-D-59), [D-60](/drivelink_v2/handbook/decisions/#imu_i2c-D-60) and [D-61](/drivelink_v2/handbook/decisions/#imu_i2c-D-61).
 
 ## Context
 
@@ -22,6 +22,7 @@ The MPU6050 is an old and common sensor, and many drivers for it exist. DriveLin
 - **Without the motion processor.** The sensor can compute an orientation itself, but only with a program that the host has to load into it. DriveLink doesn't contain this program.
 - **Only the real chip.** The sensor reports an identity number. Any other value than `0x68` stops the start, and the value read is reported.
 - **It recovers while running.** If new data stay away, the settings read back differ or reads fail repeatedly, the driver sets the sensor up again. It does this in small steps between ticks and never waits.
+- **Every sample counts.** The sensor collects its samples in a buffer of its own. Each tick reads all that have arrived, and the orientation uses every one of them ([imu_i2c/D-59](/drivelink_v2/handbook/decisions/#imu_i2c-D-59), [D-60](/drivelink_v2/handbook/decisions/#imu_i2c-D-60)).
 
 ## Alternatives considered
 
@@ -41,7 +42,8 @@ Three more options were on the table:
 ## Consequences
 
 - A cheap board with a similar chip under the same name may not start. The error then shows its number.
-- The sensor delivers no orientation.
+- The sensor delivers no orientation, so the firmware computes it. It uses the open library x-io Fusion for this ([imu_i2c/D-53](/drivelink_v2/handbook/decisions/#imu_i2c-D-53)). Without a magnetometer the yaw drifts.
+- The computed tilt is only as good as the gyroscope's zero. The driver therefore has an action that measures the bias while the sensor rests ([imu_i2c/D-61](/drivelink_v2/handbook/decisions/#imu_i2c-D-61)).
 - **A sensor that fails while the robot moves doesn't stop it.** A failed start blocks arming. After that, a program that relies on the IMU has to watch `valid` and the age of the sample.
 - The driver has to be tested and maintained here. A [simulated sensor](/drivelink_v2/handbook/decisions/virtual-device/) helps with that.
 
