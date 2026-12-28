@@ -20,6 +20,9 @@ row and marks the old one "superseded by D-n".
 | D-13 | 2026-12-28 | Audit | **The audit has three parts that can run at the same time, then a synthesis:** hardware tests and baselines, simulation architecture and parity, external tools and trials. Each is a PR with documents only. Chosen over two phases and over one. |
 | D-14 | 2026-12-28 | Audit | The report is short and links one evidence document for each part. The documents of `hw_tests` are cited, not repeated. |
 | D-15 | 2026-12-28 | PR gate | **What D-3 protects is the PR that changes boot, update or safety code:** it keeps its bench run. In other areas, boot, update and safety cases may leave the bench part of a PR once software tests meet the evidence of D-5. They stay in the full bench run on `main`. Clarifies D-3. Chosen over keeping these cases in every PR that selects them today, which would leave most firmware PRs with a bench run, and over deciding in SIM1d. From the review of the plans PR. |
+| D-20 | 2026-12-28 | Trials | **The trials may also use ArduPilot's patched build of Renode,** besides the official release. An exception to D-8, since the build comes from ArduPilot's server. It runs in a container without network, with its checksum recorded. Chosen over the official release alone. |
+| D-21 | 2026-12-28 | Trials | **SIM1c tries the S3 in Espressif's QEMU, and the H723, the F411 and the wired pair of both in Renode,** each with two or three driver faults in a local build that show what emulation notices. Chosen over the two main boards alone, over the H723 alone, and over trials that only boot. |
+| D-22 | 2026-12-28 | Audit | **"Adopt" needs a trial:** a gain shown on real DriveLink images, and licence, upkeep and CI time within D-9 and D-10. "Consider" is promising but unproven or costly, "reject" has no gain or breaks a rule. Chosen over verdicts from documentation alone. |
 
 ## What these replace
 

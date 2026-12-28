@@ -83,6 +83,7 @@ The user's request calls these Phase 1 (SIM0), Phase 2 (SIM1a to SIM1d) and Phas
   question, commands and outcome. Nothing breaks D-9.
 - **Notes:** if the trials don't fit in one session, the documents merge first and the trials
   become a phase of their own, on which SIM1d then depends too.
+- **Plan:** [phase-sim1c.md](phase-sim1c.md)
 
 ### SIM1d — Audit report
 
