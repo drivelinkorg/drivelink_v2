@@ -13,21 +13,22 @@ conclusions; this file proposes no change to a test or to a bench rule.
 
 ## 1. Results in short
 
-1. **8 of 53 firmware PRs (15 %) were merged with the statement that they need no bench run.** In 31
-   the bench ran, in 12 it was deferred or skipped, 2 recorded nothing.
+1. **10 of 53 firmware PRs (19 %) were merged with the statement that they need no bench run.** In 31
+   the bench ran, in 12 it was deferred or skipped.
 2. **Today's selection rule leaves no firmware PR without a bench run.** `tools/hil.py` selects a suite
    for each of the 53, and for 51 of them on both mains. Its case filter narrowed none of them.
-3. **34 of the 53 PRs touch a file on the boot, update and safety list**, so D-15 keeps their bench run
-   whatever the simulation can do. With this list and this mix of PRs, at most 19 of 53 (36 %) could go
+3. **33 of the 53 PRs touch a file on the boot, update and safety list**, so D-15 keeps their bench run
+   whatever the simulation can do. With this list and this mix of PRs, at most 20 of 53 (38 %) could go
    without one. The list is as important for the goal as the simulation (section 3).
-4. **Of the 98 hardware cases, 44 could be reduced and 6 replaced; 48 need hardware.** None
-   of the reduced or replaced ones meets the evidence bar yet: no fault proof exists.
-5. **Hardware found 30 defects in the product since 2026-11.** Software could have caught 6, partly
-   3, and perhaps 5 more by running the real image. 11 needed hardware, 5 are unexplained.
-6. **The defects came from bring-up and wired aux runs, not from repeated bare-board suites.** 94 S3
-   runs in three weeks (18.7 h) led to one confirmed firmware defect (HD-24) and one unexplained
-   failure (HD-28).
-7. **20 of the 31 bench runs for PRs found nothing in the product**, 2 found something suspected.
+4. **Of the 98 hardware cases, 44 could be reduced and 4 replaced by software.** 2 more repeat another
+   hardware case. 48 need hardware. None of the reduced or replaced ones meets the evidence bar yet: no
+   fault proof exists.
+5. **Hardware showed 29 product defects or unexplained failures since 2026-11.** Software could have
+   caught 7, partly 2, and perhaps 4 more by running the real image. 12 needed hardware, 4 are unexplained.
+6. **They came from bring-up and wired aux runs, not from repeated runner suites on the S3.** Its 94 runs
+   in three weeks (18.7 h, 7 of them fixture runs) led to one confirmed firmware defect (HD-23) and
+   one unexplained failure (HD-27).
+7. **18 of the 31 bench runs for PRs found nothing in the product.** 4 more met something unexplained.
 
 ## 2. Inventory update
 
@@ -41,7 +42,7 @@ inventory still holds.
 | Board adapter `host/test/bench/boards.py`, `needs=` capabilities, coverage ledger `host/test/hil/coverage.toml` | T4, [PR 529](https://github.com/drivelinkorg/drivelink_v2/pull/529) | No bench case was added to a board. The ledger names the gaps: the S3 lacks 11 shared IDs, the H723 lacks 29 |
 | Shared fixture checks `_fixture_checks.py` | X9b, [PR 503](https://github.com/drivelinkorg/drivelink_v2/pull/503) | R-03 is partly done; the open check `s3-fixture-suite` is closed |
 | ARM and ACK_FAULT wait out the monitor's sweep | [PR 530](https://github.com/drivelinkorg/drivelink_v2/pull/530) | New open check `arm-stop-gate` |
-| Reconnect window of the host for a large H723 update | [PR 532](https://github.com/drivelinkorg/drivelink_v2/pull/532) | Fixes HD-10 |
+| Reconnect window of the host for a large H723 update | [PR 532](https://github.com/drivelinkorg/drivelink_v2/pull/532) | Fixes HD-09 |
 | Aux recovery smoke | [PR 537](https://github.com/drivelinkorg/drivelink_v2/pull/537) | None on the bench cases |
 
 - **Open checks:** still 51 files, one closed and one new.
@@ -52,7 +53,7 @@ inventory still holds.
 ## 3. Boot, update and safety
 
 By file, as D-18 and D-19 say. The user confirms the list in SIM1d. The exact patterns are the area
-`BUS` in the [appendix](#areaspy): 171 files that select a hardware case.
+`BUS` in the [appendix](#areaspy): 185 files that select a hardware case.
 
 ### Paths
 
@@ -64,32 +65,35 @@ By file, as D-18 and D-19 say. The user confirms the list in SIM1d. The exact pa
 | Core, update | `ota_service.cpp`, `aux_update_service.cpp` | Update transactions |
 | Update library | `firmware/components/fw_update/` | Journal, install, rollback |
 | OS layer | `boot_info.hpp`, `ota.hpp`, `periodic_task.hpp` and its FreeRTOS part; ESP-IDF `core_os_idf`, `ota_idf`, `periodic_task_idf`, `system_diagnostics_idf` | Reset reason, OTA backend, watchdog of the loops, crash record |
-| STM32 | `boot/`, `flash/`, `iwdg/`, `cortex_m/`; `rom_jump`, `fault_handlers`, `sram_retention`; core_os `watchdog`, `ota_stm32`, `core_os_stm32`, `crash_report_check`, `periodic_task_stm32`, `timer_service` | Loader policy, handoff, flash, watchdog, crash record |
+| STM32 | `boot/`, `flash/`, `nor/`, `octospi/`, `iwdg/`, `cortex_m/`; `rom_jump`, `fault_handlers`, `sram_retention`; core_os `watchdog`, `ota_stm32`, `core_os_stm32`, `crash_report_check`, `periodic_task_stm32`, `timer_service` | Loader policy, handoff, both flashes that the loader installs through, watchdog, crash record |
 | S3 target | `main.cpp`, `app_descriptor.cpp`, `partitions.csv`, `sdkconfig*` | App start, slots, rollback and watchdog settings |
 | H723 target | `bootloader/`, `app/`, `linker/`, `memory_map*`, `startup_init`, `platform_hooks`, `app_descriptor`, `m7b_bench` | Loader, startup, memory layout, the startup tests |
 | Cutoff on the main | `pwm_dir.cpp`, `servo_pwm.cpp` and their shared logic; `mod_aux_link` engine, module, `aux_controller`, `update_driver`, `rom_driver` | Forced outputs and park; LinkLost and its disarm; aux update and ROM recovery |
-| Cutoff on the aux | aux common `watchdog`, `channel_bank`, `link_slave`, `program_handler`; runtime `link_runner`, `watchdog_handover` | Command watchdog, fallback of the outputs, programming |
+| Cutoff on the aux | aux common `watchdog`, `channel_bank`, `link_slave`, `program_handler`; runtime `link_runner`, `watchdog_handover` and the platform adapters | Command watchdog, fallback of the outputs, programming, feeding the hardware watchdog |
 | Aux boot | `aux_controller/bootloader/`; F411 `boot_main`, startup files, `shared_region`, `faults`, `main.cpp`, linker, memory map; S3 `app_main.cpp` | Bootloader, handoff, app start |
 
 **Left out on purpose:** PWM, timer, GPIO and encoder drivers (D-19); the test generator, which only
-stops its own command on a DISARM; `lfs_kv` and the other storage code; the wire definitions of
+stops its own command on a DISARM; `lfs_kv` and the key-value stores; the wire definitions of
 OTA and aux updates in `protocol/`.
+
+**Open for the user:** `firmware/components/diag/`. It holds the table that tells the core which active error
+disarms or blocks ARM, but D-18 speaks of core files only. It isn't on the list.
 
 ### What the list costs
 
 | Counted | PRs of 53 |
 |---|---|
-| Touch at least one listed file | 34 |
-| The same without the two `command_*` files and `core.hpp` | 34 |
-| The same without the `main.cpp` files of the targets | 31 |
-| The same without `command_*`, `core.hpp`, `main.cpp`, `link_service`, `clock_plan.hpp`, `m7b_bench`, `sdkconfig*` and build files | 29 |
+| Touch at least one listed file | 33 |
+| The same without the two `command_*` files and `core.hpp` | 33 |
+| The same without the `main.cpp` files of the targets | 30 |
+| The same without `command_*`, `core.hpp`, `main.cpp`, `link_service`, `clock_plan.hpp`, `m7b_bench`, `sdkconfig*` and build files | 28 |
 | The same, also without aux code | 27 |
 
 - Dropping single files hardly helps: a PR that touches this code usually touches several files.
 - Most often touched: the H723 `app/main.cpp` (11 PRs), `command_service.cpp` (9), `core.hpp` (8).
-- **Question for SIM1d:** a rule by file counts a refactoring, a comment-free rename or a new line in
+- **Question for SIM1d:** a rule by file counts a refactoring, a pure rename or a new line in
   `main.cpp` like a change of the disarm path. Whether a proof such as equal object code (used in PRs
-  475 and 500) may stand for the bench run is for the user to decide.
+  341, 475 and 500) may stand for the bench run is for the user to decide.
 
 ### Cases
 
@@ -133,24 +137,24 @@ software misses today to take the case, or its larger part, over. ⚑ marks boot
 | S3-06 | Replace | high | Same body on vdev. S3-16 covers storage of a value (R-07) | Fault proof |
 | S3-07 | Reduce | medium | Same body on vdev. Buffer memory and rate are the target's | Fault proof; the vdev test rate is 10 Hz |
 | S3-08 | Reduce | medium | As S3-07 | As S3-07 |
-| S3-09 | Reduce | low | Same body on vdev, but its failures on fresh boots are unexplained (HD-28). It can't move before that | Cause of HD-28 |
+| S3-09 | Reduce | low | Same body on vdev, but its failures on fresh boots are unexplained (HD-27). It can't move before that | Cause of HD-27 |
 | S3-10 | Reduce | medium | Force, cap and command timeout are module logic; the fixture measures the pins | `actuator.pwm_dir` and `feedback.quadrature` on vdev, over a simulated MCPWM and PCNT |
 | S3-11 | Reduce | medium | Which units a layout may take is decided by the `hwcaps` checker. That the drivers open all of them is real | As S3-10 |
 | S3-12 | Reduce | medium | `servo_pwm` runs on vdev over a simulated LEDC. Two reruns were a host timing problem ([#493](https://github.com/drivelinkorg/drivelink_v2/issues/493)) | Fault proof |
 | S3-13 | Reduce | medium | As S3-11, with the simulated LEDC | Fault proof |
 | S3-14 | Reduce | medium | `i2c_sim` gives NACK, timeout and unplug to the real modules | Timing of the ESP-IDF driver with open lines |
 | S3-15 | Reduce | medium | Bus creation without a peer: the engine runs on vdev | `bus.spi` on vdev |
-| S3-16 | Reduce | high | Same body on vdev. Storage faults showed only on hardware (HD-13, H723), so the storage part stays | Fault proof per behavior |
+| S3-16 | Reduce | high | Same body on vdev. Storage faults showed only on hardware (HD-12, H723), so the storage part stays | Fault proof per behavior |
 | S3-17 | Reduce | medium | As S3-16, for the GPIO types | As S3-10, and `bus.spi` |
-| S3-18 | Replace | high | On the bench it is contained in S3-19 (R-01) | – |
-| S3-19 | Keep | medium | **SDK.** Stack use of Xtensa code with ESP-IDF; stack margins are a repeated finding (HD-06, HD-09, HD-14, HD-23) | Reconsider if SIM1c runs the real image |
+| S3-18 | Replace | high | A repeat: on the bench it is contained in S3-19 (R-01), a hardware case. vdev keeps the body | – |
+| S3-19 | Keep | medium | **SDK.** Stack use of Xtensa code with ESP-IDF. The margin is small: 1,196 B free in `diag`, floor 1,024 B ([PR 495](https://github.com/drivelinkorg/drivelink_v2/pull/495)). HD-06 is the same kind of defect on an S3 aux; this case itself has found none | Reconsider if SIM1c runs the real image |
 | S3-20 | Reduce | medium | Trial, confirm and revert run on vdev. The real change of the UART rate stays | A link that depends on the rate |
 | S3-21 | Keep | high | **TIM.** Drift and jitter of a real crystal and link; a 22 s run failed twice (R-05) | – |
 | S3-22 ⚑ | Keep | high | **FLA.** Real slots, flash and reset (vdev limits). The logic has a simulated twin | – |
 | S3-23 ⚑ | Keep | medium | **SIL.** The counter must survive real resets; vdev counts simulated ones | Reconsider if SIM1c runs the real image |
 | S3-24 ⚑ | Reduce | medium | The monitor's disarm runs on vdev with BenchStall. S3-26 keeps the real stall | As S3-02 |
 | S3-25 ⚑ | Keep | high | **SIL.** Task watchdog reset and panic record (vdev limits) | – |
-| S3-26 ⚑ | Keep | high | **TIM.** Starvation on two real cores; led to HD-24, which vdev missed with the same body | – |
+| S3-26 ⚑ | Keep | high | **TIM.** Starvation on two real cores; led to HD-23, which vdev missed with the same body | – |
 | S3-27 | Reduce | medium | Stack floor of an image that is never shipped; S3-19 stays (R-16) | – |
 | S3-28 | Reduce | low | Framing, CRC and resync are native tests; 352 passes, no failure. Which of the 22 can fail on hardware alone is open (R-06) | A model of the UART FIFO |
 
@@ -174,10 +178,10 @@ software misses today to take the case, or its larger part, over. ⚑ marks boot
 |---|---|---|---|---|
 | H7-01 | Keep | medium | **SIL.** USB device controller. Costs under 1 s | – |
 | H7-02 | Keep | high | **TIM.** As S3-21. Whether two runs of 180 s are needed is R-05 | – |
-| H7-03 | Keep | high | **SDK.** Stack use on the target; failed first in run `20261215-042109-ed630e7` (HD-09) | Reconsider if SIM1c runs the real image |
-| H7-04 | Reduce | high | Same body on vdev with the H723 profile. The storage part stays: HD-13 | Fault proof per behavior |
-| H7-05 | Reduce | medium | Module logic as S3-10. The encoder's count at start stays: HD-12 passed the register shim | TIM model that reacts to its pins |
-| H7-06 | Reduce | high | Sharing, conflicts and refusals are logic with native tests on the TIM shim | Fault proof |
+| H7-03 | Keep | medium | **SDK.** Stack use on the target; HD-13 left `main` 840 B, under the floor, in a UART run. This case itself has only shown marks that moved with new code | Reconsider if SIM1c runs the real image |
+| H7-04 | Reduce | high | Same body on vdev with the H723 profile. The storage part stays: HD-12 | Fault proof per behavior |
+| H7-05 | Reduce | medium | Module logic as S3-10. The encoder's count at start stays: HD-11 passed the register shim | TIM model that reacts to its pins |
+| H7-06 | Reduce | medium | Sharing, conflicts and refusals are logic with native tests on the TIM shim. HD-12 showed in its SAVE: that storage part stays in H7-04 | Fault proof |
 | H7-F1 | Keep | high | **ELE.** As S3-F1 | – |
 | H7-F2 | Keep | high | **SIL.** As S3-F2, for TIM | – |
 | H7-F3 | Keep | high | **SIL.** As S3-F3 | – |
@@ -190,10 +194,10 @@ software misses today to take the case, or its larger part, over. ⚑ marks boot
 | H7-R1 ⚑ | Keep | high | **ELE.** Proves reset and LED reading for the cases after it | – |
 | H7-R2 ⚑ | Reduce | medium | The update engine has native tests with cuts. One real interruption instead of three stays | Fault proof; a cut after each step for the H723 store |
 | H7-R3 ⚑ | Reduce | medium | Decision and copy are native-tested loader code | As H7-R2 |
-| H7-R4 ⚑ | Reduce | medium | As H7-R2 | As H7-R2 |
+| H7-R4 ⚑ | Reduce | medium | As H7-R2. HD-10 showed here once; one real interruption with its NOR access stays | As H7-R2; a late poll in the NOR test |
 | H7-R5 ⚑ | Keep | high | **SIL.** ROM DFU and the double NRST | – |
 | H7-R6 ⚑ | Keep | high | **SIL.** Fault and watchdog holds of the loader | – |
-| H7-R7 ⚑ | Keep | high | **FLA.** Install time of real flash; showed HD-10 | – |
+| H7-R7 ⚑ | Keep | high | **FLA.** Install time of real flash; showed HD-09 | – |
 
 ### Wired aux
 
@@ -203,7 +207,7 @@ vdev runs the aux's common code on simulated boards, with the real `link.aux`.
 | ID | Class | Conf. | Reason and evidence | Lacks |
 |---|---|---|---|---|
 | AX-01 | Reduce | medium | As S3-15 | `bus.spi` on vdev |
-| AX-02 | Keep | high | **ELE.** Losses at speed on real wires: HD-18, HD-19, HD-30 | – |
+| AX-02 | Keep | high | **ELE.** Losses at speed on real wires: HD-17, HD-18, HD-29 | – |
 | AX-03 | Reduce | medium | The order of first contact is protocol logic. The waveform was never captured | Fault proof |
 | AX-04 ⚑ | Reduce | medium | Session change and record limit are logic on vdev. One real reset stays | Fault proof |
 | AX-05 | Replace | medium | The refusal comes from common code that vdev runs; no defect recorded | Fault proof |
@@ -214,13 +218,13 @@ vdev runs the aux's common code on simulated boards, with the real `link.aux`.
 | AX-10 ⚑ | Reduce | medium | vdev unplugs a simulated aux and sees LinkLost | Real bus timing stays in AX-12 |
 | AX-11 ⚑ | Reduce | medium | As AX-10, for one direction | A cut of one direction in `bus.sim` |
 | AX-12 ⚑ | Keep | medium | **TIM.** The aux cuts its outputs without the main; the time at the pin is still unmeasured (`aux-fixture-timing`) | – |
-| AX-13 | Keep | high | **SIL.** Held lines and recovery of real I2C units: HD-25 | – |
+| AX-13 | Keep | high | **SIL.** Held lines and recovery of real I2C units: HD-24 | – |
 | AX-14 | Reduce | medium | Address and NACK handling run on `i2c_sim`; reading the straps stays | – |
-| AX-15 | Keep | low | **ELE.** Two slaves on one bus; HD-20 was seen here and has no cause | Cause of HD-20 |
-| AX-16 ⚑ | Keep | high | **SIL.** Bootloader handoff; found HD-21, HD-22, HD-23 | Reconsider if SIM1c runs the F411 image |
+| AX-15 | Keep | low | **ELE.** Two slaves on one bus; HD-19 was seen here and has no cause | Cause of HD-19 |
+| AX-16 ⚑ | Keep | high | **SIL.** Bootloader handoff; found HD-20, HD-21, HD-22 | Reconsider if SIM1c runs the F411 image |
 | AX-17 ⚑ | Reduce | medium | The decision is native-tested (`boot_decision`) | Fault proof |
 | AX-18 ⚑ | Keep | medium | **FLA.** Real flash and reset in the middle of an update | – |
-| AX-19 ⚑ | Keep | high | **SIL.** The ROM's answer and its wiring: HD-26 | – |
+| AX-19 ⚑ | Keep | high | **SIL.** The ROM's answer and its wiring: HD-25 | – |
 | AX-20 | Replace | medium | Agent and ROS see the same device as on vdev, and their tests run in CI | One aux layout in the agent and ROS tests |
 
 ### Other scripts, GUI, agent and ROS
@@ -231,14 +235,14 @@ BX-05 and BX-14 are tools, not tests (inventory, group E); they get no class.
 |---|---|---|---|---|
 | BX-01 | Reduce | medium | As S3-15 | `bus.spi` on vdev |
 | BX-02 | Reduce | medium | Register writes are native-tested on the shims; one read on silicon stays | – |
-| BX-03 | Keep | high | **ELE.** Drive strength on real wires: HD-29, HD-30 | – |
+| BX-03 | Keep | high | **ELE.** Drive strength on real wires: HD-28, HD-29 | – |
 | BX-04 ⚑ | Reduce | medium | Applying the drive in the bootloader is shared code | Fault proof |
 | BX-05 | Tool | – | Register dump | – |
-| BX-06 | Keep | medium | **SIL.** Real UART at eight rates and a gesture on K1; found HD-14 | – |
-| BX-07 | Replace | high | A second door to H7-04 (R-02) | – |
-| BX-08 | Keep | medium | **SIL.** USB reset and Windows reopening the port: HD-17 is of this kind | – |
+| BX-06 | Keep | medium | **SIL.** Real UART at eight rates and a gesture on K1; found HD-13 | – |
+| BX-07 | Replace | high | A repeat: a second door to H7-04 (R-02), a hardware case | – |
+| BX-08 | Keep | medium | **SIL.** USB reset and Windows reopening the port: HD-16 is of this kind | – |
 | BX-09 ⚑ | Keep | high | **SIL.** Watchdog, NOR and crash record on silicon; found HD-08 | – |
-| BX-10 ⚑ | Keep | high | **SIL.** IWDG of the F411: HD-16 | – |
+| BX-10 ⚑ | Keep | high | **SIL.** IWDG of the F411: HD-15 | – |
 | BX-11 ⚑ | Keep | medium | **SIL.** USB suspend and reset as cause of a disarm | – |
 | BX-12 | Reduce | medium | The rate part is S3-20; the pin trial is `uart-pin-change` | As S3-20 |
 | BX-13 | Reduce | high | The same code as the pytest cases, which carry the classes. Runs with a motor or sensor are open checks | – |
@@ -255,7 +259,7 @@ BX-05 and BX-14 are tools, not tests (inventory, group E); they get no class.
 
 | Check | Class | Conf. | Reason and evidence | Lacks |
 |---|---|---|---|---|
-| `arm-stop-gate` ⚑ | Keep | medium | **TIM.** The wait against the monitor's real 10 ms sweep; the logic has native tests | – |
+| `arm-stop-gate` ⚑ | Reduce | low | The refusals were seen on vdev, and the wait has native tests. By reading, a board rarely meets the sweep ([PR 530](https://github.com/drivelinkorg/drivelink_v2/pull/530)); one run confirms it | – |
 | `aux-closed-loop-disarmed` | Reduce | medium | As AX-06 | As AX-06 |
 | `aux-fixture-timing` | Keep | high | **TIM.** Cutoff time at the aux pins | – |
 | `aux-powered-closed-loop` | Keep | high | **PHY.** Motor | – |
@@ -264,7 +268,7 @@ BX-05 and BX-14 are tools, not tests (inventory, group E); they get no class.
 | `bno055-aux-shared-bus` | Keep | medium | **PHY.** Real sensor beside a slave on one bus | – |
 | `bno055-calibration` | Keep | high | **PHY.** The sensor must be moved; behavior differed from its documentation (HD-04) | – |
 | `bno055-measurement-scaling` | Keep | medium | **PHY.** Compared with marked turns. The factor itself is testable in software | – |
-| `f411-aux-i2c-recovery` | Keep | high | **SIL.** Rerun after the fix of HD-25 | – |
+| `f411-aux-i2c-recovery` | Keep | high | **SIL.** Rerun after the fix of HD-24 | – |
 | `f411-aux-timing` | Keep | high | **TIM.** As `aux-fixture-timing` | – |
 | `f411-recovery-wired-boot0` ⚑ | Keep | high | **SIL.** ROM and BOOT0 | – |
 | `gui-bno055-calibration` | Reduce | medium | As GU-04 | As GU-04 |
@@ -310,7 +314,10 @@ BX-05 and BX-14 are tools, not tests (inventory, group E); they get no class.
 | | Keep | Reduce | Replace |
 |---|---|---|---|
 | Cases (98, and 2 tools) | 48 | 44 | 6 |
-| Open checks (51) | 35 | 15 | 1 |
+| Open checks (51) | 34 | 16 | 1 |
+
+Two of the six cases under Replace, S3-18 and BX-07, repeat another hardware case. Software replaces the other four:
+S3-02, S3-06, AX-05 and AX-20.
 
 ## 5. Areas
 
@@ -320,8 +327,8 @@ one file, the largest answer in the area; `(part)` means that a case filter appl
 
 | Area | Paths | Selected today: S3 | H723 | Cases about the area | Keep among them |
 |---|---|---|---|---|---|
-| `BUS` Boot, update, safety | [Section 3](#3-boot-update-and-safety) | `bare-bench` | `nightly` or `recovery` | S3-04, S3-22, S3-23, S3-24, S3-25, S3-26, H7-R2, H7-R3, H7-R4, H7-R5, H7-R6, H7-R7, AX-12, AX-16, AX-18, AX-19, BX-09, BX-10, BX-11 | S3-22, S3-23, S3-25, S3-26, H7-R5, H7-R6, H7-R7, AX-12, AX-16, AX-18, AX-19, BX-09, BX-10, BX-11 |
-| `STO` Storage | littlefs backend, key-value stores, STM32 `nor` and `octospi` | `bare-bench` | `bare` | S3-01, S3-16, H7-04, BX-09 | BX-09 |
+| `BUS` Boot, update, safety | [Section 3](#3-boot-update-and-safety) | `bare-bench` | `nightly` or `recovery` | S3-04, S3-22, S3-23, S3-24, S3-25, S3-26, S3-F5, S3-F6, S3-F9, H7-F6, H7-F7, H7-R1, H7-R2, H7-R3, H7-R4, H7-R5, H7-R6, H7-R7, AX-04, AX-09, AX-10, AX-11, AX-12, AX-16, AX-17, AX-18, AX-19, BX-04, BX-09, BX-10, BX-11 | S3-22, S3-23, S3-25, S3-26, S3-F5, S3-F6, S3-F9, H7-F6, H7-F7, H7-R1, H7-R5, H7-R6, H7-R7, AX-12, AX-16, AX-18, AX-19, BX-09, BX-10, BX-11 |
+| `STO` Storage | littlefs backend, key-value stores | `bare-bench` | `bare` | S3-01, S3-16, H7-04, BX-09 | BX-09 |
 | `CORE` Other core services | Rest of `components/core` | `bare-bench` | `bare` | S3-01, S3-03, S3-05, S3-06, S3-07, S3-08, S3-16, H7-04 | – |
 | `OS` OS layer | Rest of `core_os`; `os_base`, `rtos_util`, `diag`, both platforms | `nightly` | `bare` | S3-18, S3-19, S3-21, S3-27, H7-02, H7-03 | S3-19, S3-21, H7-02, H7-03 |
 | `LINK` Host link | `link`, `uart_comm`, STM32 `usart` and `usb`, H723 `uart_link` | `nightly` | `bare` | S3-02, S3-05, S3-20, S3-21, S3-28, H7-01, H7-02, BX-06, BX-08 | S3-21, H7-01, H7-02, BX-06, BX-08 |
@@ -340,8 +347,9 @@ one file, the largest answer in the area; `(part)` means that a case filter appl
 What the table shows:
 
 - **Four areas hold no Keep case of their own:** `CORE`, `SENS`, `PROTO` and `CAT`. The only one of `STO` is a
-  startup test that no suite runs. They stay on the bench because the suites selected for
-  them also hold S3-19, S3-21, S3-25, S3-26, H7-02 and H7-03, which test something else.
+  startup test that no suite runs. They stay on the bench because the suites selected for them also hold Keep
+  cases that test something else: S3-19, S3-21, S3-22, H7-01, H7-02 and H7-03, and with `bare-bench`
+  (`STO`, `CORE`, `PROTO`) also S3-23, S3-25 and S3-26.
 - So software tests alone take no area off the bench. **The selection has to change as well**, from a
   whole suite to the cases about the area. That table belongs to T10 of `hw_tests` (hw_tests/D-35).
 - An area leaves the bench only when *every* case selected for it is replaced or reduced out of
@@ -369,75 +377,76 @@ richer model than today's could. *Image*: perhaps, by running the real image in 
 | HD-03 | 2026-11-18 | Link task sends each group once per ms: 4,996 samples lost at 2 kHz (log, H2d-1) | GU-02 | Yes | vdev loop at 2 kHz with a loss count |
 | HD-04 | 2026-11-26 | BNO055 start refused: stale `SYS_ERR`, then reserved bits in `OPR_MODE` ([PR 133](https://github.com/drivelinkorg/drivelink_v2/pull/133)) | Real sensor | No | A model from the datasheet has neither. `i2c_sim` can hold them now |
 | HD-05 | 2026-12-03 | ESP-IDF I2C slave driver keeps stale data after a partial read; a timeout of one tick fails (log, aux phase 2) | Trial firmware | No | SDK behavior |
-| HD-06 | 2026-12-04 | Stats task of the S3 aux had 940 B of stack left ([PR 167](https://github.com/drivelinkorg/drivelink_v2/pull/167)) | Aux bring-up | Image | Stack mark of the running image |
+| HD-06 | 2026-12-05 | Stats task of the S3 aux had 940 B of stack left ([PR 167](https://github.com/drivelinkorg/drivelink_v2/pull/167)) | Aux bring-up | Image | Stack mark of the running image |
 | HD-07 | 2026-12-12 | Built-in USB-JTAG lost power without its driver (`24f42cb4`) | S3 bare board | No | SDK and silicon |
 | HD-08 | 2026-12-12 | NOR part of the board not in the ID list (log, M7b) | BX-09 | No | A part nobody had listed |
-| HD-09 | 2026-12-15 | `core_cfg` stack 336 B below its baseline (run `20261215-042109-ed630e7`) | H7-03 | Image | As HD-06 |
-| HD-10 | 2026-12-15 | A large H723 update takes 35.1 s, the host waits 30 s ([#415](https://github.com/drivelinkorg/drivelink_v2/issues/415)) | H7-R7 | No | Real flash times |
-| HD-11 | 2026-12-15 | NOR wait reports a timeout for a finished write when the poll comes late ([PR 290](https://github.com/drivelinkorg/drivelink_v2/pull/290), likely cause) | H7-R4 | Yes | Native test with a late poll |
-| HD-12 | 2026-12-16 | STM32 encoder counts 2 before its pins settle (`d45a2578`) | H7-05 | Partly | Timer model that reacts to pin levels; the register shim passed |
-| HD-13 | 2026-12-16 | H723 SAVE fails until the next reboot, twice ([#319](https://github.com/drivelinkorg/drivelink_v2/issues/319)) | H7-06, H7-04 | Open | – |
-| HD-14 | 2026-12-17 | An empty layout of about 2 KB on the `main` stack (`76894409`) | BX-06 | Partly | The frame limit of static_analysis/D-47, if it covers that function |
-| HD-15 | 2026-12-20 | USB string longer than its buffer, F411 faults (`8155b122`) | F411 bring-up | Yes | Compile-time check or address sanitizer |
-| HD-16 | 2026-12-20 | IWDG setting lost after ROM DFU, first reset after 24 s (`bced5f87`) | F411 bring-up | No | State that the ROM leaves behind |
-| HD-17 | 2026-12-20 | F411's identity line is lost when Windows opens the port late (`8155b122`) | F411 bring-up | Partly | Host test with a late open |
-| HD-18 | 2026-12-20 | Edge glitch on NSS resets the SPI slave inside a frame (`85854278`) | AX-02 | No | Signal quality |
-| HD-19 | 2026-12-20 | Ringing at high pin drive corrupts frames at 10 MHz (`85854278`) | AX-02 | No | Signal quality |
-| HD-20 | 2026-12-21 | F411 on I2C gone for about 102 s ([#417](https://github.com/drivelinkorg/drivelink_v2/issues/417)) | AX-15 | Open | Perhaps the wiring |
-| HD-21 | 2026-12-22 | F411 bootloader needs 17 KB of stack and has 12 KB (`7f8a23af`) | AX-16 | Yes | Stack usage limit, added by the fix |
-| HD-22 | 2026-12-22 | `SystemInit()` overwrites the vector table address (`7f8a23af`) | AX-16 | Image | F411 image up to the first interrupt |
-| HD-23 | 2026-12-22 | Console task of the F411 down to 924 B of stack (`7f8a23af`) | AX-16 | Image | As HD-06 |
-| HD-24 | 2026-12-24 | The FPU pins the UART task to the core of the stalled loop: status and commands wait ([#397](https://github.com/drivelinkorg/drivelink_v2/issues/397)) | S3-26 | Image | Emulator with two cores and ESP-IDF's scheduler |
-| HD-25 | 2026-12-24 | H723 I2C stays BUSY after an aux reset, loop overrun of 31 ms (`1f028eda`) | AX-19 | No | A native test exists since; the state itself came from the wires |
-| HD-26 | 2026-12-23 | F411's ROM doesn't answer with a USB data cable attached ([PR 355](https://github.com/drivelinkorg/drivelink_v2/pull/355)) | AX-19 | No | ROM behavior |
-| HD-27 | 2026-12-21 | H723 save request times out, 3 of about 1,500 ([#435](https://github.com/drivelinkorg/drivelink_v2/issues/435)) | Stress run | Open | – |
-| HD-28 | 2026-12-24 | `motor_mock` fails in its setup on 3 of 67 fresh boots ([#420](https://github.com/drivelinkorg/drivelink_v2/issues/420)) | S3-09 | Open | – |
-| HD-29 | 2026-12-26 | S3 aux has the fault of HD-07 (`41f57474`) | BX-03 | Yes | The settings check that `bench_fw.py` has for the main, applied to the aux |
-| HD-30 | 2026-12-26 | S3 aux loses all frames at 10 MHz with medium drive on the jumper harness ([PR 477](https://github.com/drivelinkorg/drivelink_v2/pull/477)) | BX-03 | Open | Ringing is inferred from an A/B run, not measured |
+| HD-09 | 2026-12-15 | A large H723 update takes 35.1 s, the host waits 30 s ([#415](https://github.com/drivelinkorg/drivelink_v2/issues/415)) | H7-R7 | No | Real flash times |
+| HD-10 | 2026-12-15 | NOR wait reports a timeout for a finished write when the poll comes late ([PR 290](https://github.com/drivelinkorg/drivelink_v2/pull/290), likely cause) | H7-R4 | Yes | Native test with a late poll, if the cause is right (hypothesis: seen once, found by reading) |
+| HD-11 | 2026-12-16 | STM32 encoder counts 2 before its pins settle (`d45a2578`) | H7-05 | Partly | Timer model that reacts to pin levels; the register shim passed |
+| HD-12 | 2026-12-16 | H723 SAVE fails until the next reboot, twice ([#319](https://github.com/drivelinkorg/drivelink_v2/issues/319)) | H7-06, H7-04 | Open | – |
+| HD-13 | 2026-12-17 | An empty layout of about 2 KB on the `main` stack (`76894409`) | BX-06 | Yes | The frame limit of 1,024 B (static_analysis/D-47) refuses its frame of 2,240 B; it came later |
+| HD-14 | 2026-12-20 | USB string longer than its buffer, F411 faults (`8155b122`) | F411 bring-up | Yes | Compile-time check or address sanitizer |
+| HD-15 | 2026-12-20 | IWDG setting lost after ROM DFU, first reset after 24 s (`bced5f87`) | F411 bring-up | No | State that the ROM leaves behind |
+| HD-16 | 2026-12-20 | F411's identity line is lost when Windows opens the port late (`8155b122`) | F411 bring-up | Partly | Host test with a late open |
+| HD-17 | 2026-12-20 | Edge glitch on NSS resets the SPI slave inside a frame (`85854278`) | AX-02 | No | Signal quality |
+| HD-18 | 2026-12-20 | Ringing at high pin drive corrupts frames at 10 MHz (`85854278`) | AX-02 | No | Signal quality |
+| HD-19 | 2026-12-21 | F411 on I2C gone for about 102 s ([#417](https://github.com/drivelinkorg/drivelink_v2/issues/417)) | AX-15 | Open | Perhaps the wiring |
+| HD-20 | 2026-12-22 | F411 bootloader needs 17 KB of stack and has 12 KB (`7f8a23af`) | AX-16 | Yes | Stack usage limit, added by the fix |
+| HD-21 | 2026-12-22 | `SystemInit()` overwrites the vector table address (`7f8a23af`) | AX-16 | Image | F411 image up to the first interrupt |
+| HD-22 | 2026-12-22 | Console task of the F411 down to 924 B of stack (`7f8a23af`) | AX-16 | Image | As HD-06 |
+| HD-23 | 2026-12-24 | The FPU pins the UART task to the core of the stalled loop: status and commands wait ([#397](https://github.com/drivelinkorg/drivelink_v2/issues/397)) | S3-26 | Image | Emulator with two cores and ESP-IDF's scheduler |
+| HD-24 | 2026-12-24 | H723 I2C stays BUSY after an aux reset, loop overrun of 31 ms (`1f028eda`) | AX-19 | No | A native test exists since; the state itself came from the wires |
+| HD-25 | 2026-12-23 | F411's ROM doesn't answer with a USB data cable attached ([PR 355](https://github.com/drivelinkorg/drivelink_v2/pull/355)) | AX-19 | No | ROM behavior |
+| HD-26 | 2026-12-21 | H723 save request times out, 3 of about 1,500 ([#435](https://github.com/drivelinkorg/drivelink_v2/issues/435)) | Stress run | Open | – |
+| HD-27 | 2026-12-24 | `motor_mock` fails in its setup on 3 of 67 fresh boots ([#420](https://github.com/drivelinkorg/drivelink_v2/issues/420)) | S3-09 | Open | – |
+| HD-28 | 2026-12-26 | S3 aux has the fault of HD-07 (`41f57474`) | BX-03 | Yes | The settings check that `bench_fw.py` has for the main, applied to the aux |
+| HD-29 | 2026-12-26 | S3 aux loses all frames at 10 MHz with medium drive on the jumper harness ([PR 477](https://github.com/drivelinkorg/drivelink_v2/pull/477)) | BX-03 | No | Signal quality, inferred from an A/B run as in HD-18, not measured |
 
-- **Where they come from:** 14 from wired aux runs and aux bring-up, 5 from cases of the H723 runner, 2
-  from the S3 runner's bare-board suites (HD-24, HD-28), 9 from other scripts and first runs. Dates are those
+- **Where they come from:** 14 from wired aux runs and aux bring-up, 4 from cases of the H723 runner, 2
+  from the S3 runner's bare-board suites (HD-23, HD-27), 9 from other scripts and first runs. Dates are those
   of the fix or the first record.
 - **Difference to `hw_tests`:** its [parity audit](../hw_tests/aux-controller-parity.md#defects-these-runs-found)
   says that no software could have found the F411's stack, vector table and USB string defects. This
-  audit splits them: HD-15 and HD-21 are visible to static checks, HD-22 and HD-23 perhaps to an emulator.
+  audit splits them: HD-14 and HD-20 are visible to static checks, HD-21 and HD-22 perhaps to an emulator.
 - **Tests and tools:** hardware runs also found faults in the harness itself: conformance on
   the H723 without its exclusions, a clock case that was too short, the servo smoke's park loop (#493), the
   DFU writer's order of sectors (`44d850b`), and first runs of both fixture suites. They cost bench
-  time, but no product defect hid behind them.
-- **Safety defects that hardware did not find:** [#373](https://github.com/drivelinkorg/drivelink_v2/issues/373) (DISARM leaves a queued ARM) and
+  time, but no product defect hid behind them. So did stack marks compared with an outdated reference: `core_cfg`
+  on 2026-12-15 had 4,456 B free, and the reference was changed, not the firmware (`81356f85`).
+- **Safety and command defects that hardware did not find:** [#373](https://github.com/drivelinkorg/drivelink_v2/issues/373) (DISARM leaves a queued ARM) and
   [#432](https://github.com/drivelinkorg/drivelink_v2/issues/432) (K1 resets into DFU while armed) came from reading the code;
   [#322](https://github.com/drivelinkorg/drivelink_v2/issues/322) and [#434](https://github.com/drivelinkorg/drivelink_v2/issues/434) (valid commands refused) from software tests in CI.
 
 ### Bench runs that found nothing
 
 The 31 PRs of section 7 whose bench ran, by the areas their code touches (a PR counts in each of
-its areas). *Nothing* means no confirmed and no suspected product defect. A run that found nothing still
-showed that the change works on a board.
+its areas). *Nothing* means that the runs met no confirmed and no
+unexplained product defect, new or known. Such a run still showed that the change works on a board.
 
 | Area | PRs that change it | Bench ran | Found nothing |
 |---|---|---|---|
-| `BUS` Boot, update, safety | 34 | 21 | 12 |
+| `BUS` Boot, update, safety | 33 | 21 | 11 |
 | `STO` Storage | 6 | 3 | 1 |
-| `CORE` Other core services | 14 | 7 | 6 |
-| `OS` OS layer | 15 | 7 | 5 |
+| `CORE` Other core services | 14 | 7 | 4 |
+| `OS` OS layer | 15 | 7 | 3 |
 | `LINK` Host link | 5 | 4 | 2 |
-| `MOT` Motor and encoder | 4 | 3 | 2 |
+| `MOT` Motor and encoder | 4 | 3 | 1 |
 | `SRV` Servo | 2 | 1 | 1 |
 | `TIM` STM32 timers and pins | 11 | 7 | 3 |
 | `SENS` IMU | 9 | 6 | 5 |
 | `BUSD` Bus masters | 14 | 10 | 7 |
-| `AUX` Aux controllers | 18 | 14 | 8 |
+| `AUX` Aux controllers | 18 | 14 | 7 |
 | `PIN` Pins and capabilities | 12 | 7 | 5 |
 | `PROTO` Wire library | 29 | 17 | 10 |
 | `CAT` Catalog and mocks | 10 | 7 | 7 |
 | `TGT` Target settings | 24 | 17 | 10 |
 
-- Found: PRs 290, 294, 303, 312, 331, 338, 355, 390 and 477. Suspected: 334 (HD-20) and 339 (HD-27).
+- Found: PRs 290, 294, 303, 312, 331, 338, 355, 390 and 477. Unexplained: 317 (HD-12 again), 334 (HD-19),
+  339 (HD-26) and 405 (HD-27).
 - Eight of the nine brought up new hardware support, a new boot path or new pin settings. PR 390 found
-  HD-24, which its own change had not caused.
+  HD-23, which its own change had not caused.
 - None of the PRs that only moved, renamed or reduced code (316, 317, 326, 332, 474, 482, 495, 522)
-  found a product defect that the change had caused. PR 317 met HD-13 again.
+  found a product defect that the change had caused.
 
 ## 7. Baselines
 
@@ -452,18 +461,18 @@ PR. Files that no device runs don't count: tests, native backends, simulations, 
 
 | Record | PRs | Share | Touch the list of section 3 | PRs |
 |---|---|---|---|---|
-| **Stated as not needed** | **8** | **15 %** | 2 | 300, 374, 395, 455, 475, 500, 504, 527 |
+| **Stated as not needed** | **10** | **19 %** | 3 | 300, 340, 341, 374, 395, 455, 475, 500, 504, 527 |
 | Bench ran | 31 | 58 % | 21 | 290, 294, 302, 303, 312, 313, 316, 317, 324, 326, 329, 330, 331, 332, 334, 335, 338, 339, 353, 355, 378, 389, 390, 404, 405, 449, 474, 477, 482, 495, 522 |
 | Deferred or skipped | 12 | 23 % | 9 | 270, 271, 278, 280, 295, 299, 304, 380, 381, 382, 391, 530 |
-| Nothing recorded | 2 | 4 % | 2 | 340, 341 |
-| All | 53 | | 34 | |
+| Nothing recorded | 0 | 0 % | 0 | – |
+| All | 53 | | 33 | |
 
 - **Difference to the plan.** The plan named 60 PRs. Seven of them change no code that a device runs
-  (252, 277, 296, 342, 383, 448) or promote a branch (385). With them the share is 10 of 60, 17 %.
+  (252, 277, 296, 342, 383, 448) or promote a branch (385). With them the share is 12 of 60, 20 %.
 - **Borderline:** 304 ran one aux case, which failed, and deferred the rest. 378 skipped the S3. PRs
   374, 504 and 527 change little more than text.
-- **Evidence behind the eight:** object code compared (475, 500), only descriptions or registry text
-  (374, 455, 527), test and native code with little firmware (300, 395), one line (504).
+- **Evidence behind the ten:** binaries or object code compared (341, 475, 500), only comments, descriptions or registry text
+  (340, 374, 455, 527), test and native code with little firmware (300, 395), one line (504).
 
 What `hil.py affected` would select for them today:
 
@@ -483,10 +492,10 @@ What `hil.py affected` would select for them today:
 ### Wait for the bench
 
 **Rule.** From the end of the PR's first green CI run to its first commit that adds a row to the
-hardware log. PRs without such a row, or with the row first, are left out.
+hardware log. Counted are the 31 PRs whose bench ran; those with the row first are left out.
 
-31 PRs: **median 10.0 h, 90th percentile 28.3 h, maximum 43.7 h.** The commit follows the run, so the
-run's own length is inside. 22 PRs have no value: 19 without a row, 3 with the row before green CI.
+28 PRs: **median 9.8 h, 90th percentile 32.6 h, maximum 43.7 h.** The commit follows the run, so the
+run's own length is inside. In the other three (339, 378, 405) the row came before green CI.
 
 ### Bench time
 
@@ -518,7 +527,7 @@ the first file is missing.
 ### Time at the bench
 
 **Not measurable today.** Nothing records when the user is at the bench. Two lower bounds from the window
-of the main measure (*estimates*): the 10 wired aux sessions, and 21 of 208 log rows, on 9 of 14 days,
+of the main measure (*estimates*): the 10.7 h of wired aux work above, and 21 of 208 log rows, on 9 of 14 days,
 that name a hand step (a button, a cable, a strap, a power cycle). To measure it, the scripts would have to
 record each prompt and the time until its answer.
 
@@ -583,20 +592,22 @@ jobs out.
 - Most hardware runs tested code that had passed CI, so "never failed" is weak evidence.
 - The record of a PR is what its author, mostly an agent, wrote. Section 7 trusts it.
 - Classes and answers on software come from reading. No fault was injected and no image was emulated.
-- The comment filter compares lines, so moved code counts as changed.
+- The filter compares whole files without comments, so moved code counts as changed.
 
 **For SIM1d**
 
-1. Confirm the list of section 3, and decide whether equal object code may stand for the bench run.
-2. The areas `CORE`, `SENS`, `PROTO` and `CAT` are the first candidates to leave the PR bench. Of the 19 PRs
-   without a listed file, 13 touch only these, `OS`, `PIN` and `BUSD`.
+1. Confirm the list of section 3, and decide whether equal object code may stand for the bench run and
+   whether `diag` belongs on it.
+2. The areas `CORE`, `SENS`, `PROTO` and `CAT` are the first candidates to leave the PR bench. Alone they bring
+   little: 6 PRs touch only them (316, 324, 374, 389, 455, 527), and 3 of these had no bench run anyway. With `OS`, `PIN` and
+   `BUSD`, which hold Keep cases of their own, it would be 13.
 3. Both changes are needed for that: tests that meet the evidence bar, and a selection by case
    instead of by suite (T10 of `hw_tests`).
 4. Classes that depend on SIM1c: S3-19, S3-23, H7-03, AX-16 and `s3-r2-and-no-psram`. With the real images in an
-   emulator, up to five of the past defects would have been in reach.
+   emulator, up to four of the past defects would have been in reach.
 5. What vdev lacks most often in section 4: motor and encoder types over simulated MCPWM, PCNT and TIM,
    `bus.spi`, and a serial port on Windows for the raw smokes. SIM1b judges the effort.
-6. HD-13, HD-20, HD-27, HD-28 and HD-30 have no proven cause. A software test can't claim to cover them.
+6. HD-10, HD-12, HD-19, HD-26 and HD-27 have no proven cause. A software test can't claim to cover them.
 
 ## Appendix: scripts
 
@@ -617,15 +628,15 @@ AREAS={
  C+'core_os/include/core_os/{boot_info,ota,periodic_task}.hpp', C+'core_os/include/core_os/detail/periodic_checks.hpp', C+'core_os/backend/freertos/src/periodic_task_freertos.cpp',
  I+'core_os/src/{core_os_idf,ota_idf,periodic_task_idf,system_diagnostics_idf}.cpp', I+'core_os/src/app_descriptor_idf.hpp', I+'core_os/include/core_os/crash_capture.hpp',
  E3+'main/{main,app_descriptor}.cpp', E3+'partitions.csv', E3+'sdkconfig*',
- T+'{boot,flash,iwdg,cortex_m}/', T+'cortex_m7/src/{fault_handlers,rom_jump,sram_retention}.cpp', T+'cortex_m7/include/',
+ T+'{boot,flash,nor,octospi,iwdg,cortex_m}/', T+'cortex_m7/src/{fault_handlers,rom_jump,sram_retention}.cpp', T+'cortex_m7/include/stm32_cm7/{fault_handlers,rom_jump,sram_retention}.hpp',
  T+'core_os/src/{watchdog,ota_stm32,core_os_stm32,crash_report_check,periodic_task_stm32,timer_service}.cpp', T+'core_os/include/stm32_core_os/{watchdog,watchdog_supervisor,crash_report,timer_queue}.hpp',
  H+'{bootloader,app,linker}/', H+'memory_map.json', H+'config/memory_map.hpp.in', H+'src/{startup_init,platform_hooks,app_descriptor,m7b_bench}.{cpp,hpp}',
  C+'mod_motor/src/pwm_dir.cpp', C+'mod_motor/include/mod_motor/shared_logic.hpp', C+'mod_servo/src/servo_pwm.cpp', C+'mod_servo/include/mod_servo/{shared_logic,hardware}.hpp',
  C+'mod_aux_link/src/{engine,module,aux_controller,update_driver,rom_driver}.cpp', C+'mod_aux_link/include/mod_aux_link/{engine,module,update_driver,rom_driver}.hpp',
  A+'common/src/{watchdog,channel_bank,link_slave,program_handler}.cpp', A+'common/include/drivelink/aux_common/{watchdog,channel_bank,link_slave,program_handler}.hpp',
- A+'bootloader/', A+'runtime/src/link_runner.cpp', A+'runtime/include/drivelink/aux_runtime/{link_runner,watchdog_handover}.hpp',
+ A+'bootloader/', A+'runtime/src/link_runner.cpp', A+'runtime/include/drivelink/aux_runtime/{link_runner,watchdog_handover,adapters}.hpp', A+'runtime/{idf,stm32}/',
  A+'targets/stm32f411/src/{boot_main,boot_no_channels,shared_region,faults,app_descriptor,main}.cpp', A+'targets/stm32f411/src/{boot_startup,startup}.s', A+'targets/stm32f411/src/shared_region.hpp', A+'targets/stm32f411/linker/', A+'targets/stm32f411/memory_map.json', A+'targets/esp32s3/main/app_main.cpp'],
-'STO':[C+'core_os/backend/littlefs/', C+'core_os/include/core_os/kv_store.hpp', I+'core_os/src/kv_store_idf.cpp', T+'core_os/src/kv_store_stm32.cpp', T+'{nor,octospi}/', H+'config/nor_bus.hpp'],
+'STO':[C+'core_os/backend/littlefs/', C+'core_os/include/core_os/kv_store.hpp', I+'core_os/src/kv_store_idf.cpp', T+'core_os/src/kv_store_stm32.cpp', H+'config/nor_bus.hpp'],
 'CORE':[C+'core/'],
 'OS':[C+'{core_os,os_base,rtos_util,diag}/', I+'{core_os,core,os_base,rtos_util,diag}/', T+'core_os/'],
 'LINK':[C+'link/', I+'uart_comm/', T+'{usart,usb}/', 'firmware/test/uart_comm/', H+'src/uart_link.{cpp,hpp}'],
@@ -661,8 +672,8 @@ from areas import AREAS, area
 from hil import select_affected
 LO, HI = '2026-12-14T00:00:00Z', '2026-12-28T13:11:46Z'            # HI: PR 538 merged
 RAN = {290,294,302,303,312,313,316,317,324,326,329,330,331,332,334,335,338,339,353,355,378,389,390,404,405,449,474,477,482,495,522}
-DEFERRED = {270,271,278,280,295,299,304,380,381,382,391,530}; NOT_NEEDED = {300,374,395,455,475,500,504,527}; NOTHING = {340,341}
-FOUND, SUSPECTED = {290,294,303,312,331,338,355,390,477}, {334,339}
+DEFERRED = {270,271,278,280,295,299,304,380,381,382,391,530}; NOT_NEEDED = {300,340,341,374,395,455,475,500,504,527}; NOTHING = set()
+FOUND, SUSPECTED = {290,294,303,312,331,338,355,390,477}, {317,334,339,405}
 FW = re.compile(r'^(firmware/(components|platforms|targets)/|aux_controller/(common|runtime|bootloader|targets)/|protocol/|hwcaps/|vendor/)')
 SKIP = re.compile(r'\.md$|/test/|/notices/|^firmware/components/i2c_sim/|/backend/native/|/src/(sim|native)/|native\.cmake$'
                   r'|CMakePresets\.json$|^vendor/(MANIFEST|tinyusb/src/(host|osal|portable/raspberrypi))|protocol/defs/planning\.yaml$')
@@ -672,22 +683,32 @@ when = lambda s: D.datetime.fromisoformat(s.replace('Z', '+00:00'))
 p90 = lambda v: sorted(v)[int(.9 * len(v))]
 par = lambda f, xs: list(cf.ThreadPoolExecutor(8).map(f, xs))
 
-def device_files(p):
-    """Firmware files whose added and removed lines differ in more than comments and spaces."""
-    m = p['merge_commit_sha']; files = git('diff', '--name-only', '--no-renames', m + '^1', m).split()
-    fw = [f for f in files if FW.match(f) and not SKIP.search(f)]; out = []
-    diff = git('diff', '--no-renames', '-U0', m + '^1', m, '--', *fw) if fw else ''
-    for part in re.split(r'(?m)^diff --git ', diff)[1:]:
-        f = part.split('\n', 1)[0].split(' b/')[-1]
-        rx = r'#.*' if re.search(r'\.(ya?ml|py|txt|cmake|defaults)$', f) else r'//.*|/\*.*?\*/'
-        side = lambda s: [t for l in part.split('\n') if re.match(rf'\{s}(?!\{s}\{s})', l)
-                          for t in [re.sub(r'\s+', '', re.sub(rx, '', l[1:]))] if t and t[0] != '*']
-        if side('-') != side('+'): out.append(f)
-    return files, out
+def code(f, t):
+    """The text of a file without comments and spaces."""
+    hashes = re.search(r'\.(ya?ml|py|txt|cmake|defaults)$|/(Kconfig|sdkconfig)[^/]*$', f)
+    return re.sub(r'\s+', '', re.sub(r'(?m)#.*$', '', t) if hashes else re.sub(r'(?s)/\*.*?\*/|//[^\n]*', '', t))
+
+def texts(names):
+    """The content of each `commit:path`, from one git process; empty where there is no such file."""
+    out = subprocess.run(['git', 'cat-file', '--batch'], input='\n'.join(names).encode(), capture_output=True).stdout; i = 0
+    for n in names:
+        j = out.index(b'\n', i); head = out[i:j].split(); size = int(head[2]) if len(head) == 3 and head[1] == b'blob' else -1
+        yield n, out[j + 1:j + 1 + size].decode('utf-8', 'replace') if size >= 0 else ''
+        i = j + 1 + (size + 1 if size >= 0 else 0)
+
+def changed(p):
+    m = p['merge_commit_sha']
+    return git('diff', '--name-only', '--no-renames', m + '^1', m).split()
 
 prs = [p for p in pages('pr') if p['merged_at'] and LO <= p['merged_at'] <= HI
        and not re.search(r'(?i)sync main|promote', p['title']) and p['head']['ref'] != 'pin_drive']
-got = {p['number']: (p, *r) for p, r in zip(prs, par(device_files, prs)) if r[1]}
+files = dict(zip((p['number'] for p in prs), par(changed, prs)))
+pairs = [(p, f, p['merge_commit_sha']) for p in prs for f in files[p['number']] if FW.match(f) and not SKIP.search(f)]
+text = dict(texts([f'{m}{r}:{f}' for _, f, m in pairs for r in ('^1', '')]))
+device = collections.defaultdict(list)                            # files that changed in more than comments and spaces
+for p, f, m in pairs:
+    if code(f, text[f'{m}^1:{f}']) != code(f, text[f'{m}:{f}']): device[p['number']].append(f)
+got = {p['number']: (p, files[p['number']], device[p['number']]) for p in prs if device[p['number']]}
 groups = {'bench ran': RAN, 'deferred or skipped': DEFERRED, 'not needed': NOT_NEEDED, 'nothing recorded': NOTHING}
 assert set(got) == set().union(*groups.values()), set(got) ^ set().union(*groups.values())
 sel = {n: (select_affected('x', files=f), select_affected('x', files=f, kind='h723')) for n, (_, f, _) in got.items()}
@@ -710,7 +731,7 @@ def wait(n):
                 if '+| 20' in git('show', '--format=', '-U0', l.split()[0], '--', log)), None)
     g = min((when(x['updated_at']).timestamp() for x in green if x['head_branch'] == p['head']['ref']), default=None)
     return (row - g) / 3600 if row and g and g <= row else None
-w = [x for x in par(wait, got) if x is not None]
+w = [x for x in par(wait, sorted(RAN)) if x is not None]
 print('WAIT h', len(w), 'median', round(st.median(w), 1), 'p90', round(p90(w), 1), 'max', round(max(w), 1))
 
 week, suite, verdicts = [collections.defaultdict(lambda: [0, 0., 0, 0.]) for _ in range(2)] + [collections.Counter()]
@@ -780,6 +801,7 @@ for r in rows:
     m = re.match(r'`([A-Z]+)` ', r[0])
     if len(r) == 6 and m:
         seen.add(m[1]); about, keep = re.findall(r'[A-Z]\w-\w+', r[4]), re.findall(r'[A-Z]\w-\w+', r[5])
+        if m[1] == 'BUS' and set(about) != {k for k in cases if k in cls and '⚑' in cls[k][0]}: bad.append('BUS row and ⚑ differ')
         if keep != [c for c in about if cls.get(c, r)[1] == 'Keep']: bad.append(('Keep column', m[1], [c for c in about if cls.get(c, r)[1] == 'Keep']))
 if seen != set(AREAS): bad.append(('areas', seen ^ set(AREAS)))
 hd = [r for r in rows if r[0].startswith('HD-')]
