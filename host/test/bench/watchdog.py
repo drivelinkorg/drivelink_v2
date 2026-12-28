@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import time
 
+from .cli import CliError
 from .layout import preflight, preserve_layout
 
 LOOP_TYPE, LOOP_PRIORITY = 5, 4
@@ -60,15 +61,27 @@ class Uptime:
             self.clock.sleep(1.0)
 
 
+def _is_staging_busy(error):
+    return (error.exit_code == 5 and isinstance(error.envelope, dict)
+            and error.envelope.get('result') == 5 and error.envelope.get('detail') == 14)
+
+
 def wait_record(device, timeout=RESET_WAIT_S, *, clock=time):
     """The crash record of the first boot that has one; the board may go away meanwhile."""
     deadline = clock.monotonic() + timeout
     while True:
-        record = device.connect(timeout=max(1.0, deadline - clock.monotonic()), probe='crash-record')
-        if record['kind']:
-            return record
-        if clock.monotonic() >= deadline:
-            raise AssertionError(f'no crash record within {timeout:g} s: nothing reset the board')
+        try:
+            record = device.connect(timeout=max(1.0, deadline - clock.monotonic()), probe='crash-record')
+        except CliError as error:
+            # On tim5-stall, stopping TIM5 stalls core_cfg before the IWDG resets the board, so
+            # core_link answers Busy/StagingBusy until the reset lands.
+            if not _is_staging_busy(error) or clock.monotonic() >= deadline:
+                raise
+        else:
+            if record['kind']:
+                return record
+            if clock.monotonic() >= deadline:
+                raise AssertionError(f'no crash record within {timeout:g} s: nothing reset the board')
         clock.sleep(0.2)
 
 

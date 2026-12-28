@@ -5,7 +5,7 @@ from unittest.mock import patch
 from bench import watchdog
 from bench.cli import CliError
 from bench.tests.fakes import BenchCli
-from bench.watchdog import Uptime, loop_attribution, require_record
+from bench.watchdog import Uptime, loop_attribution, require_record, wait_record
 
 ELF = 'ab' * 32
 
@@ -131,6 +131,42 @@ class LoopAttributionTest(unittest.TestCase):
         require_record(dict(kind=2, reset_reason=6, task='link_rx', elf_sha256=ELF, pc=0), 'link_rx', ELF.upper())
         with self.assertRaisesRegex(AssertionError, 'expected the crash record'):
             require_record({'kind': 0, 'reset_reason': 3}, 'link_rx', ELF)
+
+    def test_wait_record_retries_staging_busy_until_the_reset(self):
+        busy = CliError(('crash-record',), 5, {'result': 5, 'detail': 14}, '', 'busy')
+        withdrawn = CliError(('crash-record',), 5, {'result': 5, 'detail': 15}, '', 'withdrawn')
+        expected = dict(kind=2, reset_reason=6, task='tim5_clock', elf_sha256=ELF)
+
+        class BusyBoard:
+            def __init__(self, responses):
+                self.responses = list(responses)
+                self.calls = 0
+
+            def connect(self, timeout=20, probe='info'):
+                self.calls += 1
+                item = self.responses.pop(0)
+                if isinstance(item, Exception):
+                    raise item
+                return item
+
+        clock = Clock()
+        board = BusyBoard([busy, busy, expected])
+        self.assertEqual(wait_record(board, timeout=5.0, clock=clock), expected)
+        self.assertEqual(board.calls, 3)
+
+        clock = Clock()
+        board = BusyBoard([withdrawn, expected])
+        with self.assertRaises(CliError) as raised:
+            wait_record(board, timeout=5.0, clock=clock)
+        self.assertIs(raised.exception, withdrawn)
+        self.assertEqual(board.calls, 1)
+
+        clock = Clock()
+        board = BusyBoard([busy] * 10)
+        with self.assertRaises(CliError) as raised:
+            wait_record(board, timeout=0.5, clock=clock)
+        self.assertIs(raised.exception, busy)
+        self.assertGreaterEqual(clock.now - 1000.0, 0.5)
 
 
 if __name__ == '__main__':

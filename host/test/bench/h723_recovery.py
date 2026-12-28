@@ -543,10 +543,10 @@ def install_time_capacity(rig, directory, log):
             'fits_reconnect_window': confirmed_s <= RECONNECT_WINDOW_S}
 
 
-def _answering_image(rig):
+def _answering_image(rig, timeout=10.0):
     """The name of the image that answers, or None: no app answers, or not for long."""
     try:
-        rig.app(timeout=10.0)
+        rig.app(timeout=timeout)
         sha = rig.ota()['elf_sha256'].lower()
     except AssertionError:
         return None
@@ -570,10 +570,13 @@ def restore_a(rig, log):
             hold = StopAt(BLINKS)
             _, segments = rig.trace('restore-hold', HOLD_WAIT_S, until=hold)
             if hold.found:
-                rig.double_pulse()
-                port = rig.wait_dfu(DFU_TIMEOUT_S)
-                require(port is not None, 'restore: the loader held, but no ROM DFU device after a double NRST',
-                        segments)
+                # starve and tim5-stall blink 8 times from the running app (which answers CDC) rather
+                # than a loader hold, so only send a double NRST when no app answers CDC.
+                if _answering_image(rig, timeout=2.0) is None:
+                    rig.double_pulse()
+                    port = rig.wait_dfu(DFU_TIMEOUT_S)
+                    require(port is not None, 'restore: the loader held, but no ROM DFU device after a double NRST',
+                            segments)
             else:
                 try:
                     rig.app(timeout=PATIENT_APP_TIMEOUT_S)
