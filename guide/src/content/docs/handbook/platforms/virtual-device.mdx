@@ -9,6 +9,7 @@ sources:
   - firmware/components/core_os/backend/native
   - firmware/components/mod_mock
   - firmware/components/i2c_sim
+  - firmware/components/imu_fusion
   - tools/handbook/target_types.yaml
 ---
 
@@ -47,7 +48,7 @@ The virtual device has its own list of module types, because not all hardware ca
 
 | Kind | In the virtual device |
 | --- | --- |
-| Mock motor, encoder, IMU and sensor fusion | The same mock types as on a board |
+| Mock motor, encoder and sensor fusion | The same mock types as on a board |
 | Cascade controller | The real type |
 | Servo output | The real type on a simulated PWM unit |
 | I2C bus and IMU | The real types on simulated sensors |

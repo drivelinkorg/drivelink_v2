@@ -47,6 +47,7 @@ These belong to `example.launch.py` in `drivelink_bringup`.
 | `right_label` | `right` | The label of the module that drives the right wheel |
 | `imu_label` | `imu` | The label of the IMU. `"''"` means that the robot has none. |
 | `imu_orientation` | `true` | Whether the IMU measures its orientation. Set `false` for one that only measures rotation and acceleration. |
+| `imu_yaw_relative` | `false` | Whether the IMU's yaw starts at 0 and drifts, as with an MPU6050. `true` gives yaw a very large variance, so that other ROS nodes don't rely on it. It can't be combined with `imu_orientation` set to `false`. |
 | `controllers_file` | `controllers.yaml` of the package | The file with the settings of the controllers |
 | `recovery_controllers` | `joint_state_broadcaster`, `imu_sensor_broadcaster`, `diff_drive_controller` | The controllers that a recovery starts again, separated by commas |
 
