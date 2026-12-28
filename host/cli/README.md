@@ -65,7 +65,8 @@ far as a result always has it, true or false.
 ## Writes
 
 - **No write is retried**, except that [`disarm`](#disarm) is repeated while it
-  finds the serial rate, and that `ota-upload` resends identical WRITE
+  finds the serial rate, that an ARM (`arm`, `cmd-run`, `testgen-run`) refused
+  with Busy/`DisarmRaced`, which had no effect, is sent once more, and that `ota-upload` resends identical WRITE
   chunks at the same offset after STATUS confirms the acknowledged offset. It
   reconciles CONFIRM through STATUS and never repeats REBOOT. `aux-update` and
   `aux-recover` do the same with their WRITE, and settle BEGIN, RECOVER and

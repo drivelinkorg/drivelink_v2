@@ -74,6 +74,9 @@ See the [README](README.md) for the callers' contract.
 - The rate search with `detect_with_disarm` repeats DISARM, a mutation sent
   again without a reply (user decision 2026-12-24): repeating it only disarms.
   Once one is sent, a failed search has an uncertain outcome.
+- `armRepeatingRace()` sends ARM again once on Busy/`DisarmRaced`, which guarantees
+  no effect (user decision 2026-12-24). `arm()` is sent once. A device gives a real
+  DISARM the same answer, so a caller that can disarm or close passes `still_wanted`.
 - Retire timed-out IDs until reconnect, or an opt-in `retire_quarantine` for
   the agent's links that never reconnect. Fail explicitly on exhaustion,
   except DISARM, which may reuse a retired ID: one not retired by a DISARM

@@ -14,6 +14,7 @@
 #include <deque>
 #include <bit>
 #include <limits>
+#include <optional>
 #include <cmath>
 
 using namespace drivelink;
@@ -107,6 +108,36 @@ TEST_CASE("the tests' ARM is repeated only when it raced the monitor's sweep") {
         CHECK_THROWS_AS(drivelink_test::armDevice(client),Error);
     }
     peer.worker.join();peer.worker=std::thread([]{});CHECK(arms==4);
+}
+TEST_CASE("a client's ARM is repeated once, only on DisarmRaced and while still wanted") {
+    using p::defs::Detail;using p::defs::Result;
+    struct Case {std::vector<Detail> refusals;bool wanted;unsigned arms;std::optional<Detail> error;};
+    const std::vector<Case> cases{
+        {{},true,1,{}},
+        {{Detail::DisarmRaced},true,2,{}},
+        {{Detail::DisarmRaced,Detail::DisarmRaced},true,2,Detail::DisarmRaced},
+        {{Detail::DisarmRaced,Detail::NotAtBoot},true,2,Detail::NotAtBoot},
+        {{Detail::NotAtBoot},true,1,Detail::NotAtBoot},
+        {{Detail::DisarmRaced},false,1,Detail::DisarmRaced},
+    };
+    for(const auto &c:cases) {
+        std::atomic<unsigned> arms{0};
+        Peer peer([&](Socket &s) {
+            try {
+                for(;;) {
+                    const auto r=read(s);const auto n=arms++;
+                    if(n>=c.refusals.size()) {answer(s,r);continue;}
+                    send(s,p::defs::msg::kCoreResponse,{p::core_wire::kVersion,r.payload[1],1,2,uint8_t(Result::Busy),uint8_t(c.refusals[n])});
+                }
+            } catch(const asio::system_error &) {}
+        });
+        Session session(peer.endpoint(),testOptions());Client client(session);
+        std::optional<Detail> error;
+        try {(void)client.armRepeatingRace([&] {return c.wanted;});}
+        catch(const Error &e) {CHECK(e.kind==ErrorKind::Rejected);CHECK_FALSE(e.outcome_unknown);error=Detail(e.detail);}
+        CHECK(error==c.error);CHECK(arms==c.arms);
+        session.close();
+    }
 }
 TEST_CASE("async cancel and close deliver errors without waiting for a stalled dispatcher") {
     std::promise<void> received;auto got=received.get_future();

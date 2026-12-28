@@ -636,7 +636,7 @@ bool armDevice(Impl &m, const rclcpp::Logger &logger)
     }
     try
     {
-        m.client->arm();
+        m.client->armRepeatingRace([&m] { return !m.closing.load() && m.watch->fault.load() == Fault::None; });
     }
     catch (const drivelink::Error &e)
     {

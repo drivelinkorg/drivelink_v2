@@ -973,6 +973,11 @@ Repeated ARM while already Armed succeeds without extending watchdog grace.
 | an OTA transaction, or an unconfirmed image | Busy/OtaActive (47), Busy/OtaPendingConfirm (48) |
 | an active aux update | Busy/AuxUpdateActive (76) |
 
+Busy/DisarmRaced doesn't prove that somebody sent DISARM: while disarmed, the
+monitor also takes the stop gate for a moment every 10 ms, and an ARM processed
+then gets the same answer. It had no effect either way. The CLI, the GUI and the ROS
+plugin send ARM once more on it.
+
 A monitor that cannot start fails Core startup with Fault/MonitorUnavailable
 (44).
 

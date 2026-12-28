@@ -63,6 +63,11 @@ template <SystemOp Op> Json system(const Invocation &in)
     in.count(0);
     return toJson(in.client.system(static_cast<uint8_t>(Op)));
 }
+Json arm(const Invocation &in)
+{
+    in.count(0);
+    return toJson(in.client.armRepeatingRace());
+}
 Json benchStall(const Invocation &in)
 {
     in.count(2);
@@ -272,7 +277,7 @@ constexpr Command kCommands[] = {
     {"task-stats", taskStats},
     {"heap-stats", heapStats},
     {"crash-record", crashRecord},
-    {"arm", system<SystemOp::Arm>},
+    {"arm", arm},
     {"disarm", system<SystemOp::Disarm>},
     {"ack-fault", system<SystemOp::AckFault>},
     {"save", system<SystemOp::Save>},

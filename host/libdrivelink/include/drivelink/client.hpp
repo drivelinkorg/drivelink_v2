@@ -49,6 +49,11 @@ class Client
     OperationResult discard();
     SystemResult system(uint8_t op);
     SystemResult arm() { return system(2); }
+    // ARM, sent once more when the device refuses it with Busy/DisarmRaced: it
+    // had no effect, and the monitor's 10 ms sweep of a disarmed device causes it
+    // too. A real DISARM gives the same answer, so `still_wanted` is asked right
+    // before the repeat; false (the caller disarmed or closed) keeps the refusal.
+    SystemResult armRepeatingRace(const std::function<bool()> &still_wanted = {});
     SystemResult disarm() { return system(3); }
     // Bypasses the serial service executor and reserves emergency admission.
     RequestHandle disarmAsync(Completion<SystemResult> completion);
