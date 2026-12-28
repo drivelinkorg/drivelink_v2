@@ -45,6 +45,7 @@ The user's request calls these Phase 1 (SIM0), Phase 2 (SIM1a to SIM1d) and Phas
   - The defect history names its sources and window, and says for each defect whether software could
     have caught it.
   - The list of boot, update and safety paths and cases is complete enough for the user to confirm.
+- **Plan:** [phase-sim1a.md](phase-sim1a.md)
 
 ### SIM1b — Simulation architecture and parity
 
@@ -66,6 +67,7 @@ The user's request calls these Phase 1 (SIM0), Phase 2 (SIM1a to SIM1d) and Phas
   `firmware/platforms/stm32/`, every aux function, and `aux_controller/runtime/`. Each finding points at
   code or a measurement.
 - **Notes:** measurements use vdev and the native tests on the PC or CI results, never a board.
+- **Plan:** [phase-sim1b.md](phase-sim1b.md)
 
 ### SIM1c — External tools and trials
 
@@ -98,6 +100,13 @@ The user's request calls these Phase 1 (SIM0), Phase 2 (SIM1a to SIM1d) and Phas
 - **Depends on:** SIM1a, SIM1b, SIM1c.
 - **Gate:** every number in the report is traceable to an evidence document. Contradictions
   between the parts are resolved or named. The user has answered the questions that SIM2 needs.
+- **Notes from earlier phases:**
+  - SIM1a: 33 of the 53 firmware PRs of its window touch the boot, update and safety list, so the list
+    limits the main measure. [Section 3](audit-hardware-tests.md#3-boot-update-and-safety) asks the user to
+    confirm it, and whether equal object code may stand for the bench run and whether `diag` belongs on it.
+  - SIM1a: tests alone take no area off the bench, because a suite is selected whole. The selection
+    by case (hw_tests T10) has to come with them.
+  - SIM1a: five classes and four past defects depend on whether SIM1c can run a real image.
 
 ## SIM2 — Implementation plan
 
