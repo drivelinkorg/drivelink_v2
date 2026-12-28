@@ -11,6 +11,8 @@ sources:
   - firmware/components/mod_servo
   - firmware/platforms
   - host/vdev/CMakeLists.txt
+  - firmware/components/os_base
+  - tools/layers.yaml
 ---
 
 The same firmware core runs on the ESP32-S3, on the STM32H723 and on a computer. The core and the module types are written once and reach the hardware only through a few small interfaces. Each platform supplies its own code behind those interfaces, and the choice is made when the firmware is built.
@@ -52,9 +54,10 @@ A shared file never includes a header of a chip maker or of a particular operati
 
 ### Interfaces
 
-- **`core_os`** covers what an operating system normally offers: tasks, locks, timers, the clock, the watchdog, the key-value store and firmware update storage.
+- **`core_os`** covers what an operating system normally offers: periodic tasks, timers, the watchdog, the key-value store and firmware update storage. Its smallest part, `os_base`, has only the clock, locks and events, so a small image such as an aux controller's can use it alone.
 - **Module seams** belong to the module types that drive hardware directly. A **seam** is a small interface with one implementation per platform. The motor type's seam, for example, has only the calls to write a duty, force the output low, release that force and do a little work once per tick.
 - **`bus_master`** is the I2C and SPI master. The bus module types use it to reach sensors and an aux controller.
+- **`pin_drive`** has a single call, which sets [how strongly a pin drives](/drivelink_v2/handbook/platforms/pins/#how-strongly-a-pin-drives).
 
 ### Backends
 
@@ -90,6 +93,22 @@ On the ESP32-S3 the driver writes to an MCPWM unit, on the STM32H723 to a channe
 
 ## Rules that keep the layers apart
 
+An automatic check enforces the order. Every firmware folder has a number for its layer in one table, and a component may use lower layers only:
+
+| Layer | Holds |
+| --- | --- |
+| 7 | Targets, and the aux controller's runtime |
+| 6 | Platforms |
+| 5 | Module types |
+| 4 | Core |
+| 3 | Link, diagnostics, pin drive, bus master |
+| 2 | Operating system interfaces |
+| 1 | Protocol, board tables, control and filter calculations |
+
+The check reads the includes and the build files. A use within the same layer needs an entry with a reason, and a circle is never allowed. If a lower part needs something from a higher one, it defines a small interface that the higher one fulfils. `core_os` reports its errors to the diagnostics in this way.
+
+The other rules are for the people who write the code:
+
 - **Drivers return errors and don't report them.** The module that called a driver knows which instance failed, so it writes the diagnostic record.
 - **The build picks the backend.** There is no switch at run time and no table of platforms in the shared code.
 - **Both main boards offer the same module types.** They register one shared list. The virtual device has its own, shorter list, because it can't simulate every kind of hardware.
@@ -97,6 +116,7 @@ On the ESP32-S3 the driver writes to an MCPWM unit, on the STM32H723 to a channe
 
 ## Decisions
 
+- [static_analysis/D-13](/drivelink_v2/handbook/decisions/#static_analysis-D-13): no circles between components.
 - [multi_controller/D-6](/drivelink_v2/handbook/decisions/#multi_controller-D-6): one STM32 platform for the main and aux controllers.
 - [code_duplication/D-47](/drivelink_v2/handbook/decisions/#code_duplication-D-47): what the two FreeRTOS backends share.
 - [multi_controller/D-67](/drivelink_v2/handbook/decisions/#multi_controller-D-67): how STM32 outputs share a timer and are still forced off one by one.

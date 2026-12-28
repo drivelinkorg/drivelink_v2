@@ -140,6 +140,8 @@ These settings choose the host link. Their defaults come from the board, so this
 | Two outputs on one timer ask for different frequencies | Refuses the second. |
 | A third SPI bus is opened | It fails, and the instance reports the error. |
 | The saved UART can't be opened | Falls back to the confirmed link, then to USB, and reports `core.LinkReverted`. |
+| A disturbance on the wires leaves the I2C unit stuck | Resets the unit before the next transfer. |
+| An I2C device doesn't answer in time | Ends the transfer after one `timeout_ms`, rounded up to 10 ms steps. |
 | The external flash doesn't answer | Starts with the factory layout on USB, and reports it. Nothing can be saved. |
 | The core can't start | Reports it and keeps the link, the diagnostics and the K1 key. |
 | The main stack overflows | The watchdog resets the chip. No crash record is written in this case. |

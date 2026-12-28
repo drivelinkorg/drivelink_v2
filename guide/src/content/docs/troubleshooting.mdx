@@ -42,7 +42,7 @@ Use the app’s status and diagnostics or the ROS log to identify the refusal. S
 | --- | --- |
 | Device metadata or status is still loading | Wait for **Device** to finish loading. If status stays unavailable, reconnect and check the serial or agent link. |
 | Fault latched (`FaultLatched`) | Fix the cause, confirm that no active fault condition remains, then acknowledge it. |
-| Stop still in progress (`DisarmRaced`) | A disarm arrived before the arm request took effect, so the board cancelled it. Confirm the device is safely disarmed before a deliberate new attempt. |
+| Stop still in progress (`DisarmRaced`) | Something disarmed the board before the arm request took effect, for example another program or a closed connection, so the board cancelled it. Confirm the device is safely disarmed before a deliberate new attempt. |
 | Device is starting or stopping (`NotAtBoot`) | Wait for the app to reconnect and the running loops to appear in **Device**. |
 | Safe mode (`SafeMode`) | Check the boot diagnostics and saved layout. Follow [Arming and faults](/drivelink_v2/concepts/safety/) to correct the cause before leaving safe mode. |
 | Invalid layout (`LayoutInvalid`) | Fix the reported layout problem in **Layout**. Review the loop, pins, and connections before saving and rebooting. |

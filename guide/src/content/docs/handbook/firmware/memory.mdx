@@ -63,7 +63,7 @@ The estimate is careful: it counts more than the device will use. It is made onl
 
 ### Stacks
 
-Each task has a stack of fixed size. A stack that is too small damages other data, which is hard to find later. Both platforms therefore check for it:
+Each task has a stack of fixed size. A stack that is too small damages other data, which is hard to find later. The compiler helps to prevent it: a function that needs more than 1024 bytes of stack for itself fails the build. Both platforms also check while they run:
 
 - On the ESP32-S3 the processor watches the last bytes of the running task's stack and stops at the first write to them.
 - On the STM32H723 FreeRTOS checks the end of a task's stack each time it switches tasks.
