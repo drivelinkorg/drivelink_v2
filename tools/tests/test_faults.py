@@ -2,10 +2,13 @@
 import contextlib
 import copy
 import io
+import os
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 import tempfile
-import unittest
+import unittest.mock
 
 import yaml
 
@@ -276,6 +279,152 @@ class CheckTest(Tree):
         self.assertIn(HIL_BODY, ' '.join(faults.read_catalog(self.root).problems))
         path.write_bytes(b'\xff')
         self.assertIsNone(faults.named_files(self.root))
+
+
+class Repository(Tree):
+    """The temporary checkout as a git repository with one commit."""
+
+    def setUp(self):
+        super().setUp()
+        self.write('.gitignore', '**/build/\n*.log\n')
+        self.catalog()
+        self.git('init', '-q', '-b', 'main')
+        self.commit('first')
+
+    def git(self, *args):
+        return subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false',
+                               '-c', 'core.autocrlf=false', *args],
+                              cwd=self.root, check=True, capture_output=True, text=True).stdout
+
+    def commit(self, message):
+        self.git('add', '-A')
+        self.git('commit', '-q', '-m', message)
+
+    def files(self, folder=None):
+        """{name: contents} below the folder, without build and git folders."""
+        folder = folder or self.root
+        return {path.relative_to(folder).as_posix(): path.read_bytes() for path in sorted(folder.rglob('*'))
+                if path.is_file() and not {'build', '.git'} & set(path.relative_to(folder).parts)}
+
+
+class CopyTest(Repository):
+    def setUp(self):
+        super().setUp()
+        self.copy = faults.Copy(self.root)
+
+    def python(self, script):
+        """Run the script in another process; its sys.argv[2] is the checkout."""
+        start = 'import os, sys; sys.path.insert(0, sys.argv[1]); import faults\n'
+        return subprocess.run([sys.executable, '-c', start + script, str(Path(faults.__file__).parent), str(self.root)],
+                              capture_output=True, text=True)
+
+    def entry_of_the_catalog(self):
+        return faults.read_catalog(self.root).entries[0]
+
+    def test_the_copy_is_the_working_tree(self):
+        self.write(DRIVER, 'edited\n')
+        self.write('new file.cpp', 'new\n')
+        self.write('ignored.log', 'x')
+        self.write('firmware/build/out.o', 'x')
+        (self.root / HIL_BODY).unlink()
+        before = self.files()
+        self.copy.sync()
+        expected = {name: data for name, data in before.items() if name != 'ignored.log'}
+        self.assertEqual(self.files(self.copy.tree), expected)
+        self.assertEqual(self.files(), before)
+        self.assertFalse((self.copy.tree / 'firmware/build').exists())
+
+    def test_a_second_run_writes_only_what_differs(self):
+        self.copy.sync()
+        self.assertEqual(self.copy.sync(), 0)
+        built = self.copy.tree / 'firmware/test/native/build/test.o'
+        built.parent.mkdir(parents=True)
+        built.write_text('object', encoding='utf-8')
+        os.utime(self.copy.tree / NATIVE_TEST, (1, 1))
+        self.write(DRIVER, 'edited\n')
+        (self.root / HIL_BODY).unlink()
+        self.assertEqual(self.copy.sync(), 2)
+        self.assertEqual((self.copy.tree / DRIVER).read_text(encoding='utf-8'), 'edited\n')
+        self.assertFalse((self.copy.tree / HIL_BODY).exists())
+        self.assertTrue(built.is_file())
+        self.assertEqual((self.copy.tree / NATIVE_TEST).stat().st_mtime, 1)
+
+    def test_a_file_becomes_a_folder_and_back(self):
+        self.write('thing', 'a file')
+        self.copy.sync()
+        (self.root / 'thing').unlink()
+        self.write('thing/inside', 'x')
+        self.copy.sync()
+        self.assertTrue((self.copy.tree / 'thing/inside').is_file())
+        shutil.rmtree(self.root / 'thing')
+        self.write('thing', 'a file')
+        self.copy.sync()
+        self.assertTrue((self.copy.tree / 'thing').is_file())
+
+    def test_a_fault_is_planted_only_in_the_copy_and_taken_back(self):
+        self.copy.sync()
+        before = self.files()
+        with self.copy.planted(self.entry_of_the_catalog()):
+            self.assertIn(b'wait(10);', (self.copy.tree / DRIVER).read_bytes())
+            self.assertEqual(self.files(), before)
+        self.assertEqual(self.files(self.copy.tree), before)
+        with contextlib.suppress(KeyboardInterrupt), self.copy.planted(self.entry_of_the_catalog()):
+            raise KeyboardInterrupt
+        self.assertEqual(self.files(self.copy.tree), before)
+
+    def test_a_run_that_was_cut_off_leaves_nothing_behind(self):
+        self.copy.sync()
+        self.python('copy = faults.Copy(sys.argv[2])\n'
+                    'with copy.locked(), copy.planted(faults.read_catalog(sys.argv[2]).entries[0]): os._exit(1)')
+        self.assertIn(b'wait(10);', (self.copy.tree / DRIVER).read_bytes())
+        self.assertEqual(self.copy.sync(), 1)
+        self.assertEqual(self.files(self.copy.tree), self.files())
+
+    def test_line_ends_stay(self):
+        self.write(DRIVER, FILES[DRIVER].replace('\n', '\r\n'))
+        self.copy.sync()
+        self.entry['fault'].update(old='wait(100);\n    m_ready = true;', new='m_ready = true;\n    wait(100);')
+        self.catalog()
+        with self.copy.planted(self.entry_of_the_catalog()):
+            data = (self.copy.tree / DRIVER).read_bytes()
+        self.assertEqual(data.count(b'\n'), data.count(b'\r\n'))
+        self.assertIn(b'm_ready = true;\r\n    wait(100);', data)
+
+    @unittest.skipIf(faults.WINDOWS, 'a symlink needs a privilege there')
+    def test_links_are_neither_copied_nor_followed(self):
+        outside = self.root / 'build/outside'
+        outside.mkdir(parents=True)
+        (self.root / 'link.md').symlink_to(DRIVER)
+        self.copy.sync()
+        self.assertFalse((self.copy.tree / 'link.md').is_symlink())
+        folder = self.copy.tree / 'firmware/components'
+        shutil.rmtree(folder)
+        folder.symlink_to(outside)
+        self.copy.sync()
+        self.assertFalse(folder.is_symlink())
+        self.assertEqual(list(outside.iterdir()), [])
+        shutil.rmtree(self.copy.tree)
+        self.copy.tree.symlink_to(outside)
+        with self.assertRaisesRegex(faults.FaultsError, 'is a link'), self.copy.locked():
+            pass
+
+    def test_a_second_run_at_once_is_refused(self):
+        def other():
+            return self.python('with faults.Copy(sys.argv[2]).locked(): print("in")')
+        with self.copy.locked():
+            second = other()
+            self.assertNotEqual(second.returncode, 0)
+            self.assertIn('another run', second.stderr)
+        self.assertEqual(other().stdout.strip(), 'in')
+
+    def test_a_path_too_long_for_windows_is_named(self):
+        with unittest.mock.patch.object(faults, 'WINDOWS', True), unittest.mock.patch.object(faults, 'WINDOWS_PATH_LIMIT', 20), \
+                self.assertRaisesRegex(faults.FaultsError, 'shorter folder'):
+            self.copy.sync()
+
+    def test_without_git_it_says_so(self):
+        with unittest.mock.patch.object(faults, 'git', return_value=None), self.assertRaises(faults.FaultsError):
+            self.copy.sync()
 
 
 if __name__ == '__main__':

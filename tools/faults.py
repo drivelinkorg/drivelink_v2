@@ -11,9 +11,13 @@ Python 3 and PyYAML. Exit codes: 0 every entry held (`check`: no problem), 1 one
 2 the tool couldn't judge, 130 Ctrl+C.
 """
 import argparse
+import contextlib
 import dataclasses
+import os
 from pathlib import Path, PurePosixPath
 import re
+import shutil
+import subprocess
 import sys
 
 import cmake_tests
@@ -21,6 +25,9 @@ import cmake_tests
 ROOT = Path(__file__).resolve().parent.parent
 CATALOG = 'tools/faults/catalog'
 CASES = 'tools/faults/cases.yaml'
+OUT = 'build/faults'
+WINDOWS = os.name == 'nt'
+WINDOWS_PATH_LIMIT = 259   # characters, unless the PC allows long paths
 
 # Where a fault may be planted: code that a board runs.
 PRODUCTION = ('firmware/components/', 'firmware/platforms/', 'firmware/targets/', 'aux_controller/', 'protocol/', 'hwcaps/',
@@ -408,6 +415,120 @@ def check(_args, root=ROOT):
         return 1
     print(f'faults: {len(catalog.entries)} entries, {len(catalog.cases)} hardware cases')
     return 0
+
+
+# --- The copy ------------------------------------------------------------------------
+
+def git(root, *args):
+    """git's output, or None when it fails."""
+    try:
+        done = subprocess.run(['git', *args], cwd=root, capture_output=True)
+    except OSError:
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def git_paths(root, *args):
+    """The paths of a git command with -z, or None when it fails."""
+    listing = git(root, *args)
+    return None if listing is None else [os.fsdecode(name) for name in listing.split(b'\0') if name]
+
+
+def is_link(path):
+    """Whether the path is a symlink, or a junction on Windows."""
+    return path.is_symlink() or getattr(os.path, 'isjunction', lambda _: False)(path)
+
+
+class Copy:
+    """The copy of the working tree in build/faults/, the only place where a fault is planted."""
+
+    def __init__(self, root, name='tree'):
+        self.root = Path(root)
+        self.out = self.root / OUT
+        self.tree = self.out / name
+
+    @contextlib.contextmanager
+    def locked(self):
+        """Hold the lock of build/faults/. The system frees it when a run dies."""
+        from validation import state
+        for folder in (self.out.parent, self.out, self.tree):
+            if is_link(folder):
+                raise FaultsError(f'{folder} is a link, so the copy would be somewhere else: remove the link')
+        try:
+            with state.lock_file(self.out / 'lock', timeout=0):
+                yield self
+        except TimeoutError:
+            raise FaultsError(f'another run of faults.py uses {self.out}') from None
+
+    def sources(self):
+        """The files of the working tree: the tracked ones and the new ones that git doesn't ignore, without symlinks."""
+        names = git_paths(self.root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard')
+        if names is None:
+            raise FaultsError(f'git can\'t list the files of {self.root}')
+        return {name for name in names if (self.root / name).is_file() and not is_link(self.root / name)}
+
+    def sync(self):
+        """Make the copy equal to the working tree and return how many files changed.
+
+        Contents are compared, so a fault that a cut-off run left behind is taken back, and an unchanged
+        file keeps its time for the build. Folders called `build` stay: git ignores them."""
+        names = self.sources()
+        if WINDOWS and names:
+            longest = max(len(str(self.tree / name)) for name in names)
+            if longest > WINDOWS_PATH_LIMIT:
+                raise FaultsError(f'a path in {self.tree} would have {longest} characters, and Windows takes '
+                                  f'{WINDOWS_PATH_LIMIT}: use a checkout in a shorter folder')
+        self.tree.mkdir(parents=True, exist_ok=True)
+        changed = self.remove_others(names)
+        for name in sorted(names):
+            changed += self.update(self.root / name, self.tree / name)
+        return changed
+
+    def remove_others(self, names):
+        removed = 0
+        for folder, folders, files in os.walk(self.tree, topdown=True):
+            here = Path(folder)
+            links = [name for name in folders if is_link(here / name)]
+            folders[:] = [name for name in folders if name != 'build' and name not in links]
+            for name in (*files, *links):
+                path = here / name
+                if path.relative_to(self.tree).as_posix() not in names or is_link(path):
+                    if name in links and not path.is_symlink():
+                        path.rmdir()   # a junction
+                    else:
+                        path.unlink()
+                    removed += 1
+        for folder, _, _ in os.walk(self.tree, topdown=False):
+            if folder != str(self.tree):
+                with contextlib.suppress(OSError):   # not empty
+                    os.rmdir(folder)
+        return removed
+
+    @staticmethod
+    def update(source, target):
+        """Copy the file if its contents differ; whether it did."""
+        data = source.read_bytes()
+        if target.is_file() and target.stat().st_size == len(data) and target.read_bytes() == data:
+            return False
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+        shutil.copymode(source, target)
+        return True
+
+    @contextlib.contextmanager
+    def planted(self, entry):
+        """Plant the entry's fault in the copy, and take it back."""
+        path = self.tree / entry.file
+        whole = path.read_bytes()
+        try:
+            faulty = replacement(whole.decode('utf-8'), entry.old, entry.new)
+        except ValueError as error:
+            raise FaultsError(f'{entry.id}: the old text {error} in {path}') from None
+        try:
+            path.write_bytes(faulty.encode())
+            yield
+        finally:
+            path.write_bytes(whole)
 
 
 # --- Commands ------------------------------------------------------------------------

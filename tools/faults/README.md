@@ -67,3 +67,10 @@ selects the others has no PyYAML. `check` compares them with the parsed file.
 Each case of `cases.yaml` has its `areas`, its pytest `node`, its `behaviors` (a short name and a sentence each) and
 `keep`: what stays on hardware, and why. `behaviors: null` says that nobody has gone through the case yet, and counts
 as open (simulation/D-52).
+
+## The copy
+
+A fault is never planted in the checkout. `build/faults/tree/` gets the files of the working tree: tracked ones as they
+are now, and new ones that git doesn't ignore, without symlinks. The next run compares contents and writes only what differs, so builds stay
+incremental, and a fault that a cut-off run left there is taken back first. A lock refuses a second run in the
+same checkout. Deleting `build/faults/` costs only the next build.
