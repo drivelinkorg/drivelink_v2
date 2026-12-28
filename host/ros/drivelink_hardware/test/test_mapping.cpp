@@ -2113,6 +2113,26 @@ TEST(SlotValue, NoneIsZero)
     EXPECT_EQ(slotValue(CommandKind::None, true, std::numeric_limits<double>::quiet_NaN(), 9.0), 0.0);
 }
 
+// ---- leaseLost ----------------------------------------------------------
+
+TEST(LeaseLost, OnlyAnotherClientOrADisconnectTakesTheLease)
+{
+    using drivelink::protocol::defs::LeaseChange;
+    constexpr uint16_t me = 7, other = 9;
+    const auto lost = [](uint16_t holder, uint16_t previous, LeaseChange reason) {
+        return leaseLost({holder, "", 0, previous, uint8_t(reason)}, me);
+    };
+    EXPECT_TRUE(lost(0, me, LeaseChange::Taken));        // another client's Take revokes ours,
+    EXPECT_TRUE(lost(other, 0, LeaseChange::Taken));     // then grants it to that client
+    EXPECT_TRUE(lost(0, me, LeaseChange::Disconnected));
+    EXPECT_FALSE(lost(me, 0, LeaseChange::Taken));       // our own grant
+    EXPECT_FALSE(lost(0, other, LeaseChange::Taken));    // our Take revokes the old holder's
+    EXPECT_FALSE(lost(0, other, LeaseChange::Released));
+    EXPECT_FALSE(lost(0, other, LeaseChange::Disconnected));
+    // Feedback 416: our own release before a quick reactivation, read late.
+    EXPECT_FALSE(lost(0, me, LeaseChange::Released));
+}
+
 // ---- commandKind and commandName ---------------------------------------
 
 TEST(CommandKindNames, RoundTrip)

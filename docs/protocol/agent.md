@@ -185,7 +185,8 @@ lease".
   holder changes: `holder_id`, `holder_name` and `holder_kind` (0, empty
   and 0: nobody), `previous_id` (0: nobody) and `reason` (`LeaseChange`:
   Taken 1, Released 2, Disconnected 3).
-  - A client whose own id is `previous_id` has lost the lease.
+  - A client whose own id is `previous_id` has lost the lease. With reason
+    Released it gave the lease up itself: only the holder can release it.
   - During a Take two events are sent when there was a holder: first the
     revocation (holder 0, reason Taken), then the grant (the new holder,
     previous 0, reason Taken).

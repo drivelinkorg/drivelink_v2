@@ -62,7 +62,7 @@ const char *describe(Fault fault)
     switch (fault)
     {
     case Fault::None: return "no fault";
-    case Fault::LeaseLost: return "another client took the lease (or it was released); nothing re-arms by itself";
+    case Fault::LeaseLost: return "another client took the lease; nothing re-arms by itself";
     case Fault::DeviceOffline: return "the agent reported the device offline";
     case Fault::AgentShutdown: return "the agent is shutting down";
     case Fault::LinkLost: return "the connection to the agent was lost";
@@ -819,12 +819,7 @@ hardware_interface::CallbackReturn DriveLinkSystem::on_configure(const rclcpp_li
             else if (event->event == uint8_t(defs::AgentEvent::Lease) && watch->leased)
             {
                 const auto lease = drivelink::agent::decodeLease(event->body);
-                const uint16_t me = watch->client_id;
-                // agent.md: a client whose id is previous_id has lost the lease.
-                if (lease && (lease->previous_id == me || (lease->holder_id != 0 && lease->holder_id != me)))
-                {
-                    watch->raise(Fault::LeaseLost);
-                }
+                if (lease && leaseLost(*lease, watch->client_id)) { watch->raise(Fault::LeaseLost); }
             }
         });
         {
@@ -946,7 +941,8 @@ hardware_interface::CallbackReturn DriveLinkSystem::on_activate(const rclcpp_lif
     // runs): closing is the only certain end of a Take whose answer was lost.
     try
     {
-        // Armed before the Take: a lease end naming us can only follow the grant.
+        // Armed before the Take: a loss can only follow the grant. The event of an earlier
+        // release of ours may still arrive after this; leaseLost() leaves it out.
         m.watch->dropped = m.session->droppedNotifications();
         m.watch->leased.store(true, std::memory_order_release);
         drivelink::agentLeaseTake(*m.session);

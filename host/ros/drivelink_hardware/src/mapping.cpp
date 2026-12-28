@@ -1,4 +1,5 @@
 #include "drivelink_hardware/mapping.hpp"
+#include <drivelink/protocol/gen/registry.hpp>
 #include <algorithm>
 #include <bit>
 #include <charconv>
@@ -1140,5 +1141,12 @@ SwitchPlan planSwitch(const Resolved &resolved, const Claims &current, const std
     plan.arm = !claimed_before && claimed_after;
     plan.disarm = claimed_before && !claimed_after;
     return plan;
+}
+
+bool leaseLost(const drivelink::agent::LeaseEvent &lease, uint16_t me) noexcept
+{
+    if (lease.holder_id != 0 && lease.holder_id != me)
+        return true;
+    return lease.previous_id == me && lease.reason != uint8_t(drivelink::protocol::defs::LeaseChange::Released);
 }
 } // namespace drivelink_hardware

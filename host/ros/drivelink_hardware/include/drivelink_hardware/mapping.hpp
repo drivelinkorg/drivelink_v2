@@ -7,6 +7,7 @@
 // what was found, so a robot's config error is clear from the log alone.
 //
 // See host/ros/drivelink_hardware/README.md for supported parameters.
+#include <drivelink/agent.hpp>
 #include <drivelink/model.hpp>
 #include <drivelink/types.hpp>
 #include <array>
@@ -333,6 +334,12 @@ struct SwitchPlan
 // must have resolved.joints.size() entries (else MappingError).
 SwitchPlan planSwitch(const Resolved &resolved, const Claims &current, const std::vector<std::string> &start,
                       const std::vector<std::string> &stop);
+
+// True when a Lease event says that the client `me`, holding the lease since its
+// Take, holds it no more. Only the holder itself can release the lease, so an event
+// with reason Released is about the plugin's own release in on_deactivate: it can
+// arrive after the next Take.
+bool leaseLost(const drivelink::agent::LeaseEvent &lease, uint16_t me) noexcept;
 
 // The value write() sends for one command slot of kind `kind`:
 //   - the slot's joint claims this kind and `command` is finite -> command;
