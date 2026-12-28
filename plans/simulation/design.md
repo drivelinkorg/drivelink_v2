@@ -288,10 +288,10 @@ D-36, SIM6. It makes the first proof of [§5](#5-evidence-bar) repeatable and ke
 - an ID (`FC-...`), the behavior in one sentence and the area;
 - the fault: file, exact old text, new text. It must match once. Only production sources are allowed, never a model, a
   fake or a test;
-- the tests that must fail: native, aux native, host program or HIL case on vdev, all of them (D-47). SIM8 adds QEMU;
+- the tests that must fail: native, aux native, host program or HIL case on vdev, all of them (D-51). QEMU follows with SIM8;
 - the behaviors of hardware cases it stands for, and past defects or the reason why none applies.
 
-**The case table** beside it lists for each hardware case its area, its behaviors and what stays on hardware (D-48).
+**The case table** beside it lists for each hardware case its area, its behaviors and what stays on hardware (D-52).
 
 **The tool** `tools/faults.py`:
 
@@ -302,7 +302,7 @@ D-36, SIM6. It makes the first proof of [§5](#5-evidence-bar) repeatable and ke
 | `cover AREA` | The behaviors of an area's hardware cases without an entry, and the cases that nobody has broken down yet |
 
 - **In a PR** a job runs the entries whose fault file, test file or own text the PR changes, beside the other jobs. **Each night** all run,
-  without hardware, and a failure opens or updates an issue. A PR that changes the tool runs all too (D-50).
+  without hardware, and a failure opens or updates an issue. A PR that changes the tool runs all too (D-54).
 - **A fault that survives** fails the PR. Whoever changed the code or the test repairs the proof in that PR, or the
   area leaves the freed list.
 - **Boot, update and safety code** may be the place of a planted fault: the edit exists only in the copy.

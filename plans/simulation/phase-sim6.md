@@ -1,7 +1,7 @@
 # SIM6 — Fault catalog
 
 [Roadmap](roadmap.md#sim6--fault-catalog) · Design [§5](design.md#5-evidence-bar), [§10](design.md#10-fault-catalog) ·
-Decisions D-5, D-36, D-47 to D-50 · [Fault probes of the audit](audit-simulation.md#fault-probes).
+Decisions D-5, D-36, D-51 to D-54 · [Fault probes of the audit](audit-simulation.md#fault-probes).
 
 **Two parts.** Part 1 is the code, in a cloud session. Part 2 is a short trial on the user's Windows PC, with
 `/bench-run`. No board takes part in either. No firmware source, model, fake or existing test changes: a planted fault exists only in
@@ -50,7 +50,7 @@ entries:
 ```
 
 - **`runs`:** `native`, `aux-native`, `host` (a doctest case of a host program) or `vdev` (a pytest case of the HIL suite on vdev).
-  SIM8 adds `qemu` (D-47).
+  `qemu` comes with SIM8 (D-51, [below](#beside-sim8)).
 - **`tests`:** every test named must fail. `body` names the files that hold the steps of a pytest case.
 - **`fails_by`:** `assertion` if left out, else `crash`, `timeout` or `build`, with a `fails_reason`.
 - **`covers`:** behaviors as `<case>/<behavior>` of `cases.yaml`. An empty list needs a `covers_reason`.
@@ -142,7 +142,7 @@ entries:
    README also says what a proof doesn't show, and what a review asks of an entry: could this fault really happen, and does the test fail because of the behavior named?
 9. **Proof in CI.** `ci:full` once. The PR shows the times of the job `faults` and of `faults.yml`. In a scratch commit that is taken back before the review, one entry with a harmless fault
    must turn the job red; the PR links that run.
-10. **Review.** A subagent with a fresh context runs `/review-pr`; its findings are fixed (D-49). Then the PR stays a draft with the label `ci:affected` for Part 2.
+10. **Review.** A subagent with a fresh context runs `/review-pr`; its findings are fixed (D-53). Then the PR stays a draft with the label `ci:affected` for Part 2.
 
 ## Part 2: the PC
 
@@ -153,6 +153,16 @@ With `/bench-run`, in a worktree on the user's Windows PC. No board, no wiring, 
 - **B2.** The entry with the vdev test: `python tools/faults.py run <the REVERT entry's ID>`. Pass: both tests hold, and no vdev, compiler or test process is left.
 - **B3.** Start B2 again and press Ctrl+C while the fault is planted. Pass: `git status` shows nothing, no process is left, and the next run holds.
 - Paths: the worktree's folder is long. If a path passes Windows' limit, the tool has to say so or use a shorter folder. Fix it in this PR.
+
+## Beside SIM8
+
+SIM8 ([PR 552](https://github.com/drivelinkorg/drivelink_v2/pull/552)) runs at the same time and took D-47 to D-50. Its plan says that the phase that merges second adds the kind `qemu` and SIM8's three
+faults (storage, OTA, crash counter) as entries.
+
+- **If SIM6 merges first,** nothing is left to do here.
+- **If SIM8 has merged first,** take `main` in, then stop and ask the user: here, or in a phase of its own. The kind needs an ESP-IDF build in the copy and that container, which this plan and
+  its size leave out.
+- Both change `ci.yml`, `ci_affected.py`, `checks.py`, `docs/development.md`, `.vscode/tasks.json`, the decision index and the simulation plans. The second one merges `main` in and regenerates the index.
 
 ## Gate
 

@@ -208,7 +208,7 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
 - **Acceptance:** tests of the tool: a fault that survives, a build error, a text that matches twice, a test that fails without
   the fault, and a run that is cut off each give the right answer and leave the checkout untouched. A PR that touches nothing in the catalog spends
   no time on it. The nightly run fits in 60 min.
-- **Part 2** (the user's PC, `/bench-run`, no board): a native and a vdev entry on Windows, and a run that is cut off (D-49).
+- **Part 2** (the user's PC, `/bench-run`, no board): a native and a vdev entry on Windows, and a run that is cut off (D-53).
 - **Plan:** [phase-sim6.md](phase-sim6.md)
 
 ## SIM7 — Motor, encoder and SPI in vdev
@@ -232,7 +232,6 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
 - **Gate:** `ci:full` once, for the new job.
 - **Acceptance:** the four tests pass 10 times in a row in CI. The median CI time stays within D-10. A fault planted in the ESP-IDF code
   of storage, one in OTA and one in the crash counter each fail the job.
-- **Notes from earlier phases:** SIM6: the catalog's tool has no kind for QEMU yet (D-47). Add it here, so that these three faults become entries.
 
 ## SIM9 — Proofs for the first four areas
 
@@ -243,7 +242,7 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
 - **Gate:** affected CI jobs.
 - **Acceptance:** `faults.py cover` finds no behavior of these cases without an entry, a Keep part aside, which is named. Every past defect in
   these areas has an entry or its reason. The user has seen the list of what stays unproven.
-- **Notes from earlier phases:** SIM6: `cover` counts behaviors (D-48). The cases of these areas are in `tools/faults/cases.yaml`, most without behaviors yet: break them down first.
+- **Notes from earlier phases:** SIM6: `cover` counts behaviors (D-52). The cases of these areas are in `tools/faults/cases.yaml`, most without behaviors yet: break them down first.
 
 ## SIM10 — The new bench rule
 
