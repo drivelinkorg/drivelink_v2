@@ -264,8 +264,9 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
 - **Gate:** old and new selection compared over the last 50 merged PRs, in the PR. Every case
   that is no longer selected has a reason, and every example of issue #512 is right. A change in
   `host/cli/`, `host/libdrivelink/` or `tools/hil.py` selects cases on every board.
-- **Bench:** none.
+- **Bench:** Part 2 of the plan: the list with real times, and one unwired run of both mains.
 - **Coverage:** a test fails when an unwired case is reachable by no path.
+- **Plan:** [phase-t10a.md](phase-t10a.md).
 - **Notes from earlier phases:**
   - simulation SIM1d: until this phase merges, no area can leave the PR bench, whatever its software tests show (D-75).
   - simulation SIM2: SIM10 adds a field to the table that frees the portable part of an area
