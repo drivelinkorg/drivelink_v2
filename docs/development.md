@@ -1570,7 +1570,10 @@ list.
   budget), and appends `ccache -s` to the job summary. Keys are separate per job,
   OS, architecture and toolchain or config (Debug and Release included).
   The ESP-IDF builds of `validate.py` drop `CCACHE_BASEDIR` in CI: its relative paths would
-  hide from the `paths` check of `fw-s3` what a build without ccache stores.
+  hide from the `paths` check of `fw-s3` what a build without ccache stores. A local build with
+  ccache keeps it, so its image stores paths relative to the build folder, not to the repository:
+  the size doesn't depend on the checkout's folder there either, but can differ from CI's by a few
+  bytes, and only CI's `paths` check finds a source path that comes back.
 - **The seven FetchContent jobs** (`host-windows-tests`, `host-windows-package`,
   `host-linux-tests`, `agent`, `ros`, `linux-package`, `ros-deb`) also restore
   `DRIVELINK_DEPS_CACHE`, keyed by `tools/validate.py --deps-key` from `changes`.

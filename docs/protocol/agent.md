@@ -298,9 +298,10 @@ When the device does not answer, the client gets no reply either and its own
 timeout applies; a mutation stays uncertain, as on a direct link. When the
 agent's queue toward the device is full, a request is answered `Busy/None` (a
 diag query: result Busy) without reaching the device. An ARM that still waits in
-that queue when a DISARM from any client passes it is withdrawn and answered
-`Busy/DisarmRaced`, as the device answers an ARM that a DISARM overtook
-([core.md](core.md#arm)); like there, a client never repeats it by itself.
+that queue when a DISARM passes it, from any client or the agent's own (such as
+at the end of a lease), is withdrawn and answered `Busy/DisarmRaced`, as the
+device answers an ARM that a DISARM overtook ([core.md](core.md#arm)); like
+there, a client never repeats it by itself.
 
 The agent logs its counts of dropped frames, by cause and only when there are
 any: a client's when its connection closes, a device's when it goes offline or
