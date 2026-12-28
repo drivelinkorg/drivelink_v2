@@ -211,6 +211,8 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
     their cases have merged.
   - T4: `hil.py list h723 --changed` doesn't match `coverage.toml` or a shared case file before
     T10a. Name the H723 group in the PR when a gap goes.
+  - T10a: a new or renamed ID also joins the areas of `tools/hilrun/areas.toml` whose code it checks. `test_areas.py` names
+    what is missing. A case that comes to the H723 is in the areas of its ID already.
   - T4: the limits of design §3 (stack floor, tolerances, timer width) aren't in the adapters yet.
     They move there with the shared case that needs them.
   - T5: `HIL-LOOP-ATTRIBUTION` is a shared case with a gap for the S3. Check first that the S3's
@@ -287,8 +289,11 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
 - **Notes from earlier phases:**
   - `hil.py reruns` (T2), and since T6 `list` and `--failed`, read the `report.json` of the kept runs.
     Deleting a run folder takes its runs out of the counts, the usual times and the last passes.
-  - T5: the H723's rule for the `bench` image (D-68) is a stopgap that this phase replaces.
-  - T6: the rules are in `tools/hilrun/changed.py`, one table for each main, with the same cases as before.
+  - T10a: a wired case joins by its ID in `cases` of the areas of `tools/hilrun/areas.toml`
+    ([keys](../../tools/hilrun/README.md#code-areas)). The wired cases of the mains with the fixture are there already.
+    `test_areas.py` demands an area for each case that `coverage.toml` counts on a main, so a pair's column needs the same test.
+  - T10a: `areas.BUILDS` names the CI builds of each main. A pair adds the builds of its aux (`aux-f411`, `aux-s3`), and the
+    area "Aux firmware" then gets cases in place of its reason and its check by hand.
 
 ## T11 — Bench actions and the other aux cases
 

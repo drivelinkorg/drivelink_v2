@@ -261,6 +261,11 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
   `watchdog.cpp` taken out of the H723's build file, a new build file, a component's Kconfig, a changed `disarms` flag in `diag_codes.yaml`, a file of the FreeRTOS kernel and an unknown path. A new description in `diag_codes.yaml` doesn't. The count is right with a full run, without one and with a failed one.
   The full bench run has passed as §12 says.
 - **Notes:** any check that a later phase defers under D-4 closes with a full bench run.
+  - hw_tests T10a: the table is `tools/hilrun/areas.toml` ([keys](../../tools/hilrun/README.md#code-areas)), and `areas.py` refuses an unknown key, so
+    the new field joins the class `Area` there. The four areas are "Core services", "IMU", "Wire library" and "Catalog and mocks", each with its
+    `portable` paths apart. Folders in `portable` also hold build files and Kconfig, which the new rule treats as platform.
+    The safety list is the areas "Core safety", "S3 update", "H723 loader", "H723 watchdog and startup", "Motor cutoff" and "Servo cutoff",
+    with the aux's part in "Aux link of the main" and "Aux firmware". Aux update service and codec are in "Aux link of the main".
 
 ## SIM11 — Proofs for the other portable code
 

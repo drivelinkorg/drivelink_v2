@@ -231,7 +231,8 @@ both, and the PR shows both reports.
 2. **Cases:** one table of code areas, for all boards, names the cases of each area by their ledger IDs,
    with its portable and its platform paths apart (D-79). Each main that a firmware path concerns also runs its
    startup case. An unknown path in a board's build selects all unwired cases of that board. A changed test file
-   selects the cases that use it.
+   selects the cases that use it, found from the imports and script names in the source. Paths that differ between the S3
+   images repeat the selected unwired cases on generic. [The README](../../tools/hilrun/README.md#code-areas) has the keys.
 3. **Shared code:** `host/cli/`, `host/libdrivelink/`, `host/test/bench/`, the harness files in
    `host/test/hil/`, `tools/hil.py`, `tools/bench_fw.py` and what they import
    enter no firmware build. They concern every board and select a short set of cases (D-78).
