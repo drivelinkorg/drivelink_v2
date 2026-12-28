@@ -285,7 +285,7 @@
     },
     {
       "label": "vdev reset state",
-      "detail": "Remove build/dev/vdev-state",
+      "detail": "Remove every board's state in build/dev/vdev/",
       "type": "process",
       "command": "python",
       "linux": { "command": "python3" },

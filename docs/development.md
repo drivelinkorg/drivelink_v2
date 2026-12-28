@@ -318,8 +318,12 @@ Compiler errors go to the Problems panel. Open the repository root as the folder
   dependencies with `validate.py`'s code. On Linux, export ESP-IDF first and
   start VS Code from that shell.
 - **`GUI on vdev`** builds both programs, starts a vdev on port 8765 and stops
-  it when the GUI closes. The vdev's state and that GUI's settings are kept in
-  `build/dev/`. Only one vdev may run at a time, as two would share the state.
+  it when the GUI closes. The vdev's state (`build/dev/vdev/esp32s3_devkit/`) and that
+  GUI's settings are kept in `build/dev/`.
+- **`vdev`** starts one with the default board, on port 8765 too, so only one of the two
+  runs at a time. In a terminal `python tools/dev.py vdev` takes every option of
+  [vdev](../host/vdev/README.md#run); `--port 0` or another port lets a second board run
+  beside it. `vdev reset state` removes the kept state of every board.
 - A new task also goes into the table above; `tools` checks it
   (`tools/tests/test_dev.py`).
 

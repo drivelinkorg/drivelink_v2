@@ -247,8 +247,11 @@ class VdevTest(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.state = Path(folder.name) / 'vdev-state'
-        for target, name, value in ((dev, 'VDEV_STATE', self.state), (dev, 'OUT', Path(folder.name)),
+        self.out = Path(folder.name)
+        self.states, self.old_state = self.out / 'vdev', self.out / 'vdev-state'
+        self.state = self.states / dev.VDEV_BOARD
+        for target, name, value in ((dev, 'VDEV_STATES', self.states), (dev, 'OLD_VDEV_STATE', self.old_state),
+                                    (dev, 'OUT', self.out),
                                     (dev, 'Host', mock.Mock()), (dev, 'run', mock.Mock(return_value=0)),
                                     (jtag, 'listening', mock.Mock(return_value=False))):
             patch = mock.patch.object(target, name, value)
@@ -258,21 +261,134 @@ class VdevTest(unittest.TestCase):
         dev.Host.return_value.program.side_effect = lambda name: name
         dev.Host.return_value.env = None
 
-    def test_a_running_vdev_is_refused_and_its_state_kept(self):
-        jtag.listening.return_value = True
-        self.state.mkdir()
-        for argv in (['vdev'], ['vdev', '--reset'], ['gui', '--vdev']):
+    def started(self, *args):
+        """The options that `dev.py vdev ARGS` starts drivelink-vdev with."""
+        self.assertEqual(quiet(dev.main, ['vdev', *args]), 0)
+        program, *options = dev.run.call_args.args[0]
+        self.assertEqual(program, 'drivelink-vdev')
+        return options
+
+    def test_the_defaults_fill_in_what_is_missing(self):
+        state = ['--state', str(self.state)]
+        scenario = ['--scenario-file', str(self.state / 'scenario')]
+        port = ['--port', '8765']
+        self.assertEqual(self.started(), [*state, *port, *scenario])
+        h723 = self.states / 'weact_mini_stm32h723'
+        for args, defaults in (
+                (['--board', 'weact_mini_stm32h723'],
+                 ['--state', str(h723), *port, '--scenario-file', str(h723 / 'scenario')]),
+                (['--state', 'mine'], [*port, '--scenario-file', str(Path('mine/scenario'))]),
+                (['--port', '9000'], [*state, *scenario]),
+                (['--port', '0'], [*state, *scenario]),
+                (['--pty'], [*state, *scenario]),
+                (['--scenario-file', 'mine'], [*state, *port]),
+                (['--state', 'a', '--port', '1', '--scenario-file', 'b'], [])):
+            with self.subTest(args=args):
+                self.assertEqual(self.started(*args), [*defaults, *args])
+
+    def test_other_options_are_passed_on_unread(self):
+        for args in (['--safe-mode', '--image', 'x', '--new-option'], ['--board']):  # vdev says what is wrong
+            with self.subTest(args=args):
+                self.assertEqual(self.started(*args)[-len(args):], args)
+
+    def test_vdev_runs_in_the_callers_folder(self):
+        self.started('--state', 'mine')
+        self.assertEqual(dev.run.call_args.kwargs['cwd'], Path.cwd())
+
+    def test_help_is_vdevs_own(self):
+        jtag.listening.return_value = True  # a running vdev doesn't matter
+        self.state.mkdir(parents=True)
+        (self.state / 'scenario').touch()
+        self.assertEqual(self.started('--board', 'x', '--help'), ['--help'])
+        self.assertTrue((self.state / 'scenario').is_file())
+
+    def test_the_last_of_a_repeated_option_counts(self):
+        self.assertIn(str(self.states / 'b' / 'scenario'), self.started('--board', 'a', '--board', 'b'))
+
+    def test_only_the_port_that_will_be_used_must_be_free(self):
+        jtag.listening.side_effect = lambda port: port in (8765, 9000)
+        for args, code in (([], 1), (['--port', '9000'], 1), (['--port', '9001'], 0), (['--port', '0'], 0),
+                           (['--pty'], 0), (['--port', '99999'], 0), (['--port', 'x'], 0)):  # vdev refuses the last two
+            with self.subTest(args=args):
+                self.assertEqual(quiet(dev.main, ['vdev', *args]), code)
+
+    def test_only_a_scenario_file_in_the_default_place_is_removed(self):
+        self.state.mkdir(parents=True)
+        mine = self.out / 'mine'
+        mine.mkdir()
+        for folder in (self.state, mine):
+            (folder / 'scenario').touch()
+        self.started('--scenario-file', str(mine / 'scenario'))
+        self.assertTrue((mine / 'scenario').is_file() and (self.state / 'scenario').is_file())
+        self.started()
+        self.assertFalse((self.state / 'scenario').exists())
+        self.started('--state', str(mine))
+        self.assertEqual(list(mine.iterdir()), [])
+
+    def refused(self, *commands):
+        """Each command fails, starts nothing and keeps the state."""
+        self.state.mkdir(parents=True)
+        for argv in commands:
             with self.subTest(argv=argv):
                 self.assertEqual(quiet(dev.main, argv), 1)
         self.assertTrue(self.state.is_dir())
         dev.run.assert_not_called()
 
-    def test_reset_removes_the_state_and_may_repeat(self):
-        self.state.mkdir()
-        (self.state / 'file').touch()
+    def test_a_board_that_is_no_name_is_refused(self):
+        self.refused(['vdev', '--board', '../x'], ['vdev', '--reset', '--board', '..'], ['vdev', '--reset', '--board', ''],
+                     ['scenario', '--board', '..', 'fault'])
+
+    def test_a_running_vdev_is_refused_and_its_state_kept(self):
+        jtag.listening.return_value = True
+        self.refused(['vdev'], ['vdev', '--reset'], ['gui', '--vdev'])
+
+    def make_states(self):
+        other = self.states / 'weact_mini_stm32h723'
+        for folder in (self.state, other, self.old_state):
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / 'process.lock').touch()
+        return other
+
+    def test_reset_without_a_board_removes_every_state_and_may_repeat(self):
+        self.make_states()
         for _ in range(2):
             self.assertEqual(quiet(dev.main, ['vdev', '--reset']), 0)
-            self.assertFalse(self.state.exists())
+            self.assertEqual([path for path in self.out.rglob('*') if path != self.states], [])
+        dev.run.assert_not_called()
+
+    def test_reset_with_a_board_removes_only_its_state(self):
+        other = self.make_states()
+        for args in (['--reset', '--board', other.name], ['--board', other.name, '--reset']):
+            self.assertEqual(quiet(dev.main, ['vdev', *args]), 0)
+            self.assertFalse(other.exists())
+            self.assertTrue(self.state.is_dir() and self.old_state.is_dir())
+        dev.run.assert_not_called()
+
+    def test_reset_refuses_another_option_and_removes_nothing(self):
+        self.make_states()
+        mine = self.out / 'mine'
+        mine.mkdir()
+        for args in (['--state', str(mine)], ['--board', 'esp32s3_devkit', '--state', str(mine)], ['--port', '0'],
+                     ['--pty'], ['--board'], ['--help']):
+            with self.subTest(args=args):
+                self.assertEqual(quiet(dev.main, ['vdev', '--reset', *args]), 1)
+        self.assertTrue(mine.is_dir() and self.state.is_dir() and self.old_state.is_dir())
+        dev.run.assert_not_called()
+
+    @unittest.skipIf(config.WINDOWS, 'holds the lock as vdev does on Linux')
+    def test_reset_keeps_the_states_while_a_vdev_on_another_port_uses_one(self):
+        import fcntl
+        other = self.make_states()
+        with (other / 'process.lock').open('r+b') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            self.assertEqual(quiet(dev.main, ['vdev', '--reset']), 1)
+            self.assertTrue(other.is_dir() and self.state.is_dir())
+            self.assertEqual(quiet(dev.main, ['vdev', '--reset', '--board', self.state.name]), 0)
+
+    def test_the_guis_vdev_has_the_defaults(self):
+        self.assertEqual(dev.vdev_command(dev.Host()),
+                         ['drivelink-vdev', '--state', str(self.state), '--port', '8765',
+                          '--scenario-file', str(self.state / 'scenario')])
 
     def test_gui_on_vdev_stops_the_vdev(self):
         device = types.SimpleNamespace()
@@ -321,6 +437,59 @@ class VdevTest(unittest.TestCase):
                     with self.assertRaises(dev.ToolError):
                         quiet(dev.start_vdev, dev.Host())
                     stop.assert_called_once_with(process)
+
+
+class ScenarioTest(unittest.TestCase):
+    def setUp(self):
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(mock.patch.object(dev, 'VDEV_STATES', self.folder))
+        self.host = self.enterContext(mock.patch.object(dev, 'Host'))
+        dev.bench_port.bench()
+        import bench.scenario
+        self.errors = bench.scenario
+        self.send = self.enterContext(mock.patch.object(bench.scenario, 'send', return_value='SCENARIO 7 x'))
+
+    def scenario(self, *args):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = dev.main(['scenario', *args])
+        self.host.assert_not_called()  # it needs no toolchain
+        return code, out.getvalue(), err.getvalue()
+
+    def test_the_file_of_each_option(self):
+        for options, path in (([], self.folder / 'esp32s3_devkit/scenario'),
+                              (['--board', 'weact_mini_stm32h723'], self.folder / 'weact_mini_stm32h723/scenario'),
+                              (['--state', 'mine'], Path('mine/scenario')),
+                              (['--scenario-file', 'mine'], Path('mine'))):
+            with self.subTest(options=options):
+                self.assertEqual(self.scenario(*options, 'fault'), (0, 'SCENARIO 7 x\n', ''))
+                self.send.assert_called_with(path, 'fault')
+
+    def test_one_of_the_options_at_most(self):
+        with self.assertRaises(SystemExit):
+            self.scenario('--board', 'esp32s3_devkit', '--state', 'mine', 'fault')
+
+    def test_an_action_is_one_string_or_several_words(self):
+        for words in (['imu-motion -0.5'], ['imu-motion', '-0.5'], ['imu-motion', '-5e-1'], ['i2c-hold', '0', 'on']):
+            with self.subTest(words=words):
+                self.assertEqual(self.scenario(*words)[0], 0)
+                self.assertEqual(self.send.call_args.args[1], ' '.join(words))
+
+    def test_refused_unanswered_and_unreadable_actions_fail(self):
+        for error in (self.errors.ScenarioRefused('x', 'REFUSED 7 x: unknown action'),
+                      self.errors.ScenarioTimeout('no vdev reads the file'), ValueError('one line of ASCII')):
+            with self.subTest(error=error):
+                self.send.side_effect = error
+                self.assertEqual(self.scenario('x'), (1, '', f'ERROR: {error}\n'))
+
+    def test_what_stats_and_aux_outputs_report_is_printed(self):
+        path = self.folder / 'scenario'
+        Path(f'{path}.stats').write_text('prefix 0\nvalues 3\n', encoding='utf-8')
+        for action in (['stats'], ['aux-outputs', '2'], ['aux-outputs 2']):
+            with self.subTest(action=action):
+                self.assertEqual(self.scenario('--state', str(self.folder), *action),
+                                 (0, 'SCENARIO 7 x\nprefix 0\nvalues 3\n', ''))
+        self.assertEqual(self.scenario('--state', str(self.folder), 'fault')[1], 'SCENARIO 7 x\n')
 
 
 class TasksTest(unittest.TestCase):
