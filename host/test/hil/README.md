@@ -55,7 +55,7 @@ Every HIL test must carry `@pytest.mark.hil(...)`:
 
 ```python
 @pytest.mark.hil(
-    needs=('bare',),
+    needs=('bare', 'ledc-pool'),
     image='normal',
     drives=('servo',),
     checklist=('S5-1-FUNCTION',),
@@ -63,15 +63,40 @@ Every HIL test must carry `@pytest.mark.hil(...)`:
 )
 ```
 
-- **`boards`.** `boards=('h723',)` selects the H723 bench. On the bench, cases
-  without `boards` default to the S3.
-- **`pool`.** Pool-only cases declare
-  `pool=(required_count, eligible_gpio_tuple)`. They take their pins from the
-  intersection with `harness.unconnected`.
+- **`needs`.** Equipment tags of the inventory (`bare`, `fixture` …) and
+  capabilities of the main board (`CAPABILITIES` in
+  [`bench.boards`](../bench/README.md#board-adapters)). Any other name fails
+  the collection. A case names no board: without a capability it is shared and
+  runs on every main.
+- **`checklist`.** What the case proves. Every case names at least one ID, and
+  the [ledger](#coverage-ledger) lists them all.
+- **`pool`.** Pool-only cases declare `pool=(required_count, pool_name)`, with a
+  pool of the board adapter. They take their pins from its intersection with
+  `harness.unconnected`.
 - **Deferred.** On `--target bench`, a test whose equipment `needs`, active
   `--image`, harness `drives` roles or `--confirm-pins` approval is absent is
   recorded as **deferred** in the terminal `HIL deferred tests` summary and
   `deferred.json`, rather than silently skipped.
+
+## Coverage ledger
+
+[coverage.toml](coverage.toml) records what each checklist ID covers
+(hw_tests/D-64). `python tools/hil.py ledger` prints which shared IDs each main
+lacks.
+
+| Table | Holds |
+|---|---|
+| `[cases]` | For each ID the number of cases on `vdev` and on each main |
+| `[gaps.<board>]` | Shared IDs the board does not run yet, with the phase that adds them. **A gap also keeps the cases from being selected there** |
+| `[retired]` | IDs, or single targets (`"ID@target"`), that are gone, each with its reason |
+
+- **New or moved cases:** run `python tools/hil.py ledger --write` and commit the
+  counts. It refuses while an ID or a target is lost without a line in `[retired]`. A
+  lower count shows in the diff only: say why in the PR.
+- **A board gets a shared case:** delete its gap, then write the counts.
+- `tests/test_markers_unit.py` compares the ledger with the collected cases. With a made-up
+  third main it checks that every shared case reaches a new board, and it refuses the name of a
+  board in a shared case file.
 
 ## Descriptor conformance
 
