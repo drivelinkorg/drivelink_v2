@@ -10,6 +10,9 @@ that these tests fail when the behavior they guard is broken. Such proofs let a 
 ```text
 python tools/faults.py check                 # every entry is complete and its old text matches once
 python tools/faults.py run FC-CORE-02        # plant this fault and run its tests; several IDs are fine
+python tools/faults.py run --changed [BASE]  # the entries that the change since BASE touches
+python tools/faults.py run --all             # the whole catalog
+python tools/faults.py cover core            # the behaviors of an area's hardware cases without an entry; exit code 1 if any is left
 ```
 
 ## Files
@@ -68,6 +71,15 @@ selects the others has no PyYAML. `check` compares them with the parsed file.
 Each case of `cases.yaml` has its `areas`, its pytest `node`, its `behaviors` (a short name and a sentence each) and
 `keep`: what stays on hardware, and why. `behaviors: null` says that nobody has gone through the case yet, and counts
 as open (simulation/D-52).
+
+## What a change touches
+
+`run --changed` takes the entries whose fault file, test file or `body` differs from the base, and those whose own text is
+new or changed (a comment or the layout of the file doesn't count). Uncommitted and new files count. The base is `BASE`, else
+`DRIVELINK_FAULTS_BASE`, else the commit where the branch left `origin/main`.
+
+A test can also change through a file that no entry names, such as a fake or a set-up header. The nightly run of the
+whole catalog finds that.
 
 ## The copy
 

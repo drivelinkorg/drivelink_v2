@@ -55,6 +55,7 @@ cases:
       history: The samples before the trigger are kept, as many as were asked for.
       trigger-index: The reported index is that of the sample that fired the trigger.
       every-tick: With divider 1 each control tick is recorded, once.
+      values: The recorded values are those of the modules at that tick. The applied duty follows the command, and the velocity rises.
       divider: With divider n every n-th control tick is recorded.
       manual-trigger: TRIGGER fires a manual capture.
       done-event: The end of a capture sends one event with the number of samples and the trigger index.

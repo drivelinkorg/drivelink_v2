@@ -926,5 +926,122 @@ class ToolchainTest(Repository):
                 self.run_without(usable, tests)
 
 
+class SelectionTest(Repository):
+    """`run --changed` and the other ways to choose entries."""
+
+    def setUp(self):
+        super().setUp()
+        self.git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+        hidden = {name: value for name, value in os.environ.items() if name != faults.BASE_VARIABLE}
+        patch = unittest.mock.patch.dict(os.environ, hidden, clear=True)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def chosen(self, *arguments):
+        result, self.out, _ = quietly(faults.chosen_entries, faults.arguments(['run', *arguments]), self.root)
+        return [entry.id for entry in result]
+
+    def test_an_unchanged_tree_selects_none(self):
+        self.assertEqual(self.chosen('--changed'), [])
+        self.assertIn('0 of 1 entries', self.out)
+        with unittest.mock.patch.object(faults, 'need_toolchains') as need:
+            self.assertEqual(quietly(faults.run_command, faults.arguments(['run', '--changed']), self.root)[0], 0)
+            need.assert_not_called()
+
+    def test_each_named_file_selects_its_entry(self):
+        for name in (DRIVER, NATIVE_TEST, HIL_TEST, HIL_BODY):
+            with self.subTest(name):
+                self.write(name, FILES[name] + '// changed\n' * (name != HIL_TEST and name != HIL_BODY) + '\n')
+                self.assertEqual(self.chosen('--changed'), ['FC-IMU-01'])   # not committed yet
+                self.assertIn(f'{name} changed', self.out)
+                self.commit(name)
+                self.assertEqual(self.chosen('--changed'), ['FC-IMU-01'])
+                self.git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+                self.assertEqual(self.chosen('--changed'), [])
+
+    def test_a_new_and_a_changed_entry(self):
+        self.catalog(self.entry, dict(self.entry, id='FC-IMU-02'))
+        self.assertEqual(self.chosen('--changed'), ['FC-IMU-02'])
+        self.assertIn('the entry is new', self.out)
+        self.entry['behavior'] = 'Another sentence.'
+        self.catalog(self.entry, dict(self.entry, id='FC-IMU-02'))
+        self.assertEqual(self.chosen('--changed'), ['FC-IMU-01', 'FC-IMU-02'])
+        self.assertIn('the entry changed', self.out)
+
+    def test_a_new_file_that_git_does_not_know_yet(self):
+        self.write('host/test/steps.py', 'x')
+        self.commit('a new file')
+        self.git('update-ref', 'refs/remotes/origin/main', 'HEAD~1')
+        self.entry['tests'][1]['body'] = ['host/test/steps.py']
+        self.assertEqual(faults.changed_files(self.root, 'origin/main'), {'host/test/steps.py'})
+        self.write('host/test/more steps.py', 'x')
+        self.assertIn('host/test/more steps.py', faults.changed_files(self.root, 'HEAD'))
+
+    def test_what_changes_no_entry_selects_none(self):
+        self.write('firmware/components/imu/CMakeLists.txt', 'changed')
+        path = self.root / faults.CATALOG / 'imu.yaml'
+        path.write_text('# A comment.\n' + path.read_text(encoding='utf-8'), encoding='utf-8')
+        self.assertEqual(self.chosen('--changed'), [])
+
+    def test_a_broken_catalog_at_the_base_selects_all(self):
+        self.write(f'{faults.CATALOG}/imu.yaml', 'area: [\n')
+        self.commit('broken')
+        self.catalog()
+        self.assertEqual(self.chosen('--changed', 'HEAD'), ['FC-IMU-01'])
+
+    def test_the_base(self):
+        self.write(DRIVER, FILES[DRIVER] + '\n')
+        self.commit('second')
+        self.assertEqual(self.chosen('--changed', 'HEAD'), [])
+        self.assertEqual(self.chosen('--changed', 'HEAD^1'), ['FC-IMU-01'])
+        with unittest.mock.patch.dict(os.environ, {faults.BASE_VARIABLE: 'HEAD'}):
+            self.assertEqual(self.chosen('--changed'), [])
+        with self.assertRaisesRegex(faults.FaultsError, 'no base commit gone'):
+            self.chosen('--changed', 'gone')
+        self.git('update-ref', '-d', 'refs/remotes/origin/main')
+        with self.assertRaisesRegex(faults.FaultsError, 'origin/main'):
+            self.chosen('--changed')
+
+    def test_the_other_choices(self):
+        self.catalog(self.entry, dict(self.entry, id='FC-IMU-02'))
+        self.assertEqual(self.chosen('--all'), ['FC-IMU-01', 'FC-IMU-02'])
+        self.assertEqual(self.chosen('FC-IMU-02', 'FC-IMU-02'), ['FC-IMU-02'])
+        for arguments in ((), ('--all', 'FC-IMU-01'), ('--all', '--changed')):
+            with self.subTest(arguments), self.assertRaisesRegex(faults.FaultsError, 'run needs'):
+                self.chosen(*arguments)
+        (self.root / faults.CATALOG / 'imu.yaml').unlink()
+        with self.assertRaisesRegex(faults.FaultsError, 'empty'):
+            self.chosen('--all')
+
+
+class CoverTest(Tree):
+    def cover(self, area):
+        self.catalog()
+        code, out, _ = quietly(faults.cover, faults.arguments(['cover', area]), self.root)
+        return code, out
+
+    def test_what_is_left_is_named(self):
+        code, out = self.cover('core')
+        self.assertEqual(code, 1)
+        self.assertIn('With an entry: 1\n  S3-06/revert (FC-IMU-01)', out)
+        self.assertIn('Without an entry: 1\n  S3-06/save: SAVE keeps the name.', out)
+        self.assertIn('Not broken down into behaviors yet: 1\n  S3-14: ', out)
+        self.assertIn("Stays on hardware: 1\n  S3-06: The time of a write. The flash is the board's.", out)
+
+    def test_an_open_behavior_or_an_unread_case_alone_is_enough(self):
+        self.assertEqual(self.cover('imu')[0], 1)
+        del self.cases['cases']['S3-14']
+        self.assertEqual(self.cover('core')[0], 1)
+
+    def test_nothing_is_left(self):
+        del self.cases['cases']['S3-14'], self.cases['cases']['S3-06']['behaviors']['save']
+        self.assertEqual(self.cover('core')[0], 0)
+        self.assertEqual(self.cover('imu')[0], 1)   # an area without a case proves nothing
+
+    def test_an_unknown_area(self):
+        with self.assertRaisesRegex(faults.FaultsError, 'no area motor'):
+            self.cover('motor')
+
+
 if __name__ == '__main__':
     unittest.main()

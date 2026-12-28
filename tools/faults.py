@@ -3,10 +3,15 @@
 
     python tools/faults.py check                 every entry is complete and its old text matches once
     python tools/faults.py run ID...             plant these faults, one after the other, and run their tests
+    python tools/faults.py run --changed [BASE]  the same for the entries that the change since BASE touches
+    python tools/faults.py run --all             the same for the whole catalog
+    python tools/faults.py cover AREA            the behaviors of the area's hardware cases without an entry
 
 An entry of tools/faults/catalog/<area>.yaml names a behavior, a fault (a small replacement
 in production code) and the tests that must fail with it (simulation/D-36). A fault is never
 planted in the checkout, only in a copy of it under build/faults/.
+
+BASE is DRIVELINK_FAULTS_BASE if left out, else where the branch left origin/main.
 
 Python 3 and PyYAML. Exit codes: 0 every entry held (`check`: no problem), 1 one didn't,
 2 the tool couldn't judge, 130 Ctrl+C.
@@ -36,6 +41,7 @@ ROOT = Path(__file__).resolve().parent.parent
 CATALOG = 'tools/faults/catalog'
 CASES = 'tools/faults/cases.yaml'
 OUT = 'build/faults'
+BASE_VARIABLE = 'DRIVELINK_FAULTS_BASE'
 WINDOWS = os.name == 'nt'
 WINDOWS_PATH_LIMIT = 259   # characters, unless the PC allows long paths
 
@@ -180,6 +186,7 @@ class Checker:
         self.areas = {}
         self.cases = {}      # {case ID: its mapping}
         self.entries = []    # [Entry], those without a problem
+        self.texts = {}      # {entry ID: its mapping}, for `run --changed`
 
     def report(self, file, where, field, text):
         self.problems.append(': '.join(filter(None, (file, where, field, text))))
@@ -304,6 +311,7 @@ class Checker:
                 entry = self.read_entry(name, area, where, body)
                 if len(self.problems) == before:
                     self.entries.append(entry)
+                    self.texts[entry.id] = body
                     named.update((entry.file, *(file for test in entry.tests for file in (test.file, *test.body))))
         # Only a catalog without a problem says which names there are.
         if not self.problems and (scanned := named_files(self.root)) != sorted(named):
@@ -1127,16 +1135,101 @@ def write_summary(run, env=None):
 
 # --- Commands ------------------------------------------------------------------------
 
+def base_commit(root, rev):
+    """The commit that the change starts from. A FaultsError without one."""
+    rev = rev or os.environ.get(BASE_VARIABLE)
+    commit = git(root, 'rev-parse', '--verify', '--quiet', f'{rev}^{{commit}}') if rev else \
+        git(root, 'merge-base', 'origin/main', 'HEAD')
+    if not commit:
+        raise FaultsError(f'no base commit {rev} here (a shallow clone needs it: fetch-depth 2)' if rev else
+                          'no commit in common with origin/main: name the base after --changed')
+    return commit.decode().strip()
+
+
+def changed_files(root, base):
+    """The files that differ from the base commit, uncommitted and new ones counted."""
+    listings = (git_paths(root, 'diff', '--name-only', '--no-renames', '--no-ext-diff', '-z', base, '--'),
+                git_paths(root, 'ls-files', '--others', '--exclude-standard', '-z'))
+    if None in listings:
+        raise FaultsError(f'git can\'t compare {root} with {base}')
+    return {name for listing in listings for name in listing}
+
+
+def entries_at(root, commit):
+    """{entry ID: its mapping} of a commit's catalog. A file that can't be read counts as empty, so its entries run."""
+    import yaml
+    found = {}
+    for name in git_paths(root, 'ls-tree', '-r', '--name-only', '-z', commit, '--', CATALOG) or ():
+        with contextlib.suppress(yaml.YAMLError, UnicodeDecodeError, TypeError, KeyError):
+            data = load_yaml((git(root, 'show', f'{commit}:{name}') or b'').decode('utf-8'))
+            found.update({body['id']: body for body in data['entries']})
+    return found
+
+
+def touched(catalog, root, base):
+    """{entry: why} for the entries that the change since `base` touches."""
+    files, before = changed_files(root, base), entries_at(root, base)
+    found = {}
+    for entry in catalog.entries:
+        named = [entry.file, *(file for test in entry.tests for file in (test.file, *test.body))]
+        if before.get(entry.id) != catalog.texts[entry.id]:
+            found[entry] = 'the entry is new' if entry.id not in before else 'the entry changed'
+        elif changed := [file for file in named if file in files]:
+            found[entry] = f'{changed[0]} changed'
+    return found
+
+
 def chosen_entries(args, root):
-    """The entries that the arguments name."""
+    """The entries that the arguments choose."""
+    if (bool(args.ids), args.changed is not None, args.all).count(True) != 1:
+        raise FaultsError('run needs entries, --changed or --all')
     catalog = read_catalog(root)
     if catalog.problems:
         raise FaultsError('the catalog has problems:\n' + '\n'.join(catalog.problems))
+    if args.all:
+        if not catalog.entries:
+            raise FaultsError('the catalog is empty')
+        return catalog.entries
+    if args.changed is not None:
+        base = base_commit(root, args.changed)
+        found = touched(catalog, root, base)
+        print(f'{len(found)} of {len(catalog.entries)} entries are touched by the change since {base[:12]}')
+        for entry, why in found.items():
+            print(f'  {entry.id}: {why}')
+        return list(found)
     known = {entry.id: entry for entry in catalog.entries}
     unknown = [name for name in args.ids if name not in known]
     if unknown:
         raise FaultsError(f'no entry {", ".join(unknown)}')
     return [known[name] for name in dict.fromkeys(args.ids)]
+
+
+def cover(args, root=ROOT):
+    """What the software tests of an area are not shown to notice."""
+    catalog = read_catalog(root)
+    if catalog.problems:
+        raise FaultsError('the catalog has problems:\n' + '\n'.join(catalog.problems))
+    if args.area not in catalog.areas:
+        raise FaultsError(f'no area {args.area}; there are {", ".join(catalog.areas)}')
+    cases = {case: body for case, body in catalog.cases.items() if args.area in body['areas']}
+    proofs = {}
+    for entry in catalog.entries:
+        for item in entry.covers:
+            proofs.setdefault(item, []).append(entry.id)
+    behaviors = {f'{case}/{name}': text for case, body in cases.items() for name, text in (body['behaviors'] or {}).items()}
+    open_ones = {item: text for item, text in behaviors.items() if item not in proofs}
+    unread = [case for case, body in cases.items() if body['behaviors'] is None]
+    keep = [(case, part) for case, body in cases.items() for part in body.get('keep') or ()]
+    print(f'{args.area}: {catalog.areas[args.area]}')
+    for title, lines in (
+            ('With an entry', [f'{item} ({", ".join(proofs[item])})' for item in behaviors if item in proofs]),
+            ('Without an entry', [f'{item}: {text}' for item, text in open_ones.items()]),
+            ('Not broken down into behaviors yet', [f'{case}: {cases[case]["node"]}' for case in unread]),
+            ('Stays on hardware', [f'{case}: {part["what"]} {part["why"]}' for case, part in keep])):
+        if lines:
+            print(f'\n{title}: {len(lines)}')
+            print('\n'.join(f'  {line}' for line in lines))
+    return 1 if open_ones or unread or not cases else 0
 
 
 def in_ci_image(entries, jobs, missing):
@@ -1155,9 +1248,9 @@ def in_ci_image(entries, jobs, missing):
 
 def run_command(args, root=ROOT):
     from validation import config, workspace
-    if not args.ids:
-        raise FaultsError('name the entries to run')
     entries = chosen_entries(args, root)
+    if not entries:
+        return 0
     try:
         try:
             need_toolchains(entries)
@@ -1201,8 +1294,15 @@ def arguments(argv):
     commands.add_parser('check', help='check the catalog and the case table').set_defaults(handler=check)
     command = commands.add_parser('run', help='plant faults and run their tests')
     command.add_argument('ids', nargs='*', metavar='ID', help='entries of the catalog')
+    command.add_argument('--changed', nargs='?', const='', metavar='BASE',
+                         help=f'those that the change since BASE touches (default: {BASE_VARIABLE}, else where the '
+                              'branch left origin/main)')
+    command.add_argument('--all', action='store_true', help='the whole catalog')
     command.add_argument('--jobs', default=str(min(4, os.cpu_count() or 4)), help='compilers at a time (default: %(default)s)')
     command.set_defaults(handler=run_command)
+    command = commands.add_parser('cover', help="what is left to prove for an area's hardware cases")
+    command.add_argument('area')
+    command.set_defaults(handler=cover)
     return parser.parse_args(argv)
 
 
