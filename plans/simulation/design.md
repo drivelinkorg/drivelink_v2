@@ -132,7 +132,7 @@ something appear in the evidence document. They aren't merged as tools.
 | Phase | File | Content |
 |---|---|---|
 | SIM1a | `audit-hardware-tests.md` | Classes, history of defects and runs, baselines |
-| SIM1b | `audit-simulation.md` | Architecture map, parity matrix, quality, gaps |
+| SIM1b | `audit-simulation.md`, `audit-simulation-parity.md` | Architecture map, quality, gaps; the parity matrix |
 | SIM1c | `audit-external-tools.md` | Candidates, trials, fit for each controller family |
 | SIM1d | `audit.md` | The report: a few pages with findings, numbers, options and recommendations (D-14) |
 | SIM2 | `design.md`, `roadmap.md`, `status.md` | Architecture, phases, acceptance criteria |

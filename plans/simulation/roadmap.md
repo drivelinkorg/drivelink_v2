@@ -67,6 +67,7 @@ The user's request calls these Phase 1 (SIM0), Phase 2 (SIM1a to SIM1d) and Phas
   `firmware/platforms/stm32/`, every aux function, and `aux_controller/runtime/`. Each finding points at
   code or a measurement.
 - **Notes:** measurements use vdev and the native tests on the PC or CI results, never a board.
+- **Plan:** [phase-sim1b.md](phase-sim1b.md)
 
 ### SIM1c — External tools and trials
 
