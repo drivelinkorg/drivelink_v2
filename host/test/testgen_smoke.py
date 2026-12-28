@@ -14,7 +14,8 @@ import sys
 import time
 
 from bench import Device, is_vdev, preflight, preserve_layout
-from motor_smoke import MOCK_ACT, MOCK_FB, MOTOR_RESTORED, PID, REAL_MOTOR_LAYOUT, set_rates, setup_real
+from motor_smoke import (MOCK_ACT, MOCK_FB, MOTOR_RESTORED, PID, REAL_MOTOR_LAYOUT, add_mock_motor, set_rates,
+                         setup_real)
 
 
 def run(cli_path, endpoint, loop_rate=1000, real=None, stack_wait=0, report=None, flash_write=False):
@@ -24,19 +25,14 @@ def run(cli_path, endpoint, loop_rate=1000, real=None, stack_wait=0, report=None
     info, snapshot = preflight(cli)
     mock_layout = ((MOCK_ACT, 'tg_motor'), (MOCK_FB, 'tg_encoder'), (PID, 'tg_pid'))
     snapshot.temporary = list(REAL_MOTOR_LAYOUT if real else mock_layout)
-    created, results = [], []
+    results = []
     amplitude = real.probe_duty if real else .1
     with preserve_layout(cli, info, snapshot, message=MOTOR_RESTORED, abort_capture=True):
         if real:
-            _, _, pid = setup_real(cli, real, created)
+            _, _, pid = setup_real(cli, real, [])
         else:
-            for type_, label in snapshot.temporary:
-                created.append((type_, cli('add', type_, label, 0)['instance']))
-            motor, encoder, controller = [i for _, i in created]
-            pid = f'{PID}:{controller}'
-            cli('set', f'{MOCK_FB}:{encoder}:1={(MOCK_ACT << 8) | motor}',
-                f'{pid}:1={(MOCK_ACT << 8) | motor}', f'{pid}:2={(MOCK_FB << 8) | encoder}',
-                f'{pid}:17=0.2')
+            _, _, pid = add_mock_motor(cli, snapshot.temporary)
+            cli('set', f'{pid}:17=0.2')
         set_rates(cli, info, loop_rate)
         cli.reboot()
         target = f'{pid}:514'

@@ -107,6 +107,7 @@ class SharedPassesTest(unittest.TestCase):
         self.wt1 = self.base / 'wt1'
         self.wt1.mkdir()
         self.git(self.wt1, 'init', '-q')
+        self.passes_file = (self.wt1 / '.git' / 'drivelink-validate' / 'passes.json').resolve()
         (self.wt1 / '.gitignore').write_text('build/\n', encoding='utf-8')
         (self.wt1 / 'a.cpp').write_text('v1\n', encoding='utf-8')
         self.git(self.wt1, 'add', '.')
@@ -156,12 +157,27 @@ class SharedPassesTest(unittest.TestCase):
         report = json.loads((out / 'summary.json').read_text(encoding='utf-8'))
         return code, report, stdout.getvalue(), run_mock
 
+    def assert_ran(self, root, *args):
+        """The one check runs in `root` and passes; returns its record."""
+        code, report, _, run = self.run_in_worktree(root, *args)
+        self.assertEqual(code, 0)
+        self.assertEqual(run.call_count, 1)
+        self.assertEqual(report['checks'][0]['status'], 'passed')
+        return report['checks'][0]
+
+    def assert_reused(self, root):
+        """The one check is not run in `root` but takes an earlier pass; returns its record."""
+        code, report, _, run = self.run_in_worktree(root)
+        self.assertEqual(code, 0)
+        run.assert_not_called()
+        self.assertEqual(report['checks'][0]['status'], 'reused')
+        return report['checks'][0]
+
     def test_shared_pass_reused_across_two_git_worktrees_with_provenance(self):
         code1, rep1, _, run1 = self.run_in_worktree(self.wt1)
         self.assertEqual(code1, 0)
         self.assertEqual(run1.call_count, 1)
-        passes_file = (self.wt1 / '.git' / 'drivelink-validate' / 'passes.json').resolve()
-        self.assertTrue(passes_file.is_file())
+        self.assertTrue(self.passes_file.is_file())
         self.assertEqual(rep1['checks'][0]['status'], 'passed')
         self.assertEqual(rep1['checks'][0]['execution']['source']['worktree'], str(self.wt1.resolve()))
 
@@ -181,44 +197,29 @@ class SharedPassesTest(unittest.TestCase):
 
     def test_force_ignores_shared_pass_and_refreshes_provenance(self):
         self.run_in_worktree(self.wt1)
-        code, rep, _, run_mock = self.run_in_worktree(self.wt2, '--only', 'gen', '--force')
-        self.assertEqual(code, 0)
-        self.assertEqual(run_mock.call_count, 1)
-        rec = rep['checks'][0]
-        self.assertEqual(rec['status'], 'passed')
+        rec = self.assert_ran(self.wt2, '--only', 'gen', '--force')
         self.assertEqual(rec['execution']['source']['worktree'], str(self.wt2.resolve()))
 
     def test_changed_fingerprint_misses_and_keeps_previous_fingerprint(self):
         self.run_in_worktree(self.wt1)
         (self.wt2 / 'a.cpp').write_text('v2\n', encoding='utf-8')
-        code, rep_miss, _, run_miss = self.run_in_worktree(self.wt2)
-        self.assertEqual(code, 0)
-        self.assertEqual(run_miss.call_count, 1)
-        self.assertEqual(rep_miss['checks'][0]['status'], 'passed')
+        self.assert_ran(self.wt2)
 
-        passes_file = (self.wt1 / '.git' / 'drivelink-validate' / 'passes.json').resolve()
-        buckets = json.loads(passes_file.read_text(encoding='utf-8'))['passes']['gen']
+        buckets = json.loads(self.passes_file.read_text(encoding='utf-8'))['passes']['gen']
         self.assertEqual(len(buckets), 2)
 
         # Reverting returns to the first fingerprint and reuses wt1's pass.
         (self.wt2 / 'a.cpp').write_text('v1\n', encoding='utf-8')
-        code, rep_hit, _, run_hit = self.run_in_worktree(self.wt2)
-        self.assertEqual(code, 0)
-        run_hit.assert_not_called()
-        self.assertEqual(rep_hit['checks'][0]['status'], 'reused')
-        self.assertEqual(rep_hit['checks'][0]['execution']['source']['worktree'], str(self.wt1.resolve()))
+        hit = self.assert_reused(self.wt2)
+        self.assertEqual(hit['execution']['source']['worktree'], str(self.wt1.resolve()))
 
     def test_corrupt_passes_file_is_ignored_and_healed_on_next_pass(self):
-        passes_file = (self.wt1 / '.git' / 'drivelink-validate' / 'passes.json').resolve()
-        passes_file.parent.mkdir(parents=True, exist_ok=True)
+        self.passes_file.parent.mkdir(parents=True, exist_ok=True)
         for bad in ('{not valid json', '[]', json.dumps({'passes': []}), json.dumps({'passes': {'gen': 'bad'}})):
             with self.subTest(bad=bad):
-                passes_file.write_text(bad, encoding='utf-8')
-                code, rep, _, run_mock = self.run_in_worktree(self.wt2)
-                self.assertEqual(code, 0)
-                self.assertEqual(run_mock.call_count, 1)
-                self.assertEqual(rep['checks'][0]['status'], 'passed')
-                healed = json.loads(passes_file.read_text(encoding='utf-8'))
+                self.passes_file.write_text(bad, encoding='utf-8')
+                self.assert_ran(self.wt2)
+                healed = json.loads(self.passes_file.read_text(encoding='utf-8'))
                 self.assertIn('gen', healed['passes'])
 
     def test_per_worktree_state_isolates_warned_and_avoids_stale_log(self):
@@ -235,32 +236,26 @@ class SharedPassesTest(unittest.TestCase):
         self.assertEqual(code_ok, 0)
         Path(rep1['checks'][0]['log_path']).unlink()
 
-        code_reuse, rep2, _, run_reuse = self.run_in_worktree(self.wt2)
-        self.assertEqual(code_reuse, 0)
-        run_reuse.assert_not_called()
-        self.assertEqual(rep2['checks'][0]['status'], 'reused')
-        self.assertIsNone(rep2['checks'][0]['log_path'])
+        self.assertIsNone(self.assert_reused(self.wt2)['log_path'])
         state2 = json.loads((self.wt2 / 'build/validate/state.json').read_text(encoding='utf-8'))
         self.assertTrue(state2['gen']['warned'])
         self.assertEqual(state2['gen']['build_dir'], str(self.wt2 / 'build/demo'))
 
     def test_atomic_write_failure_preserves_existing_passes_and_cleans_temp(self):
         self.run_in_worktree(self.wt1)
-        passes_file = (self.wt1 / '.git' / 'drivelink-validate' / 'passes.json').resolve()
-        previous = passes_file.read_bytes()
+        previous = self.passes_file.read_bytes()
         with mock.patch.object(state.os, 'replace', side_effect=OSError('disk full')):
             with self.assertRaises(OSError):
-                state.record_shared_pass('gen', 'new-fp', {'execution': {}}, path=passes_file)
-        self.assertEqual(passes_file.read_bytes(), previous)
-        self.assertEqual(list(passes_file.parent.glob('passes-*.tmp')), [])
+                state.record_shared_pass('gen', 'new-fp', {'execution': {}}, path=self.passes_file)
+        self.assertEqual(self.passes_file.read_bytes(), previous)
+        self.assertEqual(list(self.passes_file.parent.glob('passes-*.tmp')), [])
 
     def test_concurrent_shared_pass_writes_keep_all_entries(self):
-        passes_file = (self.wt1 / '.git' / 'drivelink-validate' / 'passes.json').resolve()
         errors = []
 
         def worker(idx):
             try:
-                state.record_shared_pass('gen', f'fp-{idx}', {'idx': idx}, path=passes_file)
+                state.record_shared_pass('gen', f'fp-{idx}', {'idx': idx}, path=self.passes_file)
             except BaseException as exc:  # pragma: no cover
                 errors.append(exc)
 
@@ -271,7 +266,7 @@ class SharedPassesTest(unittest.TestCase):
             thread.join()
 
         self.assertEqual(errors, [])
-        loaded = state.load_shared_passes(passes_file)
+        loaded = state.load_shared_passes(self.passes_file)
         self.assertEqual(set(loaded['gen']), {f'fp-{i}' for i in range(12)})
 
     def test_ci_disables_shared_passes_path(self):
@@ -279,11 +274,10 @@ class SharedPassesTest(unittest.TestCase):
             self.assertIsNone(state.shared_passes_path())
 
     def test_prunes_oldest_fingerprints_per_check(self):
-        passes_file = (self.wt1 / '.git' / 'drivelink-validate' / 'passes.json').resolve()
         with mock.patch.object(config, 'SHARED_PASSES_MAX_PER_CHECK', 3):
             for i in range(5):
-                state.record_shared_pass('gen', f'fp-{i}', {'idx': i}, path=passes_file)
-        loaded = state.load_shared_passes(passes_file)
+                state.record_shared_pass('gen', f'fp-{i}', {'idx': i}, path=self.passes_file)
+        loaded = state.load_shared_passes(self.passes_file)
         self.assertEqual(list(loaded['gen']), ['fp-2', 'fp-3', 'fp-4'])
 
     def test_reused_upstream_producer_from_other_worktree_reruns_before_consumer_and_stale_artifacts_not_shared(self):
@@ -331,12 +325,14 @@ class SharedPassesTest(unittest.TestCase):
 
             return run_fn
 
+        def run_only(root, *names):
+            code, report, _, _ = self.run_in_worktree(
+                root, '--only', *names, fake_checks=make_checks(root), check_fn=runner_for(root))
+            self.assertEqual(code, 0)
+            return report
+
         # wt1 builds deb and passes apt-repo.
-        c1, _, _, _ = self.run_in_worktree(
-            self.wt1, '--only', 'deb', 'apt-repo',
-            fake_checks=make_checks(self.wt1), check_fn=runner_for(self.wt1),
-        )
-        self.assertEqual(c1, 0)
+        run_only(self.wt1, 'deb', 'apt-repo')
         self.assertEqual(deb_calls, ['wt1'])
         self.assertEqual(apt_calls, ['wt1'])
 
@@ -347,11 +343,7 @@ class SharedPassesTest(unittest.TestCase):
         (self.wt2 / 'packaging/apt/repo.conf').write_text('v2\n', encoding='utf-8')
         deb_calls.clear()
         apt_calls.clear()
-        c2, r2, _, _ = self.run_in_worktree(
-            self.wt2, '--only', 'deb', 'apt-repo',
-            fake_checks=make_checks(self.wt2), check_fn=runner_for(self.wt2),
-        )
-        self.assertEqual(c2, 0)
+        r2 = run_only(self.wt2, 'deb', 'apt-repo')
         self.assertEqual(deb_calls, ['wt2'])
         self.assertEqual(apt_calls, ['wt2'])
         by_name = {rec['name']: rec for rec in r2['checks']}
@@ -364,13 +356,8 @@ class SharedPassesTest(unittest.TestCase):
         # apt-repo's pass MUST NOT be shared into passes.json.
         (self.wt2 / 'packaging/apt/repo.conf').write_text('v3\n', encoding='utf-8')
         (self.wt2 / 'build/deb/pkg.deb').write_bytes(b'tampered-stale')
-        c3, _, _, _ = self.run_in_worktree(
-            self.wt2, '--only', 'apt-repo',
-            fake_checks=make_checks(self.wt2), check_fn=runner_for(self.wt2),
-        )
-        self.assertEqual(c3, 0)
-        passes_file = (self.wt1 / '.git' / 'drivelink-validate' / 'passes.json').resolve()
-        apt_bucket = state.load_shared_passes(passes_file).get('apt-repo', {})
+        run_only(self.wt2, 'apt-repo')
+        apt_bucket = state.load_shared_passes(self.passes_file).get('apt-repo', {})
         with mock.patch.object(config, 'ROOT', self.wt2), mock.patch.object(config, 'CI', False):
             v3_fp = state.fingerprint(make_checks(self.wt2)[1])
         self.assertNotIn(v3_fp, apt_bucket)
@@ -383,11 +370,7 @@ class SharedPassesTest(unittest.TestCase):
 
         # Overwrite wt1's log with a later failing run's output: wt2 must not claim it.
         log_path.write_text('later failing log', encoding='utf-8')
-        c2, rep2, _, run2 = self.run_in_worktree(self.wt2)
-        self.assertEqual(c2, 0)
-        run2.assert_not_called()
-        self.assertEqual(rep2['checks'][0]['status'], 'reused')
-        self.assertIsNone(rep2['checks'][0]['log_path'])
+        self.assertIsNone(self.assert_reused(self.wt2)['log_path'])
 
     def test_record_shared_pass_failure_warns_without_crashing_serial_or_builds(self):
         for mode in ('serial', 'builds'):
@@ -417,7 +400,6 @@ class SharedPassesTest(unittest.TestCase):
             os.close(holder)
 
     def test_passes_lock_protects_concurrent_multiprocess_writes(self):
-        passes_file = (self.wt1 / '.git' / 'drivelink-validate' / 'passes.json').resolve()
         tools_dir = str(TOOLS_DIR)
         worker_code = (
             'import pathlib, sys; '
@@ -428,12 +410,12 @@ class SharedPassesTest(unittest.TestCase):
             "state.record_shared_pass('gen', f'proc-fp-{idx}', {'idx': idx}, path=p)"
         )
         procs = [
-            subprocess.Popen([sys.executable, '-c', worker_code, str(passes_file), str(i)],
+            subprocess.Popen([sys.executable, '-c', worker_code, str(self.passes_file), str(i)],
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             for i in range(6)
         ]
         for proc in procs:
             out, err = proc.communicate(timeout=30)
             self.assertEqual(proc.returncode, 0, (out, err))
-        loaded = state.load_shared_passes(passes_file)
+        loaded = state.load_shared_passes(self.passes_file)
         self.assertEqual(set(loaded['gen']), {f'proc-fp-{i}' for i in range(6)})

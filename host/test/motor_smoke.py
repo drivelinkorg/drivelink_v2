@@ -48,6 +48,7 @@ import time
 from bench import Device, is_vdev, preflight, preserve_layout, sustained, wait_until, wait_watchdog
 from bench.boards import Esp32S3
 from bench.feed import CommandFeed
+from bench.layout import add_modules
 
 PID, MOCK_ACT, MOCK_FB, PWM_DIR, QUAD = 0x20, 112, 113, 0x21, 0x22
 PWM_DIR_UNIT, QUAD_UNIT = 6, 9  # the MCPWM and PCNT unit params (multi_controller/D-87)
@@ -264,6 +265,16 @@ def check_receive_unpinned(cli, info):
                         'something on it uses the FPU', core)
 
 
+def add_mock_motor(cli, layout):
+    """Add `layout`'s mock motor, encoder and controller and wire them. Returns motor, encoder and the
+    controller's TYPE:INSTANCE."""
+    motor, encoder, controller = (i for _, i in add_modules(cli, layout))
+    pid = f'{PID}:{controller}'
+    cli('set', f'{MOCK_FB}:{encoder}:1={(MOCK_ACT << 8) | motor}',
+        f'{pid}:1={(MOCK_ACT << 8) | motor}', f'{pid}:2={(MOCK_FB << 8) | encoder}')
+    return motor, encoder, pid
+
+
 def mock_bounded(s):
     assert abs(s[2]) <= .40001 and abs(s[3]) <= 4.00001, s
 
@@ -304,14 +315,9 @@ def run(cli_path, endpoint, loop_rate=None, report=None, stack_wait=0, stall_ms=
     info, snapshot = preflight(cli, stall_ms=stall_ms)
     loop_rate = loop_rate or (VDEV_LOOP_HZ if is_vdev(info) else 50)
     snapshot.temporary = list(MOCK_MOTOR_LAYOUT)
-    created, trace = [], []
+    trace = []
     with preserve_layout(cli, info, snapshot, message=MOTOR_RESTORED):
-        for type_, label in snapshot.temporary:
-            created.append((type_, cli('add', type_, label, 0)['instance']))
-        motor, encoder, controller = [i for _, i in created]
-        pid = f'{PID}:{controller}'
-        cli('set', f'{MOCK_FB}:{encoder}:1={(MOCK_ACT << 8) | motor}',
-            f'{pid}:1={(MOCK_ACT << 8) | motor}', f'{pid}:2={(MOCK_FB << 8) | encoder}')
+        motor, encoder, pid = add_mock_motor(cli, snapshot.temporary)
         cli.reboot()
         assert cli('get', f'{pid}:1', f'{pid}:2')['typed_values'] == [(MOCK_ACT << 8) | motor, (MOCK_FB << 8) | encoder]
         set_rates(cli, info, loop_rate)
@@ -365,8 +371,7 @@ def setup_real(cli, a, created):
 
     Record the runtime instance IDs for the caller's startup checks.
     """
-    for type_, label in REAL_MOTOR_LAYOUT:
-        created.append((type_, cli('add', type_, label, 0)['instance']))
+    created += add_modules(cli, REAL_MOTOR_LAYOUT)
     motor, encoder, controller = [i for _, i in created]
     pid = f'{PID}:{controller}'
     flag = lambda value: 'true' if value else 'false'

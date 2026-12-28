@@ -142,29 +142,29 @@ class SchedulerHarnessMixin:
     def py_step(self, title, code='pass', *, kind='test'):
         return config.Step(title, [sys.executable, '-c', code], cwd=self.root, kind=kind)
 
-    def run_scheduler(self, fake_checks, args, *, step_hook=None, ci=False, fingerprint_fn=None):
-        stdout = Output()
-
-        def tracked_run_step(name, step, log, verbose, *, line_prefix=None, console_lock=None):
-            if step_hook is not None:
-                step_hook(name, step)
-            return REAL_RUN_STEP(name, step, log, verbose, line_prefix=line_prefix, console_lock=console_lock)
-
-        fp = fingerprint_fn or (lambda check: f'fp-{check.name}')
+    def run_cli(self, fake_checks, args, *, run_step=REAL_RUN_STEP, stdout=None, ci=False, fingerprint_fn=None,
+                out=None, shared_passes=None):
+        """cli.main(args) over `fake_checks`, each step through `run_step`: its exit code and summary.json."""
+        out = out or self.out
         with mock.patch.object(config, 'ROOT', self.root), \
-                mock.patch.object(config, 'OUT', self.out), \
+                mock.patch.object(config, 'OUT', out), \
                 mock.patch.object(config, 'WINDOWS', False), \
                 mock.patch.object(config, 'GROUPS', False), \
                 mock.patch.object(config, 'CI', ci), \
                 mock.patch.object(checks, 'CHECKS', fake_checks), \
                 mock.patch.object(state, 'revision', return_value='ccccccc'), \
                 mock.patch.object(state, 'source_snapshot', return_value=dict(self.source)), \
-                mock.patch.object(state, 'shared_passes_path', return_value=self.shared_passes), \
-                mock.patch.object(state, 'fingerprint', side_effect=fp), \
-                mock.patch.object(runner, 'run_step', side_effect=tracked_run_step), \
-                mock.patch('sys.stdout', stdout):
+                mock.patch.object(state, 'shared_passes_path', return_value=shared_passes or self.shared_passes), \
+                mock.patch.object(state, 'fingerprint',
+                                  side_effect=fingerprint_fn or (lambda check: f'fp-{check.name}')), \
+                mock.patch.object(runner, 'run_step', side_effect=run_step), \
+                mock.patch('sys.stdout', stdout or Output()):
             code = cli.main(list(args))
-        report = json.loads((self.out / 'summary.json').read_text(encoding='utf-8'))
+        return code, json.loads((out / 'summary.json').read_text(encoding='utf-8'))
+
+    def run_scheduler(self, fake_checks, args, *, ci=False, fingerprint_fn=None):
+        stdout = Output()
+        code, report = self.run_cli(fake_checks, args, stdout=stdout, ci=ci, fingerprint_fn=fingerprint_fn)
         summary_txt = (self.out / 'summary.txt').read_text(encoding='utf-8')
         return code, report, stdout.getvalue(), summary_txt
 

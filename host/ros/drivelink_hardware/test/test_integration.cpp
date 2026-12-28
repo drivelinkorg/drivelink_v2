@@ -55,6 +55,7 @@ namespace
 using drivelink_hardware::test::Harness;
 using drivelink_hardware::test::HarnessError;
 using drivelink_hardware::test::ImuSetup;
+using drivelink_hardware::test::waitFor;
 using drivelink_hardware::test::WheelLayout;
 using hardware_interface::return_type;
 using LifecycleState = lifecycle_msgs::msg::State;
@@ -456,6 +457,46 @@ class Integration : public ::testing::Test
         ASSERT_FALSE(r.failed()) << r.failure();
     }
 
+    // upCommanded(), then `keys` claimed and the device armed.
+    void upClaimed(const std::vector<std::string> &keys, unsigned loop_hz = 100)
+    {
+        ASSERT_NO_FATAL_FAILURE(upCommanded({}, loop_hz));
+        ASSERT_TRUE(rm->switchTo(keys, {})) << "the claim was refused; state " << rm->stateLabel();
+        ASSERT_EQ(h->waitArm(true).arm_state, 1);
+    }
+
+    // Every state interface has a finite value.
+    static void expectFinite(Rm &r)
+    {
+        for (const auto &key : r.keys())
+        {
+            const auto v = r.value(key);
+            ASSERT_TRUE(v.has_value()) << key << " has no value";
+            EXPECT_TRUE(std::isfinite(*v)) << key << " = " << *v;
+        }
+    }
+
+    // The loop runs on and the component is still active after `what`.
+    static void expectStillActive(Rm &r, const char *what, unsigned cycles = 20)
+    {
+        EXPECT_TRUE(r.waitCycles(cycles));
+        EXPECT_FALSE(r.failed()) << what << " failed the component: " << r.failure();
+        EXPECT_EQ(r.state(), LifecycleState::PRIMARY_STATE_ACTIVE) << what << ": " << r.stateLabel();
+    }
+
+    // The fault source goes away and ACK_FAULT clears the latch.
+    void clearFault(unsigned sequence)
+    {
+        h->vdevScenario(sequence, "fault-clear");
+        EXPECT_TRUE(waitFor(
+            [&] {
+                h->acknowledgeFault();
+                return (h->armStatus().flags & 1) == 0;
+            },
+            5s, 200ms))
+            << "the fault stayed latched after fault-clear and ACK_FAULT";
+    }
+
     // Configure and activate; fails the test with the state when it does not work.
     void bringUp(Rm &r)
     {
@@ -557,19 +598,9 @@ TEST_F(Integration, ConfigureActivateAndReadFiniteValues)
     bringUp(r);
     EXPECT_EQ(r.keys().size(), 14u);
     r.claimAll();
-    for (const auto &key : r.keys())
-    {
-        const auto v = r.value(key);
-        ASSERT_TRUE(v.has_value()) << key << " has no value after activate";
-        EXPECT_TRUE(std::isfinite(*v)) << key << " = " << *v << " after activate";
-    }
+    ASSERT_NO_FATAL_FAILURE(expectFinite(r)) << "after activate";
     for (int i = 0; i < 60; ++i) { ASSERT_TRUE(r.cycle()) << "read failed in cycle " << i; }
-    for (const auto &key : r.keys())
-    {
-        const auto v = r.value(key);
-        ASSERT_TRUE(v.has_value()) << key << " has no value";
-        EXPECT_TRUE(std::isfinite(*v)) << key << " = " << *v;
-    }
+    ASSERT_NO_FATAL_FAILURE(expectFinite(r));
     double norm2 = 0;
     for (const char *axis : {"x", "y", "z", "w"})
     {
@@ -728,9 +759,7 @@ TEST_F(Integration, ActivationRefusedWhileAnotherClientHoldsTheLease)
     EXPECT_NE(r.activate(), return_type::OK) << "activation succeeded although the GUI holds the lease";
     EXPECT_EQ(r.state(), LifecycleState::PRIMARY_STATE_INACTIVE) << r.stateLabel();
     const auto list = clients();
-    bool gui_holds = false;
-    for (const auto &c : list) { gui_holds = gui_holds || (c.holder && c.kind == kKindGui); }
-    EXPECT_TRUE(gui_holds) << "the GUI lost its lease:" << describe(list);
+    EXPECT_TRUE(holds(list, kKindGui)) << "the GUI lost its lease:" << describe(list);
 }
 
 TEST_F(Integration, PreemptTakesTheLeaseFromAnotherClient)
@@ -769,9 +798,7 @@ TEST_F(Integration, PreemptTakesTheLeaseFromAnotherClient)
     EXPECT_TRUE(granted) << "the GUI saw no Lease event granting the lease to a ROS client; Lease events seen:"
                          << seen.str();
     const auto list = clients();
-    bool ros_holds = false;
-    for (const auto &c : list) { ros_holds = ros_holds || (c.holder && c.kind == kKindRos); }
-    EXPECT_TRUE(ros_holds) << "the plugin does not hold the lease:" << describe(list);
+    EXPECT_TRUE(holds(list, kKindRos)) << "the plugin does not hold the lease:" << describe(list);
 }
 
 TEST_F(Integration, LeaseLossFailsTheComponent)
@@ -867,12 +894,7 @@ TEST_F(Integration, DeactivateReleasesTheLeaseAndReactivates)
     ASSERT_EQ(r.state(), LifecycleState::PRIMARY_STATE_ACTIVE);
     r.claimAll();
     for (int i = 0; i < 30; ++i) { ASSERT_TRUE(r.cycle()) << "read failed after reactivation, cycle " << i; }
-    for (const auto &key : r.keys())
-    {
-        const auto v = r.value(key);
-        ASSERT_TRUE(v.has_value()) << key << " has no value";
-        EXPECT_TRUE(std::isfinite(*v)) << key << " = " << *v;
-    }
+    ASSERT_NO_FATAL_FAILURE(expectFinite(r));
     list = clients();
     EXPECT_TRUE(holds(list, kKindRos)) << "the plugin does not hold the lease after reactivation:" << describe(list);
 }
@@ -888,12 +910,7 @@ TEST_F(Integration, CleanupAndConfigureAgain)
     ASSERT_EQ(r.activate(), return_type::OK) << "activate after the second configure failed; state " << r.stateLabel();
     r.claimAll();
     for (int i = 0; i < 30; ++i) { ASSERT_TRUE(r.cycle()) << "read failed, cycle " << i; }
-    for (const auto &key : r.keys())
-    {
-        const auto v = r.value(key);
-        ASSERT_TRUE(v.has_value()) << key << " has no value";
-        EXPECT_TRUE(std::isfinite(*v)) << key << " = " << *v;
-    }
+    ASSERT_NO_FATAL_FAILURE(expectFinite(r));
 }
 
 std::string replaceAll(std::string text, const std::string &from, const std::string &to)
@@ -938,17 +955,6 @@ constexpr const char *kLeftVel = "left_wheel/velocity", *kLeftPos = "left_wheel/
                      *kLeftDuty = "left_wheel/duty", *kRightVel = "right_wheel/velocity",
                      *kRightPos = "right_wheel/position";
 
-template <class F> bool waitFor(F predicate, std::chrono::milliseconds limit, std::chrono::milliseconds step = 10ms)
-{
-    const auto deadline = Clock::now() + limit;
-    for (;;)
-    {
-        if (predicate()) { return true; }
-        if (Clock::now() >= deadline) { return false; }
-        std::this_thread::sleep_for(step);
-    }
-}
-
 double state(Rm &r, const std::string &key) { return r.value(key).value_or(NAN); }
 
 // The mean of a state interface over a window of 10 ms samples.
@@ -963,6 +969,19 @@ double meanOver(Rm &r, const std::string &key, std::chrono::milliseconds window)
         std::this_thread::sleep_for(10ms);
     }
     return samples.empty() ? static_cast<double>(NAN) : std::accumulate(samples.begin(), samples.end(), 0.0) / double(samples.size());
+}
+
+// Both claimed wheels follow a velocity command.
+void expectWheelsTrack(Rm &r)
+{
+    const double p0 = state(r, "left_wheel/position");
+    ASSERT_TRUE(r.command(kLeftVel, 3.0));
+    ASSERT_TRUE(r.command(kRightVel, 3.0));
+    ASSERT_TRUE(waitFor([&] { return state(r, "left_wheel/position") > p0 + 1.0; }, 4s))
+        << "the left wheel's position did not increase: " << state(r, "left_wheel/position") << " from " << p0;
+    EXPECT_NEAR(meanOver(r, "left_wheel/velocity", 500ms), 3.0, 0.45) << "left velocity";
+    EXPECT_NEAR(meanOver(r, "right_wheel/velocity", 500ms), 3.0, 0.45) << "right velocity";
+    EXPECT_FALSE(r.failed()) << r.failure();
 }
 
 // The mock arm blocker's action arguments, placed by the descriptor's names.
@@ -1040,14 +1059,7 @@ TEST_F(Integration, HarnessGuiHelpers)
     // A disarming fault: latched, then cleared and acknowledged.
     h->vdevScenario(1, "fault");
     EXPECT_TRUE(waitFor([&] { return (h->armStatus().flags & 1) != 0; }, 3s)) << "no fault_latched flag after a fault";
-    h->vdevScenario(2, "fault-clear");
-    EXPECT_TRUE(waitFor(
-        [&] {
-            h->acknowledgeFault();
-            return (h->armStatus().flags & 1) == 0;
-        },
-        5s, 200ms))
-        << "the fault stayed latched after fault-clear and ACK_FAULT";
+    clearFault(2);
 }
 
 // The loop helper of Rm, with a state-only component (no command path needed).
@@ -1082,35 +1094,21 @@ TEST_F(Integration, ControllerManagerLoopHelper)
 
 TEST_F(Integration, ClaimArmsAndVelocityMovesThePlant)
 {
-    ASSERT_NO_FATAL_FAILURE(upCommanded());
+    ASSERT_NO_FATAL_FAILURE(upClaimed({kLeftVel, kRightVel}));
     Rm &r = *rm;
-    ASSERT_TRUE(r.switchTo({kLeftVel, kRightVel}, {})) << "the claim was refused; state " << r.stateLabel();
-    EXPECT_TRUE(h->waitArm(true).arm_state == 1);
     EXPECT_EQ(h->enumParam("left", "mode"), "velocity");
     EXPECT_EQ(h->enumParam("right", "mode"), "velocity");
-
-    const double p0 = state(r, "left_wheel/position");
-    ASSERT_TRUE(r.command(kLeftVel, 3.0));
-    ASSERT_TRUE(r.command(kRightVel, 3.0));
-    ASSERT_TRUE(waitFor([&] { return state(r, "left_wheel/position") > p0 + 1.0; }, 4s))
-        << "the left wheel's position did not increase: " << state(r, "left_wheel/position") << " from " << p0;
-    EXPECT_NEAR(meanOver(r, "left_wheel/velocity", 500ms), 3.0, 0.45) << "left velocity";
-    EXPECT_NEAR(meanOver(r, "right_wheel/velocity", 500ms), 3.0, 0.45) << "right velocity";
-    EXPECT_FALSE(r.failed()) << r.failure();
+    ASSERT_NO_FATAL_FAILURE(expectWheelsTrack(r));
 
     ASSERT_TRUE(r.release({kLeftVel, kRightVel}));
     EXPECT_NO_THROW(h->waitArm(false));
-    EXPECT_TRUE(r.waitCycles(30));
-    EXPECT_FALSE(r.failed()) << "releasing the claims failed the component: " << r.failure();
-    EXPECT_EQ(r.state(), LifecycleState::PRIMARY_STATE_ACTIVE) << r.stateLabel();
+    expectStillActive(r, "releasing the claims", 30);
 }
 
 TEST_F(Integration, ModeChangeWhileArmed)
 {
-    ASSERT_NO_FATAL_FAILURE(upCommanded());
+    ASSERT_NO_FATAL_FAILURE(upClaimed({kLeftVel, kRightVel}));
     Rm &r = *rm;
-    ASSERT_TRUE(r.switchTo({kLeftVel, kRightVel}, {}));
-    ASSERT_TRUE(h->waitArm(true).arm_state == 1);
     ASSERT_TRUE(r.command(kRightVel, 2.0));
     ASSERT_TRUE(r.command(kLeftVel, 1.0));
     ASSERT_TRUE(waitFor([&] { return state(r, "right_wheel/velocity") > 1.0; }, 3s));
@@ -1133,10 +1131,8 @@ TEST_F(Integration, ModeChangeWhileArmed)
 
 TEST_F(Integration, DutyClaimSetsOpenLoop)
 {
-    ASSERT_NO_FATAL_FAILURE(upCommanded());
+    ASSERT_NO_FATAL_FAILURE(upClaimed({kLeftDuty}));
     Rm &r = *rm;
-    ASSERT_TRUE(r.switchTo({kLeftDuty}, {}));
-    ASSERT_TRUE(h->waitArm(true).arm_state == 1);
     EXPECT_EQ(h->enumParam("left", "mode"), "open_loop");
     ASSERT_TRUE(r.command(kLeftDuty, 0.3));
     ASSERT_TRUE(waitFor([&] { return state(r, "left_wheel/velocity") > 1.0; }, 3s)) << "the wheel did not turn";
@@ -1150,19 +1146,9 @@ TEST_F(Integration, DutyClaimSetsOpenLoop)
 // The same joint mapping on raw-I/O and closed-loop aux controllers.
 TEST_P(IntegrationAux, ClaimArmsAndVelocityMovesTheAuxPlant)
 {
-    ASSERT_NO_FATAL_FAILURE(upCommanded());
+    ASSERT_NO_FATAL_FAILURE(upClaimed({kLeftVel, kRightVel}));
     Rm &r = *rm;
-    ASSERT_TRUE(r.switchTo({kLeftVel, kRightVel}, {})) << "the claim was refused; state " << r.stateLabel();
-    EXPECT_TRUE(h->waitArm(true).arm_state == 1);
-
-    const double p0 = state(r, "left_wheel/position");
-    ASSERT_TRUE(r.command(kLeftVel, 3.0));
-    ASSERT_TRUE(r.command(kRightVel, 3.0));
-    ASSERT_TRUE(waitFor([&] { return state(r, "left_wheel/position") > p0 + 1.0; }, 4s))
-        << "the left wheel's position did not increase: " << state(r, "left_wheel/position") << " from " << p0;
-    EXPECT_NEAR(meanOver(r, "left_wheel/velocity", 500ms), 3.0, 0.45) << "left velocity";
-    EXPECT_NEAR(meanOver(r, "right_wheel/velocity", 500ms), 3.0, 0.45) << "right velocity";
-    EXPECT_FALSE(r.failed()) << r.failure();
+    ASSERT_NO_FATAL_FAILURE(expectWheelsTrack(r));
 
     const bool closed_loop = wheels() == WheelLayout::ClosedLoopAux;
     if (closed_loop) { EXPECT_FALSE(h->auxOutputsOff(1)) << "neither simulated motor is producing output"; }
@@ -1205,17 +1191,13 @@ TEST_F(Integration, TwoInterfacesOnOneJointRefused)
     EXPECT_FALSE(r.prepare({kLeftPos, kLeftVel}, {})) << "two interfaces of one joint were accepted";
     const auto status = h->waitArm(false);
     EXPECT_NE(status.arm_state, 1) << "the refused switch armed the device";
-    EXPECT_TRUE(r.waitCycles(20));
-    EXPECT_FALSE(r.failed()) << r.failure();
-    EXPECT_EQ(r.state(), LifecycleState::PRIMARY_STATE_ACTIVE) << r.stateLabel();
+    expectStillActive(r, "a refused switch");
 }
 
 TEST_F(Integration, GuiTakeFailsTheComponent)
 {
-    ASSERT_NO_FATAL_FAILURE(upCommanded());
+    ASSERT_NO_FATAL_FAILURE(upClaimed({kLeftVel}));
     Rm &r = *rm;
-    ASSERT_TRUE(r.switchTo({kLeftVel}, {}));
-    ASSERT_TRUE(h->waitArm(true).arm_state == 1);
     ASSERT_TRUE(r.command(kLeftVel, 1.0));
     drivelink::agentLeaseTake(h->gui());
     const auto start = Clock::now();
@@ -1227,10 +1209,8 @@ TEST_F(Integration, GuiTakeFailsTheComponent)
 
 TEST_F(Integration, DisarmingFaultFailsTheComponent)
 {
-    ASSERT_NO_FATAL_FAILURE(upCommanded());
+    ASSERT_NO_FATAL_FAILURE(upClaimed({kLeftVel}));
     Rm &r = *rm;
-    ASSERT_TRUE(r.switchTo({kLeftVel}, {}));
-    ASSERT_TRUE(h->waitArm(true).arm_state == 1);
     ASSERT_TRUE(r.command(kLeftVel, 1.0));
     h->vdevScenario(1, "fault");
     const auto start = Clock::now();
@@ -1239,22 +1219,13 @@ TEST_F(Integration, DisarmingFaultFailsTheComponent)
     EXPECT_EQ(r.state(), LifecycleState::PRIMARY_STATE_UNCONFIGURED) << r.stateLabel();
     EXPECT_NE(h->waitArm(false).arm_state, 1);
     // Cleanup: the fault goes away and is acknowledged.
-    h->vdevScenario(2, "fault-clear");
-    EXPECT_TRUE(waitFor(
-        [&] {
-            h->acknowledgeFault();
-            return (h->armStatus().flags & 1) == 0;
-        },
-        5s, 200ms))
-        << "the fault stayed latched";
+    clearFault(2);
 }
 
 TEST_F(Integration, WatchdogTripFailsTheComponent)
 {
-    ASSERT_NO_FATAL_FAILURE(upCommanded());
+    ASSERT_NO_FATAL_FAILURE(upClaimed({kLeftVel}));
     Rm &r = *rm;
-    ASSERT_TRUE(r.switchTo({kLeftVel}, {}));
-    ASSERT_TRUE(h->waitArm(true).arm_state == 1);
     ASSERT_TRUE(r.command(kLeftVel, 1.0));
     // write() stops (read() continues): there are no keepalives, so the 200 ms device watchdog disarms.
     r.pauseWrite(true);
@@ -1280,9 +1251,7 @@ TEST_F(Integration, RefusedArmFailsTheSwitch)
     Rm &r = *rm;
     EXPECT_FALSE(r.prepare({kLeftVel}, {})) << "the switch was accepted although the device refuses to arm";
     EXPECT_NE(h->waitArm(false).arm_state, 1);
-    EXPECT_TRUE(r.waitCycles(20));
-    EXPECT_FALSE(r.failed()) << "a refused switch failed the component: " << r.failure();
-    EXPECT_EQ(r.state(), LifecycleState::PRIMARY_STATE_ACTIVE) << r.stateLabel();
+    expectStillActive(r, "a refused switch");
     ASSERT_EQ(r.deactivate(), return_type::OK) << r.stateLabel();
     h->action("left_act", "diagnostic", blockerArgs(h->gui(), false, false));
 }
@@ -1307,10 +1276,8 @@ TEST_F(Integration, LostArmReplyDisarms)
 
 TEST_F(Integration, DeactivateWhileClaimedDisarmsAndReleases)
 {
-    ASSERT_NO_FATAL_FAILURE(upCommanded());
+    ASSERT_NO_FATAL_FAILURE(upClaimed({kLeftVel, kRightVel}));
     Rm &r = *rm;
-    ASSERT_TRUE(r.switchTo({kLeftVel, kRightVel}, {}));
-    ASSERT_TRUE(h->waitArm(true).arm_state == 1);
     ASSERT_TRUE(r.command(kLeftVel, 1.0));
     ASSERT_EQ(r.deactivate(), return_type::OK) << r.stateLabel();
     EXPECT_EQ(r.state(), LifecycleState::PRIMARY_STATE_INACTIVE);
@@ -1343,9 +1310,7 @@ TEST_F(Integration, ClaimFromTheRtThreadIsRefused)
     ASSERT_TRUE(r.onLoop([&r, accepted] { accepted->store(r.prepare({kLeftVel}, {})); })) << "the task did not run";
     EXPECT_FALSE(accepted->load()) << "a claim from the real-time thread was accepted";
     EXPECT_NE(h->waitArm(false).arm_state, 1);
-    EXPECT_TRUE(r.waitCycles(20));
-    EXPECT_FALSE(r.failed()) << r.failure();
-    EXPECT_EQ(r.state(), LifecycleState::PRIMARY_STATE_ACTIVE) << r.stateLabel();
+    expectStillActive(r, "a refused switch");
 }
 
 // ---------------------------------------------------------------------------
@@ -1361,10 +1326,8 @@ void driveFor(Rm &r, const char *key, double rad_s, std::chrono::milliseconds du
 
 TEST_F(Integration, NoJumpAfterVelocityToPositionSwitch)
 {
-    ASSERT_NO_FATAL_FAILURE(upCommanded({}, 500));
+    ASSERT_NO_FATAL_FAILURE(upClaimed({kLeftVel}, 500));
     Rm &r = *rm;
-    ASSERT_TRUE(r.switchTo({kLeftVel}, {}));
-    ASSERT_TRUE(h->waitArm(true).arm_state == 1);
     const double armed_at = state(r, "left_wheel/position");
     ASSERT_NO_FATAL_FAILURE(driveFor(r, kLeftVel, 3.0, 1500ms));
     ASSERT_GT(state(r, "left_wheel/position"), armed_at + 2.0) << "the wheel did not move away from its ARM-time position";
@@ -1399,10 +1362,8 @@ TEST_F(Integration, NoJumpAfterVelocityToPositionSwitch)
 
 TEST_F(Integration, ReclaimDoesNotResendTheOldCommand)
 {
-    ASSERT_NO_FATAL_FAILURE(upCommanded());
+    ASSERT_NO_FATAL_FAILURE(upClaimed({kLeftVel}));
     Rm &r = *rm;
-    ASSERT_TRUE(r.switchTo({kLeftVel}, {}));
-    ASSERT_TRUE(h->waitArm(true).arm_state == 1);
     ASSERT_NO_FATAL_FAILURE(driveFor(r, kLeftVel, 3.0, 1000ms));
     ASSERT_TRUE(r.release({kLeftVel}));
     ASSERT_NO_THROW(h->waitArm(false));
@@ -1415,10 +1376,8 @@ TEST_F(Integration, ReclaimDoesNotResendTheOldCommand)
 
 TEST_F(Integration, UnclaimedPositionModeJointHoldsAtArm)
 {
-    ASSERT_NO_FATAL_FAILURE(upCommanded());
+    ASSERT_NO_FATAL_FAILURE(upClaimed({kRightVel}));
     Rm &r = *rm;
-    ASSERT_TRUE(r.switchTo({kRightVel}, {}));
-    ASSERT_TRUE(h->waitArm(true).arm_state == 1);
     ASSERT_NO_FATAL_FAILURE(driveFor(r, kRightVel, 3.0, 1000ms));
     ASSERT_TRUE(r.release({kRightVel}));
     ASSERT_NO_THROW(h->waitArm(false));
@@ -1444,10 +1403,8 @@ TEST_F(Integration, UnclaimedPositionModeJointHoldsAtArm)
 
 TEST_F(Integration, GuiDisarmFailsTheComponent)
 {
-    ASSERT_NO_FATAL_FAILURE(upCommanded());
+    ASSERT_NO_FATAL_FAILURE(upClaimed({kLeftVel}));
     Rm &r = *rm;
-    ASSERT_TRUE(r.switchTo({kLeftVel}, {}));
-    ASSERT_TRUE(h->waitArm(true).arm_state == 1);
     ASSERT_TRUE(r.command(kLeftVel, 1.0));
     h->disarm(); // the GUI client's DISARM; the lease does not change
     ASSERT_TRUE(r.waitFailed(5s)) << "no ERROR after another client's DISARM";
@@ -1460,10 +1417,8 @@ TEST_F(Integration, GuiDisarmFailsTheComponent)
 
 TEST_F(Integration, ReclaimRightAfterLastRelease)
 {
-    ASSERT_NO_FATAL_FAILURE(upCommanded());
+    ASSERT_NO_FATAL_FAILURE(upClaimed({kLeftVel}));
     Rm &r = *rm;
-    ASSERT_TRUE(r.switchTo({kLeftVel}, {}));
-    ASSERT_TRUE(h->waitArm(true).arm_state == 1);
     // The release owes a DISARM; the claim follows at once, without a wait.
     ASSERT_TRUE(r.release({kLeftVel}));
     ASSERT_TRUE(r.switchTo({kLeftVel}, {})) << "the immediate re-claim was refused";
@@ -1476,10 +1431,8 @@ TEST_F(Integration, ReclaimRightAfterLastRelease)
 
 TEST_F(Integration, UnpreparedClaimFailsTheComponent)
 {
-    ASSERT_NO_FATAL_FAILURE(upCommanded());
+    ASSERT_NO_FATAL_FAILURE(upClaimed({kLeftVel}));
     Rm &r = *rm;
-    ASSERT_TRUE(r.switchTo({kLeftVel}, {}));
-    ASSERT_TRUE(h->waitArm(true).arm_state == 1);
     EXPECT_FALSE(r.perform({kRightVel}, {})) << "a perform that claims what nobody prepared was accepted";
     EXPECT_TRUE(r.waitFailed(3s)) << "the component did not fail after the unprepared claim";
     EXPECT_EQ(r.state(), LifecycleState::PRIMARY_STATE_UNCONFIGURED) << r.stateLabel();

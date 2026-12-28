@@ -3,6 +3,7 @@
 #include "core_os/native_kv.hpp"
 #include "diag_protocol.hpp"
 #include "doctest.h"
+#include "peer.hpp"
 #include "test_options.hpp"
 #include "drivelink/client.hpp"
 #include "drivelink/config.hpp"
@@ -21,66 +22,37 @@
 using namespace drivelink;
 namespace
 {
-using Socket = asio::ip::tcp::socket;
-Bytes readFrame(Socket &socket)
+using drivelink_test::answer;
+using drivelink_test::readFrame;
+using drivelink_test::sendFrame;
+using drivelink_test::Socket;
+using FakeDevice = drivelink_test::Peer;
+
+// Waits until the SDK closes its end, having sent nothing more.
+void expectClosed(Socket &socket)
 {
-    std::array<uint8_t, 7> header{};
-    asio::read(socket, asio::buffer(header));
-    const auto n = static_cast<size_t>(header[4]) + (static_cast<size_t>(header[5]) << 8);
-    if (n > 1024)
-    {
-        throw std::runtime_error("bad test request");
-    }
-    Bytes body(n + 2);
-    asio::read(socket, asio::buffer(body));
-    body.resize(n);
-    return body;
+    std::array<uint8_t, 1> byte{};
+    asio::error_code error;
+    CHECK(socket.read_some(asio::buffer(byte), error) == 0);
 }
-void sendFrame(Socket &socket, uint8_t type, const Bytes &payload)
+void expectError(const Error &error, ErrorKind kind, uint8_t family, uint8_t op, bool mutation)
 {
-    Bytes bytes(protocol::frameSize(payload.size()));
-    protocol::encodeFrame(bytes.data(), bytes.size(), type, payload.data(), payload.size());
-    asio::write(socket, asio::buffer(bytes));
+    CHECK(error.kind == kind);
+    CHECK(error.has_request_context);
+    CHECK(error.family == family);
+    CHECK(error.op == op);
+    CHECK(error.outcome_unknown == mutation);
 }
-void answer(Socket &socket, const Bytes &request, const Bytes &body = {})
+// The one value the durable-write tests store, read by a second store on the same files.
+uint8_t storedValue(const std::filesystem::path &dir)
 {
-    Bytes data{protocol::core_wire::kVersion, request[1], request[2], request[3], 0, 0};
-    data.insert(data.end(), body.begin(), body.end());
-    sendFrame(socket, 0x41, data);
+    core_os::KvStore store;
+    REQUIRE(core_os::native::openFileStore(store, dir) == 0);
+    uint8_t value = 0;
+    size_t size = 1;
+    REQUIRE(store.get("test", "p_a", &value, size) == 0);
+    return value;
 }
-struct FakeDevice
-{
-    asio::io_context io;
-    asio::ip::tcp::acceptor acceptor{io, {asio::ip::address_v4::loopback(), 0}};
-    std::exception_ptr error;
-    std::thread worker;
-    explicit FakeDevice(std::function<void(Socket &)> run)
-    {
-        worker = std::thread(
-            [this, run]
-            {
-                try
-                {
-                    Socket socket(io);
-                    acceptor.accept(socket);
-                    socket.set_option(asio::ip::tcp::no_delay(true));
-                    run(socket);
-                }
-                catch (...)
-                {
-                    error = std::current_exception();
-                }
-            });
-    }
-    std::string endpoint() const
-    {
-        return "tcp://127.0.0.1:" + std::to_string(acceptor.local_endpoint().port());
-    }
-    ~FakeDevice()
-    {
-        worker.join();
-    }
-};
 } // namespace
 
 using namespace drivelink;
@@ -108,9 +80,7 @@ TEST_CASE("fresh status ignores a queued frame and leaves the event queue intact
         status.front() = protocol::core_wire::kVersion;
         sendFrame(socket, 0x80, status);
         answer(socket, request);
-        std::array<uint8_t, 1> byte{};
-        asio::error_code error;
-        CHECK(socket.read_some(asio::buffer(byte), error) == 0);
+        expectClosed(socket);
     });
     Session session(device.endpoint(), testOptions());
     Client client(session);
@@ -141,9 +111,7 @@ TEST_CASE("status wait at the device rate allows a late fresh frame")
             status.front() = protocol::core_wire::kVersion;
             sendFrame(socket, 0x80, status);
         }
-        std::array<uint8_t, 1> byte{};
-        asio::error_code error;
-        CHECK(socket.read_some(asio::buffer(byte), error) == 0);
+        expectClosed(socket);
     });
     Session session(device.endpoint(), testOptions());
     Client client(session);
@@ -199,9 +167,7 @@ TEST_CASE("config apply splits SET at the payload cap and stops on an uncertain 
                 sendFrame(socket, protocol::defs::msg::kDiagEvent, boot);
             }
         }
-        std::array<uint8_t, 1> byte{};
-        asio::error_code error;
-        CHECK(socket.read_some(asio::buffer(byte), error) == 0); // No retry, SAVE or rollback.
+        expectClosed(socket); // No retry, SAVE or rollback.
     });
     auto options = testOptions();
     options.timeout = std::chrono::milliseconds(80);
@@ -300,8 +266,7 @@ TEST_CASE("submitted mutation failures report uncertainty while reads and prefli
         Session session(device.endpoint(),options);
         try { session.request(request.family,request.op);FAIL("missing timeout"); }
         catch(const Error &e) {
-            CHECK(e.kind==ErrorKind::Timeout);CHECK(e.has_request_context);CHECK(e.family==request.family);
-            CHECK(e.op==request.op);CHECK(e.outcome_unknown==request.mutation);
+            expectError(e,ErrorKind::Timeout,request.family,request.op,request.mutation);
         }
     }
     SUBCASE("oversized request is local") {
@@ -364,8 +329,7 @@ TEST_CASE("malformed successful service replies keep request context and mutatio
             }
             FAIL("accepted malformed service result");
         } catch(const Error &e) {
-            CHECK(e.kind==ErrorKind::Protocol);CHECK(e.has_request_context);
-            CHECK(e.family==test.family);CHECK(e.op==test.op);CHECK(e.outcome_unknown==test.mutation);
+            expectError(e,ErrorKind::Protocol,test.family,test.op,test.mutation);
         }
     }
 }
@@ -485,12 +449,7 @@ TEST_CASE("blobs written without flushing still replace and reopen")
         CHECK(a.set("test", "p_a", &value, 1) == 0);
     }
     core_os::native::setDurableWrites(true);
-    core_os::KvStore b;
-    REQUIRE(core_os::native::openFileStore(b, dir) == 0);
-    uint8_t result = 0;
-    size_t size = 1;
-    REQUIRE(b.get("test", "p_a", &result, size) == 0);
-    CHECK(result == 2);
+    CHECK(storedValue(dir) == 2);
     CHECK_FALSE(std::filesystem::exists(dir / "test.p_a.blob.tmp"));
     std::filesystem::remove_all(dir);
 }
@@ -507,12 +466,7 @@ TEST_CASE("durable blobs survive reopening and an interrupted write")
     core_os::native::failNextWrite(a, -1);
     uint8_t changed = 99;
     CHECK(a.set("test", "p_a", &changed, 1) != 0);
-    core_os::KvStore b;
-    REQUIRE(core_os::native::openFileStore(b, dir) == 0);
-    uint8_t result = 0;
-    size_t size = 1;
-    REQUIRE(b.get("test", "p_a", &result, size) == 0);
-    CHECK(result == 42);
+    CHECK(storedValue(dir) == 42);
     core_os::native::clearFaults(a);
     core_os::native::tearNextWrite(a);
     const std::array<uint8_t, 4> full{1, 2, 3, 4};
@@ -520,12 +474,13 @@ TEST_CASE("durable blobs survive reopening and an interrupted write")
     core_os::KvStore torn;
     REQUIRE(core_os::native::openFileStore(torn, dir) == 0);
     std::array<uint8_t, 4> shortened{};
-    size = shortened.size();
+    size_t size = shortened.size();
     REQUIRE(torn.get("test", "p_b", shortened.data(), size) == 0);
     CHECK(size == 2);
     CHECK(shortened[0] == 1);
     CHECK(shortened[1] == 2);
-    CHECK(b.set("../bad", "x", &result, 1) != 0);
+    uint8_t result = 0;
+    CHECK(torn.set("../bad", "x", &result, 1) != 0);
     CHECK(torn.eraseNamespace("test") == 0);
     core_os::KvStore c;
     REQUIRE(core_os::native::openFileStore(c, dir) == 0);

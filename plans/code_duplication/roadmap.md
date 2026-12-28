@@ -103,7 +103,7 @@ These apply to X2 to X9b, on top of design §11 and the workflow's Extra
 rules:
 - **Done means no `existing` left** (D-32): every baseline group the phase
   owns is removed, made smaller, or given a real category (design §6) and
-  its reason. The gate's summary shows the `existing` count falling.
+  its reason.
 - **Reported groups** (D-34): every near-miss or semantic group the phase
   owns that scores 5 or more in the latest deep report is reduced, or the
   PR says why not.
@@ -386,6 +386,8 @@ it cleans up are what checks X5's reductions, and both phases change
 
 ## X9b — Host and tool tests; the gate refuses `existing`
 
+**Plan:** [phase-x9b.md](phase-x9b.md).
+
 **Area:** `host/test/`, `tools/tests/`, the other test folders no earlier
 phase owns. 212 `existing` groups on `74691afc`: 170 of its own and the 42
 test-only groups X7 left out of its count (D-53), in
@@ -399,11 +401,12 @@ stays here.
 - once no `existing` entry is left, `tools/dup.py` refuses `existing`:
   the gate fails on any such entry (D-32).
 
-**Part 1 (cloud):** everything.
+**Part 1:** everything but the bench. The one-time Windows run of the changed `dup`
+check is part of it when the session runs on the PC.
 
-**Part 2 (PC):** the one-time Windows run of the changed `dup` check.
+**Part 2 (bench):** the `fixture` suites of the ESP32-S3 and the H723 (D-66).
 
 **Depends on:** every other reduction phase. It doesn't wait for HIL D and E
 (D-50).
 
-**Gate:** the affected checks; the Windows run in Part 2.
+**Gate:** the affected checks; the bench runs in Part 2.

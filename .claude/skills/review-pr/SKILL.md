@@ -54,13 +54,13 @@ a finding you can't show.
   No local suite is required, so a missing one is no finding.
 - **Duplication.** Read the `tools/dup/baseline.yaml` part of the diff
   (`git diff <base>...<head> -- tools/dup/baseline.yaml`). Report every
-  copy the PR adds to the baseline and every entry whose category changes
-  from `existing`: these are copies the PR keeps on purpose. Check each new or changed entry's
+  copy the PR adds to the baseline and every entry whose category changes:
+  these are copies the PR keeps on purpose. Check each new or changed entry's
   category against the table in
   [Duplication gate](../../../docs/development.md#duplication-gate-toolsduppy)
   and its fields: `reason` for every category, `measurement` for
   `per-mcu-hot-path`, the document section for `hardware-sequence`,
-  `issue` and `expires` for `temporary`, and no `existing` on a new entry.
+  `issue` and `expires` for `temporary`.
   A reason that only restates the category is a should-fix. A copy that
   could be shared at little cost is a should-fix even with a valid
   category. Entries that only `update` refreshed (files, keys, tokens)

@@ -64,7 +64,9 @@ runs them as the gate does.
   Windows, a raised priority.
 - **Helpers.** `ota_fixture.py` builds the non-executable OTA and aux images for vdev;
   never flash them. `ota_cli_failure.py` and `testgen_cli_failure.py` put a
-  frame proxy in front of vdev to lose replies.
+  frame proxy in front of vdev to lose replies (`frame_proxy.py` reads the
+  frames). C++ tests share the scripted TCP peer (`peer.hpp`) and the model
+  type builders (`model_types.hpp`).
 - **Generated.** `tools/handbook/catalog.py` writes
   `handbook_module_types.json`, the module types `integration.py` expects vdev
   to register.
@@ -111,7 +113,8 @@ on a bench board.
 
 These run the installed `drivelink_hardware` plugin in `ros2_control_node`
 behind `drivelink-agent`. Each script's docstring has its setup and pass
-criteria.
+criteria; `ros_checks.py` holds what they share. CI runs only the bringup
+check. After a change to these files, run each with `--mock`.
 
 | Script | Does |
 |---|---|

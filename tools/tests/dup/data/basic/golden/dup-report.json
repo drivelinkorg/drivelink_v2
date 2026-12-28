@@ -12,7 +12,6 @@
  "gate": {
   "groups": 4,
   "baseline": 4,
-  "existing": 3,
   "new": 1,
   "grown": 1,
   "changed": 1,
@@ -101,7 +100,7 @@
    ],
    "cross_component": true,
    "state": "grown",
-   "category": "existing",
+   "category": "coincidental",
    "keys": [
     {
      "key": "2222bbbb2222bbbb",
@@ -117,7 +116,8 @@
       2
      ]
     }
-   ]
+   ],
+   "reason": "two modules"
   },
   {
    "kind": "semantic",
@@ -222,7 +222,7 @@
    ],
    "cross_component": false,
    "state": "changed",
-   "category": "existing",
+   "category": "coincidental",
    "keys": [
     {
      "key": "5555",
@@ -231,7 +231,8 @@
       1
      ]
     }
-   ]
+   ],
+   "reason": "two modules"
   },
   {
    "kind": "exact",
@@ -293,7 +294,7 @@
    ],
    "whole_entry": true,
    "kind": "renamed",
-   "category": "existing"
+   "category": "coincidental"
   }
  ],
  "orphans": []

@@ -1013,8 +1013,7 @@ also keeps an entry that was already out of date on that commit from failing an
 unrelated PR.
 
 **How the baseline changes.** Only `tools/dup.py` writes it: `update` after a
-known copy is edited, renamed or removed, `accept` for a copy that stays. `update --init` ran
-once and recorded the copies the repo had when the gate started as `existing`.
+known copy is edited, renamed or removed, `accept` for a copy that stays.
 In a review, a baseline diff that adds an entry is a copy the PR keeps on
 purpose, so its category and reason are part of the review. Edit by hand only a
 group's category and its fields.
@@ -1032,8 +1031,8 @@ category, when it is one of these:
 | `disproportionate-cost` | Sharing would add complexity out of proportion to the copy, or a resource overhead that is verified, or expected and substantial | `reason` |
 | `temporary` | Allowed only until an expiry condition | `reason`, `issue` (the tracking issue URL) and `expires` (a date, `YYYY-MM-DD`, or an event such as "when phase X merges") |
 
-`existing` marks the copies recorded by `update --init` that nobody has reviewed
-yet; `accept` never sets it. The nightly and deep runs list `temporary` entries
+Every entry has one of these categories; the gate fails on any other. The nightly
+and deep runs list `temporary` entries
 whose date has passed; the gate never fails on a date, so a deadline never blocks
 an unrelated PR.
 

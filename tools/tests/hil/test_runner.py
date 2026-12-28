@@ -1,6 +1,6 @@
 """Hardware-free tests for A3 selection, flash safety, retry and evidence."""
 from argparse import Namespace
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 import hashlib
 import io
 import json
@@ -15,9 +15,10 @@ import unittest
 from unittest.mock import Mock, patch
 import zlib
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+sys.path[:0] = [str(Path(__file__).resolve().parents[2]), str(Path(__file__).resolve().parents[1])]
 import hil
 import bench_fw
+import h723_image
 import h723_ota
 import wsl_serial
 from bench import Snapshot, boards, load_inventory, write_json
@@ -46,6 +47,32 @@ class HilTest(unittest.TestCase):
         self.args = Namespace(suite='bare', inventory=self.inventory.path, only=None,
                               lock_path=self.run / 'bench.lock', ota_baseline=None,
                               ota_candidate=None, stack_baseline=hil.HIL / 'stack_baseline.json')
+
+    @contextmanager
+    def fake_bench(self, fixture_port, ota, *, build, image, pytest):
+        """A main board on COM99 that reports `ota`, with fake builds and pytest runs: yields the files
+        copied (`copies`) and the restore's mock (`restore`)."""
+        copies = []
+
+        def copy(src, dst):
+            copies.append((Path(src), Path(dst).name))
+            Path(dst).write_bytes(b'stub')
+
+        with patch.object(hil, 'available_ports', return_value={'main': 'COM99', 'fixture': fixture_port}), \
+                patch.object(hil, 'cli_defaults', return_value=(self.run / 'cli.exe', {})), \
+                patch.object(boards, 'Device'), \
+                patch.object(hil, 'checked_board', side_effect=lambda *a: ({'device_id': '02444c010203', 'loops': []},
+                                                                           [], dict(ota))), \
+                patch.object(hil, 'snapshot_board', return_value=Snapshot('02444c010203', [], [], [])), \
+                patch.object(hil, 'verify_snapshot'), \
+                patch.object(hil, 'stack_reference'), \
+                patch.object(hil.bench_fw, 'build_app', side_effect=build), \
+                patch.object(hil.bench_fw, 'app_image', side_effect=image), \
+                patch.object(hil.shutil, 'copyfile', side_effect=copy), \
+                patch.object(hil, 'file_sha', return_value='0' * 64), \
+                patch.object(hil, 'invoke', side_effect=pytest), \
+                patch.object(hil, 'restore_board') as restore:
+            yield Namespace(copies=copies, restore=restore)
 
     def test_collected_cases_match_real_suite_and_only_expression(self):
         cases = hil.collect(self.run, 'test_uart_comm')
@@ -179,6 +206,9 @@ class HilTest(unittest.TestCase):
                 self.assertEqual(hil.select_affected('origin/main', files=[path], kind='h723')['suite'],
                                  'nightly-recovery')
                 self.assertEqual(hil.select_affected('origin/main', files=[path])['suite'], 'fixture')
+        shared_checks = 'host/test/hil/_fixture_checks.py'
+        self.assertEqual(hil.select_affected('origin/main', files=[shared_checks], kind='h723')['suite'], 'nightly')
+        self.assertEqual(hil.select_affected('origin/main', files=[shared_checks])['suite'], 'fixture')
         self.assertEqual(hil.select_affected('origin/main', files=[tim_change, recovery_change],
                                              kind='h723')['suite'], 'nightly-recovery')
         self.assertEqual(hil.select_affected('origin/main', files=['fixture/src/capture_hw.cpp',
@@ -337,12 +367,6 @@ class HilTest(unittest.TestCase):
         def fake_build(mode, logfile, image=None):
             return hil.bench_fw.AppImage(self.run / f'{mode}.bin', 'a' * 64, 'v', 'drivelink_v2')
 
-        copies = []
-
-        def fake_copy(src, dst):
-            copies.append((Path(src), Path(dst).name))
-            Path(dst).write_bytes(b'stub')
-
         def fake_pytest(argv, logfile, **kwargs):
             if '--collect-only' in argv:
                 col_path = Path(argv[argv.index('--hil-collect') + 1])
@@ -368,24 +392,13 @@ class HilTest(unittest.TestCase):
             return 0
 
         with patch.dict(os.environ, {hil.FIXTURE_LOCK_ENV: str(fix_lock)}), \
-                patch.object(hil, 'available_ports', return_value={'main': 'COM99', 'fixture': 'COM88'}), \
-                patch.object(hil, 'cli_defaults', return_value=(self.run / 'cli.exe', {})), \
-                patch.object(boards, 'Device'), \
-                patch.object(hil, 'checked_board', return_value=({'device_id': '02444c010203', 'loops': []}, [], {'elf_sha256': 'a' * 64, 'running_slot': 0})), \
-                patch.object(hil, 'snapshot_board', return_value=Snapshot('02444c010203', [], [], [])), \
-                patch.object(hil, 'verify_snapshot'), \
-                patch.object(hil, 'stack_reference'), \
-                patch.object(hil.bench_fw, 'build_app', side_effect=fake_build), \
-                patch.object(hil.bench_fw, 'app_image', return_value=hil.bench_fw.AppImage(self.run / 'normal.bin', 'a' * 64, 'v', 'drivelink_v2')), \
-                patch.object(hil.shutil, 'copyfile', side_effect=fake_copy), \
-                patch.object(hil, 'file_sha', return_value='0' * 64), \
-                patch.object(hil, 'invoke', side_effect=fake_pytest), \
-                patch.object(hil, 'restore_board'), \
+                self.fake_bench('COM88', {'elf_sha256': 'a' * 64, 'running_slot': 0}, build=fake_build,
+                                image=lambda path: fake_build('normal', None), pytest=fake_pytest) as fakes, \
                 BenchLock(self.args.lock_path) as lock:
             hil.Run(self.args, self.run, report).execute(lock)
         self.assertEqual(report['boards']['fixture'], {'board_id': '4bda4c051b115dbb', 'port': 'COM88'})
         # The partition table comes from the normal build of the image the runner built.
-        self.assertIn((hil.bench_fw.partition_table(hil.bench_fw.DEFAULT_IMAGE), 'partition-table.bin'), copies)
+        self.assertIn((hil.bench_fw.partition_table(hil.bench_fw.DEFAULT_IMAGE), 'partition-table.bin'), fakes.copies)
         self.assertFalse(fix_lock.exists())
         # The run and its recovery use a CLI copy that a later host build cannot replace.
         self.assertTrue((self.run / 'host-cli' / 'cli.exe').is_file())
@@ -543,13 +556,16 @@ class HilTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'SHA-256'):
             bench_fw.app_image(path)
 
-    def test_matching_image_skips_flash_and_failed_flash_clears_active_sha(self):
+    def switchable_run(self, flash, active):
+        """A run that has built the normal image ('a' * 64), on a board running `active`, and its report."""
         report = {'boards': {'main': {'images': []}}}
         run = hil.Run(self.args, self.run, report)
         run.images['normal'] = bench_fw.AppImage(self.run / 'test.bin', 'a' * 64, 'v', 'drivelink_v2')
-        run.flash = Mock()
-        run.verify = Mock()
-        run.active = 'a' * 64
+        run.flash, run.verify, run.active = flash, Mock(), active
+        return run, report
+
+    def test_matching_image_skips_flash_and_failed_flash_clears_active_sha(self):
+        run, report = self.switchable_run(Mock(), active='a' * 64)
         run.device = Mock()
         run.switch('normal')
         run.flash.write.assert_not_called()
@@ -656,12 +672,7 @@ class HilTest(unittest.TestCase):
         directory = self.run / '20261214-000000-abcdef0'
         directory.mkdir()
         identity = bytes.fromhex('cd' * 32)
-        description = bytearray(bench_fw.SIZE)
-        description[:8] = bench_fw.MAGIC
-        description[8:12] = bytes((bench_fw.FORMAT, bench_fw.STM32H723, 4, 0))
-        description[16:19] = b'0.3'
-        description[bench_fw.FIELDS] = identity[:8] + identity
-        (directory / 'normal.bin').write_bytes(bytes(description) + b'app')
+        (directory / 'normal.bin').write_bytes(h723_image.description(identity) + b'app')
         mmap = directory / 'memory_map.json'
         mmap.write_bytes((bench_fw.H723_FIRMWARE / 'memory_map.json').read_bytes())
         hil.save_recovery(directory / 'snapshot.json', Snapshot(uid, [], [], []))
@@ -913,10 +924,8 @@ class HilTest(unittest.TestCase):
         self.assertEqual(saved['slot'], 0)  # the restore adopts whatever slot the board reports
 
     def test_switch_carries_the_new_slot_to_the_checks_and_the_report(self):
-        report = {'boards': {'main': {'images': []}}}
-        run = hil.Run(self.args, self.run, report)
-        run.images['normal'] = bench_fw.AppImage(self.run / 'test.bin', 'a' * 64, 'v', 'drivelink_v2')
-        run.flash, run.verify, run.slot, run.active = Mock(used='ota'), Mock(), 0, 'b' * 64
+        run, report = self.switchable_run(Mock(used='ota'), active='b' * 64)
+        run.slot = 0
         run.flash.write.return_value = 1
         run.switch('normal')
         self.assertEqual(run.slot, 1)
@@ -1448,7 +1457,7 @@ class HilTest(unittest.TestCase):
                  for name, image in (('core', 'normal'), ('stall', 'bench'), ('uart_comm', 'hil-app'))]
         report = {'bench': {}, 'boards': {}, 'tests': [], 'run': {}, 'errors': [], 'stacks': {}, 'restore': {}}
         (self.run / 'cli.exe').touch()
-        builds, groups, copies, flashed = [], [], [], []
+        builds, groups, flashed = [], [], []
         sha = {name: name[0] * 64 for name in hil.RUN_IMAGES}
 
         def fake_build(mode, logfile, image=None):
@@ -1461,10 +1470,6 @@ class HilTest(unittest.TestCase):
                 return hil.bench_fw.AppImage(Path(path), sha['normal'] if name == 'base' else 'c' * 64,
                                              name, 'drivelink_v2')
             return hil.bench_fw.AppImage(Path(path), sha[name], 'v', 'drivelink_v2')
-
-        def fake_copy(src, dst):
-            copies.append((Path(src), Path(dst).name))
-            Path(dst).write_bytes(b'stub')
 
         def fake_pytest(argv, logfile, **kwargs):
             if '--collect-only' in argv:
@@ -1497,22 +1502,9 @@ class HilTest(unittest.TestCase):
             flashed.append(image.elf_sha[0])
             board['elf_sha256'] = image.elf_sha
         flash.write.side_effect = write
-        with patch.object(hil, 'available_ports', return_value={'main': 'COM99', 'fixture': None}), \
-                patch.object(hil, 'cli_defaults', return_value=(self.run / 'cli.exe', {})), \
-                patch.object(boards, 'Device'), \
-                patch.object(hil, 'checked_board', side_effect=lambda *a: ({'device_id': '02444c010203', 'loops': []},
-                                                                           [], dict(board))), \
+        with self.fake_bench(None, board, build=fake_build, image=fake_image, pytest=fake_pytest) as fakes, \
                 patch.object(hil, 'open_ready', return_value=(Mock(), None)), \
-                patch.object(hil, 'snapshot_board', return_value=Snapshot('02444c010203', [], [], [])), \
-                patch.object(hil, 'verify_snapshot'), \
-                patch.object(hil, 'stack_reference'), \
-                patch.object(hil.bench_fw, 'build_app', side_effect=fake_build), \
-                patch.object(hil.bench_fw, 'app_image', side_effect=fake_image), \
                 patch.object(hil.bench_fw, 'SlotFlash', return_value=flash), \
-                patch.object(hil.shutil, 'copyfile', side_effect=fake_copy), \
-                patch.object(hil, 'file_sha', return_value='0' * 64), \
-                patch.object(hil, 'invoke', side_effect=fake_pytest), \
-                patch.object(hil, 'restore_board') as restore, \
                 BenchLock(self.args.lock_path) as lock:
             runner = hil.Run(self.args, self.run, report)
             runner.execute(lock)
@@ -1522,7 +1514,7 @@ class HilTest(unittest.TestCase):
         self.assertEqual(builds, [('build-normal.log', 'normal', 'r8-xip'), ('build-bench.log', 'bench', 'r8-xip'),
                                   ('build-hil-app.log', 'hil-app', None),
                                   ('build-generic.log', 'normal', 'generic')])
-        self.assertIn((hil.bench_fw.partition_table('r8-xip'), 'partition-table.bin'), copies)
+        self.assertIn((hil.bench_fw.partition_table('r8-xip'), 'partition-table.bin'), fakes.copies)
         # The full suite on r8-xip, then the normal-image case on generic; OTA only from r8-xip.
         self.assertEqual(groups, [
             ('normal-initial', 'normal', 'r8-xip', 'n', True, ['test_core.py::test_core']),
@@ -1541,7 +1533,7 @@ class HilTest(unittest.TestCase):
         self.assertEqual([image['mode'] for image in report['boards']['main']['images']],
                          ['normal', 'bench', 'hil-app', 'generic'])
         # The board goes back to the r8-xip normal image.
-        self.assertEqual(restore.call_args.args[3].elf_sha, sha['normal'])
+        self.assertEqual(fakes.restore.call_args.args[3].elf_sha, sha['normal'])
 
     def write_report(self, run_id, *, sha='1' * 40, suite='nightly', verdict='pass', dirty=False,
                      images=('normal', 'bench', 'hil-app', 'generic'), generic_verdict='pass', kind=None,

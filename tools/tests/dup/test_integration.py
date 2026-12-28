@@ -87,7 +87,8 @@ class RealJscpdTest(unittest.TestCase):
         return json.loads((self.root / dup.OUT_DIR / 'gate' / dup.JSON_OUT).read_text(encoding='utf-8'))
 
     def test_exact_and_renamed_copies_against_one_baseline_entry(self):
-        code, text = self.run_dup('update', '--init')
+        code, text = self.run_dup('accept', 'src/alpha/filter.cpp:3', '--category', 'coincidental',
+                                  '--reason', 'two filters')
         self.assertEqual(code, 0, text)
         entries = dup.load_baseline(dup.Paths(root=self.root))
         self.assertEqual(len(entries), 1)
@@ -136,7 +137,7 @@ class RealJscpdTest(unittest.TestCase):
         code, text = self.run_dup('gate')
         self.assertEqual(code, 0, text)
         self.assertEqual({entry.reason for entry in dup.load_baseline(dup.Paths(root=self.root))},
-                         {'', 'two unrelated scalers'})
+                         {'two filters', 'two unrelated scalers'})
         self.commit()
 
         # The base scan is kept, and made again for another commit (DRIVELINK_DUP_BASE names it as CI does).

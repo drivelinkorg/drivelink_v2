@@ -6,7 +6,7 @@ import argparse
 import pytest
 
 from bench import Vdev, as_endpoint
-from hil._helpers import endpoint_for
+from hil._helpers import endpoint_for, no_motor_args
 import motor_smoke
 
 
@@ -53,43 +53,9 @@ def test_motor_mock_stall(bench, evidence):
 )
 def test_motor_real_no_motor(bench, evidence):
     assert bench.protocol_port is not None and bench.inventory is not None
-    args = argparse.Namespace(
-        cli=bench.cli_path,
-        endpoint=as_endpoint(bench.protocol_port),
-        modules='real',
-        no_motor=True,
-        pool_check=False,
-        freq_check=False,
-        pwm_freq=None,
-        glitch_ns=None,
-        confirm_first_run=False,
-        pwm_pin=bench.inventory.pin_for('pwm'),
-        dir_pin=bench.inventory.pin_for('dir'),
-        enc_a=bench.inventory.pin_for('enc_a'),
-        enc_b=bench.inventory.pin_for('enc_b'),
-        cpr=1440.0,
-        gear=1.0,
-        invert_motor=False,
-        invert_encoder=False,
-        no_pullup=False,
-        duty_cap=0.2,
-        probe_duty=0.1,
-        velocity_limit=4.0,
-        vel_kp=0.02,
-        vel_ki=0.1,
-        pos_kp=2.0,
-        pos_ki=0.0,
-        velocity_target=2.0,
-        velocity_tolerance=0.5,
-        position_step=1.0,
-        position_tolerance=0.15,
-        loop_rate=1000,
-        stall=False,
-        stall_ms=2000,
-        stack_wait=0.0,
-        report=str(evidence.path('motor_real_no_motor.json')),
-    )
-    motor_smoke.run_real(bench.cli_path, args.endpoint, args)
+    endpoint = as_endpoint(bench.protocol_port)
+    args = no_motor_args(bench.inventory, evidence, 'motor_real_no_motor.json', cli=bench.cli_path, endpoint=endpoint)
+    motor_smoke.run_real(bench.cli_path, endpoint, args)
 
 
 @pytest.mark.hil(needs=('bare', 'mcpwm-pool'), image='normal', targets=('bench',),

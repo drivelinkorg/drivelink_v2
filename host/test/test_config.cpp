@@ -5,10 +5,13 @@
 #include "drivelink/protocol/gen/diag_codes.hpp"
 #include "drivelink/protocol/gen/type_loop.hpp"
 #include "drivelink/protocol/gen/type_system.hpp"
+#include "model_types.hpp"
 #include <algorithm>
 #include <limits>
 
 using namespace drivelink;
+using drivelink_test::modelType;
+using drivelink_test::paramDefaults;
 
 namespace
 {
@@ -16,29 +19,6 @@ namespace defs = protocol::defs;
 constexpr uint8_t motor = 0xA0, controller = 0xB0, fusion = 0xC0;
 constexpr uint8_t loop = defs::loop::kTypeId, system_type = defs::system::kTypeId;
 constexpr uint16_t pin = 1, gain = 2, actuator = 3, source = 4, sample = 5, output = 6, mode = 7;
-
-ModelType modelType(const defs::TypeDesc &desc)
-{
-    ModelType type{{desc.type_id, desc.loops, desc.name}, {}};
-    for (const auto &item : desc.items)
-    {
-        ItemDescriptor host;
-        host.id = item.id;
-        host.name = item.name;
-        host.kind = item.kind;
-        host.value_type = item.type;
-        host.flags = item.flags;
-        host.default_bits = item.default_bits;
-        host.min_bits = item.min_bits;
-        host.max_bits = item.max_bits;
-        host.has_min = item.has_min;
-        host.has_max = item.has_max;
-        ModelItem entry{std::move(host), {}};
-        for (const auto &choice : item.enum_values) { entry.enums.push_back({choice.value, choice.name}); }
-        type.items.emplace(item.id, std::move(entry));
-    }
-    return type;
-}
 
 void addItem(ModelType &type, uint16_t id, std::string name, ValueType value,
              ItemKind kind = ItemKind::Param, uint16_t flags = 0, uint32_t bits = 0)
@@ -53,17 +33,6 @@ void addItem(ModelType &type, uint16_t id, std::string name, ValueType value,
     type.items.emplace(id, ModelItem{std::move(item), {}});
 }
 
-std::map<uint16_t, Value> defaults(const ModelType &type)
-{
-    std::map<uint16_t, Value> out;
-    for (const auto &[id, item] : type.items)
-    {
-        const auto &desc = item.descriptor;
-        if (desc.kind == ItemKind::Param) { out.emplace(id, decodeValue(desc.value_type, desc.default_bits)); }
-    }
-    return out;
-}
-
 DeviceSnapshot snapshot()
 {
     DeviceSnapshot device;
@@ -71,7 +40,7 @@ DeviceSnapshot snapshot()
     device.info.name = "test";
     device.types.emplace(loop, modelType(defs::loop::kDesc));
     device.types.emplace(system_type, modelType(defs::system::kDesc));
-    device.system_params = defaults(device.types.at(system_type));
+    device.system_params = paramDefaults(device.types.at(system_type));
     device.pending_system_params = device.system_params;
 
     ModelType drive{{motor, 1, "actuator.test"}, {}};
@@ -105,7 +74,7 @@ DeviceSnapshot snapshot()
 
 ModelInstance &add(DeviceSnapshot &device, uint8_t type, uint8_t id, uint8_t owner, std::string label)
 {
-    auto params = defaults(device.types.at(type));
+    auto params = paramDefaults(device.types.at(type));
     if (type == loop) { params[defs::loop::kRealtime] = true; }
     return device.pending.emplace(InstanceKey{type, id},
                                   ModelInstance{{type, id, owner, 0, std::move(label)},
@@ -131,6 +100,16 @@ bool issueAt(const ConfigIssues &issues, const std::string &path, const std::str
     return std::ranges::any_of(issues, [&](const auto &issue) {
         return issue.path == path && issue.message.find(text) != std::string::npos;
     });
+}
+// The plan's first two writes clear both owners to `none`.
+void checkClearedFirst(const ConfigPlan &plan, uint32_t none)
+{
+    for (size_t i = 0; i < 2; ++i)
+    {
+        const auto &write = std::get<ConfigWrite>(plan.operations[i]);
+        CHECK(write.phase == ConfigWritePhase::Clear);
+        CHECK(std::get<uint32_t>(write.value) == none);
+    }
 }
 } // namespace
 
@@ -283,12 +262,7 @@ TEST_CASE("declarative configuration clears both GPIO owners before a pin swap")
     auto result = planConfig(device, *config);
     REQUIRE(result);
     REQUIRE(result->operations.size() == 4);
-    for (size_t i = 0; i < 2; ++i)
-    {
-        const auto &write = std::get<ConfigWrite>(result->operations[i]);
-        CHECK(std::get<uint32_t>(write.value) == defs::kNoGpio);
-        CHECK(write.phase == ConfigWritePhase::Clear);
-    }
+    checkClearedFirst(*result, defs::kNoGpio);
     CHECK(std::get<ConfigWrite>(result->operations[2]).phase == ConfigWritePhase::StageModules);
     REQUIRE(result->diff.instances.size() == 2);
     CHECK(result->diff.instances.front().params.size() == 1);
@@ -327,12 +301,7 @@ TEST_CASE("declarative configuration treats units like pins and clears a moved u
     result = planConfig(device, *config);
     REQUIRE(result);
     REQUIRE(result->operations.size() == 4);
-    for (size_t i = 0; i < 2; ++i)
-    {
-        const auto &write = std::get<ConfigWrite>(result->operations[i]);
-        CHECK(write.phase == ConfigWritePhase::Clear);
-        CHECK(std::get<uint32_t>(write.value) == defs::kNoUnit);
-    }
+    checkClearedFirst(*result, defs::kNoUnit);
     std::map<uint16_t, uint32_t> staged;
     for (size_t i = 2; i < 4; ++i)
     {
