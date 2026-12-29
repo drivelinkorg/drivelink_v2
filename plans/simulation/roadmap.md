@@ -198,6 +198,8 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
   every query. A fault planted in each of these fails a test. No firmware source changes.
 - **Notes from earlier phases:** SIM4a: vdev's reporter is `host/vdev/src/reporter.*`. It runs on vdev's main thread, sends through the device's `Link`,
   and `Server::startLink()` registers its query handler. `slow` doesn't hold diagnostic queries.
+- **Part 2** (the user's PC, `/bench-run`, no board): the native tests on Windows, the new program 100 times under load (D-77).
+- **Plan:** [phase-sim4b.md](phase-sim4b.md)
 
 ## SIM5 — A clock that waits
 
