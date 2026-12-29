@@ -286,6 +286,7 @@ set_tests_properties(stm32_timer_service_tests PROPERTIES TIMEOUT 20)
 # table in place of the H72x one.
 add_executable(stm32_tim_driver_tests
     tests/test_stm32_tim_driver.cpp
+    tests/stm32_h7_model/model.cpp
     ${STM32_PLATFORM_DIR}/gpio/src/gpio.cpp
     ${STM32_PLATFORM_DIR}/gpio/src/family/h7/compensation.cpp
     ${STM32_PLATFORM_DIR}/module_adapters/src/pin_drive_stm32.cpp
@@ -293,7 +294,7 @@ add_executable(stm32_tim_driver_tests
     ${STM32_PLATFORM_DIR}/tim/src/timer.cpp
 )
 target_include_directories(stm32_tim_driver_tests PRIVATE
-    tests/stm32_tim_shim
+    tests/stm32_h7_model
     ${STM32_PLATFORM_DIR}/gpio/include
     ${STM32_PLATFORM_DIR}/gpio/src/family/h7
     ${STM32_PLATFORM_DIR}/module_adapters/include
@@ -389,10 +390,11 @@ add_test(NAME stm32_f4_i2c_slave_tests COMMAND stm32_f4_i2c_slave_tests)
 # The STM32 I2C v2 master on its own register and bus model (M11).
 add_executable(stm32_i2c_driver_tests
     tests/test_stm32_i2c_driver.cpp
+    tests/stm32_h7_model/model.cpp
     ${STM32_PLATFORM_DIR}/i2c_v2/src/master.cpp
 )
 target_include_directories(stm32_i2c_driver_tests PRIVATE
-    tests/stm32_i2c_shim
+    tests/stm32_h7_model
     ${STM32_PLATFORM_DIR}/gpio/include
     ${STM32_PLATFORM_DIR}/i2c_v2/include
     ${STM32_PLATFORM_DIR}/i2c_v2/priv_include
@@ -405,12 +407,13 @@ add_test(NAME stm32_i2c_driver_tests COMMAND stm32_i2c_driver_tests)
 # The STM32 SPI DMA master and the GPIO helper on their register model (M11).
 add_executable(stm32_spi_driver_tests
     tests/test_stm32_spi_driver.cpp
+    tests/stm32_h7_model/model.cpp
     tests/test_stm32_unit_table.cpp
     ${STM32_PLATFORM_DIR}/gpio/src/gpio.cpp
     ${STM32_PLATFORM_DIR}/spi_h7/src/master.cpp
 )
 target_include_directories(stm32_spi_driver_tests PRIVATE
-    tests/stm32_spi_shim
+    tests/stm32_h7_model
     ${STM32_PLATFORM_DIR}/gpio/include
     ${STM32_PLATFORM_DIR}/gpio/src/family/h7
     ${STM32_PLATFORM_DIR}/spi_h7/priv_include
@@ -423,10 +426,11 @@ add_test(NAME stm32_spi_driver_tests COMMAND stm32_spi_driver_tests)
 # The STM32 USART byte driver on its register and line model (M14).
 add_executable(stm32_usart_driver_tests
     tests/test_stm32_usart_driver.cpp
+    tests/stm32_h7_model/model.cpp
     ${STM32_PLATFORM_DIR}/usart/src/usart.cpp
 )
 target_include_directories(stm32_usart_driver_tests PRIVATE
-    tests/stm32_usart_shim
+    tests/stm32_h7_model
     ${STM32_PLATFORM_DIR}/gpio/include
     ${STM32_PLATFORM_DIR}/usart/priv_include
 )

@@ -1,5 +1,5 @@
 // The STM32 SPI (H7 IP) DMA master and the GPIO helper on a register model
-// (tests/stm32_spi_shim). The test plays the SPI and DMA hardware: it
+// (tests/stm32_h7_model). The test plays the SPI and DMA hardware: it
 // "completes" a transfer by moving the TX buffer into the RX buffer,
 // zeroing the stream counts, raising EOT and calling the interrupt entry.
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
@@ -17,11 +17,6 @@
 #include "stm32_spi/spi_regs.hpp"
 #include "stm32h7xx.h"
 
-namespace spi_shim {
-GPIO_TypeDef gpio[kPorts];
-RCC_TypeDef rcc;
-} // namespace spi_shim
-
 namespace {
 
 using namespace stm32_spi;
@@ -29,10 +24,10 @@ using namespace stm32_spi::regs;
 
 // SPI1 and SPI2 on DMA1 streams 0-3, SPI4 on DMA1 streams 6-7 (the HISR
 // half), SPI5 on DMA2 streams 0-1, with the H723's numbers.
-std::array<SPI_TypeDef, 4> spis;
-std::array<DMA_TypeDef, 2> dmas;
-std::array<DMA_Stream_TypeDef, 16> streams;
-std::array<DMAMUX_Channel_TypeDef, 16> muxes;
+auto &spis = h7_model::chip.spi;
+auto &dmas = h7_model::chip.dma;
+auto &streams = h7_model::chip.stream;
+auto &muxes = h7_model::chip.dmamux;
 
 DmaLink link(uint8_t dma, uint8_t stream, uint8_t request, int16_t irq)
 {
@@ -47,9 +42,9 @@ const std::array<UnitInfo, 4> &testUnits()
          reinterpret_cast<uintptr_t>(&dmas[0]), 1, link(1, 0, 37, 11), link(1, 1, 38, 12)},
         {2, reinterpret_cast<uintptr_t>(&spis[1]), Bus::Apb1, 14, KernelClock::Spi123, 36,
          reinterpret_cast<uintptr_t>(&dmas[0]), 1, link(1, 2, 39, 13), link(1, 3, 40, 14)},
-        {4, reinterpret_cast<uintptr_t>(&spis[2]), Bus::Apb2, 13, KernelClock::Spi45, 84,
+        {4, reinterpret_cast<uintptr_t>(&spis[3]), Bus::Apb2, 13, KernelClock::Spi45, 84,
          reinterpret_cast<uintptr_t>(&dmas[0]), 1, link(1, 6, 83, 17), link(1, 7, 84, 47)},
-        {5, reinterpret_cast<uintptr_t>(&spis[3]), Bus::Apb2, 20, KernelClock::Spi45, 85,
+        {5, reinterpret_cast<uintptr_t>(&spis[4]), Bus::Apb2, 20, KernelClock::Spi45, 85,
          reinterpret_cast<uintptr_t>(&dmas[1]), 2, link(2, 0, 85, 56), link(2, 1, 86, 57)},
     }};
     return table;
@@ -91,41 +86,50 @@ uint8_t *bufferAt(uint32_t low32)
     return nullptr;
 }
 
+/// The log of what the chip did.
+struct Log : h7_model::Outside {
+    void pin(uint8_t pin_code, bool level) override { events.push_back({level ? Ev::CsHigh : Ev::CsLow, pin_code}); }
+    void spiCr1(SPI_TypeDef &, uint32_t before, uint32_t written) override
+    {
+        const bool was_on = (before & kCr1Spe) != 0U;
+        const bool on = (written & kCr1Spe) != 0U;
+        if (!was_on && on) { events.push_back({Ev::Spe1}); }
+        if (was_on && !on) { events.push_back({Ev::Spe0}); }
+        if ((written & kCr1Cstart) != 0U) { events.push_back({Ev::Cstart}); }
+    }
+    void spiIer(SPI_TypeDef &spi) override { events.push_back({spi.IER.value == 0U ? Ev::IerOff : Ev::IerEot}); }
+};
+Log event_log;
+
 /// The hardware finishes SPIn's transfer: TX looped back into RX (each byte
 /// + `add`), the stream counts at 0, EOT raised, then the interrupt.
-void complete(size_t spi_index, size_t rx_stream, size_t tx_stream, uint8_t add = 0, bool drained = true)
+void complete(uint8_t unit, size_t rx_stream, size_t tx_stream, uint8_t add = 0, bool drained = true)
 {
     auto &rx = streams[rx_stream];
     auto &tx = streams[tx_stream];
-    REQUIRE((rx.CR & kDmaEn) != 0U);
-    REQUIRE((tx.CR & kDmaEn) != 0U);
-    uint8_t *in = bufferAt(rx.M0AR);
-    const uint8_t *out = bufferAt(tx.M0AR);
+    REQUIRE((rx.CR.value & kDmaEn) != 0U);
+    REQUIRE((tx.CR.value & kDmaEn) != 0U);
+    uint8_t *in = bufferAt(rx.M0AR.value);
+    const uint8_t *out = bufferAt(tx.M0AR.value);
     REQUIRE(in != nullptr);
     REQUIRE(out != nullptr);
-    for (uint32_t i = 0; i < tx.NDTR; ++i) { in[i] = static_cast<uint8_t>(out[i] + add); }
-    tx.NDTR = 0;
-    tx.CR &= ~kDmaEn;
+    for (uint32_t i = 0; i < tx.NDTR.value; ++i) { in[i] = static_cast<uint8_t>(out[i] + add); }
+    tx.NDTR.value = 0;
+    tx.CR.value &= ~kDmaEn;
     if (drained) {
-        rx.NDTR = 0;
-        rx.CR &= ~kDmaEn;
+        rx.NDTR.value = 0;
+        rx.CR.value &= ~kDmaEn;
     }
-    spis[spi_index].SR |= kSrEot | kSrTxtf;
-    stm32_spi::spiIrq(testUnits()[spi_index].unit);
+    spis[unit - 1U].SR |= kSrEot | kSrTxtf;
+    stm32_spi::spiIrq(unit);
 }
 
-void completeSpi2(uint8_t add = 0) { complete(1, 2, 3, add); }
+void completeSpi2(uint8_t add = 0) { complete(2, 2, 3, add); }
 
 struct Fresh {
+    h7_model::Session session{&event_log};
     Fresh()
     {
-        spis = {};
-        dmas = {};
-        streams = {};
-        muxes = {};
-        for (auto &port : spi_shim::gpio) { port = GPIO_TypeDef{}; }
-        spi_shim::rcc = RCC_TypeDef{};
-        irq_shim::state = {};
         events.clear();
         now_us = 1000;
         sleeps = 0;
@@ -149,59 +153,7 @@ struct TwoSlots {
 
 } // namespace
 
-// -- the register and platform model ----------------------------------------
-
-void spi_shim::write(void *reg, Reg which, uint32_t value)
-{
-    switch (which) {
-    case Reg::SpiCr1: {
-        auto &r = *static_cast<HookedReg<Reg::SpiCr1> *>(reg);
-        const bool was_on = (r.value & kCr1Spe) != 0U;
-        r.value = value & ~kCr1Cstart;
-        if (!was_on && (value & kCr1Spe) != 0U) { events.push_back({Ev::Spe1}); }
-        if (was_on && (value & kCr1Spe) == 0U) { events.push_back({Ev::Spe0}); }
-        if ((value & kCr1Cstart) != 0U) { events.push_back({Ev::Cstart}); }
-        return;
-    }
-    case Reg::SpiIer: {
-        auto &r = *static_cast<HookedReg<Reg::SpiIer> *>(reg);
-        r.value = value;
-        events.push_back({value == 0U ? Ev::IerOff : Ev::IerEot});
-        return;
-    }
-    case Reg::SpiIfcr: {
-        auto *spi = reinterpret_cast<SPI_TypeDef *>(static_cast<char *>(reg) - offsetof(SPI_TypeDef, IFCR));
-        spi->SR &= ~(value & kIfcrAll);
-        return;
-    }
-    case Reg::GpioBsrr: {
-        auto *port = reinterpret_cast<GPIO_TypeDef *>(static_cast<char *>(reg) - offsetof(GPIO_TypeDef, BSRR));
-        const auto port_index = static_cast<uint32_t>(port - &spi_shim::gpio[0]);
-        for (uint32_t pin = 0; pin < 16U; ++pin) {
-            const uint32_t pin_code = (port_index << 4U) | pin;
-            if ((value & (1U << pin)) != 0U) {
-                port->ODR |= 1U << pin;
-                events.push_back({Ev::CsHigh, pin_code});
-            }
-            if ((value & (1U << (pin + 16U))) != 0U) {
-                port->ODR &= ~(1U << pin);
-                events.push_back({Ev::CsLow, pin_code});
-            }
-        }
-        return;
-    }
-    case Reg::DmaLifcr: {
-        auto *dma = reinterpret_cast<DMA_TypeDef *>(static_cast<char *>(reg) - offsetof(DMA_TypeDef, LIFCR));
-        dma->LISR &= ~value;
-        return;
-    }
-    case Reg::DmaHifcr: {
-        auto *dma = reinterpret_cast<DMA_TypeDef *>(static_cast<char *>(reg) - offsetof(DMA_TypeDef, HIFCR));
-        dma->HISR &= ~value;
-        return;
-    }
-    }
-}
+// -- the platform model -----------------------------------------------------
 
 std::span<const UnitInfo> stm32_spi::units() noexcept { return testUnits(); }
 
@@ -233,14 +185,14 @@ TEST_CASE("stm32 spi: open sets the clocks, DMAMUX, the divider and priority 6")
     Master spi;
     REQUIRE(spi.open(2, 10'000'000) == kOk);
     CHECK(spi.actualHz() == 10'000'000U);
-    CHECK((spi_shim::rcc.APB1LENR & (1U << 14)) != 0U);
-    CHECK((spi_shim::rcc.APB1LRSTR & (1U << 14)) == 0U);
-    CHECK((spi_shim::rcc.AHB1ENR & 1U) != 0U); // DMA1
+    CHECK((h7_model::chip.rcc.APB1LENR & (1U << 14)) != 0U);
+    CHECK((h7_model::chip.rcc.APB1LRSTR & (1U << 14)) == 0U);
+    CHECK((h7_model::chip.rcc.AHB1ENR & 1U) != 0U); // DMA1
     CHECK(muxes[2].CCR == 39U);                 // SPI2 RX
     CHECK(muxes[3].CCR == 40U);                 // SPI2 TX
-    CHECK(((spis[1].CFG1 >> kCfg1MbrPos) & 7U) == 2U);
-    CHECK(((spis[1].CFG1 >> kCfg1CrcsizePos) & 0x1FU) == 7U); // CRCSIZE at its reset value
-    CHECK((spis[1].CFG2 & (kCfg2Master | kCfg2Ssm | kCfg2Afcntr)) == (kCfg2Master | kCfg2Ssm | kCfg2Afcntr));
+    CHECK(((spis[1].CFG1.value >> kCfg1MbrPos) & 7U) == 2U);
+    CHECK(((spis[1].CFG1.value >> kCfg1CrcsizePos) & 0x1FU) == 7U); // CRCSIZE at its reset value
+    CHECK((spis[1].CFG2.value & (kCfg2Master | kCfg2Ssm | kCfg2Afcntr)) == (kCfg2Master | kCfg2Ssm | kCfg2Afcntr));
     CHECK(spis[1].CR1.value == kCr1Ssi); // SPE off until a transfer
     for (const int irq : {36, 13, 14}) {
         CHECK(irq_shim::state.enabled[irq]);
@@ -251,13 +203,13 @@ TEST_CASE("stm32 spi: open sets the clocks, DMAMUX, the divider and priority 6")
     CHECK(other.open(2, 10'000'000) == kErrBusy);
     CHECK(spi.open(1, 10'000'000) == kErrBusy);
     CHECK(other.open(5, 10'000'000) == kOk);
-    CHECK((spi_shim::rcc.AHB1ENR & 2U) != 0U); // DMA2 for SPI5
+    CHECK((h7_model::chip.rcc.AHB1ENR & 2U) != 0U); // DMA2 for SPI5
     CHECK(muxes[8].CCR == 85U);
 
     CHECK(spi.close() == kOk);
-    CHECK((spi_shim::rcc.APB1LENR & (1U << 14)) == 0U);
+    CHECK((h7_model::chip.rcc.APB1LENR & (1U << 14)) == 0U);
     CHECK(muxes[2].CCR == 0U);
-    CHECK(spis[1].CFG2 == 0U);
+    CHECK(spis[1].CFG2.value == 0U);
     CHECK_FALSE(irq_shim::state.enabled[36]);
     CHECK(spi.close() == kOk); // idempotent
     Master third;
@@ -295,8 +247,8 @@ TEST_CASE("stm32 spi: slots need a valid pin, mode and DMA-region buffers")
     CHECK(spi.addSlot(0, kCs1, 0, buf(128), buf(192), 64) == kErrBusy); // slot taken
     CHECK(spi.addSlot(1, kCs0, 0, buf(128), buf(192), 64) == kErrBusy); // pin taken
     // The chip select idles high as an output.
-    CHECK((spi_shim::gpio[1].ODR & (1U << 12)) != 0U);
-    CHECK(((spi_shim::gpio[1].MODER >> 24U) & 3U) == 1U);
+    CHECK((h7_model::chip.gpio[1].ODR & (1U << 12)) != 0U);
+    CHECK(((h7_model::chip.gpio[1].MODER >> 24U) & 3U) == 1U);
     CHECK(spi.txBuffer(0) == buf(0));
     CHECK(spi.txBuffer(1) == nullptr);
 }
@@ -322,19 +274,19 @@ TEST_CASE("stm32 spi: one transfer: the DMA setup, the chip-select order and the
     auto &spi2 = spis[1];
     auto &rx = streams[2];
     auto &tx = streams[3];
-    CHECK(rx.PAR == static_cast<uint32_t>(reinterpret_cast<uintptr_t>(&spi2.RXDR)));
-    CHECK(rx.M0AR == static_cast<uint32_t>(reinterpret_cast<uintptr_t>(buf(64))));
-    CHECK(rx.NDTR == 12U);
-    CHECK((rx.CR & (3U << 6)) == 0U); // peripheral to memory
-    CHECK((rx.CR & (kDmaEn | kDmaMinc | kDmaTeie)) == (kDmaEn | kDmaMinc | kDmaTeie));
-    CHECK(tx.PAR == static_cast<uint32_t>(reinterpret_cast<uintptr_t>(&spi2.TXDR)));
-    CHECK(tx.M0AR == static_cast<uint32_t>(reinterpret_cast<uintptr_t>(buf(0))));
-    CHECK(tx.NDTR == 12U);
-    CHECK((tx.CR & (3U << 6)) == kDmaDirMemToPeriph);
-    CHECK(rx.FCR == 0U); // direct mode
-    CHECK(spi2.CR2 == 12U);
-    CHECK((spi2.CFG1 & (kCfg1Rxdmaen | kCfg1Txdmaen)) == (kCfg1Rxdmaen | kCfg1Txdmaen));
-    CHECK((spi2.CFG2 & (kCfg2Cpol | kCfg2Cpha)) == kCfg2Cpha); // mode 1
+    CHECK(rx.PAR.value == static_cast<uint32_t>(reinterpret_cast<uintptr_t>(&spi2.RXDR)));
+    CHECK(rx.M0AR.value == static_cast<uint32_t>(reinterpret_cast<uintptr_t>(buf(64))));
+    CHECK(rx.NDTR.value == 12U);
+    CHECK((rx.CR.value & (3U << 6)) == 0U); // peripheral to memory
+    CHECK((rx.CR.value & (kDmaEn | kDmaMinc | kDmaTeie)) == (kDmaEn | kDmaMinc | kDmaTeie));
+    CHECK(tx.PAR.value == static_cast<uint32_t>(reinterpret_cast<uintptr_t>(&spi2.TXDR)));
+    CHECK(tx.M0AR.value == static_cast<uint32_t>(reinterpret_cast<uintptr_t>(buf(0))));
+    CHECK(tx.NDTR.value == 12U);
+    CHECK((tx.CR.value & (3U << 6)) == kDmaDirMemToPeriph);
+    CHECK(rx.FCR.value == 0U); // direct mode
+    CHECK(spi2.CR2.value == 12U);
+    CHECK((spi2.CFG1.value & (kCfg1Rxdmaen | kCfg1Txdmaen)) == (kCfg1Rxdmaen | kCfg1Txdmaen));
+    CHECK((spi2.CFG2.value & (kCfg2Cpol | kCfg2Cpha)) == kCfg2Cpha); // mode 1
     CHECK(spi2.IER.value == kIerEotie);
 
     // CS low, then the timestamp, one SCK period, SPE and CSTART.
@@ -360,7 +312,7 @@ TEST_CASE("stm32 spi: one transfer: the DMA setup, the chip-select order and the
     CHECK(ier_off < hold);
     CHECK(hold < spe_off);
     CHECK(cs_high != SIZE_MAX);
-    CHECK((spi2.CFG1 & (kCfg1Rxdmaen | kCfg1Txdmaen)) == 0U);
+    CHECK((spi2.CFG1.value & (kCfg1Rxdmaen | kCfg1Txdmaen)) == 0U);
     CHECK((spi2.SR & kSrEot) == 0U);
     CHECK_FALSE(spi.busy());
 
@@ -389,7 +341,7 @@ TEST_CASE("stm32 spi: two slots queued back to back run in order from the EOT in
     now_us = 150;
     REQUIRE(spi.queue(1, 16, error));
     CHECK(indexOf(events, Ev::CsLow, kCs1) == SIZE_MAX); // waits for slot 0
-    CHECK(streams[2].NDTR == 8U);
+    CHECK(streams[2].NDTR.value == 8U);
 
     now_us = 400;
     completeSpi2();
@@ -400,10 +352,10 @@ TEST_CASE("stm32 spi: two slots queued back to back run in order from the EOT in
     REQUIRE(cs1_low != SIZE_MAX);
     CHECK(cs0_high < cs1_low);
     CHECK(indexOf(events, Ev::Cstart, UINT32_MAX, cs1_low) != SIZE_MAX);
-    CHECK(streams[2].NDTR == 16U);
-    CHECK(streams[3].M0AR == static_cast<uint32_t>(reinterpret_cast<uintptr_t>(buf(128))));
-    CHECK((spis[1].CFG2 & (kCfg2Cpol | kCfg2Cpha)) == (kCfg2Cpol | kCfg2Cpha)); // mode 3
-    CHECK(spis[1].CR2 == 16U);
+    CHECK(streams[2].NDTR.value == 16U);
+    CHECK(streams[3].M0AR.value == static_cast<uint32_t>(reinterpret_cast<uintptr_t>(buf(128))));
+    CHECK((spis[1].CFG2.value & (kCfg2Cpol | kCfg2Cpha)) == (kCfg2Cpol | kCfg2Cpha)); // mode 3
+    CHECK(spis[1].CR2.value == 16U);
 
     now_us = 700;
     completeSpi2();
@@ -422,7 +374,7 @@ TEST_CASE("stm32 spi: one transfer runs at its own slower clock, the next at the
 {
     TwoSlots bus;
     Master &spi = bus.spi;
-    const auto mbr = [] { return (spis[1].CFG1 >> kCfg1MbrPos) & 7U; };
+    const auto mbr = [] { return (spis[1].CFG1.value >> kCfg1MbrPos) & 7U; };
     int32_t error = -1;
     CHECK_FALSE(spi.queue(0, 4, error, 200'000)); // below /256
     CHECK(error == kErrInvalidArg);
@@ -477,7 +429,7 @@ TEST_CASE("stm32 spi: close while a transfer is pending")
     TwoSlots bus;
     Master &spi = bus.spi;
     const auto cs_mode = [](uint8_t pin) {
-        return (spi_shim::gpio[pin >> 4U].MODER >> (2U * (pin & 15U))) & 3U;
+        return (h7_model::chip.gpio[pin >> 4U].MODER >> (2U * (pin & 15U))) & 3U;
     };
     CHECK(cs_mode(kCs0) == 1U); // output
     CHECK(cs_mode(kCs1) == 1U);
@@ -485,7 +437,7 @@ TEST_CASE("stm32 spi: close while a transfer is pending")
     REQUIRE(spi.queue(0, 8, error));
     REQUIRE(spi.queue(1, 8, error));
     CHECK(spi.close() == kErrBusy); // nothing changes
-    CHECK((spi_shim::rcc.APB1LENR & (1U << 14)) != 0U);
+    CHECK((h7_model::chip.rcc.APB1LENR & (1U << 14)) != 0U);
     CHECK_FALSE(spi.removeSlot(0)); // in the hardware
     CHECK(spi.removeSlot(1));       // only queued: dequeued
     CHECK(cs_mode(kCs0) == 1U);
@@ -504,7 +456,7 @@ TEST_CASE("stm32 spi: close while a transfer is pending")
     REQUIRE(spi.addSlot(1, kCs1, 0, buf(128), buf(192), 64) == kOk);
     CHECK(spi.close() == kOk);
     CHECK(cs_mode(kCs1) == 3U);    // close releases remaining slots too
-    CHECK((spi_shim::rcc.APB1LENR & (1U << 14)) == 0U);
+    CHECK((h7_model::chip.rcc.APB1LENR & (1U << 14)) == 0U);
 }
 
 TEST_CASE("stm32 spi: a DMA transfer error fails the slot and the queue goes on")
@@ -543,7 +495,7 @@ TEST_CASE("stm32 spi: streams 4-7 use HISR, and EOT before the RX stream drains 
     CHECK(spi.poll(0).error == kErrIo);
 
     REQUIRE(spi.queue(0, 8, error));
-    complete(2, 6, 7, 0, false); // RX count still 8
+    complete(4, 6, 7, 0, false); // RX count still 8
     const Completion done = spi.poll(0);
     CHECK_FALSE(done.pending);
     CHECK(done.error == kErrIo);

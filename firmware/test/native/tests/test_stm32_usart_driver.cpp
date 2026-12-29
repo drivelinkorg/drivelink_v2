@@ -1,4 +1,4 @@
-// The STM32 USART byte driver on a register model (tests/stm32_usart_shim)
+// The STM32 USART byte driver on a register model (tests/stm32_h7_model)
 // with a line model: the model holds the 16-byte FIFOs, raises the ISR flags
 // the peripheral would, and calls the driver's interrupt entry point when an
 // enabled interrupt's condition holds.
@@ -17,23 +17,19 @@
 #include "stm32_usart/usart_regs.hpp"
 #include "stm32h7xx.h"
 
-namespace usart_shim {
-RCC_TypeDef rcc;
-} // namespace usart_shim
-
 namespace {
 
 using namespace stm32_usart;
 using namespace stm32_usart::regs;
 
 // USART3 on APB1 and USART1 on APB2, with the H723's bits and IRQ numbers.
-std::array<USART_TypeDef, 2> units_regs;
+auto &units_regs = h7_model::chip.usart;
 
 const std::array<UnitInfo, 2> &testUnits()
 {
     static const std::array<UnitInfo, 2> table{{
-        {3, reinterpret_cast<uintptr_t>(&units_regs[0]), Bus::Apb1, 18, 39},
-        {1, reinterpret_cast<uintptr_t>(&units_regs[1]), Bus::Apb2, 4, 37},
+        {3, reinterpret_cast<uintptr_t>(&units_regs[2]), Bus::Apb1, 18, 39},
+        {1, reinterpret_cast<uintptr_t>(&units_regs[0]), Bus::Apb2, 4, 37},
     }};
     return table;
 }
@@ -59,13 +55,8 @@ struct LineModel {
 
 LineModel line;
 
-USART_TypeDef *ownerOf(const void *reg, size_t offset)
-{
-    return reinterpret_cast<USART_TypeDef *>(const_cast<char *>(static_cast<const char *>(reg)) - offset);
-}
-
-bool enabled(uint32_t cr1_bit) { return (line.usart->CR1 & cr1_bit) != 0U; }
-bool cr3(uint32_t bit) { return (line.usart->CR3 & bit) != 0U; }
+bool enabled(uint32_t cr1_bit) { return (line.usart->CR1.value & cr1_bit) != 0U; }
+bool cr3(uint32_t bit) { return (line.usart->CR3.value & bit) != 0U; }
 
 uint32_t isrValue()
 {
@@ -128,21 +119,66 @@ void configurePins(void *context) noexcept
 {
     auto *model = static_cast<LineModel *>(context);
     ++model->pins_calls;
-    model->cr1_ue_at_pins = (model->usart->CR1 & (kCr1Ue | kCr1Te)) == (kCr1Ue | kCr1Te);
+    model->cr1_ue_at_pins = (model->usart->CR1.value & (kCr1Ue | kCr1Te)) == (kCr1Ue | kCr1Te);
 }
 
 void wake(void *context) noexcept { ++static_cast<LineModel *>(context)->wakes; }
 
-void resetModel(size_t index = 0)
-{
-    line = LineModel{};
-    units_regs = {};
-    usart_shim::rcc = RCC_TypeDef{};
-    irq_shim::state = {};
-    line.usart = &units_regs[index];
-    line.unit = testUnits()[index].unit;
-    setClocks(120'000'000, 120'000'000);
-}
+/// The line's end of the USART's registers.
+struct LineLink : h7_model::Outside {
+    uint32_t usartIsr(USART_TypeDef &usart) override
+    {
+        CHECK(&usart == line.usart);
+        return isrValue();
+    }
+    uint32_t usartRdr(USART_TypeDef &) override
+    {
+        if (line.rx_fifo.empty()) {
+            line.violation = "RDR read with the RXFIFO empty";
+            return 0;
+        }
+        const uint8_t b = line.rx_fifo.front();
+        line.rx_fifo.pop_front();
+        return b;
+    }
+    void usartIcr(USART_TypeDef &, uint32_t value) override
+    {
+        line.icr_writes.push_back(value);
+        line.latched &= ~(value & (kIcrPecf | kIcrFecf | kIcrNecf | kIcrOrecf | kIcrRtocf | kIcrTccf));
+    }
+    void usartRqr(USART_TypeDef &, uint32_t value) override
+    {
+        line.rqr_writes.push_back(value);
+        if ((value & kRqrRxfrq) != 0U) { line.rx_fifo.clear(); }
+    }
+    void usartTdr(USART_TypeDef &, uint8_t byte) override
+    {
+        if (!enabled(kCr1Ue) || !enabled(kCr1Te)) { line.violation = "TDR written with TX off"; }
+        if (line.tx_fifo.size() >= kFifoDepth) {
+            line.violation = "TDR written with the TXFIFO full";
+        } else {
+            line.tx_fifo.push_back(byte);
+            line.latched &= ~kIsrTc; // a TDR write clears TC
+        }
+    }
+};
+LineLink line_link;
+
+struct Fresh {
+    h7_model::Session session{&line_link};
+    Fresh()
+    {
+        connect(0);
+        setClocks(120'000'000, 120'000'000);
+    }
+    /// A new line on another unit of the table.
+    static void connect(size_t index)
+    {
+        line = LineModel{};
+        line.unit = testUnits()[index].unit;
+        line.usart = &units_regs[line.unit - 1U];
+    }
+};
 
 int32_t openLine(Usart &port, uint32_t baud = 921'600)
 {
@@ -169,57 +205,9 @@ namespace stm32_usart {
 std::span<const UnitInfo> units() noexcept { return testUnits(); }
 } // namespace stm32_usart
 
-namespace usart_shim {
-
-uint32_t read(const void *reg, Reg which)
-{
-    switch (which) {
-        case Reg::Isr: {
-            CHECK(ownerOf(reg, offsetof(USART_TypeDef, ISR)) == line.usart);
-            return isrValue();
-        }
-        case Reg::Rdr: {
-            if (line.rx_fifo.empty()) {
-                line.violation = "RDR read with the RXFIFO empty";
-                return 0;
-            }
-            const uint8_t b = line.rx_fifo.front();
-            line.rx_fifo.pop_front();
-            return b;
-        }
-        default: return static_cast<const HookedReg<Reg::Isr> *>(reg)->value;
-    }
-}
-
-void write(void *reg, Reg which, uint32_t value)
-{
-    switch (which) {
-        case Reg::Icr:
-            line.icr_writes.push_back(value);
-            line.latched &= ~(value & (kIcrPecf | kIcrFecf | kIcrNecf | kIcrOrecf | kIcrRtocf | kIcrTccf));
-            break;
-        case Reg::Rqr:
-            line.rqr_writes.push_back(value);
-            if ((value & kRqrRxfrq) != 0U) { line.rx_fifo.clear(); }
-            break;
-        case Reg::Tdr:
-            if (!enabled(kCr1Ue) || !enabled(kCr1Te)) { line.violation = "TDR written with TX off"; }
-            if (line.tx_fifo.size() >= kFifoDepth) {
-                line.violation = "TDR written with the TXFIFO full";
-            } else {
-                line.tx_fifo.push_back(static_cast<uint8_t>(value));
-                line.latched &= ~kIsrTc; // a TDR write clears TC
-            }
-            break;
-        default: static_cast<HookedReg<Reg::Isr> *>(reg)->value = value; break;
-    }
-}
-
-} // namespace usart_shim
-
 TEST_CASE("USART: open checks the unit, the clock and the rate, and sets the unit up before its pins")
 {
-    resetModel();
+    const Fresh fresh;
     Usart port;
     CHECK(port.open(2, 921'600, nullptr, nullptr, nullptr, nullptr) == kErrInvalidArg); // not in the table
     setClocks(0, 120'000'000);
@@ -233,14 +221,14 @@ TEST_CASE("USART: open checks the unit, the clock and the rate, and sets the uni
     CHECK(port.isOpen());
     CHECK(port.unit() == 3U);
     CHECK(port.baud() == 921'600U);
-    CHECK(line.usart->BRR == 130U);
-    CHECK(line.usart->PRESC == 0U);
-    CHECK(line.usart->CR1 == (kCr1Fifoen | kCr1Rtoie | kCr1Te | kCr1Re | kCr1Ue));
-    CHECK(line.usart->CR2 == kCr2Rtoen);
-    CHECK(line.usart->RTOR == kRxTimeoutBits);
-    CHECK(line.usart->CR3 == (kCr3Eie | kCr3Rxftie | (kFifoHalf << kCr3RxftcfgPos) | (kFifoEmpty << kCr3TxftcfgPos)));
-    CHECK(usart_shim::rcc.APB1LENR == (1U << 18U));
-    CHECK(usart_shim::rcc.APB1LRSTR == 0U); // pulsed
+    CHECK(line.usart->BRR.value == 130U);
+    CHECK(line.usart->PRESC.value == 0U);
+    CHECK(line.usart->CR1.value == (kCr1Fifoen | kCr1Rtoie | kCr1Te | kCr1Re | kCr1Ue));
+    CHECK(line.usart->CR2.value == kCr2Rtoen);
+    CHECK(line.usart->RTOR.value == kRxTimeoutBits);
+    CHECK(line.usart->CR3.value == (kCr3Eie | kCr3Rxftie | (kFifoHalf << kCr3RxftcfgPos) | (kFifoEmpty << kCr3TxftcfgPos)));
+    CHECK(h7_model::chip.rcc.APB1LENR == (1U << 18U));
+    CHECK(h7_model::chip.rcc.APB1LRSTR == 0U); // pulsed
     CHECK(irq_shim::state.enabled[39]);
     CHECK(irq_shim::state.priority[39] == kIrqPriority);
     CHECK(line.pins_calls == 1U);
@@ -259,7 +247,7 @@ TEST_CASE("USART: open checks the unit, the clock and the rate, and sets the uni
 
 TEST_CASE("USART: bytes reach the reader at the FIFO threshold and at the receiver timeout")
 {
-    resetModel();
+    const Fresh fresh;
     Usart port;
     REQUIRE(openLine(port) == kOk);
 
@@ -282,7 +270,7 @@ TEST_CASE("USART: bytes reach the reader at the FIFO threshold and at the receiv
 
 TEST_CASE("USART: errors are cleared, counted and reported once, and the bytes stay")
 {
-    resetModel();
+    const Fresh fresh;
     Usart port;
     REQUIRE(openLine(port) == kOk);
 
@@ -307,7 +295,7 @@ TEST_CASE("USART: errors are cleared, counted and reported once, and the bytes s
 
 TEST_CASE("USART: a full RX ring drops and counts what does not fit, and keeps the rest in order")
 {
-    resetModel();
+    const Fresh fresh;
     Usart port;
     REQUIRE(openLine(port) == kOk);
     const auto bytes = pattern(kRxRingBytes + 40, 3);
@@ -322,7 +310,7 @@ TEST_CASE("USART: a full RX ring drops and counts what does not fit, and keeps t
 
 TEST_CASE("USART: writes queue whole or not at all, and the TXFIFO interrupt sends them in order")
 {
-    resetModel();
+    const Fresh fresh;
     Usart port;
     REQUIRE(openLine(port) == kOk);
     CHECK(port.txIdle());
@@ -365,25 +353,25 @@ TEST_CASE("USART: writes queue whole or not at all, and the TXFIFO interrupt sen
 
 TEST_CASE("USART: close stops the unit and the interrupt, and the unit opens again")
 {
-    resetModel();
+    const Fresh fresh;
     Usart port;
     REQUIRE(openLine(port) == kOk);
     port.close();
     CHECK_FALSE(port.isOpen());
     CHECK_FALSE(irq_shim::state.enabled[39]);
-    CHECK(line.usart->CR1 == 0U);
-    CHECK(usart_shim::rcc.APB1LENR == 0U);
+    CHECK(line.usart->CR1.value == 0U);
+    CHECK(h7_model::chip.rcc.APB1LENR == 0U);
     CHECK_FALSE(port.write(pattern(2)));
     CHECK(port.read(std::span<uint8_t>{}) == 0U);
     stm32_usart::irq(3); // nobody holds it
     port.close();        // idempotent
     CHECK(irq_shim::state.primask == 0U);
 
-    resetModel(1);
+    Fresh::connect(1);
     REQUIRE(openLine(port, 3'000'000) == kOk);
     CHECK(port.unit() == 1U);
-    CHECK(line.usart->BRR == 40U);
-    CHECK(usart_shim::rcc.APB2ENR == (1U << 4U));
+    CHECK(line.usart->BRR.value == 40U);
+    CHECK(h7_model::chip.rcc.APB2ENR == (1U << 4U));
     receive(pattern(10));
     CHECK(drain(port) == pattern(10));
     stm32_usart::irq(11); // past the table
