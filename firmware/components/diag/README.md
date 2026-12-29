@@ -18,7 +18,7 @@ depends on core_os and implements it, never the other way round:
 
 - **FreeRTOS** ([diag_sink_freertos.cpp](backend/freertos/src/diag_sink_freertos.cpp)):
   each call forwards to the functions of [diag.hpp](include/diag.hpp).
-- **Native:** each program links one of two object libraries itself (simulation/D-78). Without one it doesn't link.
+- **Native:** each program links one of two object libraries itself (simulation/D-78). One that reports doesn't link without it.
 
   | Library | Holds | Used by |
   |---|---|---|

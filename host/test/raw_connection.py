@@ -1,10 +1,16 @@
 """A connection to vdev that sends and reads single frames, for what the CLI cannot send."""
 from __future__ import annotations
 
+import os
 from pathlib import Path
+import select
 import socket
 import sys
 import time
+
+if sys.platform.startswith('linux'):
+    import termios
+    import tty
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'firmware/test/uart_comm'))
 from protocol import CORE_PROTOCOL_VERSION, UartCommProto, encode_frame
@@ -18,12 +24,39 @@ def core_request(seq, family, op, body=b''):
     return CORE_COMMAND, bytes([CORE_PROTOCOL_VERSION, seq, family, op]) + body
 
 
+class _Pty:
+    """The end of vdev's PTY that a client opens, with the calls of a socket that RawConnection makes."""
+
+    def __init__(self, path, timeout):
+        self._timeout = timeout
+        self._file = os.open(path, os.O_RDWR | os.O_NOCTTY)
+        tty.setraw(self._file)
+        mode = termios.tcgetattr(self._file)
+        mode[4] = mode[5] = termios.B921600  # vdev drops what comes at another rate than its link's
+        termios.tcsetattr(self._file, termios.TCSANOW, mode)
+
+    def recv(self, size):
+        if not select.select([self._file], [], [], self._timeout)[0]:
+            raise TimeoutError('nothing arrived on the PTY')
+        return os.read(self._file, size)
+
+    def sendall(self, data):
+        while data:
+            data = data[os.write(self._file, data):]
+
+    def close(self):
+        os.close(self._file)
+
+
 class RawConnection:
     in_waiting = 0  # with read(), what UartCommProto needs of a serial port
 
     def __init__(self, endpoint):
-        address, port = endpoint.removeprefix('tcp://').rsplit(':', 1)
-        self._socket = socket.create_connection((address, int(port)), timeout=3)
+        if endpoint.startswith('serial://'):
+            self._socket = _Pty(endpoint.removeprefix('serial://'), timeout=3)
+        else:
+            address, port = endpoint.removeprefix('tcp://').rsplit(':', 1)
+            self._socket = socket.create_connection((address, int(port)), timeout=3)
         self._decoder = UartCommProto(self)
 
     def __enter__(self):

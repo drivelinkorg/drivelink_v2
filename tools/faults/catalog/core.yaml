@@ -95,7 +95,7 @@ entries:
     history: none
     history_reason: No defect of the time of a record is recorded.
   - id: FC-CORE-07
-    behavior: A record that clears sends Cleared once, however often it is cleared.
+    behavior: A condition that ends sends Cleared once, however often it is cleared.
     fault:
       file: firmware/components/diag/backend/freertos/src/diag.cpp
       old: |2-
@@ -106,11 +106,11 @@ entries:
     tests:
       - runs: native
         file: firmware/test/native/tests/test_diag_reporter.cpp
-        case: "Diagnostics records: one that clears sends Cleared once"
+        case: "Diagnostics latched: one that ends sends Cleared once"
     covers: []
     covers_reason: The behaviors of the hardware cases that read diagnostics aren't listed yet.
     history: none
-    history_reason: No defect of a cleared record is recorded.
+    history_reason: No defect of a condition cleared twice is recorded.
   - id: FC-CORE-08
     behavior: Of a raise and a clear that wait together the present state goes out last.
     fault:

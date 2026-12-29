@@ -22,6 +22,7 @@ TEST_CASE("Diagnostics restart: nothing of the last boot is listed, queued, latc
         for (size_t i = 0; i < kInstanceSlots; ++i) { diag::count(kCounter, 1, static_cast<uint8_t>(i)); }
         diag::raise(kDisarming, 200); // finds no slot
         diag::setCounterPeriodMs(200);
+        diag::setPollMs(10);
         CHECK(diag::blocksArm());
         CHECK(diag::disarmsActive());
         CHECK(disarms == 1);
@@ -33,6 +34,8 @@ TEST_CASE("Diagnostics restart: nothing of the last boot is listed, queued, latc
         diag::raise(kDisarming, 1);
         disarms = 0;
         diag::native::restart();
+        CHECK(diag::counterPeriodMs() == 1000);
+        CHECK(diag::pollMs() == 20);
         CHECK_FALSE(diag::blocksArm());
         CHECK_FALSE(diag::disarmsActive());
         CHECK(diag::activeErrorCount() == 0);
@@ -40,7 +43,6 @@ TEST_CASE("Diagnostics restart: nothing of the last boot is listed, queued, latc
         CHECK(disarms == 0); // the last boot's core is gone
     }
     Rig next;
-    CHECK(diag::counterPeriodMs() == 1000);
     CHECK_FALSE(diag::blocksArm());
     next.startAndBoot();
     CHECK(next.quiet());

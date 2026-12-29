@@ -92,9 +92,11 @@ TEST_CASE("Diagnostics records: every field reaches the host")
 {
     Rig rig;
     rig.startAndBoot();
-    Rig::advanceMs(1);
+    rig.hold();
     const auto reported = g_now_us.load();
     diag::report(kRecord, kTimeoutError, 0x01020304, 0xF0E0D0C0, 7);
+    Rig::advanceMs(1);
+    g_gate.open();
     auto e = rig.event();
     CHECK(e.is(Event::Record, kRecord, 7));
     CHECK(e.timestamp_us == reported);
@@ -113,6 +115,10 @@ TEST_CASE("Diagnostics records: every field reaches the host")
     CHECK(e.category == static_cast<uint8_t>(drivelink::protocol::defs::ErrorCategory::Fail));
     CHECK(e.arg0 == 1);
     CHECK(e.arg1 == 2);
+    core_os::reportDiag(kWarning, -5, 1, 2, 9);
+    CHECK(rig.event().is(Event::Record, kWarning, 9));
+    core_os::countDiag(kCounter, 3, 9);
+    CHECK(rig.count(kCounter, 9) == 3);
     CHECK(rig.quiet());
 }
 
@@ -124,9 +130,11 @@ TEST_CASE("Diagnostics records: one that clears sends Cleared once")
     diag::report(kClearingRecord, 1, 0, 0);
     CHECK(rig.event().is(Event::Record, kRecord));
     CHECK(rig.entry(kRecord)->state == (kOccurred | kActive));
-    Rig::advanceMs(1);
+    rig.hold();
     diag::clear(kClearingRecord);
     const auto cleared = g_now_us.load();
+    Rig::advanceMs(1);
+    g_gate.open();
     const auto e = rig.event();
     CHECK(e.is(Event::Cleared, kRecord));
     CHECK(e.timestamp_us == cleared);
@@ -177,6 +185,21 @@ TEST_CASE("Diagnostics latched: repeats send one record but count")
     CHECK(rig.count(kBlocking) == 4);
 }
 
+TEST_CASE("Diagnostics latched: one that ends sends Cleared once")
+{
+    Rig rig;
+    rig.startAndBoot();
+    diag::clear(kDisarming, 1); // never raised
+    CHECK(rig.quiet());
+    diag::raise(kDisarming, 1);
+    CHECK(rig.event().is(Event::Record, kDisarming, 1));
+    diag::clear(kDisarming, 1);
+    CHECK(rig.event().is(Event::Cleared, kDisarming, 1));
+    diag::clear(kDisarming, 1); // as a module does with every good reading
+    CHECK(rig.quiet());
+    CHECK(rig.entry(kDisarming, 1)->state == kOccurred);
+}
+
 TEST_CASE("Diagnostics latched: each instance has a state of its own")
 {
     Rig rig;
@@ -192,6 +215,9 @@ TEST_CASE("Diagnostics latched: each instance has a state of its own")
     CHECK_FALSE(rig.entry(kDisarming)); // the code without an instance never occurred
     CHECK(diag::activeErrorCount() == 1);
     CHECK(rig.quiet());
+    diag::raise(kBlocking);
+    CHECK(rig.event().is(Event::Record, kBlocking));
+    CHECK(diag::activeErrorCount() == 1); // a warning isn't an error
 }
 
 // -- Counters --------------------------------------------------------------------
@@ -406,11 +432,32 @@ TEST_CASE("Diagnostics state: occurred and active follow raise, clear and Clear"
 
 // -- Queries -------------------------------------------------------------------------
 
+TEST_CASE("Diagnostics queries: one is answered at once, however long diag.poll_ms is")
+{
+    Rig rig;
+    rig.startAndBoot();
+    rig.hold();
+    // The queries of hold() can have left a notification behind. One more pass uses it up.
+    g_gate.open();
+    g_gate.close();
+    core_os::setDiagTiming(core_os::DiagTiming::PollMs, 600'000);
+    diag::count(kCounter, 1);
+    Rig::advanceMs(1000);
+    g_gate.open();
+    // A pass sends the counters after the records, so from here on it takes no more of these.
+    checkCounter(rig.event(), kCounter, 1, 1);
+    diag::report(kRecord, 1, 0, 0);
+    std::this_thread::sleep_for(50ms); // five times the poll time of before
+    CHECK(rig.noneArrived());
+    CHECK(rig.query(kGetInfo).result == kOk);
+    CHECK(rig.event().is(Event::Record, kRecord));
+}
+
 TEST_CASE("Diagnostics GetInfo: the boot, the uptime, the losses and the version")
 {
     Rig rig;
     diag::ReporterConfig config;
-    config.setBoot(3, 1, false);
+    config.setBoot(3, 1, true);
     rig.start(config);
     CHECK(rig.event().kind == Event::Boot);
     diag::count(codes::diag::kRecordDropped, 5);
@@ -424,7 +471,7 @@ TEST_CASE("Diagnostics GetInfo: the boot, the uptime, the losses and the version
     CHECK(in.readU8() == kResetReason);
     CHECK(in.readU8() == 3);
     CHECK(in.readU8() == 1);
-    CHECK(in.readU8() == 0);
+    CHECK(in.readU8() == 1);
     CHECK(in.readU32Le() == 5);
     CHECK(in.readU32Le() == 6);
     std::string version(in.readU8(), '\0');

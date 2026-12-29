@@ -169,7 +169,7 @@ TEST_CASE("Native FreeRTOS task: a wait without a notification lasts its ticks, 
     CHECK(seen.first == 0);
     CHECK(seen.second == 0);
     CHECK(seen.waited >= 30ms);
-    CHECK(seen.delayed >= 20ms);
+    CHECK(seen.delayed > 10ms); // two ticks are more than one period, on FreeRTOS too
 }
 
 TEST_CASE("Native FreeRTOS task: stop() ends a wait")
