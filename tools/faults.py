@@ -685,8 +685,8 @@ class Done:
         return '\n'.join(self.output.splitlines()[-TAIL:])
 
 
-def run_process(argv, cwd, env, limit):
-    """Run a command and end every process it started, also after a timeout or Ctrl+C."""
+def run_process(argv, cwd, env, limit, *, stopped=None, on_wait=None):
+    """Run a command and end every process it started, including on cancellation."""
     program = shutil.which(str(argv[0]), path=env.get('PATH'))
     if not program:
         raise FaultsError(f'{argv[0]} not found')
@@ -700,6 +700,10 @@ def run_process(argv, cwd, env, limit):
             try:
                 tree = owner(process)
                 while (code := process.poll()) is None and time.monotonic() < started + limit:
+                    if stopped is not None and stopped():
+                        break
+                    if on_wait is not None:
+                        on_wait()
                     time.sleep(0.02)
             finally:
                 with uninterrupted():

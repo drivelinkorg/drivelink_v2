@@ -82,9 +82,13 @@ def select(files, text, root=config.ROOT):
     return [file for file in files if name.search((root / file.path).read_text(encoding='utf-8'))], text
 
 
-def run_file(file, pattern=None, root=config.ROOT):
+def discovery_args(file):
     folder, _, name = file.path.rpartition('/')
-    argv = [sys.executable, '-m', 'unittest', 'discover', '-s', folder, '-t', file.top, '-p', name]
+    return ['discover', '-s', folder, '-t', file.top, '-p', name]
+
+
+def run_file(file, pattern=None, root=config.ROOT):
+    argv = [sys.executable, '-m', 'unittest', *discovery_args(file)]
     if pattern:
         argv += ['-k', pattern]
     started = time.monotonic()
