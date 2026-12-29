@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import ExitStack
 from dataclasses import dataclass, replace
 import datetime
@@ -951,10 +951,10 @@ def run_selected(args, events):
     parallel_clock = getattr(args, 'parallel_clock', False)
     if parallel_clock:
         ports = {board['port'] for board in plan['boards']}
+        picked = [pair for selection, cases, _ in chosen for pair in selection.pick(cases)]
         if (len(chosen) != 2 or len(ports) != 2 or None in ports
-                or any(not cases or any(is_wired(case) or case['attended'] or case['group'] != 'clock'
-                                       or case['image'] != 'normal'
-                                       for case in cases) for _, cases, _ in chosen)
+                or any(is_wired(case) or case['attended'] or case['group'] != 'clock' or image != 'normal'
+                       for case, image in picked)
                 or any(row['reasons'] for row in plan['cases'])):
             raise ValueError('--parallel-clock needs two distinct connected mains with runnable, unwired clock cases')
     events.emit('plan', **plan)
@@ -980,15 +980,17 @@ def run_parallel_clock(args, chosen, events):
     """Trial the clock cases under each main's existing lock and restore guard."""
     if events.stopped:
         return EXIT['stopped']
+    runs, codes = [], []
     with ThreadPoolExecutor(max_workers=2) as pool:
-        runs = [pool.submit(run_board, args, selection, cases, asked, events)
-                for selection, cases, asked in chosen]
         try:
-            codes = [EXIT[run.result()['verdict']] for run in runs]
+            for selection, cases, asked in chosen:
+                runs.append(pool.submit(run_board, args, selection, cases, asked, events))
+            wait(runs)
         except KeyboardInterrupt:
-            # The workers must run both restore paths before this invocation leaves the bench.
+            # Signal the workers, then collect their reports so a restore error wins over "stopped".
             events.stop(INTERRUPTED)
-            return EXIT['stopped']
+            codes.append(EXIT['stopped'])
+        codes.extend(EXIT[run.result()['verdict']] for run in runs)
     return max(codes, key=WORST.index)
 
 

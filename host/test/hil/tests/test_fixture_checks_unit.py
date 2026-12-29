@@ -361,7 +361,8 @@ def test_cross_clock_wait_counts_elapsed_time(monkeypatch, spent, remaining):
     assert waits == ([remaining] if remaining else [])
 
 
-def test_target_clock_starts_after_reboot_before_capture(rig, monkeypatch):
+@pytest.mark.parametrize('first_ping_s', [0.0, 0.55])
+def test_target_clock_starts_after_reboot_before_capture(rig, monkeypatch, first_ping_s):
     sim, board = rig
     moments = []
     reboot = sim.reboot
@@ -376,17 +377,22 @@ def test_target_clock_starts_after_reboot_before_capture(rig, monkeypatch):
         return capture(*args, **kwargs)
 
     def sample(_board, _fix, ident):
-        now = sim.monotonic()
-        moments.append(('sample', now))
-        reading = ClockReading(round(now * 1e6), 150_000_000, now, 0)
-        return (reading.uptime_us,) * 3, reading
+        before_s = sim.monotonic()
+        moments.append(('sample', before_s))
+        if ident == 0x4300:
+            sim.sleep(first_ping_s)
+        after_s = sim.monotonic()
+        before = ClockReading(round(before_s * 1e6), 150_000_000, before_s, 0)
+        after = ClockReading(round(after_s * 1e6), 150_000_000, after_s, 0)
+        target = round((before_s + after_s) * 0.5e6)
+        return (before.uptime_us, target, after.uptime_us), before, after
 
     sim.reboot = record_reboot
     sim.capture_start = record_capture
     monkeypatch.setattr(checks, 'sample_target_clock', sample)
     metrics = checks.measure_cross_clock(sim, sim, board, (*MOTOR, 'servo'), compare_target=True)
     assert [kind for kind, _ in moments] == ['reboot', 'sample', 'capture', 'sample']
-    assert moments[3][1] - moments[1][1] == pytest.approx(60.5)
+    assert moments[3][1] - moments[1][1] == pytest.approx(60.5 + first_ping_s)
     assert metrics['h723_clock']['dt_fixture_min_s'] == pytest.approx(60.5)
 
 

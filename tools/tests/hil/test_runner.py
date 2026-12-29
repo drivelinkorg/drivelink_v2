@@ -76,6 +76,41 @@ class HilTest(unittest.TestCase):
             self.assertEqual(hil.run_parallel_clock(self.args, chosen, hil.Events()), hil.EXIT['fail'])
         self.assertFalse(list(self.run.glob('*.lock')))
 
+    def test_parallel_clock_selects_only_clock_cases_from_full_catalog(self):
+        self.args.target = 'all'
+        self.args.groups = ['clock']
+        self.args.parallel_clock = True
+        self.args.lock_path = None
+
+        def ports(inventory):
+            return {'main': {'esp32s3': 'COM1', 'h723': 'COM2'}[inventory.main.kind], 'fixture': None}
+
+        locks = {LOCK_ENV: str(self.run / 'bench.lock'),
+                 'DRIVELINK_H723_BENCH_LOCK': str(self.run / 'bench-h723.lock')}
+        with patch.dict(os.environ, locks), patch.object(hil, 'run_targets', return_value=['esp32s3', 'h723']), \
+                patch.object(hil, 'collected_cases', return_value=real_cases()), \
+                patch.object(hil, 'available_ports', side_effect=ports), \
+                patch.object(hil, 'run_board', return_value={'verdict': 'pass'}) as run_board:
+            self.assertEqual(hil.run_selected(self.args, hil.Events()), hil.EXIT['pass'])
+
+        self.assertEqual(run_board.call_count, 2)
+        for call in run_board.call_args_list:
+            _, selection, catalog, _, _ = call.args
+            self.assertTrue(any(c['group'] == 'measured' for c in catalog))
+            self.assertEqual([(c['group'], image) for c, image in selection.pick(catalog)], [('clock', 'normal')] * 3)
+
+    def test_parallel_clock_ctrl_c_reports_restore_error(self):
+        chosen = [(by_groups(kind, ('clock',)), [], {}) for kind in ('esp32s3', 'h723')]
+        events = hil.Events()
+
+        def run_board(_args, selection, _cases, _asked, _events):
+            return {'verdict': 'stopped' if selection.kind == 'esp32s3' else 'error'}
+
+        with patch.object(hil, 'wait', side_effect=KeyboardInterrupt), \
+                patch.object(hil, 'run_board', side_effect=run_board):
+            self.assertEqual(hil.run_parallel_clock(self.args, chosen, events), hil.EXIT['error'])
+        self.assertEqual(events.stopped, hil.INTERRUPTED)
+
     def test_parallel_clock_rejects_wired_selection_before_either_board_runs(self):
         args = Namespace(parallel_clock=True, generic=False)
         chosen = [(by_groups(kind, ('clock',)), [case('test_time.py::test_time_sync[idle]', group='clock', needs=('bare', 'fixture'))], {})

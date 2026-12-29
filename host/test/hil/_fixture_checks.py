@@ -657,7 +657,7 @@ def sample_target_clock(board: Board, fix, ident: int):
     with client_session(board) as client:
         before = fix.get_clock()
         (_, tx_us), after = ordered_time_and_pico_clock(client, fix, ident)
-    return (before.uptime_us, tx_us, after.uptime_us), before
+    return (before.uptime_us, tx_us, after.uptime_us), before, after
 
 
 def measure_cross_clock(device, fixture, board: Board, labels: Sequence[str], *, compare_target: bool) -> dict:
@@ -671,16 +671,18 @@ def measure_cross_clock(device, fixture, board: Board, labels: Sequence[str], *,
             start, fix.get_clock(), min_window_s=CLOCK_MIN_S, max_rel_err=CLOCK_MAX_REL_ERR)}
 
     def begin():
-        nonlocal start, pico_start
-        start, pico_start = sample_target_clock(board, fix, 0x4300)
+        nonlocal first_sample
+        first_sample = sample_target_clock(board, fix, 0x4300)
 
     # Bracket the first ping after the last layout reboot, before the output capture.
     # Close the raw client during capture so the CLI can use the same port.
-    start = pico_start = None
+    first_sample = None
     with cross_clock_signals(device, fixture, board, labels, after_reboot=begin) as metrics:
-        assert start is not None and pico_start is not None
-        wait_for_clock_window(pico_start)
-        end, pico_end = sample_target_clock(board, fix, 0x4301)
+        assert first_sample is not None
+        start, pico_start, bracket_end = first_sample
+        # The minimum device-clock span begins at the upper bound of the first bracket.
+        wait_for_clock_window(bracket_end)
+        end, pico_end, _ = sample_target_clock(board, fix, 0x4301)
     return {
         **metrics,
         'h723_clock_brackets_us': (start, end),
