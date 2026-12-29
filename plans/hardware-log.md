@@ -4,6 +4,7 @@ One row per hardware run, newest first, kept short: the date, the step, what ran
 
 | Date | Step | What was run | Result |
 |---|---|---|---|
+| 2026-12-29 | SIM6 B0–B3 | Windows PC (`9784986d`), no board, long worktree path: `doctor --for all`, `faults check`, `FC-CORE-02` x2, `FC-CORE-01` (native+vdev), Ctrl+C planted + rerun | pass (B0 ok; B1 held 46.2s -> 28.5s; B2 held 75.1s, 0 procs; B3 exit 130, clean, rerun held 29.5s). Evidence: `C:/hil/state/pr553-bench-20261229/` |
 | 2026-12-28 | T5 B4 no-injection | S3 `COM3` + H723 `COM10`, scratch edits at `ddb6d2b` across 10 new T5 cases | fail as expected (10/10 failed, normal & layout restored). Evidence: `C:/hil/state/20261228-{160900,160939,161134,162015}-ddb6d2b/report.json` |
 | 2026-12-28 | T5 B5 S3 cut-off OTA | S3 `COM3` `20261228-142537-a23b9a8` killed mid-upload (`state=1, offset=165376/509792`), `hil.py recover` | pass (restored `normal` confirmed slot 0, disarmed, `bench_refused=true`). Evidence: `C:/hil/state/20261228-142537-a23b9a8/b5-recover.txt` |
 | 2026-12-28 | HIL recovery | 20261228-153503-ddb6d2b, ddb6d2b, 13003b000251353036343835 on COM10, normal 8dee9eb3e384dfe6, bench a29de553c2f3aa83 | pass (28 pass). Minimum free stack 1940 B. Normal image and layout restored. T5 B3 run 2 (H723 recovery; closes h723-loop-starvation) Evidence: C:/hil/state/20261228-153503-ddb6d2b/report.json |
