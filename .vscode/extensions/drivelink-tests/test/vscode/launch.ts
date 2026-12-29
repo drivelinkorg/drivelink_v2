@@ -24,7 +24,7 @@ const folder = mkdtempSync(join(tmpdir(), 'dl-'));
 const workspace = join(folder, 'workspace');
 const tools = join(workspace, 'tools');
 mkdirSync(tools, { recursive: true });
-for (const name of ['devenv.py', 'hil.py']) {
+for (const name of ['devenv.py', 'hil.py', 'panel_tests.py']) {
   copyFileSync(join(import.meta.dirname, 'fake', name), join(tools, name));
 }
 for (const name of ['list.json', 'events.jsonl']) {

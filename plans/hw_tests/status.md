@@ -25,7 +25,7 @@ and importance ratings (1–10) of the agent workflow.
 | T8 | Shared cases on both mains, test depth | T5, T6 | 6 | 7 | in progress | |
 | T9a | Harness entries, wiring confirmation, fixture pin plan | T6 | 5 | 9 | planned | |
 | T9b | Pairs in the runner, traffic cases | T3, T9a | 7 | 9 | planned | |
-| T10a | Selection by case for the unwired cases of both mains | T6 | 6 | 9 | in progress | |
+| T10a | Selection by case for the unwired cases of both mains | T6 | 6 | 9 | merged | [#555](https://github.com/drivelinkorg/drivelink_v2/pull/555) |
 | T10b | Selection for wired pairs, evidence pruning | T8, T9b, T10a | 4 | 5 | planned | |
 | T11 | Bench actions and the other aux cases | T9b | 7 | 8 | planned | |
 | T12 | S3 main pairs, powered path, end of the old aux script | T11, static_analysis:Q8 | 6 | 6 | planned | |
@@ -36,5 +36,5 @@ and importance ratings (1–10) of the agent workflow.
 | T17 | Captured cutoff timing at the aux pins | T15 | 5 | 6 | planned | |
 | T18 | Powered aux acceptance | T12 | 5 | 8 | planned | |
 | T19 | Debugging the STM32 boards from VS Code | T3 | 3 | 4 | planned | |
-| T20 | Panel: Python and vdev tests | T7 | 5 | 4 | planned | |
+| T20 | Panel: Python and vdev tests | T7 | 5 | 4 | in progress | |
 | T21 | Panel: C++ tests | T20 | 6 | 4 | planned | |

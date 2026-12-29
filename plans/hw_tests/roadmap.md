@@ -458,6 +458,7 @@ The fixture doesn't decode the aux buses (D-76). Timing inside the frames is lef
 - **Depends on:** T7.
 - **Gate:** the panel's list equals what the `tools`, `hil-unit` and `host-hil-vdev-*` checks run.
 - **Bench:** none. **Coverage:** CI commands don't change.
+- **Plan:** [phase-t20.md](phase-t20.md).
 
 ## T21 — Panel: C++ tests
 
