@@ -3,11 +3,11 @@ repeats a mistake of ours shows. The HIL suite runs it (hil/test_model_parity.py
 
 Each value is worked out from the driver's rule named beside it, never copied from vdev's output. Where a board
 disagrees, the board is right: correct the model and this table."""
-from bench import is_vdev, preflight, preserve_layout, wait_until
+from bench import preflight, preserve_layout, wait_until
 from imu_smoke import DEFAULT_ADDRESS, IMU, I2C, INIT_FAILED, boot_records
 from aux_bus_bench import SPI
 from aux_smoke import assignments, wiring
-from motor_smoke import QUAD, VDEV_LOOP_HZ, set_rates
+from motor_smoke import QUAD, set_rates
 
 ACTUAL_CLOCK = 256  # bus.spi signal
 GLITCH_CAPPED = 3  # feedback.quadrature diag code
@@ -61,7 +61,7 @@ def spi_clocks(cli, board, pins, rates):
     with preserve_layout(cli, info, snapshot):
         bus = cli('add', SPI, 'parity_spi', 0)['instance']
         cli('set', *assignments(cli, SPI, bus, **lines))
-        set_rates(cli, info, VDEV_LOOP_HZ if is_vdev(info) else 1000)
+        set_rates(cli, info, 1000)
         for rate in rates:
             cli('set', *assignments(cli, SPI, bus, clock_hz=rate))
             cli.reboot()
@@ -92,7 +92,7 @@ def failed_starts(cli, board, pins, unplug):
             cli('set', *assignments(cli, IMU, imu, bus=wiring(I2C, bus), model=model, address=address))
             if unplug:
                 unplug(unit, address)
-        set_rates(cli, info, VDEV_LOOP_HZ if is_vdev(info) else 1000)
+        set_rates(cli, info, 1000)
         cli('save')
         subjects = {(IMU, imu, INIT_FAILED): model for model, imu in zip(STAGE, imus, strict=True)}
         subjects[QUAD, quad, GLITCH_CAPPED] = 'glitch'

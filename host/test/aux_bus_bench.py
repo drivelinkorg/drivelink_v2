@@ -7,11 +7,10 @@ from pathlib import Path
 import sys
 
 from aux_smoke import BLOCKS_ARM, LINK, LINK_DOWN, SERVO, assignments, diag_active, wiring
-from bench import Device, is_serial, is_vdev, load_inventory, main_board_lock, wait_until
+from bench import Device, is_serial, load_inventory, main_board_lock, wait_until
 from bench.boards import adapter
 from bench.cli import CdcDevice
 from bench import layout as saved
-from motor_smoke import VDEV_LOOP_HZ
 
 
 SPI, I2C = 0x40, 0x41
@@ -116,8 +115,6 @@ def run(cli, report, recovery_file, *, board, pins, observe_stacks=None):
     """`board`: the adapter of the main. `pins`: its pin numbers by role (see `layouts_for`)."""
     layouts = layouts_for(board, pins)
     info, snapshot = saved.preflight(cli)
-    if is_vdev(info):
-        layouts = tuple(layout[:3] + (VDEV_LOOP_HZ,) + layout[4:] for layout in layouts)
     assert cli('status')['arm_state'] == 0, 'requires an initially disarmed board'
     types = {item['type']: item['name'] for item in cli('types')}
     required = [(SPI, 'bus.spi'), (I2C, 'bus.i2c'), (LINK, 'link.aux'), (SERVO, 'actuator.aux_servo_pwm')]

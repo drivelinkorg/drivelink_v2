@@ -13,7 +13,7 @@ def test_testgen_mock(device, bench, evidence):
     testgen_smoke.run(
         bench.cli_path,
         device.endpoint,
-        loop_rate=50 if vdev_mode else 1000,
+        loop_rate=1000,
         report=str(evidence.path('testgen.json')),
         flash_write=vdev_mode,
         cli=device,

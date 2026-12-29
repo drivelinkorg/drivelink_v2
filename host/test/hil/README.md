@@ -198,8 +198,8 @@ Every HIL test must carry `@pytest.mark.hil(...)`:
 
 ## Cases on vdev
 
-A case for both targets has one body. On vdev only the loop rate (`VDEV_LOOP_HZ`, 10 Hz), the endpoint and what is
-plugged in differ (simulation/D-64).
+A case for both targets has one body. On vdev only the endpoint and what is plugged in differ (simulation/D-64). The
+loop rates are the board's, because vdev's clock waits for its loops (simulation/D-35).
 
 - **Board.** `--vdev-board` gives `bench.board` the adapter of that main, so `needs` chooses the cases as on the bench.
   Without the option every vdev case runs as the S3; as another main only those marked `every_vdev`: the ones whose

@@ -23,7 +23,7 @@ import sys
 
 from bench import Device, Vdev, is_vdev, preflight, preserve_layout, wait_until
 from bench.layout import add_modules
-from motor_smoke import Groups, MOTOR_RESTORED, VDEV_LOOP_HZ, set_rates, track_velocity
+from motor_smoke import Groups, MOTOR_RESTORED, set_rates, track_velocity
 
 PID, BUS_SIM, LINK, MOTOR, ENCODER, SERVO = 0x20, 0x42, 0x48, 0x24, 0x25, 0x26
 AUX_PID = 0x27
@@ -86,7 +86,7 @@ def diag_active(cli, source, code, instance):
     return False
 
 
-def run(cli_path, endpoint, loop_rate=VDEV_LOOP_HZ, bus_of=SimBus):
+def run(cli_path, endpoint, loop_rate=1000, bus_of=SimBus):
     """`bus_of(cli)` gives the bus with its aux: `SimBus`, or one with the same members."""
     cli = Device(cli_path, endpoint)
     info, snapshot = preflight(cli)
@@ -169,7 +169,7 @@ def run(cli_path, endpoint, loop_rate=VDEV_LOOP_HZ, bus_of=SimBus):
         print('PASS aux gone: LinkLost disarmed, LinkDown blocked ARM; back: cyclic and ARM again', flush=True)
 
 
-def run_closed_loop(cli_path, endpoint, loop_rate=VDEV_LOOP_HZ):
+def run_closed_loop(cli_path, endpoint, loop_rate=1000):
     cli = Device(cli_path, endpoint)
     info, snapshot = preflight(cli)
     assert is_vdev(info)
@@ -226,7 +226,7 @@ def main():
     ap.add_argument('--cli', required=True)
     ap.add_argument('--endpoint', help='a running vdev (tcp://...)')
     ap.add_argument('--vdev', help='spawn an isolated drivelink-vdev binary for this run')
-    ap.add_argument('--loop-rate', type=int, default=VDEV_LOOP_HZ,
+    ap.add_argument('--loop-rate', type=int, default=1000,
                     help='loop 0 rate in Hz (default %(default)s)')
     args = ap.parse_args()
     if bool(args.endpoint) == bool(args.vdev):
