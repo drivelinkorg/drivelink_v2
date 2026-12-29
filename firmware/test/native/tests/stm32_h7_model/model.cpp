@@ -20,7 +20,7 @@ Outside nothing_connected;
 Outside *outside = &nothing_connected;
 
 constexpr DmaRules kDmaRules{rules::kDmaConfig, rules::kDmaFlags};
-constexpr TimRules kTimRules{rules::kTimSelect, rules::kTimUpdate, rules::kTimEncoder};
+constexpr TimRules kTimRules{rules::kTimSelect, rules::kTimUpdate, rules::kTimEncoder, bit(0) | bit(7)};
 constexpr uint32_t kAlternate = 2; // MODER's field
 constexpr uint32_t kAnalog = 3;
 
@@ -28,8 +28,8 @@ constexpr uint64_t kNever = UINT64_MAX;
 
 /// What the registers don't show.
 struct Hidden {
-    std::array<GPIO_TypeDef, 11> gpio; ///< the plain registers as last seen
-    uint32_t cccsr = 0;
+    std::array<std::array<uint32_t, 6>, 11> gpio{}; ///< the plain registers as last seen
+    std::array<uint32_t, 1> syscfg{};
     std::array<StreamState, 16> stream{};
     std::array<bool, 5> i2c_pe_unread{};       ///< PE went low, and nobody has read CR1 since
     std::array<TimState, 17> tim{};
@@ -59,6 +59,12 @@ bool dmaClocked(size_t controller)
     return clocked(chip.rcc.AHB1ENR, static_cast<unsigned>(controller), unitName("DMA", controller));
 }
 
+/// The multiplexer has no enable bit of its own in RM0468 and serves both controllers: one of them must be on.
+bool muxClocked()
+{
+    return clocked((chip.rcc.AHB1ENR & 3U) != 0U ? 1U : 0U, 0, "DMAMUX1");
+}
+
 bool i2cClocked(size_t i)
 {
     constexpr std::array<uint8_t, 5> kBit{21, 22, 23, 7, 25};
@@ -82,14 +88,18 @@ bool usartClocked(size_t i)
 
 // -- plain registers -------------------------------------------------------------
 
+std::array<uint32_t *, 6> plainOf(GPIO_TypeDef &gpio)
+{
+    return {&gpio.MODER, &gpio.OTYPER, &gpio.OSPEEDR, &gpio.PUPDR, &gpio.AFR[0], &gpio.AFR[1]};
+}
+
 void syncGpio()
 {
     for (size_t port = 0; port < chip.gpio.size(); ++port) {
         const GPIO_TypeDef &now = chip.gpio[port];
-        GPIO_TypeDef &seen = hidden.gpio[port];
-        const bool same = now.MODER == seen.MODER && now.OTYPER == seen.OTYPER && now.OSPEEDR == seen.OSPEEDR &&
-                          now.PUPDR == seen.PUPDR && now.AFR[0] == seen.AFR[0] && now.AFR[1] == seen.AFR[1];
-        if (!same) { (void)gpioClocked(port); }
+        const auto plain = plainOf(chip.gpio[port]);
+        dropUnclocked(plain, hidden.gpio[port], [&] { return gpioClocked(port); });
+        store(plain, hidden.gpio[port]);
         for (unsigned pin = 0; pin < 16U; ++pin) {
             const uint32_t mode = (now.MODER >> (2U * pin)) & 3U;
             const bool pulled_up = mode != kAnalog && ((now.PUPDR >> (2U * pin)) & 3U) == 1U;
@@ -101,7 +111,6 @@ void syncGpio()
                 high_at = hidden.now + uint64_t{kPullUpRiseUs} * kTimerHz / 1'000'000U;
             }
         }
-        seen = now;
     }
 }
 
@@ -122,7 +131,7 @@ uint64_t filterTicks(const TIM_TypeDef &tim, unsigned channel)
 /// One edge of an encoder in x4 mode (RM0468 table 349).
 void countEdge(TIM_TypeDef &tim, bool first_input, bool rising, bool other)
 {
-    if ((tim.CR1.value & 1U) == 0U || (tim.SMCR.value & 7U) != 3U) { return; }
+    if ((tim.CR1.value & 1U) == 0U || (tim.SMCR.value & (bit(16) | 7U)) != 3U) { return; }
     const bool up = first_input ? rising != other : rising == other;
     uint32_t &count = tim.CNT.value;
     if (up) {
@@ -171,12 +180,11 @@ void syncTimerInputs()
 void sync()
 {
     syncGpio();
-    if (chip.syscfg.CCCSR != hidden.cccsr) {
-        (void)clocked(chip.rcc.APB4ENR, 1, "SYSCFG");
-        hidden.cccsr = chip.syscfg.CCCSR;
-    }
+    const std::array<uint32_t *, 1> syscfg{&chip.syscfg.CCCSR};
+    dropUnclocked(syscfg, hidden.syscfg, [] { return clocked(chip.rcc.APB4ENR, 1, "SYSCFG"); });
+    store(syscfg, hidden.syscfg);
     for (size_t i = 0; i < chip.tim.size(); ++i) {
-        checkCaptureSelect(chip.tim[i], hidden.tim[i], i, kTimRules);
+        lookAtTim(chip.tim[i], hidden.tim[i], i, kTimRules, timClocked);
     }
     syncTimerInputs();
 }
@@ -207,16 +215,16 @@ void advance(uint32_t us)
 
 Session::Session(Outside *connected)
 {
+    hw_rules::expectNone(); // of an earlier session in the same case
     chip = Chip{};
     hidden = Hidden{};
     irq_shim::state = {};
-    hw_rules::breaches.clear();
     outside = connected != nullptr ? connected : &nothing_connected;
     // The registers whose reset value isn't 0 and matters to a rule or a driver.
     for (GPIO_TypeDef &gpio : chip.gpio) { gpio.MODER = 0xFFFF'FFFFU; } // analog
     chip.gpio[0].MODER = 0xABFF'FFFFU;                                   // but for the debug pins
     chip.gpio[1].MODER = 0xFFFF'FEBFU;
-    hidden.gpio = chip.gpio;
+    for (size_t port = 0; port < chip.gpio.size(); ++port) { store(plainOf(chip.gpio[port]), hidden.gpio[port]); }
     for (auto &port : hidden.high_at) { port.fill(kNever); }
     for (I2C_TypeDef &i2c : chip.i2c) { i2c.ISR.value = bit(0); } // TXE
     resetTims(chip.tim, hidden.tim);
@@ -261,21 +269,26 @@ struct Route {
 Route routeOf(size_t stream)
 {
     constexpr std::array<uint8_t, 5> kRxRequest{37, 39, 61, 83, 85}; // the TX request follows each
-    const uint32_t request = chip.dmamux[stream].CCR & 0x7FU;
+    const uint32_t request = chip.dmamux[stream].CCR.value & 0x7FU;
     for (size_t i = 0; i < kRxRequest.size(); ++i) {
         if (request == kRxRequest[i] || request == kRxRequest[i] + 1U) { return {i, request == kRxRequest[i]}; }
     }
     return {};
 }
 
-bool streamsRun(size_t spi)
+/// Whether a stream that serves this SPI and direction is on.
+bool streamRuns(size_t spi, bool rx)
 {
     for (size_t s = 0; s < chip.stream.size(); ++s) {
-        if (routeOf(s).spi == spi && (chip.stream[s].CR.value & kDmaEn) != 0U) { return true; }
+        const Route route = routeOf(s);
+        if (route.spi == spi && route.rx == rx && (chip.stream[s].CR.value & kDmaEn) != 0U) { return true; }
     }
     return false;
 }
 
+bool streamsRun(size_t spi) { return streamRuns(spi, true) || streamRuns(spi, false); }
+
+constexpr uint32_t kSpe = bit(0);
 constexpr uint32_t kRxDmaEn = bit(14);
 constexpr uint32_t kTxDmaEn = bit(15);
 
@@ -288,8 +301,18 @@ void checkStartOrder(size_t s)
     if (route.rx && (cfg1 & kRxDmaEn) == 0U) {
         breach(rules::kSpiDmaStart, unitName("SPI", route.spi) + " RX stream on before RXDMAEN.");
     }
-    if (!route.rx && (cfg1 & kTxDmaEn) != 0U) {
-        breach(rules::kSpiDmaStart, unitName("SPI", route.spi) + " TX stream on after TXDMAEN.");
+    if ((cfg1 & kTxDmaEn) != 0U || (chip.spi[route.spi].CR1.value & kSpe) != 0U) {
+        breach(rules::kSpiDmaStart,
+               unitName("SPI", route.spi) + (route.rx ? " RX" : " TX") + " stream on after TXDMAEN or SPE.");
+    }
+}
+
+/// The same order, at SPE=1: a direction with its DMA request on has its stream on.
+void checkStreamsAtSpe(size_t spi)
+{
+    const uint32_t cfg1 = chip.spi[spi].CFG1.value;
+    if (((cfg1 & kRxDmaEn) != 0U && !streamRuns(spi, true)) || ((cfg1 & kTxDmaEn) != 0U && !streamRuns(spi, false))) {
+        breach(rules::kSpiDmaStart, unitName("SPI", spi) + " SPE on before a stream.");
     }
 }
 
@@ -298,12 +321,14 @@ void checkStartOrder(size_t s)
 
 void stm32_model::onRead(const void *reg, StreamReg which)
 {
+    h7_model::sync();
     const size_t s = indexOf(h7_model::chip.stream, reg);
     if (h7_model::dmaClocked(s / 8U)) { readStream(h7_model::chip.stream[s], h7_model::hidden.stream[s], which); }
 }
 
 void stm32_model::onWrite(void *reg, StreamReg which, uint32_t value)
 {
+    h7_model::sync();
     const size_t s = indexOf(h7_model::chip.stream, reg);
     if (!h7_model::dmaClocked(s / 8U)) { return; }
     if (writeStream(h7_model::chip.stream[s], h7_model::hidden.stream[s], which, value, h7_model::chip.dma[s / 8U],
@@ -316,19 +341,35 @@ void stm32_model::onRead(const void *, DmaReg) {}
 
 void stm32_model::onWrite(void *reg, DmaReg which, uint32_t value)
 {
+    h7_model::sync();
     const size_t i = indexOf(h7_model::chip.dma, reg);
     if (h7_model::dmaClocked(i)) { writeDma(h7_model::chip.dma[i], which, value); }
 }
 
 namespace h7_model {
 
+void onRead(const void *, MuxReg)
+{
+    sync();
+    (void)muxClocked();
+}
+
+void onWrite(void *reg, MuxReg, uint32_t value)
+{
+    sync();
+    if (muxClocked()) { chip.dmamux[indexOf(chip.dmamux, reg)].CCR.value = value; }
+}
+
 // -- SPI -------------------------------------------------------------------------
 
-void onRead(const void *reg, SpiReg) { (void)spiClocked(indexOf(chip.spi, reg)); }
+void onRead(const void *reg, SpiReg)
+{
+    sync();
+    (void)spiClocked(indexOf(chip.spi, reg));
+}
 
 void onWrite(void *reg, SpiReg which, uint32_t value)
 {
-    constexpr uint32_t kSpe = bit(0);
     constexpr uint32_t kCstart = bit(9);
     sync();
     const size_t i = indexOf(chip.spi, reg);
@@ -343,6 +384,7 @@ void onWrite(void *reg, SpiReg which, uint32_t value)
         if (on && (value & kSpe) == 0U && streamsRun(i)) {
             breach(rules::kSpiDmaClose, name + " SPE off with a stream on.");
         }
+        if (!on && (value & kSpe) != 0U) { checkStreamsAtSpe(i); }
         spi.CR1.value = value & ~kCstart; // the transfer clears CSTART at its end
         outside->spiCr1(spi, before, value);
         return;
@@ -429,14 +471,16 @@ void writeI2cCr1(size_t i, uint32_t value)
 
 void onRead(const void *reg, I2cReg which)
 {
+    sync();
     const size_t i = indexOf(chip.i2c, reg);
     if (!i2cClocked(i)) { return; }
-    finishReset(i);
+    if (which == I2cReg::Cr1) { finishReset(i); }
     if (which == I2cReg::Rxdr) { chip.i2c[i].ISR.value &= ~kRxne; }
 }
 
 void onWrite(void *reg, I2cReg which, uint32_t value)
 {
+    sync();
     const size_t i = indexOf(chip.i2c, reg);
     I2C_TypeDef &i2c = chip.i2c[i];
     if (!i2cClocked(i)) { return; }
@@ -510,6 +554,7 @@ namespace h7_model {
 
 void onRead(const void *reg, UsartReg which)
 {
+    sync();
     const size_t i = indexOf(chip.usart, reg);
     USART_TypeDef &usart = chip.usart[i];
     if (!usartClocked(i)) { return; }
@@ -519,6 +564,7 @@ void onRead(const void *reg, UsartReg which)
 
 void onWrite(void *reg, UsartReg which, uint32_t value)
 {
+    sync();
     const size_t i = indexOf(chip.usart, reg);
     USART_TypeDef &usart = chip.usart[i];
     if (!usartClocked(i)) { return; }
@@ -536,7 +582,12 @@ void onWrite(void *reg, UsartReg which, uint32_t value)
     switch (which) {
     case UsartReg::Cr1: configure(usart.CR1.value, 0x33FF'9E00U, "CR1"); return; // FIFOEN, M, DEAT, DEDT, OVER8, WAKE, PCE, PS
     case UsartReg::Cr2: configure(usart.CR2.value, 0x000F'FF30U, "CR2"); return; // MSBFIRST to LBCL, LBDL, ADDM7
-    case UsartReg::Cr3: configure(usart.CR3.value, 0x0030'FB3EU, "CR3"); return; // WUS, DEP to ONEBIT, CTSE, RTSE, SCEN to IREN
+    case UsartReg::Cr3: {
+        constexpr uint32_t kScarcnt = 7U << 17U; // may be written to 0 with UE=1
+        const uint32_t scarcnt = (value & kScarcnt) != 0U ? kScarcnt : 0U;
+        configure(usart.CR3.value, 0x0030'FB3EU | scarcnt, "CR3"); // WUS, DEP to ONEBIT, CTSE, RTSE, SCEN to IREN
+        return;
+    }
     case UsartReg::Brr: configure(usart.BRR.value, 0xFFFFU, "BRR"); return;
     case UsartReg::Presc: configure(usart.PRESC.value, 0xFU, "PRESC"); return;
     case UsartReg::Rtor: usart.RTOR.value = value; return;

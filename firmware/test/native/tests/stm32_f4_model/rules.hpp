@@ -24,7 +24,7 @@ inline constexpr Rule kTimSelect{"tim.ccxs-while-on", "RM0383 §12.4.7, §12.4.8
 inline constexpr Rule kTimUpdate{"tim.update-before-start", "RM0383 §12.3.10, §13.3.9",
                                  "UG loads the preloaded registers before the counter starts."};
 inline constexpr Rule kTimEncoder{"tim.encoder-setup", "RM0383 §12.3.16, §13.3.12",
-                                  "In encoder mode ARR is set before the counter starts, and the prescaler is zero."};
+                                  "In encoder mode ARR is set before the counter starts."};
 
 inline constexpr Rule kI2cConfig{"i2c.config-while-on", "RM0383 §18.3.5, §18.6.8 to §18.6.10",
                                  "DNF, CCR and TRISE change only with PE=0."};

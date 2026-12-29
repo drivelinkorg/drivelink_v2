@@ -24,7 +24,6 @@
 #include "mod_motor/hardware.hpp"
 #include "mod_servo/hardware.hpp"
 #include "spi_loop.hpp"
-#include "stm32_i2c/timing.hpp"
 #include "stm32_module_adapters/adapters.hpp"
 #include "stm32_spi/spi_regs.hpp"
 #include "stm32_tim/timer.hpp"
@@ -107,6 +106,8 @@ struct PinWrite {
     uint32_t tim1_compare; ///< TIM1's CCR1 at that moment
 };
 
+int64_t now_us = 0;
+
 /// The I2C bus, with the lines of kScl and kSda as a slave may hold them, and a log of pin writes.
 struct Board : i2c_bus::BusLink {
     std::vector<PinWrite> writes;
@@ -114,6 +115,12 @@ struct Board : i2c_bus::BusLink {
     bool scl_held = false;
     unsigned scl_rises = 0;
     unsigned stops = 0; ///< SDA rising while SCL is high
+
+    void i2cCr2(I2C_TypeDef &i2c, uint32_t value) override
+    {
+        now_us += 100; // the transfer takes time
+        BusLink::i2cCr2(i2c, value);
+    }
 
     void pin(uint8_t pin_code, bool level) override
     {
@@ -143,7 +150,6 @@ private:
     static bool pulledLow(uint8_t pin_code) { return output(pin_code, false); }
 };
 
-int64_t now_us = 0;
 /// The buffers that the SPI driver was given, each checked by it to be in the DMA region.
 std::vector<std::span<uint8_t>> dma_buffers;
 bool dma_region_ok = true;
@@ -156,8 +162,11 @@ uint8_t *bufferAt(uint32_t low32)
     return nullptr;
 }
 
-constexpr uint32_t kI2cHz = 120'000'000;
-constexpr uint32_t kSpiHz = 80'000'000;
+// The kernel clocks differ, so that a unit on the wrong one shows.
+constexpr uint32_t kI2c123Hz = 120'000'000;
+constexpr uint32_t kI2c4Hz = 100'000'000;
+constexpr uint32_t kSpi123Hz = 80'000'000;
+constexpr uint32_t kSpi45Hz = 64'000'000;
 
 struct Fresh {
     Board board;
@@ -165,8 +174,8 @@ struct Fresh {
     Fresh()
     {
         stm32_module_adapters::setMcu(hc::kMcuStm32h723vgtx);
-        stm32_i2c::setClocks(kI2cHz, kI2cHz);
-        stm32_spi::setClocks(kSpiHz, kSpiHz);
+        stm32_i2c::setClocks(kI2c123Hz, kI2c4Hz);
+        stm32_spi::setClocks(kSpi123Hz, kSpi45Hz);
         stm32_tim::setClocks(h7_model::kTimerHz, h7_model::kTimerHz);
         dma_buffers.clear();
         dma_region_ok = true;
@@ -222,15 +231,15 @@ bool stm32_spi::os::inDmaRegion(const void *p, size_t len) noexcept
 
 namespace {
 
-/// I2C1 on kSda and kScl with a device at the slave's address.
+/// An I2C unit on kSda and kScl with a device at the slave's address.
 struct OpenI2c {
     Fresh fresh;
     bus_master::I2cMaster master;
     bus_master::I2cMaster::Device device;
-    OpenI2c()
+    explicit OpenI2c(uint8_t unit = 1)
     {
-        i2c_bus::connect(chip.i2c[0], 1);
-        REQUIRE(master.open(1, kSda, kScl) == core_os::kOk);
+        i2c_bus::connect(chip.i2c[unit - 1U], unit);
+        REQUIRE(master.open(unit, kSda, kScl) == core_os::kOk);
         REQUIRE(master.add(device, i2c_bus::bus.slave_address, 400'000) == core_os::kOk);
     }
     ~OpenI2c() { (void)master.remove(device); }
@@ -283,27 +292,36 @@ TEST_CASE("stm32 joining: an I2C transfer writes, reads after a repeated START, 
     const std::array<uint8_t, 1> reg{0x1A};
     std::array<uint8_t, 2> in{};
     int64_t called_at = 0;
+    const int64_t before = now_us;
     bus_master::I2cDriverCounts counts{9, 9};
     REQUIRE(bus.master.transfer(bus.device, reg, in, 10, &called_at, &counts) == core_os::kOk);
     CHECK(i2c_bus::bus.violation.empty());
     CHECK(i2c_bus::bus.received == std::vector<uint8_t>{0x1A});
     CHECK(in == std::array<uint8_t, 2>{0xA0, 0xFB});
     CHECK(i2c_bus::bus.starts.size() == 2U);
-    CHECK(called_at == now_us);
+    CHECK(called_at == before + 1); // the first look at the clock
+    CHECK(now_us > called_at);
     CHECK(counts.bus_errors == 0U);
     CHECK(counts.unit_resets == 0U);
-    const auto timing = stm32_i2c::i2cTiming(kI2cHz, 400'000);
-    REQUIRE(timing.valid);
-    CHECK(chip.i2c[0].TIMINGR.value == timing.timingr);
+    // 120 MHz / 4: SCL low 1,633 ns and high 767 ns, with two synchronizations of 67 ns 395 kHz.
+    CHECK(chip.i2c[0].TIMINGR.value == 0x30C7'1630U);
 
     bus_master::I2cMaster::Device slow;
     REQUIRE(bus.master.add(slow, i2c_bus::bus.slave_address, 100'000) == core_os::kOk);
     CHECK(bus.master.transfer(slow, reg, {}, 10) == core_os::kOk);
-    CHECK(chip.i2c[0].TIMINGR.value == stm32_i2c::i2cTiming(kI2cHz, 100'000).timingr);
+    CHECK(chip.i2c[0].TIMINGR.value == 0x90F3'363FU); // 5,333 ns and 4,583 ns: 99.5 kHz
     CHECK(bus.master.remove(slow) == core_os::kOk);
     CHECK(bus.master.transfer(slow, reg, {}, 10) == kInvalid);
     CHECK(bus.master.add(slow, 0x80, 100'000) == kInvalid);
     CHECK_FALSE(slow.ready());
+}
+
+TEST_CASE("stm32 joining: I2C4 has its timing from its own clock")
+{
+    OpenI2c bus{4};
+    const std::array<uint8_t, 1> out{1};
+    CHECK(bus.master.transfer(bus.device, out, {}, 10) == core_os::kOk);
+    CHECK(chip.i2c[3].TIMINGR.value == 0x20D8'1835U); // 100 MHz / 3: 1,620 ns and 750 ns, 398 kHz
 }
 
 TEST_CASE("stm32 joining: a failed I2C transfer says why, with the driver's counts of that transfer")
@@ -330,6 +348,9 @@ TEST_CASE("stm32 joining: a failed I2C transfer says why, with the driver's coun
     CHECK(bus_master::i2cFailure(stalled) == bus_master::I2cFailure::Timeout);
     CHECK(counts.unit_resets == 1U);
     CHECK(counts.bus_errors == 0U); // the one before isn't counted again
+    i2c_bus::connect(chip.i2c[0], 1);
+    CHECK(bus.master.transfer(bus.device, out, {}, 10, nullptr, &counts) == core_os::kOk);
+    CHECK(counts.unit_resets == 0U);
 
     CHECK(bus_master::i2cFailure(kBusy) == bus_master::I2cFailure::Driver);
 }
@@ -423,8 +444,13 @@ TEST_CASE("stm32 joining: an SPI master gives each pin its own alternate functio
         CAPTURE(on.unit);
         bus_master::SpiMaster master;
         REQUIRE(open(master, on, 15'000'000) == core_os::kOk);
-        CHECK(master.actualHz() == 10'000'000U); // 80 MHz by a power of two, never faster than asked
-        for (size_t i = 0; i < on.pins.size(); ++i) { CHECK(pushPull(on.pins[i], on.af[i])); }
+        // Its own kernel clock by a power of two, never faster than asked.
+        CHECK(master.actualHz() == (on.unit == 4U ? 8'000'000U : 10'000'000U));
+        for (size_t i = 0; i < on.pins.size(); ++i) {
+            const uint8_t pin = on.pins[i];
+            CHECK(pushPull(pin, on.af[i]));
+            CHECK(((chip.gpio[pin >> 4U].OSPEEDR >> (2U * (pin & 0xFU))) & 3U) == 1U); // medium
+        }
         CHECK(open(master, on) == kBusy);
         CHECK(master.close() == 0U);
         CHECK(master.actualHz() == 0U);
@@ -536,6 +562,24 @@ TEST_CASE("stm32 joining: an SPI exchange sends the bytes and gives the reply wi
     REQUIRE(done.start_us.has_value());
     CHECK(*done.start_us > before);
     CHECK(*done.start_us <= now_us);
+}
+
+TEST_CASE("stm32 joining: an SPI transfer runs at its device's limit")
+{
+    Fresh fresh;
+    bus_master::SpiMaster master;
+    REQUIRE(open(master, kSpi2) == core_os::kOk);
+    REQUIRE(master.add(0, kCs, 0) == core_os::kOk);
+    const auto divider = [&](uint32_t max_hz) {
+        core_os::Err err = core_os::kOk;
+        REQUIRE(master.queue(0, std::array<uint8_t, 1>{1}, err, max_hz));
+        h7_model::loopBack(2, 2, 3, bufferAt, 0);
+        REQUIRE(master.poll(0).error == core_os::kOk);
+        return 2U << (chip.spi[1].CFG1.value >> 28U); // MBR
+    };
+    CHECK(divider(0) == 8U); // the bus's own 10 MHz
+    CHECK(divider(5'000'000) == 16U);
+    CHECK(divider(20'000'000) == 8U); // no faster than the bus
 }
 
 TEST_CASE("stm32 joining: an SPI transfer's DMA error reaches the caller and is counted after the close")

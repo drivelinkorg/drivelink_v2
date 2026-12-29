@@ -2301,35 +2301,17 @@ groups:
       - firmware/test/native/tests/stm32_h7_model/model.cpp
     keys:
       - "2e06c44cbac1b29c"
-    category: coincidental
-    reason: "Each hook of a chip's register model finds its unit, checks its clock and calls the shared step (stm32_model/units.cpp) with that chip's state and rules."
+    category: disproportionate-cost
+    reason: "Each hook of a chip's register model finds its unit, checks its clock and calls the shared step (stm32_model/units.cpp) with that chip's state and rules. Sharing these lines too would take a template over both chips' blocks."
   - kind: renamed
-    tokens: 51
+    tokens: 54
     files:
       - firmware/test/native/tests/stm32_f4_model/model.cpp
       - firmware/test/native/tests/stm32_h7_model/model.cpp
     keys:
-      - "3f36fbfc89c92744"
-    category: coincidental
-    reason: "Each hook of a chip's register model finds its unit, checks its clock and calls the shared step (stm32_model/units.cpp) with that chip's state and rules."
-  - kind: renamed
-    tokens: 70
-    files:
-      - firmware/test/native/tests/stm32_f4_model/model.cpp
-      - firmware/test/native/tests/stm32_h7_model/model.cpp
-    keys:
-      - "5f90caa3be8ba487"
-    category: coincidental
-    reason: "Each hook of a chip's register model finds its unit, checks its clock and calls the shared step (stm32_model/units.cpp) with that chip's state and rules."
-  - kind: renamed
-    tokens: 56
-    files:
-      - firmware/test/native/tests/stm32_f4_model/model.cpp
-      - firmware/test/native/tests/stm32_h7_model/model.cpp
-    keys:
-      - "c71a7881d7d1a578"
-    category: coincidental
-    reason: "Each hook of a chip's register model finds its unit, checks its clock and calls the shared step (stm32_model/units.cpp) with that chip's state and rules."
+      - "c703620bd43e6b99"
+    category: disproportionate-cost
+    reason: "Each hook of a chip's register model finds its unit, checks its clock and calls the shared step (stm32_model/units.cpp) with that chip's state and rules. Sharing these lines too would take a template over both chips' blocks."
   - kind: renamed
     tokens: 55
     files:
@@ -2337,8 +2319,8 @@ groups:
       - firmware/test/native/tests/stm32_h7_model/model.cpp
     keys:
       - "e75ee0e9e30836cd"
-    category: coincidental
-    reason: "Each hook of a chip's register model finds its unit, checks its clock and calls the shared step (stm32_model/units.cpp) with that chip's state and rules."
+    category: disproportionate-cost
+    reason: "Each hook of a chip's register model finds its unit, checks its clock and calls the shared step (stm32_model/units.cpp) with that chip's state and rules. Sharing these lines too would take a template over both chips' blocks."
   - kind: renamed
     tokens: 56
     files:
@@ -2369,14 +2351,23 @@ groups:
     category: coincidental
     reason: "One offset check per register of a block; the register names are the content."
   - kind: renamed
-    tokens: 55
+    tokens: 59
     files:
       - firmware/test/native/tests/stm32_h7_model/model.cpp
       - firmware/test/native/tests/stm32_h7_model/model.cpp
     keys:
-      - "b14a10f3e247060d"
+      - "05ecca9cdde318a6"
     category: coincidental
     reason: "Two units of one chip with the same first lines of a hook; what each register does differs."
+  - kind: renamed
+    tokens: 50
+    files:
+      - firmware/test/native/tests/stm32_h7_model/model.cpp
+      - firmware/test/native/tests/test_stm32_h7_rules.cpp
+    keys:
+      - "5b01d37d6a1d7d6d"
+    category: test-arrange
+    reason: "The rule test states the model's rule set itself, so that a wrong one in the model shows."
   - kind: renamed
     tokens: 65
     files:
@@ -2387,6 +2378,15 @@ groups:
     category: coincidental
     reason: "A register list in the reference manual's order; the names are the content."
   - kind: renamed
+    tokens: 58
+    files:
+      - firmware/test/native/tests/stm32_h7_model/stm32h7xx.h
+      - firmware/test/native/tests/stm32_h7_model/stm32h7xx.h
+    keys:
+      - "0c8dad936a659437"
+    category: coincidental
+    reason: "One declaration per register group of the model; the names are the content."
+  - kind: renamed
     tokens: 54
     files:
       - firmware/test/native/tests/stm32_h7_model/stm32h7xx.h
@@ -2395,6 +2395,15 @@ groups:
       - "350080a7e9694204"
     category: coincidental
     reason: "A register list in the reference manual's order; the names are the content."
+  - kind: renamed
+    tokens: 50
+    files:
+      - firmware/test/native/tests/stm32_h7_model/stm32h7xx.h
+      - firmware/test/native/tests/stm32_h7_model/stm32h7xx.h
+    keys:
+      - "d38d21139dbade35"
+    category: coincidental
+    reason: "One declaration per register group of the model; the names are the content."
   - kind: renamed
     tokens: 54
     files:
@@ -3558,12 +3567,12 @@ groups:
     category: test-arrange
     reason: "Register-model test arrangement: fixtures, peripheral model and per-case exchanges that read best spelled out."
   - kind: renamed
-    tokens: 55
+    tokens: 53
     files:
       - firmware/test/native/tests/test_stm32_f4_rules.cpp
       - firmware/test/native/tests/test_stm32_h7_rules.cpp
     keys:
-      - "7590a120eb189010"
+      - "cd7f9c9aef6101c2"
     category: test-arrange
     reason: "Each chip's rule test names its own model, rules and units."
   - kind: renamed

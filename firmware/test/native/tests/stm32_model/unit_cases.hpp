@@ -113,11 +113,12 @@ inline void startEncoder(TIM_TypeDef &tim)
     tim.CR1 = 1;
 }
 
-inline void casesOfEncoderSetup(const TimCase &c)
+/// `unprescaled`: the manual asks for PSC=0 in this timer's encoder mode.
+inline void casesOfEncoderSetup(const TimCase &c, bool unprescaled)
 {
     c.tim.PSC = 1;
     startEncoder(c.tim);
-    CHECK(take(c.rules.encoder));
+    CHECK(take(c.rules.encoder) == unprescaled);
     c.tim.CR1 = 0;
     c.tim.PSC = 0;
     startEncoder(c.tim);

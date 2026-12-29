@@ -17,7 +17,7 @@ using namespace stm32_model;
 namespace rules = h7_model::rules;
 
 constexpr DmaRules kDmaRules{rules::kDmaConfig, rules::kDmaFlags};
-constexpr TimRules kTimRules{rules::kTimSelect, rules::kTimUpdate, rules::kTimEncoder};
+constexpr TimRules kTimRules{rules::kTimSelect, rules::kTimUpdate, rules::kTimEncoder, bit(0) | bit(7)};
 
 // SPI2 on DMA1 streams 2 (RX) and 3 (TX), as the H72x table has it.
 constexpr uint32_t kSpe = bit(0);
@@ -91,9 +91,20 @@ TEST_CASE("h7 rules: a register access needs the unit's clock")
     chip.gpio[1].MODER = 0; // a plain register: seen at the next access
     h7_model::sync();
     CHECK(refused());
+    CHECK(chip.gpio[1].MODER == 0xFFFF'FEBFU); // ignored too
     chip.syscfg.CCCSR = 1;
     h7_model::sync();
     CHECK(refused());
+    chip.dmamux[2].CCR = 39;
+    CHECK(refused());
+    CHECK(chip.dmamux[2].CCR.value == 0U);
+    for (uint32_t *plain : {&chip.tim[2].DIER, &chip.tim[2].CCMR2, &chip.tim[2].RCR, &chip.tim[2].CCR1,
+                            &chip.tim[2].CCR4}) {
+        *plain = 1;
+        h7_model::sync();
+        CHECK(refused());
+        CHECK(*plain == 0U);
+    }
 
     // Each clock on, at the unit's own bit.
     chip.rcc.APB1LENR = bit(14) | bit(1) | bit(18);
@@ -112,10 +123,38 @@ TEST_CASE("h7 rules: a register access needs the unit's clock")
     CHECK(chip.gpio[1].ODR == 1U);
 }
 
+TEST_CASE("h7 rules: an access to any unit makes the model look at the plain registers")
+{
+    h7_model::Session session;
+    chip.rcc.APB1LENR = bit(21) | bit(18) | bit(14);
+    chip.rcc.AHB1ENR = bit(0);
+    const auto seen = [](auto access) {
+        chip.gpio[1].MODER = 0; // its clock is off
+        access();
+        return take(rules::kClock);
+    };
+    CHECK(seen([] { (void)static_cast<uint32_t>(chip.i2c[0].ISR); }));
+    CHECK(seen([] { chip.i2c[0].CR1 = 0; }));
+    CHECK(seen([] { (void)static_cast<uint32_t>(chip.usart[2].ISR); }));
+    CHECK(seen([] { chip.usart[2].CR1 = 0; }));
+    CHECK(seen([] { (void)static_cast<uint32_t>(rx.CR); }));
+    CHECK(seen([] { rx.CR = 0; }));
+    CHECK(seen([] { chip.dma[0].LIFCR = 0; }));
+    CHECK(seen([] { chip.dmamux[2].CCR = 0; }));
+    CHECK(seen([] { (void)static_cast<uint32_t>(spi2.CR1); }));
+}
+
 TEST_CASE("h7 rules: a breach that nobody takes fails its case" * doctest::should_fail())
 {
     h7_model::Session session;
     spi2.CR2 = 5;
+}
+
+TEST_CASE("h7 rules: a second session in a case doesn't forget the first one's breach" * doctest::should_fail())
+{
+    h7_model::Session first;
+    spi2.CR2 = 5;
+    h7_model::Session second;
 }
 
 // -- SPI and DMA -------------------------------------------------------------------
@@ -164,6 +203,23 @@ TEST_CASE("h7 rules: the start order of an SPI with DMA")
     SUBCASE("the TX stream after TXDMAEN")
     {
         spi2.CFG1 = kRxDma | kTxDma;
+        tx.CR = kEn;
+        CHECK(take(rules::kSpiDmaStart));
+    }
+    SUBCASE("the RX stream last")
+    {
+        spi2.CFG1 = kRxDma;
+        tx.CR = kEn;
+        spi2.CFG1 = kRxDma | kTxDma;
+        spi2.CR1 = kSpe;
+        CHECK(take(rules::kSpiDmaStart)); // SPE with no RX stream
+        rx.CR = kEn;
+        CHECK(take(rules::kSpiDmaStart));
+    }
+    SUBCASE("SPE before the streams")
+    {
+        spi2.CR1 = kSpe;
+        CHECK_FALSE(take(rules::kSpiDmaStart)); // no DMA so far
         tx.CR = kEn;
         CHECK(take(rules::kSpiDmaStart));
     }
@@ -241,6 +297,11 @@ TEST_CASE("h7 rules: the I2C's software reset needs PE read back as 0")
     CHECK((on.i2c.ISR.value & kBusy) != 0U); // no reset
 
     on.i2c.CR1 = 0;
+    (void)static_cast<uint32_t>(on.i2c.ISR); // another register doesn't show PE
+    on.i2c.CR1 = 1;
+    CHECK(take(rules::kI2cReset));
+
+    on.i2c.CR1 = 0;
     (void)static_cast<uint32_t>(on.i2c.CR1);
     on.i2c.CR1 = 1;
     CHECK((on.i2c.ISR.value & kBusy) == 0U);
@@ -298,10 +359,12 @@ TEST_CASE("h7 rules: a timer loads its preloaded registers before it starts")
     casesOfUpdate(on.cases);
 }
 
-TEST_CASE("h7 rules: an encoder has no prescaler, and its range before it starts")
+TEST_CASE("h7 rules: an encoder has its range before it starts, and no prescaler on TIM1")
 {
     Tim3On on;
-    casesOfEncoderSetup(on.cases);
+    casesOfEncoderSetup(on.cases, false);
+    chip.rcc.APB2ENR = bit(0);
+    casesOfEncoderSetup({chip.tim[0], kTimRules, &h7_model::sync}, true);
 }
 
 TEST_CASE("h7 model: an encoder that starts before its pull-ups have risen counts them (HD-11)")
@@ -347,6 +410,15 @@ TEST_CASE("h7 model: a running counter moves with each read, by its prescaler, a
     CHECK(on.tim.CNT == 4U);
     CHECK(on.tim.CNT == 8U);
     CHECK(on.tim.CNT == 2U);
+
+    on.tim.CR1 = 0;
+    on.tim.PSC = 15; // two reads for a count
+    on.tim.EGR = 1;
+    on.tim.CR1 = 1;
+    CHECK(on.tim.CNT == 0U);
+    CHECK(on.tim.CNT == 1U);
+    CHECK(on.tim.CNT == 1U);
+    CHECK(on.tim.CNT == 2U);
 }
 
 // -- USART ---------------------------------------------------------------------------
@@ -370,6 +442,12 @@ TEST_CASE("h7 rules: the USART's frame, rate and FIFO mode change only while it 
     CHECK(take(rules::kUsartConfig));
     usart.PRESC = 1;
     CHECK(take(rules::kUsartConfig));
+    usart.CR3.value = bit(17); // SCARCNT
+    usart.CR3 = bit(18);
+    CHECK(take(rules::kUsartConfig));
+    CHECK(usart.CR3.value == bit(17));
+    usart.CR3 = 0; // stops the retries
+    CHECK(usart.CR3.value == 0U);
 
     usart.CR3 = bit(23); // TXFTIE is free
     usart.CR1 = 0;

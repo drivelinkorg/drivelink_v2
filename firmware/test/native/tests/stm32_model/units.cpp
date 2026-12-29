@@ -80,15 +80,19 @@ namespace {
 constexpr uint32_t kCen = bit(0);
 constexpr uint32_t kArpe = bit(7);
 
-bool encoderMode(const TIM_TypeDef &tim) { return (tim.SMCR.value & 7U) >= 1U && (tim.SMCR.value & 7U) <= 3U; }
+/// SMCR's SMS. Its fourth bit is reserved on the F411.
+uint32_t slaveMode(const TIM_TypeDef &tim) { return tim.SMCR.value & (bit(16) | 7U); }
+bool encoderMode(const TIM_TypeDef &tim) { return slaveMode(tim) >= 1U && slaveMode(tim) <= 3U; }
 
-void writeTimCr1(TIM_TypeDef &tim, TimState &state, uint32_t value, const std::string &name, const TimRules &rules)
+void writeTimCr1(TIM_TypeDef &tim, TimState &state, uint32_t value, size_t index, const TimRules &rules)
 {
+    const std::string name = unitName("TIM", index);
     if ((value & kArpe) == 0U) { state.reload = tim.ARR.value; }
     if ((tim.CR1.value & kCen) == 0U && (value & kCen) != 0U) {
         if (state.prescaler != tim.PSC.value) { breach(rules.update, name + " starts with an old prescaler."); }
         if (state.reload != tim.ARR.value) { breach(rules.update, name + " starts with an old period."); }
-        if (encoderMode(tim) && tim.PSC.value != 0U) { breach(rules.encoder, name + " has a prescaler."); }
+        const bool unprescaled = (rules.unprescaled_encoders & bit(static_cast<unsigned>(index))) != 0U;
+        if (unprescaled && encoderMode(tim) && tim.PSC.value != 0U) { breach(rules.encoder, name + " has a prescaler."); }
     }
     tim.CR1.value = value;
 }
@@ -105,28 +109,32 @@ void resetTims(std::span<TIM_TypeDef> tims, std::span<TimState> states)
     }
 }
 
-void checkCaptureSelect(TIM_TypeDef &tim, TimState &state, size_t index, const TimRules &rules)
+void lookAtTim(TIM_TypeDef &tim, TimState &state, size_t index, const TimRules &rules, bool (*is_clocked)(size_t))
 {
-    const std::array<uint32_t *, 2> ccmr{&tim.CCMR1, &tim.CCMR2};
+    const std::array<uint32_t *, 8> plain{&tim.DIER, &tim.CCMR1, &tim.CCMR2, &tim.RCR,
+                                          &tim.CCR1, &tim.CCR2,  &tim.CCR3,  &tim.CCR4};
+    dropUnclocked(plain, state.plain, [&] { return is_clocked(index); });
     for (unsigned channel = 0; channel < 4U; ++channel) {
-        uint32_t &now = *ccmr[channel / 2U];
-        const uint32_t before = state.ccmr[channel / 2U];
+        uint32_t &now = *plain[1U + channel / 2U];
+        const uint32_t before = state.plain[1U + channel / 2U];
         const uint32_t select = 3U << (8U * (channel % 2U)); // CCxS, at the start of the channel's half
         if (((now ^ before) & select) != 0U && (tim.CCER.value & bit(4U * channel)) != 0U) {
             breach(rules.select, unitName("TIM", index) + " CC" + std::to_string(channel + 1U) + "S.");
             now = (now & ~select) | (before & select);
         }
     }
-    state.ccmr = {tim.CCMR1, tim.CCMR2};
+    store(plain, state.plain);
 }
 
-uint32_t readTim(TIM_TypeDef &tim, const TimState &state, TimReg which)
+uint32_t readTim(TIM_TypeDef &tim, TimState &state, TimReg which)
 {
     if (which != TimReg::Cnt) { return 0; }
     constexpr uint32_t kReadTicks = 8; // a loop around the read takes a few
-    if ((tim.CR1.value & kCen) != 0U && (tim.SMCR.value & 7U) == 0U) {
+    if ((tim.CR1.value & kCen) != 0U && slaveMode(tim) == 0U) {
         const uint64_t period = uint64_t{state.reload} + 1U;
-        const uint32_t counts = kReadTicks / (state.prescaler + 1U);
+        state.ticks += kReadTicks;
+        const uint32_t counts = state.ticks / (state.prescaler + 1U);
+        state.ticks %= state.prescaler + 1U;
         tim.CNT.value = static_cast<uint32_t>((uint64_t{tim.CNT.value} + counts) % period);
     }
     return kReadTicks;
@@ -136,7 +144,7 @@ void writeTim(TIM_TypeDef &tim, TimState &state, TimReg which, uint32_t value, s
 {
     const std::string name = unitName("TIM", index);
     switch (which) {
-    case TimReg::Cr1: writeTimCr1(tim, state, value, name, rules); return;
+    case TimReg::Cr1: writeTimCr1(tim, state, value, index, rules); return;
     case TimReg::Cr2: tim.CR2.value = value; return;
     case TimReg::Smcr: tim.SMCR.value = value; return;
     case TimReg::Sr: tim.SR.value &= value; return; // a flag clears with a 0
@@ -144,6 +152,7 @@ void writeTim(TIM_TypeDef &tim, TimState &state, TimReg which, uint32_t value, s
         if ((value & bit(0)) != 0U) { // UG
             state.prescaler = tim.PSC.value;
             state.reload = tim.ARR.value;
+            state.ticks = 0;
             tim.CNT.value = 0;
             tim.SR.value |= bit(0); // UIF
         }

@@ -15,15 +15,18 @@
 namespace h7_model {
 enum class GpioReg : uint8_t { Bsrr };
 enum class SpiReg : uint8_t { Cr1, Cr2, Cfg1, Cfg2, Ier, Ifcr };
+enum class MuxReg : uint8_t { Ccr };
 enum class I2cReg : uint8_t { Cr1, Cr2, Timingr, Isr, Icr, Rxdr, Txdr };
 enum class UsartReg : uint8_t { Cr1, Cr2, Cr3, Brr, Rtor, Rqr, Isr, Icr, Rdr, Tdr, Presc };
 
 void onRead(const void *reg, GpioReg which);
 void onRead(const void *reg, SpiReg which);
+void onRead(const void *reg, MuxReg which);
 void onRead(const void *reg, I2cReg which);
 void onRead(const void *reg, UsartReg which);
 void onWrite(void *reg, GpioReg which, uint32_t value);
 void onWrite(void *reg, SpiReg which, uint32_t value);
+void onWrite(void *reg, MuxReg which, uint32_t value);
 void onWrite(void *reg, I2cReg which, uint32_t value);
 void onWrite(void *reg, UsartReg which, uint32_t value);
 } // namespace h7_model
@@ -71,7 +74,7 @@ struct SPI_TypeDef {
 };
 
 struct DMAMUX_Channel_TypeDef {
-    uint32_t CCR = 0;
+    HookedReg<h7_model::MuxReg::Ccr> CCR;
 };
 
 struct I2C_TypeDef {

@@ -172,8 +172,8 @@ TEST_CASE("stm32 spi: open sets the clocks, DMAMUX, the divider and priority 6")
     CHECK((h7_model::chip.rcc.APB1LENR & (1U << 14)) != 0U);
     CHECK((h7_model::chip.rcc.APB1LRSTR & (1U << 14)) == 0U);
     CHECK((h7_model::chip.rcc.AHB1ENR & 1U) != 0U); // DMA1
-    CHECK(muxes[2].CCR == 39U);                 // SPI2 RX
-    CHECK(muxes[3].CCR == 40U);                 // SPI2 TX
+    CHECK(muxes[2].CCR.value == 39U);                 // SPI2 RX
+    CHECK(muxes[3].CCR.value == 40U);                 // SPI2 TX
     CHECK(((spis[1].CFG1.value >> kCfg1MbrPos) & 7U) == 2U);
     CHECK(((spis[1].CFG1.value >> kCfg1CrcsizePos) & 0x1FU) == 7U); // CRCSIZE at its reset value
     CHECK((spis[1].CFG2.value & (kCfg2Master | kCfg2Ssm | kCfg2Afcntr)) == (kCfg2Master | kCfg2Ssm | kCfg2Afcntr));
@@ -188,11 +188,11 @@ TEST_CASE("stm32 spi: open sets the clocks, DMAMUX, the divider and priority 6")
     CHECK(spi.open(1, 10'000'000) == kErrBusy);
     CHECK(other.open(5, 10'000'000) == kOk);
     CHECK((h7_model::chip.rcc.AHB1ENR & 2U) != 0U); // DMA2 for SPI5
-    CHECK(muxes[8].CCR == 85U);
+    CHECK(muxes[8].CCR.value == 85U);
 
     CHECK(spi.close() == kOk);
     CHECK((h7_model::chip.rcc.APB1LENR & (1U << 14)) == 0U);
-    CHECK(muxes[2].CCR == 0U);
+    CHECK(muxes[2].CCR.value == 0U);
     CHECK(spis[1].CFG2.value == 0U);
     CHECK_FALSE(irq_shim::state.enabled[36]);
     CHECK(spi.close() == kOk); // idempotent
@@ -484,7 +484,7 @@ TEST_CASE("stm32 spi: streams 4-7 use HISR, and EOT before the RX stream drains 
     REQUIRE(spi.addSlot(0, kCs0, 0, buf(0), buf(64), 64) == kOk);
     int32_t error = -1;
     REQUIRE(spi.queue(0, 8, error));
-    CHECK(muxes[6].CCR == 83U);
+    CHECK(muxes[6].CCR.value == 83U);
     dmas[0].HISR |= kDmaFlagTe << kDmaFlagShift[2]; // stream 6
     stm32_spi::dmaIrq(1, 6);
     CHECK(dmas[0].HISR == 0U);

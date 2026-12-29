@@ -131,8 +131,8 @@ TEST_CASE("f4 rules: a timer loads its preloaded registers before it starts")
     casesOfUpdate(on.tim3);
 }
 
-TEST_CASE("f4 rules: an encoder has no prescaler, and its range before it starts")
+TEST_CASE("f4 rules: an encoder has its range before it starts")
 {
     const Clocked on;
-    casesOfEncoderSetup(on.tim3);
+    casesOfEncoderSetup(on.tim3, false);
 }

@@ -37,7 +37,7 @@ inline constexpr Rule kTimSelect{"tim.ccxs-while-on", "RM0468 §43.4.7 to §43.4
 inline constexpr Rule kTimUpdate{"tim.update-before-start", "RM0468 §43.3.11, §44.3.9",
                                  "UG loads the preloaded registers before the counter starts."};
 inline constexpr Rule kTimEncoder{"tim.encoder-setup", "RM0468 §43.3.22, §44.3.15",
-                                  "In encoder mode the prescaler is zero, and ARR is set before the counter starts."};
+                                  "In encoder mode ARR is set before the counter starts, and TIM1 and TIM8 have no prescaler."};
 
 inline constexpr Rule kUsartConfig{"usart.config-while-on", "RM0468 §53.8.1 to §53.8.5, §53.8.14",
                                    "The frame, the FIFO mode, the baud rate and the prescaler change only with UE=0."};

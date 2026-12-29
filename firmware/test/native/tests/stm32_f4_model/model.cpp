@@ -70,7 +70,7 @@ StreamRef streamOf(const void *reg)
 
 void sync()
 {
-    for (size_t i = 0; i < chip.tim.size(); ++i) { checkCaptureSelect(chip.tim[i], hidden.tim[i], i, kTimRules); }
+    for (size_t i = 0; i < chip.tim.size(); ++i) { lookAtTim(chip.tim[i], hidden.tim[i], i, kTimRules, timClocked); }
 }
 
 Session::Session()
