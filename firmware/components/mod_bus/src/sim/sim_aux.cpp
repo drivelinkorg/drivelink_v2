@@ -139,15 +139,16 @@ void SimNode::serviceFlash(ac::LinkSlave &aux, ac::TimeUs now)
 bool SimNode::exchange(std::span<const uint8_t> tx, std::span<uint8_t> reply, int64_t at_us)
 {
     if (!slave) { return false; }
+    ac::LinkSlave &aux = *slave;
     const ac::TimeUs start = auxTime(at_us);
-    serviceTimers(*slave, start);
+    serviceTimers(aux, start);
     // The reply was prepared before this exchange: read it first. Past the
     // prepared bytes SPI clocks zeros and I2C reads filler.
-    const ac::PreparedReply prepared = slave->preparedReply();
+    const ac::PreparedReply prepared = aux.preparedReply();
     const size_t n = std::min(prepared.tx.size(), reply.size());
     std::copy_n(prepared.tx.begin(), n, reply.begin());
     std::ranges::fill(reply.subspan(n), board.transport == link::Transport::Spi ? uint8_t{0} : uint8_t{0xFF});
-    slave->onTransfer(tx.first(std::min(tx.size(), prepared.rx_capacity)), start, true, start + kProcDelayUs);
+    aux.onTransfer(tx.first(std::min(tx.size(), prepared.rx_capacity)), start, true, start + kProcDelayUs);
     serviced_us = start + kProcDelayUs;
     return true;
 }

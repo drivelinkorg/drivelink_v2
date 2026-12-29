@@ -34,6 +34,7 @@ runs them as the gate does.
 |---|---|---|
 | `host-unit` | `host_tests` (doctest: `test_*.cpp` except `test_async.cpp` and `test_thread_exit.cpp`) | libdrivelink's client, time, tuning, OTA, aux update, model, ports, link, agent wire and discovery code; configuration files, planning, the allocation solver and the CLI's plan report |
 | `host-concurrency` | `host_concurrency_tests` (`test_async.cpp`, on MinGW also `test_thread_exit.cpp`), run alone | The async client under stress, and on MinGW that a service thread leaves no `thread_local` object to destroy. The nightly check `san-thread` runs it with the [thread sanitizer](../../docs/development.md#sanitizers-githubworkflowssanitizersyml) |
+| `host-vdev-models` | `vdev_model_tests` (doctest: `test_vdev_models.cpp`, `test_vdev_spi.cpp`) | [vdev](../vdev/README.md)'s peripheral models with the firmware's own adapters: each rule of `model_rules.hpp` on its board, the motor plant, the simulated SPI aux and the IMU. The nightly check `san-thread` runs it with the thread sanitizer |
 | `host-cli-replay` | `cli_replay.py` | The CLI's output and parsing against a scripted peer, `disarm` against one that never answers GET_INFO, and the refusal of one with another core version (both on Linux also over a PTY) |
 | `host-bench-lib` | `bench/tests` (unittest) | The bench library |
 | `host-hil-harness-unit` | `hil/tests` (pytest) | The HIL harness |

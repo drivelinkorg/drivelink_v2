@@ -3,8 +3,11 @@
 #include "doctest.h"
 
 #include <array>
+#include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <span>
+#include <thread>
 #include <vector>
 
 #include "bus_master/spi.hpp"
@@ -14,6 +17,8 @@
 #include "drivelink/protocol/gen/type_feedback_aux_quadrature.hpp"
 #include "drivelink/protocol/gen/type_link_aux.hpp"
 #include "mod_aux_link/engine.hpp"
+#include "mod_motor/hardware.hpp"
+#include "mod_servo/hardware.hpp"
 #include "module_test_support.hpp"
 #include "real_clock.hpp"
 #include "spi_master_sim.hpp"
@@ -289,6 +294,9 @@ struct Rig : module_test::CoreRig {
         });
     }
 
+    /// One tick of the loop alone, with a plant thread beside it.
+    void loop() { runLoops(); }
+
 protected:
     void step() override
     {
@@ -359,4 +367,51 @@ TEST_CASE("an SPI aux doesn't understand a bus in another mode than its own")
     Rig rig(kS3, 1);
     rig.tick(50);
     CHECK_FALSE(rig.cyclic());
+}
+
+TEST_CASE("loop, monitor, plant and scenario use the models at the same time")
+{
+    // What a thread sanitizer build looks for: each of them has its own thread in vdev.
+    for (const hw::Board *board : {&kS3, &kH723}) {
+        start(*board);
+        const bool h723 = board == &kH723;
+        core_os::Err err = core_os::kOk;
+        const auto motor = h723 ? mod_motor::hw::openPwmDir(3, hw::stm32Pin('B', 0), hw::stm32Pin('C', 0), 20000, err)
+                                : mod_motor::hw::openPwmDir(0, 4, 5, 20000, err);
+        const auto encoder = h723 ? mod_motor::hw::openQuadrature(1, hw::stm32Pin('E', 9), hw::stm32Pin('A', 9), true, 0, err)
+                                  : mod_motor::hw::openQuadrature(0, 6, 7, true, 0, err);
+        const auto servo = h723 ? mod_servo::hw::openServoPwm(2, hw::kNoUnit, hw::stm32Pin('B', 10), 50, err)
+                                : mod_servo::hw::openServoPwm(0, 0, 8, 50, err);
+        REQUIRE((motor && encoder && servo));
+        Rig rig(*board);
+        std::atomic<bool> done{false};
+        std::thread monitor([&] {
+            while (!done.load()) {
+                (void)motor->forceLow();
+                (void)servo->stop();
+            }
+        });
+        const models::MotorPlant plant;
+        std::thread scenario([&] {
+            for (uint16_t n = 0; !done.load(); ++n) {
+                (void)vdev::spi::plugAux(2, 0, n % 8U != 0U);
+                (void)models::attachMotor(0, n % 2U == 0U);
+                (void)models::setEncoderNoise(n % 3U, n);
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+        });
+        for (int n = 0; n < 300; ++n) {
+            mod_motor::hw::QuadratureSample sample;
+            (void)motor->write(static_cast<float>(n % 3 - 1));
+            (void)motor->releaseForce();
+            (void)encoder->read(sample);
+            (void)servo->writeDuty(1000);
+            rig.loop();
+            std::this_thread::sleep_for(std::chrono::microseconds(500));
+        }
+        done.store(true);
+        monitor.join();
+        scenario.join();
+        (void)vdev::spi::plugAux(2, 0, true);
+    }
 }
