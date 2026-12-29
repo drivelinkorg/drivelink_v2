@@ -115,8 +115,10 @@ freshness, watchdog stop and re-arm, then restores layout and settings.
 
 #### Real modules
 
-`--modules real` uses `actuator.pwm_dir` and `feedback.quadrature`, over serial
-only (the vdev has no pins).
+`--modules real` uses `actuator.pwm_dir` and `feedback.quadrature`, on a board or on
+vdev, whose [plant](vdev/README.md#plant) is the motor. There the pins, units and limits
+are those of vdev's board, and the loops run at 10 Hz. `test_motor.py` of the HIL suite runs it
+on vdev with the simulated motor and without.
 
 | Options | Set |
 |---|---|
@@ -199,8 +201,8 @@ It requires and restores a clean loops-only layout with idle groups. See the
   shows as `Stalled`: a config readback can notice it first, and then only
   `Reinit` counts.
 - `--missing-sensor` by an unplug before REBOOT.
-- Integration runs the sim smoke for both models, recovery, those faults and a
-  missing sensor, in a vdev of its own.
+- The HIL suite (`test_imu.py`) runs all of these on vdev, for both models and as both mains. With the sensors' noise
+  on, it also checks the mean rate after `calibrate_gyro_bias`, the tilt, and the refusal at 1 rad/s.
 
 **Real BNO055.**
 
@@ -286,6 +288,8 @@ CTest `host-hil-vdev-aux`.
   disarms, `LinkDown` blocks ARM) and coming back.
 - **Closed loop:** an I2C-paced `controller.aux_cascade_pid` driving the vdev
   plant.
+- **Over `bus.spi`:** `test_aux.py` also runs the raw I/O and the link loss (`spi-unplug`, `spi-replug`) on the real SPI bus
+  module with the [simulated SPI aux](vdev/README.md#simulated-spi-auxes) of the board.
 
 It requires and restores a clean loops-only layout with idle groups.
 

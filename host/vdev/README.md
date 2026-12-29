@@ -89,6 +89,8 @@ units and pins there are, who may share them, how a duty or a clock is rounded, 
   `test_vdev_spi.cpp` (CTest `host-vdev-models`) have a case for each.
 - On the H723 the motor and servo adapters, the pin lookup and the arithmetic are the firmware's own code; only the
   registers below are simulated.
+- The HIL suite runs its bench cases on vdev as either main, and a parity case holds the models against the boards
+  ([cases on vdev](../test/hil/README.md#cases-on-vdev)).
 
 ## What runs
 

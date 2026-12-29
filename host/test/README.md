@@ -45,9 +45,10 @@ runs them as the gate does.
 
 | CTest | Script and probe | Covers |
 |---|---|---|
-| `host-integration` | `integration.py` | The CLI against a vdev process, including the loop placement, capture, test generator, OTA, motor, IMU and time smoke scripts |
+| `host-integration` | `integration.py` | The CLI against a vdev process, including the loop placement, capture, test generator, OTA, motor and time smoke scripts |
 | `host-cli-commands` | `cli_commands.py` | The CLI commands that no other test here runs (`factory-reset`, `reboot-to-loader`, `ota-confirm`), `testgen-wait` on a running test, and the messages of most refusals of wrong arguments or options, none of which may arm |
-| `host-hil-vdev-aux`, `-motor`, `-signals`, `-core` | [hil/](hil/README.md) with `--target vdev` | The HIL suite in four parts; a file that no part names in `CMakeLists.txt` runs in `-core`. It also runs most smoke scripts, and is the only CTest for the identity, servo and aux ones |
+| `host-hil-vdev-aux`, `-motor`, `-signals`, `-core` | [hil/](hil/README.md) with `--target vdev` | The HIL suite in four parts; a file that no part names in `CMakeLists.txt` runs in `-core`. It also runs most smoke scripts, and is the only CTest for the identity, IMU, servo and aux ones |
+| `host-hil-vdev-h723` | The same with `--vdev-board h723` | The cases that depend on the board, on vdev as an H723 |
 | `host-model` | `model_integration.py`, `model_probe` | The public snapshot consumer |
 | `host-async` | `async_integration.py`, `async_probe` | The async client on a real core |
 | `host-link` | `link_integration.py`, `link_probe` | Link trials and baud detection, over TCP and on Linux also a PTY |
@@ -85,9 +86,11 @@ Usage, requirements and first-run rules of each script are in
 | `motor_smoke.py` | Cascade controller on mocks or a real motor and encoder |
 | `imu_smoke.py` | `imu.i2c` on vdev's simulated sensors or a real IMU |
 | `servo_smoke.py` | `actuator.servo_pwm` |
-| `aux_smoke.py` | Aux types on vdev's plant |
+| `aux_smoke.py` | Aux types on vdev's plant, over `bus.sim` |
+| `aux_spi_smoke.py` | Its raw I/O and link loss over the real `bus.spi` on vdev; a module of the HIL suite, with no command line |
 | `aux_update_smoke.py` | Aux firmware updates on vdev |
 | `aux_bus_bench.py` | SPI and I2C masters with no aux connected |
+| `model_parity.py` | What vdev's models and the bare boards must agree on; a module of the HIL suite, with no command line |
 | `capture_smoke.py` | Capture |
 | `testgen_smoke.py` | Test generator |
 | `ota_smoke.py` | OTA campaign |

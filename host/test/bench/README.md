@@ -16,6 +16,7 @@ The Python package `bench`, shared by the smoke and bench scripts in
 | `wait` | `wait_until` returns the first truthy value from a predicate; an expired poll raises with the supplied label. `sustained` and `wait_watchdog` build on it |
 | `feed` | `CommandFeed` tracks the time between the commands of a test's loop. If the board disarms after more than the watchdog's 1 s without a command, a failure in the loop becomes `Disarmed`, with the disarm reason, that time and the first error. Another failure keeps its own error, with a disarm as a note |
 | `vdev` | `Vdev` starts an isolated process and returns its TCP or PTY endpoint after READY. `restart` uses the same state directory with the supplied launch flags. Leaving the context stops the child and releases any state directory it created |
+| `documented` | `documented_inventory(kind)`: the board of the [template](../../../docs/bench.example.toml) as a bare one with every role in place, also the commented ones. The HIL suite takes vdev's pins and pools from it |
 | `scenario` | Sends an action to a running vdev through its scenario file ([Scenarios](#scenarios)) |
 | `layout` | Snapshot, layout guard and recovery ([Layout guard](#layout-guard)) |
 | `ota_return` | `bring_back` returns a board that an OTA campaign left partway to its confirmed baseline and slot, for `ota_smoke.py` after a failure and for the runner's restore. It refuses an image or slot that isn't of the campaign |
@@ -90,6 +91,7 @@ know about a main board (hw_tests/D-21). In a case it is `bench.board`.
 | `device()` | The CLI on the board: `Device` on the S3's UART, `CdcDevice` on the H723's USB port |
 | `images`, `recovery_images`, `pools` | The runner's images and their builds; the images that only the H723's recovery cases flash; the pins a pool case may draw from |
 | `module_pins()`, `module_units()`, `refused_gpio` | Which pins and units serve a module type, for the pin and bus cases and the GPIO conformance; a pin that SET refuses |
+| `vdev_board`, `vdev_uart_pins` | vdev's `--board` for this main, and the pins of its UART link if the HIL suite runs vdev on that |
 | `lock_env`, `stack_baseline`, `stack_images`, `conformance_target`, `fixture_capabilities` | Names and data of the board |
 | `build()`, `build_ota_candidate()`, `flash()`, `artifacts()`, `check_artifacts()`, `reach_for_restore()` | The runner's part: images into the run folder, the writer, the files that a recovery needs, and reaching a board that doesn't answer |
 | The flags with a default in `Board` | How the board differs, each with its reason |

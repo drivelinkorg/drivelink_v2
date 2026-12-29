@@ -128,8 +128,8 @@ FS_SEL and AFS_SEL ranges at 25 °C.
 
 ## Users
 
-- vdev's I2C master (`host/vdev/src/i2c_master_sim.cpp`) gives each opened
-  `bus.i2c` unit its own bus with a BNO055 at 0x28 and 0x29 and an MPU6050
+- vdev's I2C master (`host/vdev/src/i2c_master_sim.cpp`) gives each I2C
+  unit of its board its own bus with a BNO055 at 0x28 and 0x29 and an MPU6050
   at 0x68 and 0x69 on one motion (imu_i2c/D-40), with the hooks as scenario actions
   (imu_i2c/D-42).
 - The native tests install the models on the fake bus master through
