@@ -431,8 +431,7 @@ TEST_CASE("stm32 tim: an encoder sets x4 mode, the filter and the pulls")
     CHECK(tim2().CCMR1 == (icInputTi(1) | icFilter(1, 13) | icInputTi(2) | icFilter(2, 13)));
     CHECK(((tim2().CR1.value >> kCr1CkdPos) & 3U) == 1);
     CHECK((tim2().CR1.value & kCr1Cen) != 0);
-    // Encoder mode starts at 0, after the pins have settled (the model's
-    // counter never moves, so the bounded settle ends on its own).
+    // Encoder mode starts at 0, after the pins have settled.
     CHECK(tim2().CNT.value == 0);
     CHECK(encoder.read() == 0);
     CHECK(tim2().CCER.value == 0);
@@ -446,6 +445,20 @@ TEST_CASE("stm32 tim: an encoder sets x4 mode, the filter and the pulls")
     CHECK(tim2().CR1.value == 0);
     CHECK(tim2().SMCR.value == 0);
     CHECK(field2(gpio('A').MODER, 0) == 3);
+}
+
+TEST_CASE("stm32 tim: an encoder's inputs settle to their pull-ups before it counts (HD-11)")
+{
+    const Fresh fresh;
+    EncoderCounter wide;
+    EncoderCounter narrow;
+    REQUIRE(wide.open(2, {code('A', 0), 1}, {code('A', 1), 1}, false, true, 1'000) == kOk);
+    REQUIRE(narrow.open(3, {code('A', 6), 2}, {code('A', 7), 2}, false, true, 10'000) == kOk); // the longest filter
+    CHECK(wide.read() == 0);
+    CHECK(narrow.read() == 0);
+    h7_model::advance(100); // every edge that was still on its way
+    CHECK(wide.read() == 0);
+    CHECK(narrow.read() == 0);
 }
 
 TEST_CASE("stm32 tim: a capped filter is reported, and the encoder still opens")

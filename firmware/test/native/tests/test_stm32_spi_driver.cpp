@@ -11,6 +11,7 @@
 #include <cstring>
 #include <vector>
 
+#include "rules.hpp"
 #include "stm32_gpio/gpio.hpp"
 #include "stm32_spi/master.hpp"
 #include "stm32_spi/spi_math.hpp"
@@ -478,6 +479,18 @@ TEST_CASE("stm32 spi: a DMA transfer error fails the slot and the queue goes on"
     CHECK(failed.len == 0U);
     completeSpi2();
     CHECK(spi.poll(1).error == kOk);
+}
+
+TEST_CASE("stm32 spi: the driver's DMA start and error close aren't in RM0468's order yet (simulation/D-70)")
+{
+    TwoSlots bus;
+    int32_t error = -1;
+    REQUIRE(bus.spi.queue(0, 8, error));
+    // A change that fixes the order makes these fail: turn both rules on in rules.hpp and drop the case.
+    CHECK(hw_rules::take(h7_model::rules::kSpiDmaStart));
+    dmas[0].LISR |= kDmaFlagTe << kDmaFlagShift[3];
+    stm32_spi::dmaIrq(1, 3);
+    CHECK(hw_rules::take(h7_model::rules::kSpiDmaClose));
 }
 
 TEST_CASE("stm32 spi: streams 4-7 use HISR, and EOT before the RX stream drains is an error")

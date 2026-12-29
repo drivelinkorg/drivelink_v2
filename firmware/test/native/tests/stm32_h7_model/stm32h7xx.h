@@ -200,6 +200,13 @@ public:
 /// Looks at the plain registers now; a case that takes a breach of one calls it first.
 void sync();
 
+/// Model time, which also passes with each read of a timer's CNT. Only a timer's
+/// inputs use it: a pin given to a timer with its pull-up goes high after
+/// `kPullUpRiseUs`, passes the input filter, and counts if the encoder runs by then.
+void advance(uint32_t us);
+inline constexpr uint32_t kPullUpRiseUs = 5; ///< about 40 kOhm into the pin and a cable
+inline constexpr uint32_t kTimerHz = 240'000'000;
+
 } // namespace h7_model
 
 #define RCC (&h7_model::chip.rcc)

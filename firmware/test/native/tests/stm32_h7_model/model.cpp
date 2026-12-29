@@ -21,12 +21,17 @@ Outside nothing_connected;
 Outside *outside = &nothing_connected;
 
 constexpr uint32_t kDmaEn = bit(0);
+constexpr uint32_t kAlternate = 2; // MODER's field
+constexpr uint32_t kAnalog = 3;
 
 struct TimState {
     std::array<uint32_t, 2> ccmr{}; ///< as last seen, for the CCxS bits
     uint32_t prescaler = 0;         ///< the active one; PSC is only its preload
     uint32_t reload = 0;            ///< the active one, behind ARR while ARPE=1
+    std::array<bool, 2> input{};    ///< TI1 and TI2 after the input filter
 };
+
+constexpr uint64_t kNever = UINT64_MAX;
 
 /// What the registers don't show.
 struct Hidden {
@@ -35,6 +40,8 @@ struct Hidden {
     std::array<uint8_t, 16> stream_stopping{}; ///< reads of CR until EN reads 0
     std::array<bool, 5> i2c_pe_unread{};       ///< PE went low, and nobody has read CR1 since
     std::array<TimState, 17> tim{};
+    uint64_t now = 0;                            ///< in ticks of kTimerHz
+    std::array<std::array<uint64_t, 16>, 11> high_at{}; ///< when a pin's level reads high
 };
 Hidden hidden;
 
@@ -103,7 +110,80 @@ void syncGpio()
         const bool same = now.MODER == seen.MODER && now.OTYPER == seen.OTYPER && now.OSPEEDR == seen.OSPEEDR &&
                           now.PUPDR == seen.PUPDR && now.AFR[0] == seen.AFR[0] && now.AFR[1] == seen.AFR[1];
         if (!same) { (void)gpioClocked(port); }
+        for (unsigned pin = 0; pin < 16U; ++pin) {
+            const uint32_t mode = (now.MODER >> (2U * pin)) & 3U;
+            const bool pulled_up = mode != kAnalog && ((now.PUPDR >> (2U * pin)) & 3U) == 1U;
+            uint64_t &high_at = hidden.high_at[port][pin];
+            if (!pulled_up) {
+                high_at = kNever; // an analog pin reads 0 (RM0468 §11.3.13), and nothing else drives one here
+            } else if (high_at == kNever) {
+                high_at = hidden.now + uint64_t{kPullUpRiseUs} * kTimerHz / 1'000'000U;
+            }
+        }
         seen = now;
+    }
+}
+
+bool encoderMode(const TIM_TypeDef &tim) { return (tim.SMCR.value & 7U) >= 1U && (tim.SMCR.value & 7U) <= 3U; }
+
+/// The input filter's delay in timer ticks (RM0468 §43.4.7, ICxF: N samples at a divided clock).
+uint64_t filterTicks(const TIM_TypeDef &tim, unsigned channel)
+{
+    struct Filter {
+        uint8_t divider;
+        uint8_t samples;
+    };
+    constexpr std::array<Filter, 16> kFilter{{{1, 0}, {1, 2}, {1, 4}, {1, 8}, {2, 6}, {2, 8}, {4, 6}, {4, 8},
+                                              {8, 6}, {8, 8}, {16, 5}, {16, 6}, {16, 8}, {32, 5}, {32, 6}, {32, 8}}};
+    const unsigned code = (tim.CCMR1 >> (4U + 8U * channel)) & 0xFU;
+    const uint64_t dts = code < 4U ? 1U : uint64_t{1} << ((tim.CR1.value >> 8U) & 3U); // CKD
+    return dts * kFilter[code].divider * kFilter[code].samples;
+}
+
+/// One edge of an encoder in x4 mode (RM0468 table 349).
+void countEdge(TIM_TypeDef &tim, bool first_input, bool rising, bool other)
+{
+    if ((tim.CR1.value & 1U) == 0U || (tim.SMCR.value & 7U) != 3U) { return; }
+    const bool up = first_input ? rising != other : rising == other;
+    uint32_t &count = tim.CNT.value;
+    if (up) {
+        count = count == tim.ARR.value ? 0U : count + 1U;
+    } else {
+        count = count == 0U ? tim.ARR.value : count - 1U;
+    }
+}
+
+/// The timer inputs that the tests use: a pin with its alternate function.
+struct TimerInput {
+    uint8_t port;
+    uint8_t pin;
+    uint8_t af;
+    uint8_t tim; ///< unit less one
+    uint8_t channel;
+};
+constexpr std::array<TimerInput, 6> kTimerInputs{{{0, 0, 1, 1, 0}, {0, 1, 1, 1, 1},   // PA0, PA1: TIM2
+                                                  {0, 6, 2, 2, 0}, {0, 7, 2, 2, 1},   // PA6, PA7: TIM3
+                                                  {1, 4, 2, 2, 0}, {1, 5, 2, 2, 1}}}; // PB4, PB5: TIM3
+
+void syncTimerInputs()
+{
+    std::array<std::array<bool, 2>, 17> level{};
+    for (const TimerInput &in : kTimerInputs) {
+        const GPIO_TypeDef &gpio = chip.gpio[in.port];
+        const bool connected = ((gpio.MODER >> (2U * in.pin)) & 3U) == kAlternate &&
+                               ((gpio.AFR[in.pin / 8U] >> (4U * (in.pin % 8U))) & 0xFU) == in.af;
+        const uint64_t high_at = hidden.high_at[in.port][in.pin];
+        if (connected && high_at != kNever && hidden.now >= high_at + filterTicks(chip.tim[in.tim], in.channel)) {
+            level[in.tim][in.channel] = true;
+        }
+    }
+    for (size_t i = 0; i < chip.tim.size(); ++i) {
+        std::array<bool, 2> &input = hidden.tim[i].input;
+        for (unsigned channel = 0; channel < 2U; ++channel) {
+            if (level[i][channel] == input[channel]) { continue; }
+            input[channel] = level[i][channel];
+            countEdge(chip.tim[i], channel == 0U, input[channel], input[1U - channel]);
+        }
     }
 }
 
@@ -134,6 +214,14 @@ void sync()
         hidden.cccsr = chip.syscfg.CCCSR;
     }
     for (size_t i = 0; i < chip.tim.size(); ++i) { syncCaptureSelect(i); }
+    syncTimerInputs();
+}
+
+void advance(uint32_t us)
+{
+    sync(); // a pin that has just changed starts from now
+    hidden.now += uint64_t{us} * kTimerHz / 1'000'000U;
+    sync();
 }
 
 Session::Session(Outside *connected)
@@ -144,6 +232,11 @@ Session::Session(Outside *connected)
     hw_rules::breaches.clear();
     outside = connected != nullptr ? connected : &nothing_connected;
     // The registers whose reset value isn't 0 and matters to a rule or a driver.
+    for (GPIO_TypeDef &gpio : chip.gpio) { gpio.MODER = 0xFFFF'FFFFU; } // analog
+    chip.gpio[0].MODER = 0xABFF'FFFFU;                                   // but for the debug pins
+    chip.gpio[1].MODER = 0xFFFF'FEBFU;
+    hidden.gpio = chip.gpio;
+    for (auto &port : hidden.high_at) { port.fill(kNever); }
     for (I2C_TypeDef &i2c : chip.i2c) { i2c.ISR.value = bit(0); } // TXE
     for (size_t i = 0; i < chip.tim.size(); ++i) {
         const bool counter32 = i == 1U || i == 4U;
@@ -448,8 +541,6 @@ namespace {
 constexpr uint32_t kCen = bit(0);
 constexpr uint32_t kArpe = bit(7);
 
-bool encoderMode(const TIM_TypeDef &tim) { return (tim.SMCR.value & 7U) >= 1U && (tim.SMCR.value & 7U) <= 3U; }
-
 void writeTimCr1(size_t i, uint32_t value)
 {
     TIM_TypeDef &tim = chip.tim[i];
@@ -466,9 +557,21 @@ void writeTimCr1(size_t i, uint32_t value)
 
 } // namespace
 
-void onRead(const void *reg, TimReg)
+void onRead(const void *reg, TimReg which)
 {
-    (void)timClocked(indexOf(chip.tim, reg));
+    const size_t i = indexOf(chip.tim, reg);
+    if (!timClocked(i)) { return; }
+    sync();
+    if (which != TimReg::Cnt) { return; }
+    // A loop around this read takes a few ticks of the timer.
+    constexpr uint32_t kReadTicks = 8;
+    TIM_TypeDef &tim = chip.tim[i];
+    hidden.now += kReadTicks;
+    if ((tim.CR1.value & kCen) != 0U && (tim.SMCR.value & 7U) == 0U) {
+        const uint64_t period = uint64_t{hidden.tim[i].reload} + 1U;
+        const uint32_t counts = kReadTicks / (hidden.tim[i].prescaler + 1U);
+        tim.CNT.value = static_cast<uint32_t>((uint64_t{tim.CNT.value} + counts) % period);
+    }
     sync();
 }
 

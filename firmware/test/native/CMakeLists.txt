@@ -305,6 +305,17 @@ target_link_libraries(stm32_tim_driver_tests PRIVATE drivelink_stm32_tim_math dr
 drivelink_warnings(stm32_tim_driver_tests)
 add_test(NAME stm32_tim_driver_tests COMMAND stm32_tim_driver_tests)
 
+# The H723 register model's own cases: every hardware rule broken and kept.
+add_executable(stm32_h7_rules_tests
+    tests/test_stm32_h7_rules.cpp
+    tests/stm32_h7_model/model.cpp
+)
+target_include_directories(stm32_h7_rules_tests PRIVATE tests/stm32_h7_model)
+target_include_directories(stm32_h7_rules_tests SYSTEM PRIVATE third_party/doctest)
+target_compile_features(stm32_h7_rules_tests PRIVATE cxx_std_20)
+drivelink_warnings(stm32_h7_rules_tests)
+add_test(NAME stm32_h7_rules_tests COMMAND stm32_h7_rules_tests)
+
 # The same GPIO helper and TIM driver on the F4 register layout: ST's
 # stm32f411xe.h structs in host memory (tests/stm32_f4_shim, with a host
 # core_cm4.h), the F4 port clock file and a test unit table with F4 RCC bits.
