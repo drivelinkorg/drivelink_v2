@@ -457,6 +457,48 @@ target_link_libraries(stm32_spi_driver_tests PRIVATE drivelink_stm32_spi_math)
 drivelink_warnings(stm32_spi_driver_tests)
 add_test(NAME stm32_spi_driver_tests COMMAND stm32_spi_driver_tests)
 
+# The STM32's bus_master and module adapters with the drivers below them, on the
+# H723 register model and the real pin table.
+add_executable(stm32_joining_tests
+    tests/test_stm32_joining.cpp
+    tests/stm32_h7_model/model.cpp
+    tests/stm32_model/units.cpp
+    ${STM32_PLATFORM_DIR}/bus_master/src/gpio.cpp
+    ${STM32_PLATFORM_DIR}/bus_master/src/i2c.cpp
+    ${STM32_PLATFORM_DIR}/bus_master/src/spi.cpp
+    ${STM32_PLATFORM_DIR}/gpio/src/gpio.cpp
+    ${STM32_PLATFORM_DIR}/i2c_v2/src/master.cpp
+    ${STM32_PLATFORM_DIR}/module_adapters/src/motor_hw_stm32.cpp
+    ${STM32_PLATFORM_DIR}/module_adapters/src/pins.cpp
+    ${STM32_PLATFORM_DIR}/module_adapters/src/reset_line_stm32.cpp
+    ${STM32_PLATFORM_DIR}/module_adapters/src/servo_hw_stm32.cpp
+    ${STM32_PLATFORM_DIR}/spi_h7/src/master.cpp
+    ${STM32_PLATFORM_DIR}/tim/src/timer.cpp
+)
+target_include_directories(stm32_joining_tests PRIVATE
+    tests/stm32_h7_model
+    ${COMPONENTS_DIR}/bus_master/include
+    ${COMPONENTS_DIR}/core_os/include
+    ${COMPONENTS_DIR}/mod_aux_link/include
+    ${COMPONENTS_DIR}/mod_motor/include
+    ${COMPONENTS_DIR}/mod_servo/include
+    ${COMPONENTS_DIR}/os_base/include
+    ${STM32_PLATFORM_DIR}/boot/include
+    ${STM32_PLATFORM_DIR}/bus_master/src
+    ${STM32_PLATFORM_DIR}/cortex_m7/include
+    ${STM32_PLATFORM_DIR}/gpio/include
+    ${STM32_PLATFORM_DIR}/gpio/src/family/h7
+    ${STM32_PLATFORM_DIR}/i2c_v2/priv_include
+    ${STM32_PLATFORM_DIR}/module_adapters/include
+    ${STM32_PLATFORM_DIR}/spi_h7/priv_include
+    ${STM32_PLATFORM_DIR}/tim/priv_include
+)
+target_include_directories(stm32_joining_tests SYSTEM PRIVATE third_party/doctest)
+target_link_libraries(stm32_joining_tests PRIVATE
+    drivelink_stm32_i2c_timing drivelink_stm32_spi_math drivelink_stm32_tim_math drivelink::hwcaps drivelink::protocol)
+drivelink_warnings(stm32_joining_tests)
+add_test(NAME stm32_joining_tests COMMAND stm32_joining_tests)
+
 # The STM32 USART byte driver on its register and line model (M14).
 add_executable(stm32_usart_driver_tests
     tests/test_stm32_usart_driver.cpp

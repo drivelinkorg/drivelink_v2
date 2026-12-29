@@ -36,24 +36,33 @@ struct SPI_TypeDef {
     uint32_t I2SPR = 0;
 };
 
-static_assert(sizeof(SPI_TypeDef) == sizeof(StSpiRegs) && offsetof(SPI_TypeDef, CR2) == offsetof(StSpiRegs, CR2) &&
-              offsetof(SPI_TypeDef, SR) == offsetof(StSpiRegs, SR) && offsetof(SPI_TypeDef, DR) == offsetof(StSpiRegs, DR));
-static_assert(sizeof(DMA_TypeDef) == sizeof(StDmaRegs) && offsetof(DMA_TypeDef, HISR) == offsetof(StDmaRegs, HISR) &&
-              offsetof(DMA_TypeDef, LIFCR) == offsetof(StDmaRegs, LIFCR) &&
-              offsetof(DMA_TypeDef, HIFCR) == offsetof(StDmaRegs, HIFCR));
-static_assert(sizeof(DMA_Stream_TypeDef) == sizeof(StDmaStreamRegs) &&
-              offsetof(DMA_Stream_TypeDef, NDTR) == offsetof(StDmaStreamRegs, NDTR) &&
-              offsetof(DMA_Stream_TypeDef, PAR) == offsetof(StDmaStreamRegs, PAR) &&
-              offsetof(DMA_Stream_TypeDef, M0AR) == offsetof(StDmaStreamRegs, M0AR) &&
-              offsetof(DMA_Stream_TypeDef, FCR) == offsetof(StDmaStreamRegs, FCR));
-static_assert(sizeof(TIM_TypeDef) == sizeof(StTimRegs) && offsetof(TIM_TypeDef, SMCR) == offsetof(StTimRegs, SMCR) &&
-              offsetof(TIM_TypeDef, SR) == offsetof(StTimRegs, SR) && offsetof(TIM_TypeDef, EGR) == offsetof(StTimRegs, EGR) &&
-              offsetof(TIM_TypeDef, CCMR1) == offsetof(StTimRegs, CCMR1) &&
-              offsetof(TIM_TypeDef, CCER) == offsetof(StTimRegs, CCER) && offsetof(TIM_TypeDef, CNT) == offsetof(StTimRegs, CNT) &&
-              offsetof(TIM_TypeDef, PSC) == offsetof(StTimRegs, PSC) && offsetof(TIM_TypeDef, ARR) == offsetof(StTimRegs, ARR) &&
-              offsetof(TIM_TypeDef, CCR1) == offsetof(StTimRegs, CCR1) &&
-              offsetof(TIM_TypeDef, CCR4) == offsetof(StTimRegs, CCR4) &&
-              offsetof(TIM_TypeDef, BDTR) == offsetof(StTimRegs, BDTR));
+#define SAME_PLACE(block, st, member) static_assert(offsetof(block, member) == offsetof(st, member))
+static_assert(sizeof(SPI_TypeDef) == sizeof(StSpiRegs));
+SAME_PLACE(SPI_TypeDef, StSpiRegs, CR2);
+SAME_PLACE(SPI_TypeDef, StSpiRegs, SR);
+SAME_PLACE(SPI_TypeDef, StSpiRegs, DR);
+static_assert(sizeof(DMA_TypeDef) == sizeof(StDmaRegs));
+SAME_PLACE(DMA_TypeDef, StDmaRegs, HISR);
+SAME_PLACE(DMA_TypeDef, StDmaRegs, LIFCR);
+SAME_PLACE(DMA_TypeDef, StDmaRegs, HIFCR);
+static_assert(sizeof(DMA_Stream_TypeDef) == sizeof(StDmaStreamRegs));
+SAME_PLACE(DMA_Stream_TypeDef, StDmaStreamRegs, NDTR);
+SAME_PLACE(DMA_Stream_TypeDef, StDmaStreamRegs, PAR);
+SAME_PLACE(DMA_Stream_TypeDef, StDmaStreamRegs, M0AR);
+SAME_PLACE(DMA_Stream_TypeDef, StDmaStreamRegs, FCR);
+static_assert(sizeof(TIM_TypeDef) == sizeof(StTimRegs));
+SAME_PLACE(TIM_TypeDef, StTimRegs, SMCR);
+SAME_PLACE(TIM_TypeDef, StTimRegs, SR);
+SAME_PLACE(TIM_TypeDef, StTimRegs, EGR);
+SAME_PLACE(TIM_TypeDef, StTimRegs, CCMR1);
+SAME_PLACE(TIM_TypeDef, StTimRegs, CCER);
+SAME_PLACE(TIM_TypeDef, StTimRegs, CNT);
+SAME_PLACE(TIM_TypeDef, StTimRegs, PSC);
+SAME_PLACE(TIM_TypeDef, StTimRegs, ARR);
+SAME_PLACE(TIM_TypeDef, StTimRegs, CCR1);
+SAME_PLACE(TIM_TypeDef, StTimRegs, CCR4);
+SAME_PLACE(TIM_TypeDef, StTimRegs, BDTR);
+#undef SAME_PLACE
 
 namespace f4_model {
 

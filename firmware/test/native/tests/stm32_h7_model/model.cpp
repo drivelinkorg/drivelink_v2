@@ -16,7 +16,6 @@ namespace {
 using hw_rules::breach;
 using namespace stm32_model;
 
-
 Outside nothing_connected;
 Outside *outside = &nothing_connected;
 
@@ -36,6 +35,7 @@ struct Hidden {
     std::array<TimState, 17> tim{};
     uint64_t now = 0;                            ///< in ticks of kTimerHz
     std::array<std::array<uint64_t, 16>, 11> high_at{}; ///< when a pin's level reads high
+    std::array<uint16_t, 11> driven{};           ///< pins that something outside holds
 };
 Hidden hidden;
 
@@ -96,6 +96,7 @@ void syncGpio()
             const uint32_t mode = (now.MODER >> (2U * pin)) & 3U;
             const bool pulled_up = mode != kAnalog && ((now.PUPDR >> (2U * pin)) & 3U) == 1U;
             uint64_t &high_at = hidden.high_at[port][pin];
+            if ((hidden.driven[port] & bit(pin)) != 0U) { continue; } // drive() keeps high_at
             if (!pulled_up) {
                 high_at = kNever; // an analog pin reads 0 (RM0468 §11.3.13), and nothing else drives one here
             } else if (high_at == kNever) {
@@ -180,6 +181,23 @@ void sync()
         checkCaptureSelect(chip.tim[i], hidden.tim[i], i, kTimRules);
     }
     syncTimerInputs();
+}
+
+void drive(uint8_t code, bool level)
+{
+    const size_t port = code >> 4U;
+    const unsigned pin = code & 0xFU;
+    sync();
+    hidden.driven[port] = static_cast<uint16_t>(hidden.driven[port] | bit(pin));
+    uint64_t &high_at = hidden.high_at[port][pin];
+    if (!level) {
+        high_at = kNever;
+    } else if (high_at == kNever) {
+        high_at = hidden.now;
+    }
+    uint32_t &idr = chip.gpio[port].IDR;
+    idr = level ? idr | bit(pin) : idr & ~bit(pin);
+    sync();
 }
 
 void advance(uint32_t us)

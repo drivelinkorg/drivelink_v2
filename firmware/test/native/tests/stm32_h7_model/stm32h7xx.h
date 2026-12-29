@@ -155,6 +155,10 @@ public:
 /// Looks at the plain registers now; a case that takes a breach of one calls it first.
 void sync();
 
+/// Something outside holds the pin (`hwcaps` code) at a level, against any pull, until the
+/// end of the session. IDR shows it at once, a timer's input after its filter.
+void drive(uint8_t code, bool level);
+
 /// Model time, which also passes with each read of a timer's CNT. Only a timer's
 /// inputs use it: a pin given to a timer with its pull-up goes high after
 /// `kPullUpRiseUs`, passes the input filter, and counts if the encoder runs by then.

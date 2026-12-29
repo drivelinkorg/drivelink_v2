@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "rules.hpp"
+#include "spi_loop.hpp"
 #include "stm32_gpio/gpio.hpp"
 #include "stm32_spi/master.hpp"
 #include "stm32_spi/spi_math.hpp"
@@ -102,27 +103,9 @@ struct Log : h7_model::Outside {
 };
 Log event_log;
 
-/// The hardware finishes SPIn's transfer: TX looped back into RX (each byte
-/// + `add`), the stream counts at 0, EOT raised, then the interrupt.
 void complete(uint8_t unit, size_t rx_stream, size_t tx_stream, uint8_t add = 0, bool drained = true)
 {
-    auto &rx = streams[rx_stream];
-    auto &tx = streams[tx_stream];
-    REQUIRE((rx.CR.value & kDmaEn) != 0U);
-    REQUIRE((tx.CR.value & kDmaEn) != 0U);
-    uint8_t *in = bufferAt(rx.M0AR.value);
-    const uint8_t *out = bufferAt(tx.M0AR.value);
-    REQUIRE(in != nullptr);
-    REQUIRE(out != nullptr);
-    for (uint32_t i = 0; i < tx.NDTR.value; ++i) { in[i] = static_cast<uint8_t>(out[i] + add); }
-    tx.NDTR.value = 0;
-    tx.CR.value &= ~kDmaEn;
-    if (drained) {
-        rx.NDTR.value = 0;
-        rx.CR.value &= ~kDmaEn;
-    }
-    spis[unit - 1U].SR |= kSrEot | kSrTxtf;
-    stm32_spi::spiIrq(unit);
+    h7_model::loopBack(unit, rx_stream, tx_stream, bufferAt, add, drained);
 }
 
 void completeSpi2(uint8_t add = 0) { complete(2, 2, 3, add); }
