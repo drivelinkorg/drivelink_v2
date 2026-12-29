@@ -4,6 +4,7 @@ One row per hardware run, newest first, kept short: the date, the step, what ran
 
 | Date | Step | What was run | Result |
 |---|---|---|---|
+| 2026-12-29 | T7 B0 | Windows `vscode` check and read-only S3 preflight (`cf5eeeba`) | Pass. S3 disarmed, no pending recovery. Evidence in `C:/hil/state/t7-pr557-20261229/`. |
 | 2026-12-29 | SIM6 B0–B3 | Windows PC (`9784986d`), no board, long worktree path: `doctor --for all`, `faults check`, `FC-CORE-02` x2, `FC-CORE-01` (native+vdev), Ctrl+C planted + rerun | pass (B0 ok; B1 held 46.2s -> 28.5s; B2 held 75.1s, 0 procs; B3 exit 130, clean, rerun held 29.5s). Evidence: `C:/hil/state/pr553-bench-20261229/` |
 | 2026-12-29 | HIL h723 changed since origin/main | 20261229-035126-51d897a, 51d897a, 13003b000251353036343835 on COM10, normal 6ba341d3e1a6cd19, bench f011c5916d05f0e0 | pass (4 pass). Normal image and layout restored. T10a B1 (run all --changed, H723) Evidence: C:/hil/state/20261229-035126-51d897a/report.json |
 | 2026-12-29 | HIL s3 changed since origin/main | 20261229-034446-51d897a, 51d897a, 1cdbd446ff38 on COM3, normal 1d827d6d04016027, bench cceb99eb233a9480 | pass (4 pass). Normal image and layout restored. T10a B1 (run all --changed, S3) Evidence: C:/hil/state/20261229-034446-51d897a/report.json |
