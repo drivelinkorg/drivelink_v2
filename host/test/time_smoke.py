@@ -9,9 +9,9 @@ import argparse
 import json
 from pathlib import Path
 
-from bench import Device, preflight, run_json
+from bench import Device, is_serial, is_vdev, preflight, run_json
 
-BENCH_DURATION_S = 180
+LONG_DURATION_S = 180
 
 
 def percentile(values, fraction=.95):
@@ -22,7 +22,7 @@ def percentile(values, fraction=.95):
 
 def run(args, cli=None):
     cli = cli if cli is not None else Device(args.cli, args.endpoint)
-    preflight(cli)  # fail before mutation on dirty/configured/armed devices
+    info, _ = preflight(cli)  # fail before mutation on dirty/configured/armed devices
     assert cli('status')['arm_state']==0, 'requires disarmed device'
     capture=cli('capture-status')
     assert capture['state']=='idle' and not capture['configured'], 'requires unconfigured capture'
@@ -60,7 +60,7 @@ def run(args, cli=None):
             current = m['host_reference_us']+m['slope']*(s['esp_rx_us']-m['device_reference_us'])
             residuals.append(abs(midpoint-prior))
             changes.append(abs(current-s['prior_prediction_us']))
-        summary = {'samples': len(samples), 'timeouts': data['timeouts'], 'traffic': args.traffic,
+        summary = {'samples': len(samples), 'duration_s': args.duration, 'timeouts': data['timeouts'], 'traffic': args.traffic,
                    'rtt_p95_us': percentile([s['rtt_us'] for s in samples]),
                    'model': samples[-1]['model'], 'report': args.report}
         if not args.warmup_only:
@@ -75,7 +75,7 @@ def run(args, cli=None):
             rows=[row['typed_values'] for row in captured['rows']]
             summary['device_overruns']=max(row[1] for row in rows)
             summary['longest_tick_us']=max(row[2] for row in rows)
-            if args.endpoint.startswith('serial://COM'):
+            if is_serial(cli.endpoint) and not is_vdev(info):
                 assert summary['device_overruns']==0, summary
         print('PASS time '+json.dumps(summary))
         return summary
@@ -89,7 +89,7 @@ if __name__ == '__main__':
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--cli', required=True)
     ap.add_argument('--endpoint', required=True)
-    ap.add_argument('--duration', type=int, default=BENCH_DURATION_S)
+    ap.add_argument('--duration', type=int, default=LONG_DURATION_S)
     ap.add_argument('--report', default='build/time-smoke.json')
     ap.add_argument('--traffic', action='store_true')
     ap.add_argument('--warmup-only', action='store_true')

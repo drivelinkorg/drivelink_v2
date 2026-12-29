@@ -20,7 +20,7 @@ ignored = [
 
 # What differs between the S3 images: the sdkconfig fragments and partitions, the PSRAM and capture memory
 # code, the pin groups that the PSRAM closes, every check that takes them, and the image builds. A change here
-# repeats the selected unwired cases of the normal image on generic, apart from OTA.
+# repeats the selected cases marked generic on that image (hw_tests/D-82).
 generic = [
     "firmware/targets/esp32s3/sdkconfig.defaults",
     "firmware/targets/esp32s3/sdkconfig.r8-xip",
@@ -158,8 +158,8 @@ name = "Core link"
 about = "What serves the host on a main: commands, streams, events, time and the reboot into an update"
 cases = [
     "HIL-SAFETY", "HIL-SAFE-MODE", "HIL-SAFETY-BENCH", "HIL-WATCHDOG", "HIL-PROTOCOL", "HIL-SOURCES", "HIL-LINK-RATE",
-    "HIL-CAPTURE-MOCK", "HIL-TESTGEN-MOCK", "HIL-CLOCK", "HIL-H723-TIME", "HIL-OTA", "HIL-H723-UNCONFIRMED-ROLLBACK",
-    "HIL-STACK-NORMAL", "HIL-H723-STACK", "C2B-RESET", "C2B-DISARM", "C2B-WATCHDOG", "M10B-DISARM", "M10B-WATCHDOG",
+    "HIL-CAPTURE-MOCK", "HIL-TESTGEN-MOCK", "HIL-CLOCK", "HIL-OTA", "HIL-H723-UNCONFIRMED-ROLLBACK",
+    "HIL-STACK-NORMAL", "C2B-RESET", "C2B-DISARM", "C2B-WATCHDOG", "M10B-DISARM", "M10B-WATCHDOG",
 ]
 portable = ["firmware/components/core/include/core/core_link.hpp"]
 platform = [
@@ -174,7 +174,7 @@ name = "Core safety"
 about = "Arming, disarming, the loops with their monitor, the commands, and the crash record"
 cases = [
     "HIL-SAFETY", "HIL-SAFE-MODE", "HIL-SAFETY-BENCH", "HIL-WATCHDOG", "HIL-LOOP-ATTRIBUTION", "HIL-MOTOR-STALL",
-    "HIL-AFFINITY", "HIL-STACK-BENCH", "HIL-H723-STACK", "C2B-RESET", "C2B-DISARM", "C2B-WATCHDOG", "M10B-DISARM",
+    "HIL-STACK-NORMAL", "HIL-STACK-BENCH", "C2B-RESET", "C2B-DISARM", "C2B-WATCHDOG", "M10B-DISARM",
     "M10B-WATCHDOG",
 ]
 portable = [
@@ -256,8 +256,8 @@ boards = ["h723"]
 cases = [
     "HIL-H723-FIXTURE-QUAL", "HIL-H723-INSTALL-RESET", "HIL-H723-UNCONFIRMED-ROLLBACK", "HIL-H723-ROLLBACK-RESET",
     "HIL-H723-ERASED-HOLD", "HIL-H723-STARTUP-HOLD", "HIL-H723-STARTUP-WATCHDOG", "HIL-H723-SELFTEST",
-    "HIL-H723-INSTALL-TIME", "HIL-SAFE-MODE", "HIL-WATCHDOG", "HIL-H723-STACK", "HIL-H723-STACK-BENCH", "HIL-SAFETY",
-    "HIL-SAFETY-BENCH", "HIL-LOOP-ATTRIBUTION",
+    "HIL-H723-INSTALL-TIME", "HIL-SAFE-MODE", "HIL-WATCHDOG", "HIL-STACK-NORMAL", "HIL-STACK-BENCH", "HIL-SAFETY",
+    "HIL-SAFETY-BENCH", "HIL-LOOP-ATTRIBUTION", "HIL-OTA",
 ]
 platform = ["firmware/targets/stm32h723/CMakeLists.txt", "firmware/platforms/stm32/cmake/stamp_bench_image.cmake"]
 
@@ -268,7 +268,7 @@ boards = ["h723"]
 cases = [
     "HIL-H723-FIXTURE-QUAL", "HIL-H723-INSTALL-RESET", "HIL-H723-UNCONFIRMED-ROLLBACK", "HIL-H723-ROLLBACK-RESET",
     "HIL-H723-ERASED-HOLD", "HIL-H723-STARTUP-HOLD", "HIL-H723-STARTUP-WATCHDOG", "HIL-H723-SELFTEST",
-    "HIL-H723-INSTALL-TIME", "HIL-SAFE-MODE", "HIL-WATCHDOG", "HIL-H723-STACK", "HIL-H723-STACK-BENCH",
+    "HIL-H723-INSTALL-TIME", "HIL-SAFE-MODE", "HIL-WATCHDOG", "HIL-STACK-NORMAL", "HIL-STACK-BENCH", "HIL-OTA",
 ]
 portable = ["firmware/components/fw_update/"]
 platform = [
@@ -298,7 +298,7 @@ name = "H723 loop timing"
 about = "What wakes the loops of the H723"
 boards = ["h723"]
 cases = [
-    "HIL-SAFETY", "HIL-SAFETY-BENCH", "HIL-WATCHDOG", "HIL-LOOP-ATTRIBUTION", "HIL-H723-TIME", "HIL-H723-STACK",
+    "HIL-SAFETY", "HIL-SAFETY-BENCH", "HIL-WATCHDOG", "HIL-LOOP-ATTRIBUTION", "HIL-CLOCK", "HIL-STACK-NORMAL",
     "HIL-H723-STARTUP-WATCHDOG", "M10B-DISARM", "M10B-WATCHDOG",
 ]
 platform = [
@@ -316,7 +316,7 @@ cases = [
     "HIL-SAFETY", "HIL-SAFE-MODE", "HIL-SAFETY-BENCH", "HIL-WATCHDOG", "HIL-LOOP-ATTRIBUTION", "M10B-DISARM",
     "M10B-WATCHDOG", "HIL-H723-STARTUP-WATCHDOG", "HIL-H723-STARTUP-HOLD", "HIL-H723-SELFTEST",
     "HIL-H723-FIXTURE-QUAL", "HIL-H723-INSTALL-RESET", "HIL-H723-ROLLBACK-RESET", "HIL-H723-UNCONFIRMED-ROLLBACK",
-    "HIL-H723-STACK",
+    "HIL-STACK-NORMAL",
 ]
 platform = [
     "firmware/platforms/stm32/iwdg/",
@@ -338,7 +338,7 @@ platform = [
 name = "Motor cutoff"
 about = "When a motor output is forced off, and the S3's motor driver"
 cases = [
-    "HIL-SAFETY", "HIL-MOTOR-MOCK", "HIL-MOTOR-FUNCTION", "HIL-MOTOR-POOL", "HIL-H723-MOTOR", "C2B-PWM",
+    "HIL-SAFETY", "HIL-MOTOR-MOCK", "HIL-MOTOR-FUNCTION", "HIL-MOTOR-POOL", "C2B-PWM",
     "C2B-REVERSAL", "C2B-ENCODER", "M10B-PWM", "M10B-REVERSAL", "M10B-ENCODER", "C2B-DISARM", "C2B-WATCHDOG",
     "M10B-DISARM", "M10B-WATCHDOG",
 ]
@@ -419,7 +419,7 @@ name = "Core services"
 about = "Layout, parameters, groups, sources, capture, test generator, link settings and identity"
 cases = [
     "HIL-CORE-LAYOUT", "HIL-SOURCES", "HIL-IDENTITY", "HIL-CAPTURE-MOCK", "HIL-TESTGEN-MOCK", "HIL-CONFORMANCE",
-    "HIL-AFFINITY", "HIL-LINK-RATE", "HIL-SAFE-MODE", "HIL-STACK-NORMAL", "HIL-H723-STACK",
+    "HIL-LINK-RATE", "HIL-SAFE-MODE", "HIL-STACK-NORMAL", "HIL-STACK-BENCH",
 ]
 portable = [
     "firmware/components/core/",
@@ -439,7 +439,7 @@ platform = [
 [[area]]
 name = "Diagnostics"
 about = "The diagnostic reporter and its records"
-cases = ["HIL-SAFETY", "HIL-SAFETY-BENCH", "HIL-LOOP-ATTRIBUTION", "HIL-STACK-NORMAL", "HIL-H723-STACK"]
+cases = ["HIL-SAFETY", "HIL-SAFETY-BENCH", "HIL-LOOP-ATTRIBUTION", "HIL-STACK-NORMAL"]
 portable = ["firmware/components/diag/"]
 platform = [
     "firmware/components/diag/backend/freertos/",
@@ -451,8 +451,8 @@ platform = [
 name = "OS layer"
 about = "Tasks, locks, clocks and timers over FreeRTOS"
 cases = [
-    "HIL-CLOCK", "HIL-H723-TIME", "HIL-STACK-NORMAL", "HIL-STACK-BENCH", "HIL-H723-STACK", "HIL-H723-STACK-BENCH",
-    "HIL-LOOP-ATTRIBUTION", "HIL-WATCHDOG", "HIL-AFFINITY", "HIL-SAFETY", "HIL-SAFE-MODE", "C2B-CROSS-CLOCK",
+    "HIL-CLOCK", "HIL-STACK-NORMAL", "HIL-STACK-BENCH", "HIL-LOOP-ATTRIBUTION", "HIL-WATCHDOG", "HIL-SAFETY",
+    "HIL-SAFE-MODE", "C2B-CROSS-CLOCK",
     "M10B-CROSS-CLOCK",
 ]
 portable = ["firmware/components/core_os/", "firmware/components/os_base/", "firmware/components/rtos_util/"]
@@ -503,7 +503,7 @@ platform = ["fixture/", "host/test/bench/fixture.py", "vendor/tinyusb/src/portab
 name = "USB library"
 about = "TinyUSB, in the H723 and in the fixture"
 every_main = true
-cases = ["HIL-H723-CDC", "HIL-H723-TIME", "HIL-H723-STACK", "C2B-PICO", "M10B-PICO"]
+cases = ["HIL-H723-CDC", "C2B-PICO", "M10B-PICO"]
 platform = ["vendor/tinyusb/"]
 
 [[area]]
@@ -511,7 +511,6 @@ name = "Host link"
 about = "Frames and transports between a main and the host"
 cases = [
     "HIL-PROTOCOL", "HIL-SOURCES", "HIL-LINK-RATE", "HIL-UART-APP", "HIL-CLOCK", "HIL-STACK-NORMAL", "HIL-H723-CDC",
-    "HIL-H723-TIME", "HIL-H723-STACK",
 ]
 portable = ["firmware/components/link/"]
 platform = [
@@ -526,7 +525,7 @@ platform = [
 name = "Motor"
 about = "Motor and encoder modules, the cascade, and the S3's encoder driver"
 cases = [
-    "HIL-MOTOR-MOCK", "HIL-MOTOR-FUNCTION", "HIL-MOTOR-POOL", "HIL-H723-MOTOR", "C2B-PWM", "C2B-REVERSAL",
+    "HIL-MOTOR-MOCK", "HIL-MOTOR-FUNCTION", "HIL-MOTOR-POOL", "C2B-PWM", "C2B-REVERSAL",
     "C2B-ENCODER", "M10B-PWM", "M10B-REVERSAL", "M10B-ENCODER",
 ]
 portable = [
@@ -549,7 +548,8 @@ portable = ["firmware/components/mod_servo/"]
 name = "STM32 timers and pins"
 about = "Timers, GPIO and the module adapters of the H723"
 cases = [
-    "HIL-H723-MOTOR", "HIL-H723-SHARED", "M10B-PWM", "M10B-SERVO", "M10B-SHARED-FORCE", "M10B-REVERSAL",
+    "HIL-MOTOR-FUNCTION", "S5-1-FUNCTION", "HIL-CONFORMANCE-GPIO", "HIL-H723-SHARED", "M10B-PWM", "M10B-SERVO",
+    "M10B-SHARED-FORCE", "M10B-REVERSAL",
     "M10B-DISARM", "M10B-WATCHDOG", "M10B-ENCODER",
 ]
 platform = [
@@ -574,7 +574,6 @@ platform = ["firmware/platforms/esp_idf/bus_master_idf/"]
 name = "Buses"
 about = "I2C and SPI masters and the bus modules"
 cases = ["HIL-IMU-MISSING", "HIL-AUX-BARE"]
-by_hand = ["host/test/aux_bus_bench.py"]
 portable = ["firmware/components/mod_bus/", "firmware/components/bus_master/"]
 platform = [
     "firmware/components/bus_master/backend/freertos/",
@@ -601,7 +600,7 @@ portable = [
 name = "Pins of the H723"
 about = "The H723's own pin table"
 boards = ["h723"]
-cases = ["HIL-H723-MOTOR", "HIL-H723-SHARED"]
+cases = ["HIL-MOTOR-FUNCTION", "S5-1-FUNCTION", "HIL-CONFORMANCE-GPIO", "HIL-H723-SHARED"]
 by_hand = ["host/test/pin_drive_bench.py"]
 portable = [
     "hwcaps/boards/board_weact_mini_stm32h723.cpp",
@@ -613,7 +612,7 @@ portable = [
 [[area]]
 name = "Pins"
 about = "The check of pins, units and channels, and its generator"
-cases = ["HIL-MOTOR-POOL", "S5-1-POOL", "HIL-CONFORMANCE-GPIO", "HIL-H723-MOTOR", "HIL-H723-SHARED"]
+cases = ["HIL-MOTOR-POOL", "S5-1-POOL", "HIL-CONFORMANCE-GPIO", "HIL-MOTOR-FUNCTION", "HIL-H723-SHARED"]
 by_hand = ["host/test/pin_drive_bench.py"]
 portable = ["hwcaps/", "tools/hwcaps/model.py", "tools/hwcaps/emit_cpp.py"]
 
@@ -634,8 +633,8 @@ platform = ["firmware/platforms/esp_idf/module_seams/", "firmware/platforms/esp_
 name = "STM32 base"
 about = "Vendored ST and Arm code, compiler options, caches and memory protection of the H723"
 cases = [
-    "HIL-SAFETY", "HIL-SAFETY-BENCH", "HIL-WATCHDOG", "HIL-CONFORMANCE", "HIL-H723-TIME", "HIL-H723-STACK",
-    "HIL-H723-STACK-BENCH", "HIL-H723-MOTOR", "HIL-H723-SHARED", "HIL-H723-UNCONFIRMED-ROLLBACK",
+    "HIL-SAFETY", "HIL-SAFETY-BENCH", "HIL-WATCHDOG", "HIL-CONFORMANCE", "HIL-CLOCK", "HIL-STACK-NORMAL",
+    "HIL-STACK-BENCH", "HIL-MOTOR-FUNCTION", "HIL-H723-SHARED", "HIL-H723-UNCONFIRMED-ROLLBACK",
     "HIL-H723-INSTALL-TIME",
 ]
 platform = [
@@ -652,7 +651,7 @@ platform = [
 [[area]]
 name = "Targets"
 about = "The rest of both targets, the shared build files and the version"
-cases = ["HIL-STACK-NORMAL", "HIL-H723-STACK", "HIL-H723-FIXTURE-QUAL"]
+cases = ["HIL-STACK-NORMAL", "HIL-H723-FIXTURE-QUAL"]
 portable = ["cmake/", "VERSION"]
 platform = ["firmware/targets/esp32s3/", "firmware/targets/stm32h723/"]
 
@@ -669,19 +668,21 @@ portable = ["host/test/link_probe.cpp"]
 name = "H723 over OTA"
 about = "How the runner installs an app on the H723"
 boards = ["h723"]
-cases = ["HIL-H723-CDC", "HIL-SAFE-MODE", "HIL-H723-UNCONFIRMED-ROLLBACK"]
+cases = ["HIL-H723-CDC", "HIL-OTA", "HIL-SAFE-MODE", "HIL-H723-UNCONFIRMED-ROLLBACK"]
 platform = ["tools/h723_ota.py", "tools/stamp_h723_descriptor.py"]
 
 [[area]]
 name = "Stack limits of the S3"
 about = "The free stack that each task had"
+boards = ["esp32s3"]
 cases = ["HIL-STACK-NORMAL", "HIL-STACK-BENCH"]
 platform = ["host/test/hil/stack_baseline.json"]
 
 [[area]]
 name = "Stack limits of the H723"
 about = "The free stack that each task had"
-cases = ["HIL-H723-STACK", "HIL-H723-STACK-BENCH"]
+boards = ["h723"]
+cases = ["HIL-STACK-NORMAL", "HIL-STACK-BENCH"]
 platform = ["host/test/hil/stack_baseline_h723.json"]
 
 [[area]]

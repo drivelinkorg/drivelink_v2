@@ -6,17 +6,18 @@ import pytest
 from bench import preflight, preserve_layout
 from bench.watchdog import loop_attribution
 import hardware_smoke
-from hil._helpers import endpoint_for, run_uart_comm_script
+from hil._helpers import run_uart_comm_script
 
 # (type, label) of the modules that a raw smoke saves while it runs.
 CORE_MODULES = [(112, 'f3b_motor'), (113, 'f3b_encoder'), (115, 'f3b_fusion')]
 SAFETY_MODULES = [(112, 'safety_mock')]
 
 
-def run_smoke(bench, script, *args):
+def run_smoke(bench, script, *args, timeout=120):
     """A raw smoke of the main firmware, told which board to expect."""
     assert bench.protocol_port is not None
-    run_uart_comm_script(script, *bench.board.raw_args(bench.protocol_port, bench.inventory.main.device_id), *args)
+    run_uart_comm_script(script, *bench.board.raw_args(bench.protocol_port, bench.inventory.main.device_id), *args,
+                         timeout=timeout)
 
 
 def run_saving_smoke(bench, device, modules, script, *args):
@@ -28,22 +29,19 @@ def run_saving_smoke(bench, device, modules, script, *args):
 
 
 @pytest.mark.hil(group='core', needs=('bare',), image='normal', targets=('vdev', 'bench'),
-                 checklist=('HIL-CORE-SMOKE',))
-def test_hardware_smoke(request, bench, evidence):
-    endpoint = endpoint_for(request, bench)
-    hardware_smoke.run(bench.cli_path, endpoint, report=str(evidence.path('hardware_smoke.json')))
+                 checklist=('HIL-CORE-SMOKE',), generic=True)
+def test_hardware_smoke(device, bench, evidence):
+    hardware_smoke.run(bench.cli_path, device.endpoint, cli=device, report=str(evidence.path('hardware_smoke.json')))
 
 
 @pytest.mark.hil(group='core', needs=('bare',), image='normal', targets=('bench',),
                  checklist=('HIL-PROTOCOL',))
 def test_smoke_protocol_firmware(bench):
-    assert bench.protocol_port is not None
-    run_uart_comm_script('smoke_protocol_firmware.py', '--port', bench.protocol_port,
-                         '--baud', str(bench.board.raw_baud))
+    run_smoke(bench, 'smoke_protocol_firmware.py')
 
 
 @pytest.mark.hil(group='core', needs=('bare',), image='normal', targets=('bench',),
-                 checklist=('HIL-CORE-LAYOUT',))
+                 checklist=('HIL-CORE-LAYOUT',), generic=True)
 def test_smoke_core_firmware(bench, device):
     run_saving_smoke(bench, device, CORE_MODULES, 'smoke_core_firmware.py')
 
@@ -76,11 +74,13 @@ def test_smoke_safety_wdt(bench, device):
 
 @pytest.mark.hil(group='safety', needs=('bare',), image='bench', targets=('bench',),
                  checklist=('HIL-LOOP-ATTRIBUTION',))
-def test_loop_attribution(device, evidence):
-    evidence.metric('loop_attribution', loop_attribution(device))
+def test_loop_attribution(device, bench, evidence):
+    evidence.metric('loop_attribution', loop_attribution(device, one_reset_s=bench.board.one_reset_s))
 
 
 @pytest.mark.hil(group='clock', needs=('bare',), image='normal', targets=('bench',),
                  checklist=('HIL-SOURCES',))
 def test_smoke_sources_firmware(bench, evidence):
-    run_smoke(bench, 'smoke_sources_firmware.py', '--report', str(evidence.path('smoke_sources.json')))
+    # Two windows of 35 s and five reboots, each up to several seconds until a USB port is back.
+    run_smoke(bench, 'smoke_sources_firmware.py', '--pairs', str(bench.board.source_pairs),
+              '--report', str(evidence.path('smoke_sources.json')), timeout=180)

@@ -1,7 +1,7 @@
 {
   "name": "drivelink-tests",
   "displayName": "DriveLink hardware tests",
-  "description": "The hardware tests of this repository in the Testing panel, run by tools/hil.py",
+  "description": "DriveLink hardware, Python and vdev tests in the Testing panel",
   "publisher": "drivelink",
   "version": "1.0.0",
   "private": true,

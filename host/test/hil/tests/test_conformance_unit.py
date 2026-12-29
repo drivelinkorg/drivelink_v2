@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 import bench.layout
+from bench import h723_pins
 from bench.boards import adapter
 from bench.cli import CliError
 from bench.layout import Snapshot
@@ -96,6 +97,7 @@ class FakeDevice:
         self.calls: list[tuple] = []
         self.action_outcomes: dict[tuple[int, int], tuple[int, dict]] = {}
         self.unregistered_types: set[int] = set()
+        self.refused_gpio = adapter().refused_gpio
         self.add_refusals: dict[int, tuple[int, int]] = {}
         # Called with each command before it runs; may raise to simulate a failure.
         self.hook = None
@@ -292,7 +294,7 @@ class FakeDevice:
                     if code == exc.exit_code:
                         return {'ok': False, 'error': exc.stderr_tail, 'exit_code': exc.exit_code}
                     raise
-                if (item['flags'] & conf.FLAG_GPIO) and bits == conf.RESERVED_TEST_GPIO:
+                if (item['flags'] & conf.FLAG_GPIO) and bits == self.refused_gpio:
                     assert code == 5
                     return self._reject(conf.RESULT_INVALID_ARGUMENT, conf.DETAIL_GPIO_NOT_ALLOWED, 'reserved gpio')
                 if item.get('ref') and bits == conf.INVALID_WIRING_REF:
@@ -440,17 +442,17 @@ def test_loop_selection_and_value_codec() -> None:
         has_min=True, has_max=True,
     )
     chosen = float(conf.decode_bits(conf.TYPE_F32, conf.choose_persisted_bits(
-        servo_limit_min, enums=[], pin_iter=iter(()), aux_pin_iter=iter(range(1, 18)), companion_ref=None,
+        servo_limit_min, enums=[], aux_pin_iter=iter(range(1, 18)), companion_ref=None,
     )))
     assert chosen > -1.5707964
 
     # A unit param stages the named unit, never default±1 (multi_controller/D-87).
     unit = _item(11, 'unit', conf.TYPE_U8, flags=conf.FLAG_REBOOT | conf.FLAG_PERSIST | conf.FLAG_HW_UNIT,
                  default_bits=255, min_bits=0, max_bits=254, has_min=True, has_max=True)
-    assert conf.staged_unit('bus.spi', unit) == 2
-    assert conf.staged_unit('actuator.pwm_dir', unit) == 0
-    assert conf.choose_persisted_bits(unit, enums=[], pin_iter=iter(()), aux_pin_iter=None, companion_ref=None,
-                                      unit=conf.staged_unit('bus.spi', unit)) == 2
+    units = conf.hw_units('bus.spi', [unit], {}, adapter('esp32s3'))
+    assert units == {11: 2}
+    assert conf.hw_units('actuator.pwm_dir', [unit], {}, adapter('esp32s3')) == {11: 0}
+    assert conf.choose_persisted_bits(unit, enums=[], aux_pin_iter=None, companion_ref=None, unit=units[11]) == 2
 
 
 TEST_POLICY = {
@@ -658,11 +660,88 @@ def test_h723_map_matches_hardware_catalog_and_applies_bench_exclusions() -> Non
         )
 
 
-def test_h723_runs_pinless_conformance_only() -> None:
-    dev = FakeDevice(*_catalog_subset((0x42,)), is_vdev=False)
-    for mode in ('all', 'gpio'):
-        with pytest.raises(ValueError, match='pinless conformance only'):
-            conf.run_conformance_suite(dev, target='h723', mode=mode, action_policy=TEST_POLICY)
+def _gpio_catalog():
+    """The five module types with pins on the main, with their parameters in the order of the descriptor."""
+    boot = conf.FLAG_REBOOT | conf.FLAG_PERSIST
+    layouts = {
+        (0x21, 'actuator.pwm_dir'): (('pwm_pin', 'dir_pin'), ('unit',)),
+        (0x22, 'feedback.quadrature'): (('pin_a', 'pin_b'), ('unit',)),
+        (0x23, 'actuator.servo_pwm'): (('pwm_pin',), ('unit', 'ledc_timer')),
+        (0x40, 'bus.spi'): (('sclk', 'mosi', 'miso', 'cs0', 'cs1', 'cs2', 'cs3', 'boot0'), ('unit',)),
+        (0x41, 'bus.i2c'): (('sda', 'scl', 'boot0'), ('unit',)),
+    }
+    types = [{'type': 0, 'loop_mask': 0, 'name': 'system'}, {'type': 5, 'loop_mask': 0, 'name': 'loop'}]
+    items = {}
+    for (type_id, name), (pins, units) in layouts.items():
+        types.append({'type': type_id, 'loop_mask': 3, 'name': name})
+        items[type_id] = [_item(n, param, conf.TYPE_U8, default_bits=255,
+                                flags=boot | (conf.FLAG_GPIO if param in pins else conf.FLAG_HW_UNIT))
+                          for n, param in enumerate((*pins, *units), start=1)]
+    return types, items, {}
+
+
+def _staged(dev, kind, pins):
+    """The last value that a GPIO run stages for each parameter, by type and parameter name."""
+    board = adapter(kind)
+    dev.refused_gpio = board.refused_gpio
+    saved = {}
+
+    def hook(command):
+        if command[0] == 'save':
+            for (type_id, _), values in (dev._pending_values or {}).items():
+                names = {item['id']: item['name'] for item in dev._items.get(type_id, [])}
+                if type_id != 5:
+                    saved[next(t['name'] for t in dev._types if t['type'] == type_id)] = {
+                        names[n]: value for n, value in values.items() if value != 255}
+
+    dev.hook = hook
+    summary = conf.run_conformance_suite(dev, target=board.conformance_target, mode='gpio', pins=pins, board=board,
+                                         action_policy={})
+    conf.check_accounting(summary)
+    assert {row['name'] for row in summary['tested']} == set(saved)
+    return saved, summary['skipped_insufficient_pins']
+
+
+def test_s3_gpio_types_take_the_pins_in_order_and_its_units() -> None:
+    staged, skipped = _staged(FakeDevice(*_gpio_catalog(), is_vdev=False), 'esp32s3', (1, 2, 16, 39, 40, 41, 42, 47))
+    assert skipped == {}
+    assert staged == {
+        'actuator.pwm_dir': {'pwm_pin': 1, 'dir_pin': 2, 'unit': 0},
+        'feedback.quadrature': {'pin_a': 1, 'pin_b': 2, 'unit': 0},
+        'actuator.servo_pwm': {'pwm_pin': 1, 'unit': 0, 'ledc_timer': 0},
+        'bus.spi': {'sclk': 1, 'mosi': 2, 'miso': 16, 'cs0': 39, 'cs1': 40, 'cs2': 41, 'cs3': 42, 'boot0': 47, 'unit': 2},
+        'bus.i2c': {'sda': 1, 'scl': 2, 'boot0': 16, 'unit': 0},
+    }
+
+
+def _h723_pool(*names):
+    return tuple(h723_pins.code(pin) for pin in sorted(names))
+
+
+def test_h723_gpio_types_get_pins_that_one_unit_serves() -> None:
+    pins = _h723_pool('PC3', 'PC4', 'PB0', 'PA0', 'PA1', 'PB10', 'PB11', 'PE12', 'PE13', 'PE14')
+    assert set(pins) <= set(adapter('h723').pools['gpio'])
+    staged, skipped = _staged(FakeDevice(*_gpio_catalog(), is_vdev=False), 'h723', pins)
+    assert skipped == {}
+    named = {name: {param: value if param == 'unit' else h723_pins.name(value) for param, value in values.items()}
+             for name, values in staged.items()}
+    # No LEDC timer: unset. The parameters without a unit take what is left, in order.
+    assert named == {
+        'actuator.pwm_dir': {'pwm_pin': 'PA0', 'dir_pin': 'PA1', 'unit': 2},
+        'feedback.quadrature': {'pin_a': 'PA0', 'pin_b': 'PA1', 'unit': 2},
+        'actuator.servo_pwm': {'pwm_pin': 'PA0', 'unit': 2},
+        'bus.spi': {'sclk': 'PE12', 'mosi': 'PE14', 'miso': 'PE13', 'cs0': 'PA0', 'cs1': 'PA1', 'cs2': 'PB0',
+                    'cs3': 'PB10', 'boot0': 'PB11', 'unit': 4},
+        'bus.i2c': {'sda': 'PB11', 'scl': 'PB10', 'boot0': 'PA0', 'unit': 2},
+    }
+
+
+def test_h723_names_the_types_that_its_pins_do_not_serve() -> None:
+    staged, skipped = _staged(FakeDevice(*_gpio_catalog(), is_vdev=False), 'h723',
+                              _h723_pool('PB0', 'PB1', 'PC0', 'PC1', 'PB10'))
+    assert set(staged) == {'actuator.pwm_dir', 'actuator.servo_pwm'}
+    assert skipped == {name: {'required': count, 'available': 5}
+                       for name, count in (('feedback.quadrature', 2), ('bus.spi', 3), ('bus.i2c', 2))}
 
 
 def test_h723_accounting_flags_a_type_that_should_be_absent() -> None:

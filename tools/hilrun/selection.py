@@ -1,7 +1,7 @@
 """Which cases a run holds, on which images: targets, groups, case IDs and filters (hw_tests design §4).
 
 A case is what `pytest --hil-collect` writes for it. A run holds pairs of a case and the runner's image it
-runs on: the image that the case names, and `generic` for some of the cases of the normal image.
+runs on: the image that the case names, and `generic` too for those marked with it (hw_tests/D-82).
 """
 from __future__ import annotations
 
@@ -12,9 +12,10 @@ from bench.groups import EVERYTHING, GROUPS
 
 ALL = 'all'  # the target that names every connected main
 GENERIC = 'generic'  # the normal firmware on the generic S3 image
-OTA_CASES = 'test_ota.py::'  # the S3's OTA campaign, which installs a second image
+OTA_CASES = 'test_ota.py::'  # the OTA campaign, which installs a second image
 WIRED = 'fixture'  # the equipment tag of the cases that drive or reset a board through its harness
 ATTENDED_REASON = 'needs a person: pass --attended at a terminal'
+FULL_ONLY_REASON = f'only in {EVERYTHING}'
 WIRED_REASON = 'wired: verify the wiring, then pass --confirm-pins'
 
 
@@ -31,8 +32,8 @@ def images_of(case, kind):
     """The images a case can run on, on this board: none when the board doesn't have the case."""
     if 'bench' not in case['targets'] or kind not in case.get('boards', (DEFAULT_KIND,)):
         return ()
-    if case['image'] == 'normal' and GENERIC in adapter(kind).images:
-        return ('normal', GENERIC)
+    if case['generic'] and GENERIC in adapter(kind).images:
+        return (case['image'], GENERIC)
     return (case['image'],)
 
 
@@ -46,9 +47,10 @@ class Selection:
     kind: str
     groups: tuple[str, ...] = ()
     images: tuple[str, ...] | None = None  # None: every image that the cases name
-    generic: str | None = None  # the cases of the normal image that also run on generic: 'unwired', 'all'
+    generic: bool = False  # the cases marked with it also run on generic
     only: str | None = None  # a pytest -k expression, applied when the cases are collected
     ids: frozenset[tuple[str, str]] | None = None
+    full: bool = True  # the full-only cases run too; without it they are listed as not run (hw_tests/D-81)
 
     def pick(self, cases):
         """The pairs of case and image, in the order of `cases`."""
@@ -61,20 +63,19 @@ class Selection:
             return False
         if self.ids is not None:
             return True
-        if image == GENERIC and image != case['image']:
-            return self.generic == 'all' or self.generic == 'unwired' and not is_wired(case)
+        if image == GENERIC:
+            return self.generic
         return self.images is None or image in self.images
 
 
 def by_groups(kind, names, *, generic=False, only=None):
-    """The cases of the named groups; `everything` also runs those of the normal image on generic."""
+    """The cases of the named groups. `everything` also runs the full-only ones, and those marked `generic` there."""
     unknown = [name for name in names if name not in GROUPS and name != EVERYTHING]
     if unknown:
         raise ValueError(f'unknown group {", ".join(unknown)}; the groups are {", ".join((*GROUPS, EVERYTHING))}')
     if EVERYTHING in names:
-        return Selection(kind, tuple(GROUPS), generic='all', only=only)
-    return Selection(kind, tuple(name for name in GROUPS if name in names), generic='unwired' if generic else None,
-                     only=only)
+        return Selection(kind, tuple(GROUPS), generic=True, only=only)
+    return Selection(kind, tuple(name for name in GROUPS if name in names), generic=generic, only=only, full=False)
 
 
 def parse_id(text):
@@ -112,13 +113,13 @@ def read_ids(path, kinds, cases):
     return {kind: frozenset(ids) for kind, ids in found.items()}
 
 
-def not_run_reasons(case, image, inventory, ports, *, confirm_pins=False, attended=False):
-    """Why this bench doesn't run a selected case now: an empty list when it does."""
+def not_run_reasons(case, image, inventory, ports, *, confirm_pins=False, attended=False, full=True):
+    """Why this bench doesn't run a selected case now: an empty list when it does. `full` as in `Selection`."""
     board = adapter(inventory.main.kind)
     needs, drives, pool = case['needs'], case['drives'], case['pool']
     reasons = []
-    if image == GENERIC and case['nodeid'].startswith(OTA_CASES):
-        reasons.append('OTA runs from the r8-xip normal image only')
+    if case['full_only'] and not full:
+        reasons.append(FULL_ONLY_REASON)
     if set(needs) & {'aux-pair', 'motor', 'servo', 'imu'} or image not in board.images:
         reasons.append('needs equipment that the runner does not handle yet')
     missing = inventory.missing_tags(needs)

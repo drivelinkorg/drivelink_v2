@@ -43,7 +43,7 @@ python -m pytest -c host/test/hil/pytest.ini host/test/hil --ignore=host/test/hi
 | `--confirm-pins` | The pins and the wiring were verified for this run: start the cases that drive pins or use a harness |
 | `--allow-powered` | Permit `driver_supply = true` or `motor = true` (interactive TTY only) |
 | `--lock-path PATH` | Absolute override of the selected board's lock, also read from `DRIVELINK_BENCH_LOCK` (S3) or `DRIVELINK_H723_BENCH_LOCK` (H723). A path that names another board's lock or `fixture.lock` is refused |
-| `--ota-baseline PATH`, `--ota-candidate PATH` | The running normal image and the second image of the S3's OTA case, which defers without them. The runner builds and passes both |
+| `--ota-baseline PATH`, `--ota-candidate PATH` | The running normal image and the second image of the OTA case, which defers without them. The runner builds and passes both |
 | `--h723-images DIR` | The H723 recovery images (`normal.bin`, one `.bin` for each of the adapter's `recovery_images`, and `memory_map.json`); the recovery cases defer without it |
 
 The runner's private options for its lock and image require its live lock and
@@ -68,7 +68,7 @@ and the rules for [wired runs](../../../docs/bench.md#wired-runs) are in the doc
 | `recovery` | Interrupted installs, holds, rollback and startup images, through the fixture |
 | `measured` | Outputs measured by the fixture |
 | `aux` | Main and aux controller together; no case yet |
-| `everything` | Every group, and the cases of the normal image on the S3's generic image too |
+| `everything` | Every group with its [full-only cases](#markers-and-deferral), and the cases marked `generic` on the S3's generic image too |
 
 ### What exists and when it last ran
 
@@ -76,6 +76,8 @@ and the rules for [wired runs](../../../docs/bench.md#wired-runs) are in the doc
 pass, and what stays outside the runner ([other_checks.toml](other_checks.toml)). `list TARGET GROUP...` prints
 the cases, with IDs that `run --ids FILE` takes. It needs no board, lock or CLI.
 
+- **Full-only cases** run in `everything` and not in their group, which counts them apart: its other numbers, its
+  time and its last pass leave them out. `everything` counts them in.
 - **Last pass:** of a group, the oldest last pass of its cases, so all of them have passed since. A `+` after
   the commit marks a run with uncommitted changes.
 - **Usual time:** the median of a case's last ten passes, without the time that a person took. A run's time
@@ -171,6 +173,11 @@ Every HIL test must carry `@pytest.mark.hil(...)`:
   (hw_tests/D-19). Required.
 - **`attended`.** `True` for a case that needs a person at the bench ([attended cases](#attended-cases)).
   Default `False`.
+- **`full_only`.** `True` for a long mock or transport case that a run of its group leaves out
+  (hw_tests/D-81). It is listed as "only in everything", and an image that only such cases need is not
+  built. `everything`, `--ids`, `--failed` and `--changed` run it. Never for a safety case.
+- **`generic`.** `True` for an unwired case of the normal image that also runs on the S3's generic image, by
+  `everything`, `--generic` and `--changed` (hw_tests/D-82).
 - **`needs`.** Equipment tags of the inventory (`bare`, `fixture` …) and
   capabilities of the main board (`CAPABILITIES` in
   [`bench.boards`](../bench/README.md#board-adapters)). Any other name fails
@@ -230,8 +237,9 @@ Two tests share it:
   (the `bus.i2c` behind `imu.i2c`) take synthetic GPIOs from the end of
   `VDEV_SYNTHETIC_GPIOS`.
 - `test_conformance_gpio` covers local GPIO types on `bench`, drawing pins from
-  `harness.unconnected` under the `pool` guard. It defers when any GPIO type is
-  short of pins.
+  `harness.unconnected` under the `pool` guard. The board adapter picks the pins and
+  units of each type: on the H723 a timer or bus unit serves only some pins. The case
+  defers, and names the type, when the pins don't serve every GPIO type.
 
 The tables in `_conformance.py`:
 
@@ -257,10 +265,9 @@ so a killed run can be restored from that record.
   layout recovery record.
 - **Coverage.** The H723 registers the same hardware modules as the S3
   (`EXPECTED_UNREGISTERED['h723']` holds only `bus.sim`). Pinless conformance
-  applies `BENCH_EXCLUSIONS` and skips GPIO module types, which
-  `test_h723_pins.py` and `test_h723_fixture.py` cover.
-- **Direct run.** `h723_conformance.py --port COMn` runs pinless conformance
-  without pytest.
+  applies `BENCH_EXCLUSIONS`, and the GPIO conformance runs on the declared
+  unconnected pins. The bare pin, servo, bus and IMU cases are the S3's, on the roles in
+  `[boards.<h723>.harness.roles]`. `test_h723_pins.py` adds outputs that share a timer.
 - **Recovery cases.** `run h723 recovery --confirm-pins` runs `test_h723_recovery.py`: the
   fixture resets the WeAct through its NRST and reads the loader LED to check
   installs and rollbacks interrupted by a reset, the erased-app and

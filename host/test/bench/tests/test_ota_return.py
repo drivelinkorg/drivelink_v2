@@ -33,9 +33,9 @@ class OtaReturnTest(unittest.TestCase):
 
     def campaign(self, board, candidate=None):
         out = io.StringIO()
-        with patch.object(ota_smoke, 'OtaDevice', return_value=board), redirect_stdout(out):
+        with patch.object(ota_smoke, 'Device', side_effect=AssertionError('opened its own device')), redirect_stdout(out):
             try:
-                ota_smoke.run('cli', 'serial://COM3', self.a, candidate or self.b)
+                ota_smoke.run('cli', None, self.a, candidate or self.b, cli=board)
             except (AssertionError, CliError) as error:
                 return error, out.getvalue()
         return None, out.getvalue()
@@ -62,6 +62,41 @@ class OtaReturnTest(unittest.TestCase):
                     self.back(board, slot)
                     self.assertTrue(is_home(board.status(), self.sha_a, slot))
                     self.assertEqual([op for op, *_ in board.commands if op not in ('ota-status', 'disarm')], steps)
+
+    def test_a_trial_that_the_loader_could_not_record_takes_one_more_boot(self):
+        for images, steps in (((self.b,), ['reboot', 'reboot']), ((self.b, self.a), ['ota-confirm', 'reboot', 'ota-confirm'])):
+            board = self.board()
+            for image in images[:-1]:
+                board('ota-upload', image)
+            board('ota-upload', images[-1], '--no-confirm')
+            board.unrecorded = True
+            board.commands.clear()
+            with self.subTest(steps=steps):
+                self.back(board, None)
+                self.assertTrue(is_home(board.status(), self.sha_a, 0))
+                self.assertEqual([op for op, *_ in board.commands if op not in ('ota-status', 'disarm')], steps)
+
+    def test_a_lost_reply_to_the_confirmation_is_no_refusal(self):
+        board = self.board()
+        board('ota-upload', self.b)
+        board('ota-upload', self.a, '--no-confirm')
+        board.commands.clear()
+        board.fail_at = 4  # ota-status, disarm, ota-status, ota-confirm
+        with self.assertRaisesRegex(CliError, 'made to fail'):
+            self.back(board)
+        self.assertEqual(board.commands[-1], ('ota-confirm',))
+
+    def test_without_a_slot_the_images_alone_say_what_the_campaign_left(self):
+        """The H723's slot is a bit that an install flips, also one that its loader finished alone."""
+        for slot in (0, 1):
+            board = self.board(slot)
+            self.back(board, None)
+            board('ota-upload', self.b)
+            self.back(board, None)
+            self.assertTrue(is_home(board.status(), self.sha_a, None))
+            board('ota-upload', self.c)
+            with self.assertRaisesRegex(RuntimeError, 'did not leave this image or slot'):
+                self.back(board, None)
 
     def test_another_image_or_slot_is_refused_untouched(self):
         def install(board, *images):
@@ -96,6 +131,8 @@ class OtaReturnTest(unittest.TestCase):
             error, out = self.campaign(board)
             self.assertIsNone(error, out)
             self.assertIn('PASS', out)
+            # The H723's loader copies flash first, and a second REBOOT would roll an unconfirmed image back.
+            self.assertEqual(set(board.reboots), {(False, 'ota-status', 45)})
             self.assertTrue(is_home(board.status(), self.sha_a, slot))
 
     def test_the_campaign_fails_when_the_candidate_is_the_baseline(self):

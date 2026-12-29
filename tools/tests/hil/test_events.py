@@ -287,8 +287,8 @@ class RunTests(FolderTest):
             self.flashed.append(image.path.stem)
             self.board['elf_sha256'] = image.elf_sha
 
-        def restore(device, flash, slot, normal, snapshot, result, *, ota_sha, **_):
-            self.restored, self.ota_sha = self.board['elf_sha256'], ota_sha
+        def restore(device, flash, slot, normal, snapshot, result, *, pair, **_):
+            self.restored, self.pair = self.board['elf_sha256'], pair
             result.update(image_verified=True, layout_verified=True, disarmed=True, bench_refused=True)
 
         @contextmanager
@@ -400,14 +400,19 @@ class RunTests(FolderTest):
         self.assertNotIn((B, 'normal'), hil.history.load(self.folder, 'esp32s3'))
 
     def test_a_stop_in_the_ota_case_lets_the_restore_bring_its_image_back(self):
-        """The case is cut off with either image in either slot; `restore_board` needs the second one's ELF for that
-        (hw_tests/D-67)."""
+        """The case is cut off with either image in either slot; `restore_board` needs both for that (hw_tests/D-83)."""
         ota = 'test_ota.py::test_ota'
         client = Client(on=self.stop_at('case-start'))
         code, report = self.start(client, ['update'], cases=[case(ota, group='update')])
         self.assertEqual((code, report['run']['stopped']['case']), (2, ota))
         self.assertEqual([event['image'] for event in client.of('phase') if event['phase'] == 'build'], ['normal', 'ota-candidate'])
-        self.assertEqual((self.restored, self.ota_sha), ('n' * 64, 'o' * 64))
+        self.assertEqual((self.restored, self.pair.baseline.elf_sha, self.pair.candidate.elf_sha), ('n' * 64, 'n' * 64, 'o' * 64))
+
+    def test_only_the_session_of_the_ota_case_leaves_its_images(self):
+        """A session after it can't have left them, so a restore refuses them there (hw_tests/D-83)."""
+        cases = [case('test_ota.py::test_ota', group='update'), case(C, group='update', image='bench')]
+        self.start(Client(on=self.stop_at('case-start', case=f's3 {C}@bench')), ['update'], cases=cases)
+        self.assertIsNone(self.pair)
 
     def test_a_stop_in_a_rerun_leaves_the_failure(self):
         self.outcomes = {B: ['failed']}

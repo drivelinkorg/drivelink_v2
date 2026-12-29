@@ -47,33 +47,34 @@ class AreaTests(unittest.TestCase):
         servo = CORE + 'mod_servo/src/servo_pwm.cpp'
         self.assertEqual(ids(servo), {'HIL-CORE-SMOKE', 'HIL-SAFETY', 'S5-1-FUNCTION', 'S5-1-POOL'})
         self.assertEqual(ids(servo, wired=True), {'S5-2', 'C2B-DISARM', 'C2B-WATCHDOG'})
-        self.assertEqual(ids(servo, kind=H723), {'HIL-H723-CDC', 'HIL-SAFETY', 'HIL-H723-SHARED'})
+        self.assertEqual(ids(servo, kind=H723), {'HIL-H723-CDC', 'HIL-SAFETY', 'HIL-H723-SHARED', 'S5-1-FUNCTION'})
         for path in (CORE + 'mod_imu_i2c/src/module.cpp', 'vendor/xio_fusion/Fusion/FusionAhrs.c'):
             self.assertEqual(ids(path), {'HIL-CORE-SMOKE', 'HIL-IMU-MISSING'})
-            # No case creates an IMU on the H723, and the report says so.
-            self.assertEqual((ids(path, kind=H723), change(path, kind=H723).uncovered), ({'HIL-H723-CDC'}, [path]))
+            self.assertEqual(ids(path, kind=H723), {'HIL-H723-CDC', 'HIL-IMU-MISSING'})
+            self.assertEqual(change(path, kind=H723).uncovered, [])
 
     def test_each_file_of_a_kind_reaches_the_cases_about_it(self):
         """What the rules before the table selected these paths for, where the case still says something about them."""
         for path, s3, h723 in (
-                (CORE + 'mod_motor/src/controller.cpp', {'HIL-MOTOR-MOCK', 'HIL-MOTOR-FUNCTION'}, {'HIL-H723-MOTOR'}),
+                (CORE + 'mod_motor/src/controller.cpp', {'HIL-MOTOR-MOCK', 'HIL-MOTOR-FUNCTION'},
+                 {'HIL-MOTOR-MOCK', 'HIL-MOTOR-FUNCTION'}),
                 (IDF + 'motor_hal/src/esp_motor.cpp', {'HIL-MOTOR-POOL'}, None),
                 (IDF + 'module_adapters_idf/src/servo_hw_idf.cpp', {'S5-1-POOL'}, None),
                 (IDF + 'bus_master_idf/src/i2c.cpp', {'HIL-IMU-MISSING', 'HIL-AUX-BARE'}, None),
                 (CORE + 'mod_mock/src/modules.cpp', {'HIL-CONFORMANCE'}, {'HIL-CONFORMANCE'}),
-                (CORE + 'link/src/link.cpp', {'HIL-UART-APP', 'HIL-PROTOCOL', 'HIL-CLOCK'}, {'HIL-H723-TIME'}),
+                (CORE + 'link/src/link.cpp', {'HIL-UART-APP', 'HIL-PROTOCOL', 'HIL-CLOCK'}, {'HIL-PROTOCOL', 'HIL-CLOCK'}),
                 (CORE + 'os_base/backend/freertos/src/sync.cpp', {'HIL-CLOCK', 'HIL-STACK-NORMAL'},
-                 {'HIL-H723-TIME', 'HIL-H723-STACK', 'HIL-LOOP-ATTRIBUTION'}),
-                (CORE + 'core/src/capture_service.cpp', {'HIL-CAPTURE-MOCK'}, {'HIL-CONFORMANCE'}),
+                 {'HIL-CLOCK', 'HIL-STACK-NORMAL', 'HIL-LOOP-ATTRIBUTION'}),
+                (CORE + 'core/src/capture_service.cpp', {'HIL-CAPTURE-MOCK'}, {'HIL-CAPTURE-MOCK', 'HIL-CONFORMANCE'}),
                 (CORE + 'core/src/link_settings.cpp', {'HIL-LINK-RATE', 'HIL-CORE-LAYOUT'}, set()),
                 (CORE + 'diag/backend/freertos/src/diag_reporter.cpp', {'HIL-SAFETY'}, {'HIL-LOOP-ATTRIBUTION'}),
                 ('protocol/defs/actuator.servo_pwm.yaml', {'HIL-PROTOCOL', 'HIL-CONFORMANCE'}, {'HIL-CONFORMANCE'}),
-                ('protocol/include/drivelink/protocol/ota_image.hpp', {'HIL-OTA'}, set()),
+                ('protocol/include/drivelink/protocol/ota_image.hpp', {'HIL-OTA'}, {'HIL-OTA'}),
                 (S3_TARGET + 'sdkconfig.bench', {'HIL-SAFETY-BENCH', 'HIL-STACK-BENCH', 'HIL-CLOCK'}, None),
                 (S3_TARGET + 'main/main.cpp', {'HIL-SAFETY', 'HIL-WATCHDOG'}, None),
-                (H723_TARGET + 'app/main.cpp', None, {'HIL-WATCHDOG', 'HIL-H723-STACK'}),
-                (H723_TARGET + 'src/clocks.cpp', None, {'HIL-H723-TIME'}),
-                (STM32 + 'tim/src/timer.cpp', None, {'HIL-H723-MOTOR', 'HIL-H723-SHARED'}),
+                (H723_TARGET + 'app/main.cpp', None, {'HIL-WATCHDOG', 'HIL-STACK-NORMAL'}),
+                (H723_TARGET + 'src/clocks.cpp', None, {'HIL-CLOCK'}),
+                (STM32 + 'tim/src/timer.cpp', None, {'HIL-MOTOR-FUNCTION', 'HIL-H723-SHARED', 'S5-1-FUNCTION'}),
                 (STM32 + 'usart/src/usart.cpp', None, set())):
             for kind, wanted in ((S3, s3), (H723, h723)):
                 with self.subTest(path=path, kind=kind):
@@ -91,9 +92,9 @@ class AreaTests(unittest.TestCase):
         self.assertEqual(ids(path, kind=H723, wired=True), RECOVERY)
 
     def test_code_that_only_one_case_shows_on_a_board(self):
-        # The bench image alone reports the core that a loop's task started on.
+        # Both stack cases check placement on the S3.
         for path in (IDF + 'core_os/src/periodic_task_idf.cpp', CORE + 'core/src/core.cpp', CORE + 'core/src/loop_instance.cpp'):
-            self.assertLessEqual({'HIL-STACK-BENCH', 'HIL-AFFINITY'}, ids(path))
+            self.assertLessEqual({'HIL-STACK-NORMAL', 'HIL-STACK-BENCH'}, ids(path))
         # vdev has a copy of its own.
         self.assertLessEqual({'HIL-PROTOCOL', 'HIL-SOURCES', 'HIL-OTA', 'HIL-CLOCK'}, ids(CORE + 'core/backend/freertos/src/core_link.cpp'))
         # It holds the store of an update beside the settings.
@@ -115,8 +116,12 @@ class AreaTests(unittest.TestCase):
 
     def test_a_check_by_hand_is_named_for_the_main_it_is_about(self):
         self.assertEqual(change(IDF + 'bus_master_idf/src/i2c.cpp').by_hand, [])
-        self.assertEqual(change(STM32 + 'i2c_v2/src/master.cpp', kind=H723).by_hand, ['host/test/aux_bus_bench.py'])
-        self.assertEqual(change('host/test/link_probe.cpp', kind=H723).by_hand, ['host/test/h723_uart_bench.py'])
+        uart = STM32 + 'usart/src/usart.cpp'
+        self.assertEqual(change(uart).by_hand, [])
+        self.assertEqual(change(uart, kind=H723).by_hand, ['host/test/h723_uart_bench.py'])
+        bus = STM32 + 'i2c_v2/src/master.cpp'
+        self.assertEqual(change(bus, kind=H723).by_hand, [])
+        self.assertLessEqual({'HIL-AUX-BARE', 'HIL-IMU-MISSING'}, ids(bus, kind=H723))
 
     def test_safety_code_selects_no_recovery_case_and_the_loader_does(self):
         cases = {'HIL-SAFETY', 'HIL-SAFE-MODE', 'HIL-SAFETY-BENCH', 'HIL-WATCHDOG'}
@@ -126,7 +131,7 @@ class AreaTests(unittest.TestCase):
             self.assertEqual(ids(path, kind=H723, wired=True), {'M10B-DISARM', 'M10B-WATCHDOG'})
         for path in (H723_TARGET + 'bootloader/main.cpp', CORE + 'fw_update/src/engine.cpp', STM32 + 'flash/src/internal_flash.cpp'):
             self.assertEqual(ids(path, kind=H723, wired=True), RECOVERY)
-            self.assertIn('HIL-SAFE-MODE', ids(path, kind=H723))
+            self.assertLessEqual({'HIL-SAFE-MODE', 'HIL-OTA'}, ids(path, kind=H723))
             self.assertEqual(pairs(path), [])  # fw_update is in the inputs of the S3's build, and in no S3 image
 
     def test_vendored_code_and_build_files_select_cases_of_the_mains_that_build_them(self):
@@ -136,7 +141,7 @@ class AreaTests(unittest.TestCase):
                             ('cmake/DriveLinkWarnings.cmake', {S3, H723}), ('VERSION', {S3, H723})):
             with self.subTest(path):
                 for kind in (S3, H723):
-                    self.assertEqual(len(ids(path, kind=kind)) > 1, kind in kinds)
+                    self.assertEqual(bool(ids(path, kind=kind)), kind in kinds)
 
     def test_the_fixture_selects_the_cases_it_measures(self):
         for path in ('fixture/src/capture_hw.cpp', 'host/test/bench/fixture.py'):
@@ -185,7 +190,8 @@ class Issue512Tests(unittest.TestCase):
         path = RAW + 'smoke_h723_cdc.py'
         self.assertEqual(pairs(path), [])
         # The raw smokes reopen the port of the H723 with it.
-        self.assertEqual(ids(path, kind=H723), {'HIL-H723-CDC', 'HIL-SAFE-MODE', 'HIL-SAFETY', 'HIL-SAFETY-BENCH', 'HIL-WATCHDOG'})
+        self.assertEqual(ids(path, kind=H723), {'HIL-H723-CDC', 'HIL-SAFE-MODE', 'HIL-SAFETY', 'HIL-SAFETY-BENCH',
+                                               'HIL-WATCHDOG', 'HIL-CORE-LAYOUT', 'HIL-SOURCES', 'HIL-PROTOCOL'})
         self.assertEqual(ids(path, kind=H723, wired=True),
                          {name for found in real_cases() for name in found['checklist'] if name.startswith('M10B')})
 
@@ -216,12 +222,12 @@ class Issue512Tests(unittest.TestCase):
 class TestFileTests(unittest.TestCase):
     def test_a_smoke_selects_the_cases_that_use_it_without_a_start(self):
         self.assertEqual(ids('host/test/servo_smoke.py'), {'S5-1-FUNCTION', 'S5-1-POOL'})
-        self.assertEqual(pairs('host/test/servo_smoke.py', kind=H723), [])
+        self.assertEqual(ids('host/test/servo_smoke.py', kind=H723), {'S5-1-FUNCTION'})
         self.assertEqual(change('host/test/servo_smoke.py', kind=H723).uncovered, [])
 
     def test_a_module_of_the_shared_harness_adds_the_cases_that_name_it(self):
         found = ids('host/test/bench/stacks.py')
-        self.assertEqual(found, of(S3, SHORT) | {'HIL-AFFINITY', 'HIL-STACK-NORMAL', 'HIL-STACK-BENCH'})
+        self.assertEqual(found, of(S3, SHORT) | {'HIL-STACK-NORMAL', 'HIL-STACK-BENCH'})
 
     def test_a_deleted_file_selects_what_still_names_it_and_a_deleted_case_file_nothing(self):
         gone = [found for found in real_cases() if not found['nodeid'].startswith('test_servo.py')]
@@ -265,18 +271,22 @@ class CombinationTests(unittest.TestCase):
                      'hwcaps/mcus/mcu_esp32s3.cpp', 'tools/bench_fw.py'):
             with self.subTest(path):
                 found = pairs(path, motor)
-                normal = {entry['nodeid'] for entry, image in found if image == 'normal' and not is_wired(entry)}
+                normal = {entry['nodeid'] for entry, image in found if image == 'normal' and entry['generic']}
                 generic = {entry['nodeid'] for entry, image in found if image == 'generic'}
-                self.assertEqual(generic, normal - {'test_ota.py::test_ota_bench'})
-                self.assertIn('test_motor.py::test_motor_mock', generic)
+                self.assertEqual(generic, normal)
+                self.assertIn('test_core.py::test_hardware_smoke', generic)
+                self.assertNotIn('test_motor.py::test_motor_mock', generic)
                 self.assertNotIn('generic', {image for _, image in pairs(path, motor, kind=H723)})
         for path in (S3_TARGET + 'sdkconfig.bench', S3_TARGET + 'sdkconfig.debug', CORE + 'core/src/loop.cpp'):
             self.assertNotIn('generic', {image for _, image in pairs(path)}, path)
 
-    def test_a_generic_path_that_selects_nothing_on_the_s3_repeats_nothing(self):
-        for path in areas.load().generic:
+    def test_generic_paths_repeat_marked_cases_including_ota(self):
+        for path in (S3_TARGET + 'sdkconfig.r2-xip', CORE + 'core/src/boot.cpp'):
             with self.subTest(path):
-                self.assertIn('generic', {image for _, image in pairs(path)})
+                self.assertEqual({image for entry, image in pairs(path) if 'HIL-OTA' in entry['checklist']},
+                                 {'normal', 'generic'})
+        # This path selects pin and motor cases, none marked generic.
+        self.assertEqual({image for _, image in pairs('tools/hwcaps/model.py')}, {'normal'})
 
     def test_docs_and_offline_tests_select_nothing(self):
         found = change('docs/bench.md', 'plans/hil_automation/roadmap.md', 'firmware/README.md', CORE + 'core/README.md',

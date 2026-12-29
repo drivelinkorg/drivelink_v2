@@ -374,7 +374,8 @@ need the C/C++ extension and no board, and build their program first (simulation
 The hardware tests are no tasks. A workspace extension in `.vscode/extensions/drivelink-tests/` shows them in VS Code's
 Testing panel and starts them through `tools/hil.py`, with buttons for changed, failed and all cases, the bench status and
 the recovery. VS Code asks once whether to install it. [Its README](../.vscode/extensions/drivelink-tests/README.md)
-has the setup, the use and how to change it. The check is `vscode`.
+has the setup, the use and how to change it. The extension also runs individual software cases from the tools,
+offline HIL and vdev HIL suites. The vdev group uses the configured host build. The check is `vscode`.
 
 ## Build and preview the user guide
 
@@ -737,7 +738,9 @@ integration, smoke and verify steps; the default kind).
   `ros-deb-install`).
 - `--fail-fast` cancels unstarted checks while running steps finish.
 - **Host CTest** uses up to four workers in `host-win` and `host-linux`.
-  Only `host-concurrency` (`RUN_SERIAL`) runs alone. A long test has a `COST` near
+  `host-concurrency` (`RUN_SERIAL`) runs alone. On Windows, `gui-backend` and
+  `host-hil-vdev-signals` each reserve three worker slots so they run separately
+  and have room for their vdev threads. A long test has a `COST` near
   its seconds, so that CTest starts it first. Every host test sets `DRIVELINK_VDEV_NO_SYNC=1`
   (`host/cmake/TestEnv.cmake`, so it holds with or without a preset), and test
   vdevs skip disk flushes
@@ -961,9 +964,10 @@ Verify the selected board's identity, ports and unloaded wiring before starting.
 
 - **Groups** are named by what a case is for: `core`, `safety`, `outputs`
   ([all of them](../host/test/hil/README.md#groups)). `run s3` without one prints them.
-  `everything` holds every group, and on the S3 the normal-image cases again on the
+  `everything` holds every group with its [full-only cases](../host/test/hil/README.md#markers-and-deferral),
+  which a run of groups leaves out, and on the S3 the cases marked `generic` again on the
   generic image (`normal` and `bench` are r8-xip builds).
-- **One part alone:** `run s3 link --only test_uart_comm` is the UART
+- **One part alone:** `run s3 everything --only test_uart_comm` is the UART
   campaign, `run s3 core --only test_conformance` the descriptor-driven module
   conformance. `--ids FILE` takes single cases: `list` prints their IDs.
 - **`--changed [BASE]`** selects the cases that the changes in `BASE...HEAD` need
@@ -972,6 +976,7 @@ Verify the selected board's identity, ports and unloaded wiring before starting.
   harness code selects a short set on both mains. The report names the areas with their files, checks that are run
   by hand, and changed files that no case covers. When no hardware test needs the changes, it prints the reason and
   exits 0 without a run folder or log row. A git error exits 3, so name the groups instead.
+- **`--long`** runs each clock case for 180 s instead of 75 s (hw_tests/D-32). It keeps the same case selection.
 - **Wired cases** need `--confirm-pins` ([wired runs](bench.md#wired-runs)), and cases that need
   a person `--attended`.
 - **In VS Code** the [Testing panel](#hardware-tests-in-the-testing-panel) shows and starts the same cases.

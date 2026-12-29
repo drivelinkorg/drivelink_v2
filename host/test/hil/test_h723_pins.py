@@ -1,10 +1,10 @@
-"""Bare pin cases on the WeAct H723 (M10a, multi_controller/D-159): the STM32 TIM backends on
+"""Shared timers on the bare WeAct H723 (multi_controller/D-159): the STM32 TIM backends on
 declared-unconnected header pins, checked through the device's own signals.
-Nothing is measured on the pins; the fixture harness does that in M10b.
+Nothing is measured on the pins; the fixture harness does that.
 
 The roles name STM32 pins in [boards.<h723>.harness.roles]; the timer of each
 comes from bench.h723_pins. The board must be unloaded and disarmed with the
-drive supply off. Every case restores the original layout and settings.
+drive supply off. The case restores the original layout and settings.
 """
 import math
 import time
@@ -12,8 +12,6 @@ import time
 import pytest
 
 from bench import h723_pins, preflight, preserve_layout
-from hil._helpers import no_motor_args
-import motor_smoke
 from motor_smoke import (DETAIL_INVALID_UNIT, DETAIL_UNIT_BUSY, MOTOR_RESTORED, PWM_DIR, PWM_DIR_UNIT, QUAD,
                          QUAD_UNIT, RESULT_INVALID_ARGUMENT, Groups, set_rates)
 
@@ -27,17 +25,6 @@ PARK_US = 1500.0
 
 def servo_pulse_us(position):
     return PARK_US + position / (math.pi / 2) * 500.0
-
-
-@pytest.mark.hil(group='outputs', targets=('bench',), drives=('pwm', 'dir', 'enc_a', 'enc_b'),
-                 checklist=('HIL-H723-MOTOR',))
-def test_h723_motor_no_motor(device, bench, evidence):
-    """motor_smoke's no-motor run on the H723: the modules start on timer pins, the force
-    follows arm, disarm and the watchdog, the duty cap holds and the pulled-up count stays 0."""
-    args = no_motor_args(bench.inventory, evidence, 'motor_no_motor.json')
-    args.pwm_unit = h723_pins.pwm_timer(args.pwm_pin)
-    args.quad_unit = h723_pins.encoder_timer(h723_pins.name(args.enc_a), h723_pins.name(args.enc_b))
-    motor_smoke.run_real(bench.cli_path, None, args, cli=device)
 
 
 @pytest.mark.hil(group='outputs', needs=('bare', 'shared-timers'), targets=('bench',),

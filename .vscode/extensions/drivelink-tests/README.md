@@ -1,4 +1,4 @@
-# DriveLink hardware tests in VS Code
+# DriveLink tests in VS Code
 
 The hardware tests of `tools/hil.py` in VS Code's Testing panel: the tree of cases, runs with their results, the
 runner's questions as dialogs, and the bench commands. It shows, asks and passes on. What may run is decided in
@@ -17,11 +17,30 @@ It needs VS Code 1.151 or later, and the Python and bench setup of
 There is nothing to build: VS Code loads the `.ts` files as they are (hw_tests/D-91). After a pull that changed the
 extension, run "Developer: Reload Window".
 
-## Use
+## Software tests
+
+**DriveLink software tests** lists the unittest cases of the `tools` check, the unittest and pytest cases of
+`hil-unit`, and the pytest cases of the host CTest suites named `host-hil-vdev-*`. Select a case or a group and use
+its Run button. The panel reports each outcome and links failures to the source. Pytest cases that CI skips are
+also listed and report their skip reasons when run. Stop ends the test process and its children.
+
+Use the repository's Python setup with pytest installed. To enable **HIL on vdev**, build the host programs in the
+current worktree and refresh the Testing panel. Rebuild them after changing the host or vdev code.
+
+```powershell
+python tools/dev.py host build drivelink-cli drivelink-vdev async_probe link_probe
+```
+
+The vdev group uses the Python interpreter and test arguments from the configured host build. If CTest's Python
+lacks pytest, use the Python environment from the [host setup](../../../docs/development.md#toolchain-locations)
+to configure the build. A missing or broken vdev setup affects only its group.
+
+## Hardware tests
 
 | In the panel | Does |
 |---|---|
 | Run on a case, a group or a board | `hil.py run` with the IDs of these cases |
+| Run long profile | Same case selection with `--long`, for 180 s clock cases (hw_tests/D-93) |
 | Run All | All cases of both boards |
 | Run Changed, Run Failed, Run Everything | `run all --changed --worktree`, `run all --failed`, `run all everything` |
 | Stop | Sends the stop. The run stays open until the board is restored |
@@ -50,7 +69,7 @@ extension, run "Developer: Reload Window".
 - **`--confirm-pins` and `--attended`** are passed only after the user's click in a dialog of that run. Closing a dialog starts
   nothing. The yes for wired cases covers those that its dialog counted: the panel reads the list again before it asks, a
   button's run names its cases too, and a run whose plan has another wired case is stopped.
-- **No dependency at run time.** Only `extension.ts` and `panel.ts` import `vscode`, so the rest runs in Node's tests.
+- **No dependency at run time.** The entry point and the two controllers are the only modules that import `vscode`.
   Only TypeScript that Node can strip: no `enum`, no parameter properties, imports with `.ts`.
 
 ## Source map
@@ -59,6 +78,8 @@ extension, run "Developer: Reload Window".
 |---|---|
 | `src/extension.ts` | Start and end, the commands |
 | `src/panel.ts` | The Testing panel: items, test runs, dialogs, tasks |
+| `src/software.ts` | The software test controller and its runs |
+| `tools/panel_tests.py` | Software test collection, execution, and results |
 | `src/contract.ts` | The list and the events: types, versions, parsing |
 | `src/tree.ts` | The nodes of the tree |
 | `src/start.ts` | The cases of a click, the questions before a run, the command lines |
@@ -76,7 +97,6 @@ python tools/validate.py --only vscode                  # the check: types, Node
 
 - **Recordings.** The tests read `list.json` and `events.jsonl` of [the runner's tests](../../../tools/tests/hil), which keep
   them current. Record them again there, never by hand.
-- **In VS Code:** `test/vscode/launch.ts` starts the version that `package.json` names under `config`, downloaded into
-  `build/vscode-test/`, on a temporary workspace. Its `tools/hil.py` is the fake in `test/vscode/fake/`, so no test here
-  reaches a board. VS Code shows no modal dialog there: the test answers in place of the user.
+- **In VS Code:** `test/vscode/launch.ts` starts the pinned VS Code in a temporary workspace with fake hardware and
+  software adapters. The test answers the hardware dialogs in place of the user.
 - **To try a change by hand,** run "Developer: Reload Window" in the window that has the extension.

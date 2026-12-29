@@ -107,12 +107,12 @@ export function listArguments(button?: Button): string[] {
  * For a button the runner selects them itself, again. With a yes for wired cases it gets the IDs there too, so that the
  * yes covers no case that the dialog didn't count.
  */
-export function runArguments(cases: Case[], approved: Approved, idsFile: string, button?: Button): string[] {
+export function runArguments(cases: Case[], approved: Approved, idsFile: string, button?: Button, long = false): string[] {
   const targets = new Set(cases.map((found) => targetOf(found.id)));
   const selected = button && !approved.confirmPins ? BUTTONS[button]
     : [targets.size === 1 ? [...targets].join() : 'all', '--ids', idsFile];
   return ['run', ...selected, '--events', '--client', 'vscode', ...(approved.confirmPins ? ['--confirm-pins'] : []),
-    ...(approved.attended ? ['--attended'] : [])];
+    ...(approved.attended ? ['--attended'] : []), ...(long ? ['--long'] : [])];
 }
 
 export interface Command {

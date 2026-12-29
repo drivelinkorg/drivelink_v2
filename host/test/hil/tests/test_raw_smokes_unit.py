@@ -37,7 +37,8 @@ class Bench:
         monkeypatch.setitem(sys.modules, 'serial.tools', tools)
         self.core = importlib.import_module('smoke_core_firmware')
         self.safety = importlib.import_module('smoke_safety_firmware')
-        for module in (protocol, self.core, self.safety, importlib.import_module('smoke_h723_cdc')):
+        self.protocol = importlib.import_module('smoke_protocol_firmware')
+        for module in (protocol, self.core, self.safety, self.protocol, importlib.import_module('smoke_h723_cdc')):
             monkeypatch.setattr(module, 'time', self.clock)
 
     def serial(self, port=None, baudrate=None, **options):
@@ -195,6 +196,17 @@ def test_a_smoke_passes_on_the_normal_image(bench, kind, smoke):
 
 
 @BOTH
+def test_the_protocol_smoke_needs_every_answer(bench, monkeypatch, kind):
+    rig = bench(kind)
+    assert rig.protocol.main(rig.args()) == 0
+    answer = rig.board.receive
+    for silent in (0x23, 0x02):
+        monkeypatch.setattr(rig.board, 'receive', lambda msg_type, payload, silent=silent: (
+            b'' if msg_type == silent else answer(msg_type, payload)))
+        assert rig.protocol.main(rig.args()) == 1
+
+
+@BOTH
 @pytest.mark.parametrize('smoke, options, crashes', CASES)
 def test_a_smoke_passes_with_its_faults(bench, kind, smoke, options, crashes):
     rig = bench(kind)
@@ -235,7 +247,7 @@ def test_the_safety_smoke_fails_without_its_command_frames(bench, monkeypatch, k
 @BOTH
 def test_the_cases_pass_the_board_to_the_smokes(monkeypatch, kind):
     calls, saved = [], []
-    monkeypatch.setattr(test_core, 'run_uart_comm_script', lambda *args: calls.append(args))
+    monkeypatch.setattr(test_core, 'run_uart_comm_script', lambda *args, timeout: calls.append(args))
     monkeypatch.setattr(test_core, 'preflight', lambda device, extra_refs: ({}, Snapshot('id', [], [], [])))
     monkeypatch.setattr(test_core, 'preserve_layout',
                         lambda device, info, snapshot: saved.append(snapshot.temporary) or nullcontext())
@@ -245,12 +257,14 @@ def test_the_cases_pass_the_board_to_the_smokes(monkeypatch, kind):
     test_core.test_smoke_safety_wdt(context, None)
     test_core.test_smoke_core_safe_mode(context, None)
     test_core.test_smoke_protocol_firmware(context)
+    test_core.test_smoke_sources_firmware(context, SimpleNamespace(path=lambda name: name))
     link = board.raw_args('COM99', UID)
     assert link[:2] == (['--port', 'COM99'] if board.keeps_port else ['--uid', UID])
     assert calls == [
         ('smoke_safety_firmware.py', *link, '--bench', '--wdt', *board.crash_args()),
         ('smoke_core_firmware.py', *link, '--safe-mode'),
-        ('smoke_protocol_firmware.py', '--port', 'COM99', '--baud', str(board.raw_baud))]
+        ('smoke_protocol_firmware.py', *link),
+        ('smoke_sources_firmware.py', *link, '--pairs', str(board.source_pairs), '--report', 'smoke_sources.json')]
     assert saved == [[(112, 'safety_mock')], [(112, 'f3b_motor'), (113, 'f3b_encoder'), (115, 'f3b_fusion')]]
 
 

@@ -196,20 +196,22 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
   - The generic image with its own set (D-33); the UART app by selection (D-34); the duplicate
     placement case only on vdev (HWT-29).
   - `h723_conformance.py` goes.
-  - Free pins for the H723's cases for an aux bus without a peer and an absent IMU (D-53).
-    Without any, they are reported as not run while harness A is wired.
+  - Free pins for the H723's cases for an aux bus without a peer and an absent IMU (D-53, D-80).
+  - OTA on the H723 with image B (D-83), and the full-only marker (D-81).
+- **Plan:** [phase-t8.md](phase-t8.md).
 - **Depends on:** T5, T6.
 - **Gate:** the ledger's parity table has no unexplained gap. Each limit that differs between
   the boards has its reason. New cases pass twice on the H723. Both groups `everything` are
   timed.
-- **Bench:** S3 and H723, nothing new wired. No user.
+- **Bench:** S3 and H723, nothing new wired. **User:** look at the TFT header and the new pins once, and a yes
+  for the timed `everything` runs.
 - **Coverage:** one `--long` run on each board beside the 75 s runs, with the same verdict.
 - **Notes from earlier phases:**
   - T4: the gaps marked T8 in `host/test/hil/coverage.toml` are the list of this phase, on both
     boards. `HIL-OTA` is among them: `ota_smoke.py` stages an S3 image, so the H723 needs its own
     pair or the gap a lasting reason.
   - T4: `HIL-STACK-NORMAL` and `HIL-STACK-BENCH` need `two-cores`, because their body also checks the
-    placement. The H723's twin is `HIL-H723-STACK`.
+    placement. The H723's twin was `HIL-H723-STACK`, retired in T8.
   - T4: `test_h723.py` and `test_h723_pins.py` leave `BOARD_FILES` in `test_markers_unit.py` once
     their cases have merged.
   - T4: `hil.py list h723 --changed` doesn't match `coverage.toml` or a shared case file before
@@ -256,6 +258,9 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
   lines; confirm. The fixture's firmware keeps the new pins as inputs until T11 and T15.
 - **Coverage:** the ledger gains the aux cases with their old names. The H723 rows of
   `aux-closed-loop-disarmed` are done except the S3 aux on SPI.
+- **Notes from earlier phases:** T8: the bare bus and IMU cases of the H723 run on pins of their own (D-80),
+  on SPI4 and I2C2; harness A has SPI2 and I2C1. They run while harness A is wired, as long as the TFT
+  header stays empty. `aux_hil_bench.py --case bare` still uses harness A's pins, so it needs them free.
 
 ## T10a — Selection by case, unwired
 
@@ -386,7 +391,8 @@ the runner for the pairs of harness A (D-50), so T12 waits for it with removing 
 - **Coverage:** the old files go only after both boards are requalified. Closes
   `s3-fixture-suite` if Q8 has not.
 - **Notes from earlier phases:** T4: the gaps marked T14 in `host/test/hil/coverage.toml` pair the
-  `C2B-*` and `M10B-*` IDs. `C2B-RESET` has no twin on the H723.
+  `C2B-*` and `M10B-*` IDs. `C2B-RESET` has no twin on the H723. T8: the fixture cases no longer run on
+  `generic` (D-82), and a wired case can't be marked `generic`.
 
 ## T15 — The fixture holds aux lines
 
@@ -452,6 +458,7 @@ The fixture doesn't decode the aux buses (D-76). Timing inside the frames is lef
 - **Depends on:** T7.
 - **Gate:** the panel's list equals what the `tools`, `hil-unit` and `host-hil-vdev-*` checks run.
 - **Bench:** none. **Coverage:** CI commands don't change.
+- **Plan:** [phase-t20.md](phase-t20.md).
 
 ## T21 — Panel: C++ tests
 

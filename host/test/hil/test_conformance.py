@@ -23,7 +23,7 @@ def test_conformance_pinless(request, bench, evidence):
     else:
         cli, target = Device(bench.cli_path, endpoint_for(request, bench)), bench.target
     mode = 'all' if target == 'vdev' else 'pinless'
-    summary = run_conformance_suite(cli, target=target, mode=mode, catalog=MODULE_CATALOG)
+    summary = run_conformance_suite(cli, target=target, mode=mode, board=bench.board, catalog=MODULE_CATALOG)
     write_json(evidence.path('conformance_pinless.json'), summary)
     evidence.metric('tested_count', len(summary['tested']))
     evidence.metric('excluded_count', len(summary['excluded']))
@@ -43,7 +43,8 @@ def test_conformance_pinless(request, bench, evidence):
 )
 def test_conformance_gpio(device, bench, evidence):
     pins = bench.pool('gpio')
-    summary = run_conformance_suite(device, target=bench.board.conformance_target, mode='gpio', pins=pins, catalog=MODULE_CATALOG)
+    summary = run_conformance_suite(device, target=bench.board.conformance_target, mode='gpio', pins=pins,
+                                    board=bench.board, catalog=MODULE_CATALOG)
     write_json(evidence.path('conformance_gpio.json'), summary)
     evidence.metric('tested_count', len(summary['tested']))
     evidence.metric('skipped_insufficient_pins', summary['skipped_insufficient_pins'])
@@ -51,7 +52,7 @@ def test_conformance_gpio(device, bench, evidence):
     if summary['skipped_insufficient_pins']:
         # A pass must mean every local GPIO type was verified.
         evidence.defer(
-            f'available unconnected pins ({len(pins)}) insufficient for: '
+            f'the {len(pins)} declared unconnected pins do not serve: '
             + ', '.join(f"{name} (needs {need['required']})"
                         for name, need in sorted(summary['skipped_insufficient_pins'].items()))
         )
