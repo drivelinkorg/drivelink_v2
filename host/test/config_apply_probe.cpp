@@ -177,6 +177,16 @@ void armedGuard(Client &client)
     prepareGuardFixture([&] { client.cmdConfigure(0, 0, {}); });
     const auto before_arm = snapshot(client);
     client.arm();
+    // The ARM reply can overtake a status sample queued before ARM. Wait
+    // for armed telemetry before testing the status-based preflight.
+    constexpr uint8_t armed = 1;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
+    while (true)
+    {
+        const auto remaining = std::chrono::ceil<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
+        check(remaining.count() > 0, "armed guard fixture did not report armed status");
+        if (client.waitForFreshStatus(remaining).arm_state == armed) { break; }
+    }
     checkRefused(applyConfig(client, before_arm, config, patch), ConfigApplyStage::Preflight, "disarmed");
     client.disarm();
     check(get(client, watchdog) == 1000, "armed refusal sent no SET");
