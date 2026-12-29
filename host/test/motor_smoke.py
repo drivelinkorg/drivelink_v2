@@ -470,8 +470,8 @@ def run_motor(cli, io, a, pid, bounded):
     # Polarity first, in open loop at a small duty: positive duty must count up.
     # A reversed encoder would make every closed loop run away.
     start = io.sample()[7]
-    io.drive([a.probe_duty, 0, 0], .6, bounded)
-    moved = io.sample()[7] - start
+    samples = io.drive([a.probe_duty, 0, 0], .6, bounded)
+    moved = samples[-1][7] - start
     io.drive([0, 0, 0], .4, bounded)
     assert moved > 0, (f'positive duty moved the encoder by {moved} counts: check wiring, '
                        'or set --invert-encoder (or --invert-motor); nothing ran closed-loop')
