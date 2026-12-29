@@ -46,7 +46,9 @@ unit.
 1. Clear the flags. Write CFG1 (8-bit, FIFO threshold 1, CRCSIZE at its reset
    value per ES0491 §2.21.4), CFG2 (master, software NSS, CPOL and CPHA from the
    slot's mode) and TSIZE.
-2. In the order RM0468 gives: RX stream, RXDMAEN, TX stream, TXDMAEN, EOTIE.
+2. RX stream, RXDMAEN, TX stream, TXDMAEN, EOTIE. RM0468 §55.4.14 asks for
+   RXDMAEN before the RX stream, and for the streams to stop before SPE at a
+   close. The driver does neither yet (simulation/D-70).
 3. CS low, the start timestamp, one SCK period of setup, SPE, CSTART.
 4. At EOT: interrupts off before SPE is cleared (ES0491 §2.21.3), the RX stream
    drained, one SCK period of hold (§2.21.5), then SPE off and CS high. The unit
@@ -70,7 +72,8 @@ with `kErrIo` and counts in `dmaErrors()`. The queue goes on.
 In `firmware/test/native/tests/`:
 
 - `test_stm32_spi_math.cpp`: the divider.
-- `test_stm32_spi_driver.cpp`: the driver and the GPIO helper on a register
-  model (`stm32_spi_shim`): the open values, the DMA addresses and lengths, the
+- `test_stm32_spi_driver.cpp`: the driver and the GPIO helper on the
+  [H723 register model](../../../test/native/tests/stm32_model/README.md), which holds them to
+  RM0468's rules but for the two orders above: the open values, the DMA addresses and lengths, the
   chip-select order and timestamp, two slots back to back, a busy slot, close
   while pending, DMA errors on both flag registers, and SPI6 refused.

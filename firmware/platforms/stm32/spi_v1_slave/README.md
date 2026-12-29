@@ -33,7 +33,8 @@ The master's NSS edges drive everything. NSS is also an EXTI input on both edges
   caller's exchange-start match. With nothing armed (no reply yet, or the re-arm
   still running) the frame is lost and counted `not_armed`.
 - **NSS rises:**
-  1. SPE off, both streams off, the received length from the RX stream's NDTR;
+  1. SPE off, both streams off, the received length from the RX stream's NDTR
+     (RM0383 §9.3.17 asks for the streams first; simulation/D-70);
   2. the SPI reset through RCC (nothing carries over: no half byte, flag or
      queued byte) and both streams' flags cleared;
   3. the finished RX buffer handed to the task;
@@ -104,8 +105,9 @@ prints them (`kCounterNames`):
 In `firmware/test/native/tests/`:
 
 - `test_stm32_slave_buffers.cpp`: the buffer ownership and `fillTx()`.
-- `test_stm32_f4_spi_slave.cpp`: the driver on the F4 register layout (ST's
-  `stm32f411xe.h` structs in host memory, `stm32_f4_shim`) with a test unit. It
+- `test_stm32_f4_spi_slave.cpp`: the driver on the
+  [F411 register model](../../../test/native/tests/stm32_model/README.md) (ST's `stm32f411xe.h`
+  layout and RM0383's rules) with a test unit. It
   covers the open (clocks, pins, EXTI, priorities), the armed registers, a rise
   that resets SPI2 and re-arms with the newest reply, NDTR to length, falls with
   nothing armed, a frame that starts during the re-arm, DMA and SPI errors

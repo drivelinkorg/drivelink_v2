@@ -326,6 +326,10 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
 - **Acceptance:** a table for the user: lines of own models, days of work, false alarms, faults found of at least six planted in loader, flash and NOR code, and which of H7-R2 to H7-R4, H7-R6 and BX-09 could change class.
   **Go** needs at least four of the six found, no false alarm in 14 runs on fixed commits within the PR (D-45), and the user's yes to keep the models before the merge. Otherwise the
   code leaves the branch, and only the result merges.
+- **Notes from earlier phases:**
+  - SIM13: the rules with their RM0468 sections are in the [README of the register models](../../firmware/test/native/tests/stm32_model/README.md). Own Renode models of the DMA or OCTOSPI can be checked against
+    the same sections. The native model has no OCTOSPI, no flash controller and no boot.
+  - SIM13: the catalog's area `stm32` has a NOR fault (FC-STM32-04). Its test had polled in time until SIM13, because the fake flash stalled the wrong status read. See a planted fault fail before you count its test.
 
 ## SIM15 — Count again
 

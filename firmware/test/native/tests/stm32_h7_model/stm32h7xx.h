@@ -4,7 +4,7 @@
 // (model.cpp) on every read and write, which acts as the chip would and records a
 // broken hardware rule. The other registers are plain words, because the drivers
 // take references to them; the model looks at those on the next hooked access.
-// README.md lists the rules and what the model can't see.
+// ../stm32_model/README.md lists the rules and what the model can't see.
 #include <array>
 #include <cstddef>
 #include <cstdint>
