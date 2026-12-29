@@ -2279,7 +2279,7 @@ groups:
       - firmware/test/native/tests/core_link_rig.hpp
       - host/vdev/src/link_port.hpp
     keys:
-      - "7eee7b0eda670666"
+      - "3ef235274a107bbd"
     category: coincidental
     reason: "An include list; the files include what each needs."
   - kind: renamed
@@ -2338,6 +2338,15 @@ groups:
       - "f61a2e0c894a9815"
     category: coincidental
     reason: "A module's bind calls, one line per item of its own descriptor."
+  - kind: renamed
+    tokens: 52
+    files:
+      - firmware/test/native/tests/diag_reporter_rig.hpp
+      - firmware/test/native/tests/diag_reporter_rig.hpp
+    keys:
+      - "fb9e5a288a7228f8"
+    category: coincidental
+    reason: "A list of short names for the diagnostic codes that the cases use, one line each."
   - kind: renamed
     tokens: 79
     files:

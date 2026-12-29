@@ -521,6 +521,7 @@ add_test(NAME stm32_usart_driver_tests COMMAND stm32_usart_driver_tests)
 # names of rtos_util's native backend. A program of its own: native_tests records diagnostics instead.
 add_executable(diag_reporter_tests
     tests/test_main.cpp
+    tests/test_diag_reporter.cpp
     tests/test_diag_restart.cpp
     tests/test_native_freertos.cpp
     diag_platform/diag_platform_native.cpp
