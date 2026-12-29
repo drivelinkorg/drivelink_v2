@@ -1361,6 +1361,17 @@ private slots:
         QVERIFY(waitFor([&]{trace+=fixture.process.readAllStandardError();return trace.contains("vdev disarm");}));
         connection.disconnectDevice();QVERIFY(waitFor([&]{return !connection.closing();}));
     }
+    // A status sampled just before ARM can arrive behind the ARM reply, which the link sends
+    // first. It doesn't end this window's ARM. The waits spread the ARMs over a status period.
+    void armSurvivesAnOlderStatus() {
+        Fixture fixture;LocalConnection c;c.connectTo(fixture.endpoint);
+        for(int i=0;i<40;++i) {
+            QVERIFY(waitFor([&]{return c.armEnabled();}));QTest::qWait(i*7%100);
+            QVERIFY2(armAndWait(c,[&]{return c.commandView().enabled();},3000),qPrintable(QString("ARM %1: %2").arg(i).arg(c.commandBlocked())));
+            c.disarm();QVERIFY(waitFor([&]{return c.armState()==0;}));
+        }
+        c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing();}));
+    }
     void laterDisarmSurvivesFirstTimeout() {
         Fixture fixture;LocalConnection c;c.connectTo(fixture.endpoint);
         QVERIFY(waitFor([&]{return c.armEnabled();}));QVERIFY(armAndWait(c));

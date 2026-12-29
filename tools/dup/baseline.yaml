@@ -5035,6 +5035,15 @@ groups:
       - "7420f17276852db6"
     category: test-arrange
     reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
+  - kind: renamed
+    tokens: 66
+    files:
+      - host/gui/tests/test_backend.cpp
+      - host/gui/tests/test_backend.cpp
+    keys:
+      - "81a818817e9489d2"
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: exact
     tokens: 56
     files:

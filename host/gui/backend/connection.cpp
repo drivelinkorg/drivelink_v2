@@ -326,10 +326,15 @@ void LocalConnection::notePendingSave(bool newBoot) {
 void LocalConnection::followStatus() {
     if(!m_snapshot->status || (m_statusCounter && *m_statusCounter==m_snapshot->status->counter)) {return;}
     m_statusCounter=m_snapshot->status->counter;m_seen.restart();
-    // A status after the ARM reply ends "arming" whatever it shows: a
+    // The link sends the ARM reply ahead of a status that waits to go out, so
+    // the first one after the reply can be older than the ARM. Only the next
+    // Disarmed counts.
+    const bool older=armState()==0 && m_armReplied && !m_armPending && !m_olderStatusSeen;
+    if(older) {m_olderStatusSeen=true;}
+    // Any other status after the reply ends "arming" whatever it shows: a
     // fault or watchdog can disarm before any status reports Armed.
-    if(armState()==1 || (m_armReplied && !m_armPending)) {m_arming=false;m_armReplied=false;}
-    if(armState()!=1 && !m_armPending) {m_ownArm=false;}
+    else if(armState()==1 || (m_armReplied && !m_armPending)) {m_arming=false;m_armReplied=false;}
+    if(armState()!=1 && !m_armPending && !older) {m_ownArm=false;}
     if(armState()==0) {m_waitingDisarm=false;}
     m_loops.setStatus(&*m_snapshot->status);
 }
@@ -585,7 +590,7 @@ void LocalConnection::arm() {
             return result;
         },[self,c,fence,leaseEpoch](std::expected<SystemResult,Error> result) {
             if(!self || !self->current(c)) {return;}
-            self->m_armPending=false;self->m_armReplied=bool(result);self->m_ownArm=result && c->safety==fence;
+            self->m_armPending=false;self->m_armReplied=bool(result);self->m_olderStatusSeen=false;self->m_ownArm=result && c->safety==fence;
             if(self->m_ownArm) {++self->m_armEpoch;}
             // Fenced by DISARM or a reconnect: disarm once more. Fenced by
             // a lost lease: the agent already disarmed after the ARM, and a
