@@ -938,6 +938,7 @@ class HostProjectTest(Tree):
             add_test([=[vdev-motor]=] {start} "{hil}/test_motor.py" {end})
             add_test([=[vdev-signals]=] {start} "{hil}/test_servo.py" "{hil}/test_capture.py" "{hil}/test_testgen.py" {end})
             add_test([=[vdev-core]=] {start} "{hil}" "--ignore={hil}/tests" "--ignore={hil}/test_motor.py" "--ignore={hil}/test_servo.py" "--ignore={hil}/test_capture.py" "--ignore={hil}/test_testgen.py" {end})
+            add_test([=[vdev-h723]=] {start} "{hil}" "--ignore={hil}/tests" "--vdev-board" "h723" {end})
             """), encoding='utf-8')
         listing = {'tests': [
             {'name': 'host-unit', 'properties': [{'name': 'ENVIRONMENT', 'value': ['PLANNING=a=b']}]},
@@ -972,6 +973,12 @@ class HostProjectTest(Tree):
             self.assertEqual(name, 'vdev-signals')
             self.assertEqual([word for word in words if '.py' in word], [f'{self.tree / "host/test/hil" / file}::test_case'])
             self.assertIn('--vdev', words)
+
+    def test_the_part_for_another_board_does_not_count(self):
+        for file, part in (('test_identity.py', 'vdev-core'), ('test_motor.py', 'vdev-motor')):
+            name, words = self.project.hil_command(faults.Test('vdev', f'host/test/hil/{file}', 'test_case'))
+            self.assertEqual(name, part)
+            self.assertNotIn('--vdev-board', words)
 
     def test_a_file_that_no_part_runs(self):
         with self.assertRaisesRegex(faults.FaultsError, '0 CTest tests'):

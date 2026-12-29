@@ -109,7 +109,7 @@ exit code alone, and exactly the named case must have run.
 - **Time limits:** a build gets 40 min, a doctest case 2 min, a case on vdev 5 min. A timeout, Ctrl+C or a closed terminal ends every process
   that the command started.
 - **`host` and `vdev`** build the host without the GUI, only when a chosen entry needs it. A case on vdev starts as CTest starts its file,
-  narrowed to the case. Its failure counts as an assertion if the traceback ends in an `AssertionError`, or in a `CliError` that says that the
+  narrowed to the case, on vdev's default board. Its failure counts as an assertion if the traceback ends in an `AssertionError`, or in a `CliError` that says that the
   device accepted what it should refuse, or the other way round. A lost connection, a timeout and an error in the set-up don't
   count, also when the fault is their cause: then a native test has to show it. On Linux without the host's packages the run starts itself again in [CI's image](../../docs/cloud.md#cis-images),
   with a copy of its own.

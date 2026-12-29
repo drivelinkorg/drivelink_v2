@@ -936,13 +936,14 @@ class HostProject(Project):
         return Path(properties.get('WORKING_DIRECTORY') or self.build_dir), env
 
     def hil_command(self, test):
-        """(CTest name, command) of the part of the HIL suite that runs the test's file, narrowed to the case."""
+        """(CTest name, command) of the part of the HIL suite that runs the test's file, narrowed to the case.
+        A part with --vdev-board repeats cases on another board, so the one with vdev's default board counts."""
         file = self.copy.tree / test.file
         found = {}
         for name, words in self.ctest.items():
             holders = (file, *file.parents)
             ignored = [Path(word.removeprefix('--ignore=')) for word in words if word.startswith('--ignore=')]
-            if 'pytest' not in words or 'vdev' not in words or set(ignored) & set(holders):
+            if 'pytest' not in words or 'vdev' not in words or '--vdev-board' in words or set(ignored) & set(holders):
                 continue
             paths = [word for word in words if Path(word) in holders]
             if paths:
