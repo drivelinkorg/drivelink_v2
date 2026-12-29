@@ -103,7 +103,7 @@ test('the recorded run, whole', async () => {
 
 test('the recorded run, cut at any byte into two chunks, gives the same lines', () => {
   const bytes = Buffer.from(EVENTS_TEXT);
-  const whole = EVENTS_TEXT.trimEnd().split('\n');
+  const whole = EVENTS_TEXT.trimEnd().split(/\r?\n/);
   for (let at = 0; at <= bytes.length; at += 1) {
     const lines = new Lines();
     const found = [...lines.take(bytes.subarray(0, at)), ...lines.take(bytes.subarray(at))];
@@ -112,7 +112,7 @@ test('the recorded run, cut at any byte into two chunks, gives the same lines', 
   }
   const umlaut = Buffer.from('{"text": "ü"}\r\n\n');
   const lines = new Lines();
-  assert.deepEqual([...umlaut].flatMap((byte) => lines.take(Buffer.of(byte))).map((line) => line.trim()), ['{"text": "ü"}']);
+  assert.deepEqual([...umlaut].flatMap((byte) => lines.take(Buffer.of(byte))), ['{"text": "ü"}']);
 });
 
 test('the recorded run, broken off after any event, gives every case one last state', async () => {

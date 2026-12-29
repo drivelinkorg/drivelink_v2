@@ -19,7 +19,7 @@ export class Lines {
   private rest = '';
 
   take(chunk: Buffer): string[] {
-    const lines = (this.rest + this.decoder.write(chunk)).split('\n');
+    const lines = (this.rest + this.decoder.write(chunk)).split(/\r?\n/);
     this.rest = lines.pop() ?? '';
     return lines.filter((line) => line.trim() !== '');
   }
