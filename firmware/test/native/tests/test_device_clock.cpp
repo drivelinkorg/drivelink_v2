@@ -58,17 +58,18 @@ TEST_CASE("device clock: it stops at the earliest deadline until that body start
     rule.start(slow, 0, 2'500, true);
     CHECK(rule.now(999) == 999);
     CHECK(rule.begin(fast, 999) == 0); // not yet
-    CHECK(rule.now(1'700) == 1'000);
+    CHECK(rule.now(1'100) == 1'000);
     bool held = false;
-    CHECK(rule.waitUs(1'700, 1'200, held) == ClockRule::kLookAgainUs);
+    CHECK(rule.waitUs(1'100, 1'050, held) == ClockRule::kLookAgainUs);
     CHECK(held);
 
-    // The body has started: it sees time pass, up to its next deadline.
-    CHECK(rule.begin(fast, 1'700) == 1);
-    CHECK(rule.now(1'700) == 1'700);
+    // The body has started: it sees time pass, but not all of a pause.
+    CHECK(rule.begin(fast, 1'100) == 1);
+    CHECK(rule.now(1'200) == 1'200);
+    CHECK(rule.now(1'700) == 1'250);
+    rule.end(fast, 1'700);
+    CHECK(rule.now(1'700) == 1'700); // caught up
     CHECK(rule.now(2'600) == 2'000);
-    rule.end(fast, 2'600);
-    CHECK(rule.now(2'600) == 2'000); // the end of a body moves nothing
     tickAt(rule, fast, 2'600);
     CHECK(rule.now(2'600) == 2'500); // now the slow one holds
     tickAt(rule, slow, 2'600);
@@ -110,15 +111,16 @@ TEST_CASE("device clock: a short delay is caught up, the rest of a pause is drop
     }
 }
 
-TEST_CASE("device clock: a body that the PC pauses loses no period")
+TEST_CASE("device clock: a body that the PC pauses loses no period and doesn't look long")
 {
     ClockRule rule;
     ClockHolder loop, monitor;
     rule.start(loop, 0, 1'000, true);
     rule.start(monitor, 0, 10'000, true);
     CHECK(rule.begin(loop, 1'000) == 1);
-    CHECK(rule.now(301'000) == 2'000);
+    CHECK(rule.now(301'000) == 1'250);
     rule.end(loop, 301'000);
+    CHECK(rule.now(301'000) == 2'000);
     CHECK(rule.begin(loop, 301'000) == 1);
     CHECK(rule.begin(monitor, 301'000) == 0); // the monitor sees no stall
 }
@@ -136,7 +138,7 @@ TEST_CASE("device clock: time goes on while a body waits, and the periods count"
     CHECK(rule.now(5'500) == 5'500);
     CHECK(rule.now(9'000) == 5'500); // not past the end of the wait
     rule.endWait(loop, 9'000);
-    CHECK(rule.now(9'000) == 5'500); // and not back to the deadline before it
+    CHECK(rule.now(9'000) == 5'750); // the body runs on
     rule.end(loop, 9'000);
     CHECK(rule.begin(loop, 9'000) == 4);
     CHECK(loop.nextUs() == 6'000);
@@ -150,7 +152,7 @@ TEST_CASE("device clock: a body that waits for the time that it holds is release
     rule.start(monitor, 0, 10'000, true);
     CHECK(rule.begin(loop, 1'000) == 1);
     const int64_t pc = 3'000;
-    for (uint32_t n = 1; n < ClockRule::kSpinReads; ++n) { REQUIRE(rule.now(pc, &loop) == 2'000); }
+    for (uint32_t n = 1; n < ClockRule::kSpinReads; ++n) { REQUIRE(rule.now(pc, &loop) == 1'250); }
     SUBCASE("then time follows the PC again, as far as the others let it")
     {
         CHECK(rule.now(pc, &loop) == 3'000);
@@ -166,15 +168,15 @@ TEST_CASE("device clock: a body that waits for the time that it holds is release
         rule.end(loop, pc);
         for (int64_t n = 2; n < 6; ++n) {
             REQUIRE(rule.begin(loop, n * 1'000) == 1);
-            for (uint32_t r = 1; r < ClockRule::kSpinReads; ++r) { (void)rule.now(n * 1'000 + 1'500, &loop); }
-            CHECK(rule.now(n * 1'000 + 1'500) == (n + 1) * 1'000);
-            rule.end(loop, n * 1'000 + 1'500);
+            for (uint32_t r = 1; r < ClockRule::kSpinReads; ++r) { (void)rule.now(n * 1'000 + 900, &loop); }
+            CHECK(rule.now(n * 1'000 + 900) == n * 1'000 + 250);
+            rule.end(loop, n * 1'000 + 900);
         }
     }
     SUBCASE("and reads of another thread don't count")
     {
         for (uint32_t n = 0; n < 3U * ClockRule::kSpinReads; ++n) { (void)rule.now(pc); }
-        CHECK(rule.now(pc) == 2'000);
+        CHECK(rule.now(pc) == 1'250);
     }
 }
 

@@ -4,11 +4,22 @@
 
 namespace rtos_util::native {
 
+int64_t ClockRule::limitUs(const ClockHolder &holder)
+{
+    return holder.m_in_body ? std::max(holder.m_body_us, holder.m_wait_us) : holder.m_next_us;
+}
+
+void ClockRule::runFrom(ClockHolder &holder, int64_t held_us)
+{
+    holder.m_body_us = held_us + std::max(1U, holder.m_period_us / kBodyShare);
+    if (holder.m_next_us > held_us) { holder.m_body_us = std::min(holder.m_body_us, holder.m_next_us); }
+}
+
 int64_t ClockRule::limitUs() const
 {
     int64_t limit = INT64_MAX;
     for (const ClockHolder *h = m_first; h != nullptr; h = h->m_following) {
-        if (!h->m_released) { limit = std::min(limit, std::max(h->m_next_us, h->m_wait_us)); }
+        if (!h->m_released) { limit = std::min(limit, limitUs(*h)); }
     }
     return limit;
 }
@@ -18,7 +29,7 @@ int64_t ClockRule::now(int64_t pc_us, ClockHolder *body)
     // A limit can lie in the past, after a wait in a body or a release: time then stands still.
     m_last_us = std::max(m_last_us, std::min(free(pc_us), limitUs()));
     if (body == nullptr || !body->m_added || !body->m_in_body || body->m_released) { return m_last_us; }
-    const bool holds = std::max(body->m_next_us, body->m_wait_us) <= m_last_us && free(pc_us) > m_last_us;
+    const bool holds = limitUs(*body) <= m_last_us && free(pc_us) > m_last_us;
     if (!holds) {
         body->m_reads = 0;
         return m_last_us;
@@ -86,16 +97,18 @@ uint32_t ClockRule::begin(ClockHolder &holder, int64_t pc_us)
     const auto elapsed = static_cast<uint32_t>(1 + (held - holder.m_next_us) / holder.m_period_us);
     holder.m_next_us += static_cast<int64_t>(elapsed) * holder.m_period_us;
     holder.m_in_body = true;
+    runFrom(holder, held);
     if (holder.m_added) { dropLag(pc_us, held); }
     return elapsed;
 }
 
 void ClockRule::end(ClockHolder &holder, int64_t pc_us)
 {
-    (void)now(pc_us); // time stands from here on, if the body was released past its next deadline
+    const int64_t held = now(pc_us); // it stands from here on, if the body went past its next deadline
     holder.m_in_body = false;
     holder.m_released = false;
     holder.m_reads = 0;
+    if (holder.m_added) { dropLag(pc_us, held); }
 }
 
 void ClockRule::beginWait(ClockHolder &holder, int64_t pc_us, int64_t deadline_us)
@@ -107,7 +120,7 @@ void ClockRule::beginWait(ClockHolder &holder, int64_t pc_us, int64_t deadline_u
 
 void ClockRule::endWait(ClockHolder &holder, int64_t pc_us)
 {
-    (void)now(pc_us);
+    runFrom(holder, now(pc_us));
     holder.m_wait_us = 0;
 }
 

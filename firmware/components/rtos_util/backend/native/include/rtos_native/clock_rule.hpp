@@ -19,6 +19,7 @@ private:
     friend class ClockRule;
 
     int64_t m_next_us = 0;
+    int64_t m_body_us = 0; ///< as far as time goes while the body runs
     int64_t m_wait_us = 0; ///< the end of a timed wait inside the body; 0: none
     int64_t m_read_us = 0; ///< the held time that the body read last
     uint32_t m_period_us = 0;
@@ -30,7 +31,8 @@ private:
 };
 
 /// Device time follows the PC's time and stops at the earliest deadline whose body hasn't started, so a
-/// pause of the PC is slower time and no missed period. All times are microseconds. `pc_us` is the
+/// pause of the PC is slower time and no missed period. A body that runs takes kBodyShare of its period at
+/// the most, so a pause in its middle is no long tick either. All times are microseconds. `pc_us` is the
 /// PC's steady clock; a value older than the last one does no harm. The caller serializes the calls.
 class ClockRule {
 public:
@@ -38,6 +40,8 @@ public:
     /// loop would run slow without it. The rest of a pause is dropped: caught up, it would use up the
     /// command watchdog's time before the host could send anything.
     static constexpr int64_t kCatchUpUs = 20'000;
+    /// A body that runs lets time go on by this part of its period.
+    static constexpr uint32_t kBodyShare = 4;
     /// So many reads in a row of a time that the reading body itself holds: it waits for the clock.
     static constexpr uint32_t kSpinReads = 5'000;
 
@@ -67,7 +71,10 @@ public:
 private:
     /// Device time if nobody held it.
     int64_t free(int64_t pc_us) const { return pc_us - m_behind_us; }
-    int64_t limitUs() const;
+    static int64_t limitUs(const ClockHolder &holder);
+    int64_t limitUs() const; ///< the earliest of all
+    /// `holder`'s body runs from `held_us` on.
+    static void runFrom(ClockHolder &holder, int64_t held_us);
     /// After a limit moved: drop what `held_us` is behind by more than kCatchUpUs.
     void dropLag(int64_t pc_us, int64_t held_us);
 
