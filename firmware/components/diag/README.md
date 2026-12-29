@@ -18,10 +18,15 @@ depends on core_os and implements it, never the other way round:
 
 - **FreeRTOS** ([diag_sink_freertos.cpp](backend/freertos/src/diag_sink_freertos.cpp)):
   each call forwards to the functions of [diag.hpp](include/diag.hpp).
-- **Native** ([diag_sink_native.cpp](backend/native/src/diag_sink_native.cpp)):
-  the same slot table and disarm observer, with the calls recorded for the
-  tests or handed to the vdev's bounded sinks
-  ([native_diag.hpp](backend/native/include/core_os/native_diag.hpp)).
+- **Native:** each program links one of two object libraries itself (simulation/D-78). Without one it doesn't link.
+
+  | Library | Holds | Used by |
+  |---|---|---|
+  | `drivelink_diag_recording` | [diag_sink_native.cpp](backend/native/src/diag_sink_native.cpp): the same slot table and disarm observer, with the calls recorded for the tests ([native_diag.hpp](backend/native/include/core_os/native_diag.hpp)) | `native_tests`, `host_tests`, `vdev_tests` |
+  | `drivelink_diag_device` | The FreeRTOS backend above with its `Reporter`, over the [FreeRTOS names of rtos_util](../rtos_util/README.md#freertos-names-in-the-native-build). The program supplies the platform hooks and `diag_platform_config.hpp` | [vdev](../../../host/vdev/README.md), `diag_reporter_tests` |
+
+  [`diag::native::restart()`](backend/native/include/diag_restart.hpp) gives the second one a fresh boot in a
+  process that boots several times.
 
 ## Reporter and backpressure
 
@@ -44,5 +49,7 @@ The [encoder](src/diag_protocol.cpp) uses the same source, instance and code enc
   unsent bits.
 
 The Boot event's instance counts and safe-mode flag come from `ReporterConfig::setBoot()` ([diag_reporter.hpp](include/diag_reporter.hpp)), which the targets call with `core::bootSummary()`.
+
+`diag_reporter_tests` ([test_diag_reporter.cpp](../../test/native/tests/test_diag_reporter.cpp)) checks all of this natively, over the real `Link` and with a clock that the test moves.
 
 [Kconfig](Kconfig) (the ESP32-S3 build) controls queue depths and the reporter task. The poll and counter periods are live system settings (`diag.*`): the core hands them over through core_os, and the reporter reads them on every pass.

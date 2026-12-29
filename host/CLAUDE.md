@@ -54,9 +54,9 @@ being exercised.
 
 ## Tools
 
-- **vdev** uses the actual core and command link (`Link`, `CoreLink`), mock modules and the real
-  `bus.i2c`/`imu.i2c` on simulated sensors, bounded diagnostics, and the
-  firmware's real-time rules. Don't add a dispatch, status or time encoder of its own: a scenario
+- **vdev** uses the actual core, command link (`Link`, `CoreLink`) and diagnostics (`diag.cpp`, `Reporter`), mock
+  modules and the real `bus.i2c`/`imu.i2c` on simulated sensors, and the
+  firmware's real-time rules. Don't add a dispatch, status, time or diagnostics encoder of its own: a scenario
   acts on frames or on the command task. Native
   storage defaults to in-memory. Keep the `-vdev` version marker after a
   simulated OTA so physical preflights refuse it.

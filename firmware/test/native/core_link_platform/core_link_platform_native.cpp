@@ -1,7 +1,7 @@
 // What the production CoreLink needs natively besides the native Link and
 // core_os: its platform hooks (core_link_platform.hpp), the device identity
-// it reads at construction, and the two diag calls it makes (the diag
-// component's FreeRTOS backend isn't built natively).
+// it reads at construction, and the two diag calls it makes (this program
+// links the recording diagnostics sink, not the device's diag.cpp).
 
 #include <cstdlib>
 

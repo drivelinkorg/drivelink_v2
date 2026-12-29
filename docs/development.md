@@ -353,8 +353,8 @@ need the C/C++ extension and no board, and build their program first (simulation
   `aux-native debug-build`. The normal test build has no debug information.
 - **The case's name** is part of it, and empty means every case. Write `?`, which stands for
   any character, in place of a comma: doctest reads a comma as the start of a second
-  pattern. (`\,` works too where no shell takes the backslash.) `native_tests` holds every case but those of the STM32 driver programs and
-  `host_allocation_tests`.
+  pattern. (`\,` works too where no shell takes the backslash.) `native_tests` holds every case but those of the STM32 driver programs,
+  `diag_reporter_tests` and `host_allocation_tests`.
 - **An armed vdev disarms at a breakpoint.** The stop makes the control loops late, so the
   safety monitor disarms. Arm again afterwards.
 - **`dev.py scenario --board ID`** reaches the vdev under the debugger. While it is stopped

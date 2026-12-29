@@ -1,5 +1,5 @@
-// What the device's CoreLink needs from its platform: the hooks of core_link_platform.hpp, the
-// identity, and the two calls of the diag component, whose own backend isn't built natively.
+// What the device's CoreLink needs from its platform: the hooks of core_link_platform.hpp and the
+// identity.
 
 #include "core_link_platform_vdev.hpp"
 

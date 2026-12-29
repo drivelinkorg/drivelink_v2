@@ -9,6 +9,8 @@ cmake_minimum_required(VERSION 3.20)
 #   - time v1, diag and its slot table, the PID and the velocity estimator
 #   - the production CoreLink on the native Link, with test platform hooks
 #     (core_link_platform/)
+#   - the production diagnostics reporter on it, in diag_reporter_tests
+#     (diag_platform/)
 #   - the aux link node (mod_aux_link) and bus.sim (mod_bus), against the aux
 #     firmware's common code (aux_controller/common) and its test support
 # Non-core sources may include the sdkconfig shim (shim/sdkconfig.h). The core
