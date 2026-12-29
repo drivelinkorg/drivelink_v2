@@ -1040,8 +1040,8 @@ struct DutySpeed
 };
 // actuator.mock: gain 10 x duty 0.3 = 3 rad/s, less the deadband's share.
 constexpr DutySpeed kMockDutySpeed{2.4, 3.2};
-// The simulated aux's motor: 2 rev/s at full duty (host/vdev/README.md) x 0.3 = 3.77 rad/s,
-// and 3.70 to 3.82 rad/s measured over both layouts.
+// The simulated aux's motor: 2 rev/s at full duty (host/vdev/README.md) x 0.3 = 3.77 rad/s.
+// The first runs measured 3.58 to 3.67 rad/s here on both layouts.
 constexpr DutySpeed kAuxDutySpeed{3.2, 4.2};
 
 // A wheel claimed for duty runs open loop.
@@ -1297,7 +1297,7 @@ TEST_P(IntegrationAux, CutLinkFailsTheComponentAndRecovers)
     ASSERT_NO_FATAL_FAILURE(releaseLast({kLeftVel, kRightVel}));
 }
 
-// Every other command on the aux, in one run: what the mock tests above check one by one.
+// Every other command on the aux, in one run: what the mock tests check one by one.
 TEST_P(IntegrationAux, EveryCommandDrivesTheAuxPlant)
 {
     ASSERT_NO_FATAL_FAILURE(upCommanded());
