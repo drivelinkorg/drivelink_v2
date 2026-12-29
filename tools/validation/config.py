@@ -132,6 +132,7 @@ class Check:
     locks: tuple = ()            # shared directory/cache lock names held while running
     artifacts_dir: str = None    # repo-relative output directory consumed by downstream checks
     artifacts_glob: tuple = ('**/*.deb',)
+    reusable: bool = True        # False: its result also depends on more than the inputs, so each run runs it
     toolchain: tuple = ()        # workspace.py items it builds with; their paths join the pass fingerprint
 
 

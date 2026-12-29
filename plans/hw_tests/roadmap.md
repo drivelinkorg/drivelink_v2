@@ -169,15 +169,17 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
 
 ## T7 — VS Code extension
 
-- **Scope:** the extension of design §10: tree, run, run long, changed, failed, everything,
+- **Scope:** the extension of design §10: tree, run, changed, failed, everything,
   stop, live results with the failing line, dialogs for wiring, long runs and attended steps,
-  status and recover. First step: prove that a real extension host loads `.ts` files (D-41).
-  Setup text in `docs/development.md`; a `doctor.py` hint. A CI check for types and tests.
+  status and recover. "Run long" needs `--long` from T8 (D-93). Setup text in
+  `docs/development.md`; a `doctor.py` hint. A CI check for types and tests, which also runs the
+  extension in a real VS Code (D-92).
 - **Depends on:** T6.
 - **Gate:** its tests pass against recorded event streams, `ci:full` for the new check. By hand:
   a single case, a group and a stopped run on one board, and the 5 minute question.
 - **Bench:** one main, nothing wired. **User:** accept the extension once and try it.
 - **Coverage:** a test compares the tree with `list --json`.
+- **Plan:** [phase-t7.md](phase-t7.md)
 - **Notes from earlier phases:**
   - T6: the event format, the answers and the stop are in `host/test/hil/README.md`. A recorded stream
     of a whole run with both kinds of question is `tools/tests/hil/events.jsonl`; a test keeps it current.
@@ -189,7 +191,8 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
 - **Scope:**
   - The remaining shared cases on the H723: `core`, `buses`, command sources, GPIO
     conformance, mock motor, capture, test generator (D-22).
-  - Clock cases of 75 s idle and 75 s traffic on both, `--long` for 180 s (D-32).
+  - Clock cases of 75 s idle and 75 s traffic on both, `--long` for 180 s (D-32). Of T7 and T8, the PR that
+    merges second adds the profile "Run long" to the VS Code extension (D-93).
   - The generic image with its own set (D-33); the UART app by selection (D-34); the duplicate
     placement case only on vdev (HWT-29).
   - `h723_conformance.py` goes.
@@ -211,6 +214,8 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
     their cases have merged.
   - T4: `hil.py list h723 --changed` doesn't match `coverage.toml` or a shared case file before
     T10a. Name the H723 group in the PR when a gap goes.
+  - T10a: a new or renamed ID also joins the areas of `tools/hilrun/areas.toml` whose code it checks. `test_areas.py` names
+    what is missing. A case that comes to the H723 is in the areas of its ID already.
   - T4: the limits of design §3 (stack floor, tolerances, timer width) aren't in the adapters yet.
     They move there with the shared case that needs them.
   - T5: `HIL-LOOP-ATTRIBUTION` is a shared case with a gap for the S3. Check first that the S3's
@@ -264,8 +269,9 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
 - **Gate:** old and new selection compared over the last 50 merged PRs, in the PR. Every case
   that is no longer selected has a reason, and every example of issue #512 is right. A change in
   `host/cli/`, `host/libdrivelink/` or `tools/hil.py` selects cases on every board.
-- **Bench:** none.
+- **Bench:** Part 2 of the plan: the list with real times, and one unwired run of both mains.
 - **Coverage:** a test fails when an unwired case is reachable by no path.
+- **Plan:** [phase-t10a.md](phase-t10a.md).
 - **Notes from earlier phases:**
   - simulation SIM1d: until this phase merges, no area can leave the PR bench, whatever its software tests show (D-75).
   - simulation SIM2: SIM10 adds a field to the table that frees the portable part of an area
@@ -286,8 +292,11 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
 - **Notes from earlier phases:**
   - `hil.py reruns` (T2), and since T6 `list` and `--failed`, read the `report.json` of the kept runs.
     Deleting a run folder takes its runs out of the counts, the usual times and the last passes.
-  - T5: the H723's rule for the `bench` image (D-68) is a stopgap that this phase replaces.
-  - T6: the rules are in `tools/hilrun/changed.py`, one table for each main, with the same cases as before.
+  - T10a: a wired case joins by its ID in `cases` of the areas of `tools/hilrun/areas.toml`
+    ([keys](../../tools/hilrun/README.md#code-areas)). The wired cases of the mains with the fixture are there already.
+    `test_areas.py` demands an area for each case that `coverage.toml` counts on a main, so a pair's column needs the same test.
+  - T10a: `areas.BUILDS` names the CI builds of each main. A pair adds the builds of its aux (`aux-f411`, `aux-s3`), and the
+    area "Aux firmware" then gets cases in place of its reason and its check by hand.
 
 ## T11 — Bench actions and the other aux cases
 

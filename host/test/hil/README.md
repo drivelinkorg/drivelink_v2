@@ -80,7 +80,10 @@ the cases, with IDs that `run --ids FILE` takes. It needs no board, lock or CLI.
   the commit marks a run with uncommitted changes.
 - **Usual time:** the median of a case's last ten passes, without the time that a person took. A run's time
   adds what the runner needs for each case and image.
-- **`list --json`** holds the same for other programs. `version` changes when a reader would break.
+- **`list --json`** holds the same for other programs. `version` changes when a reader would break. Each case has
+  its `file`, from the repository root, and the `line` where it begins, its decorators included.
+  [list.json](../../../tools/tests/hil/list.json) is a recorded list of made-up cases, those of the recorded
+  [event stream](#event-stream) among them. A test keeps it current.
 
 ## Event stream
 
@@ -198,6 +201,8 @@ lacks.
 - **New or moved cases:** run `python tools/hil.py ledger --write` and commit the
   counts. It refuses while an ID or a target is lost without a line in `[retired]`. A
   lower count shows in the diff only: say why in the PR.
+- **A new or renamed ID** also joins the [code areas](../../../tools/hilrun/README.md#code-areas) it checks.
+  `--changed` finds its case through them, and a test fails for an ID in none.
 - **A skipped case** (`@pytest.mark.skip`) proves nothing and doesn't count.
 - **A board gets a shared case:** delete its gap, then write the counts.
 - `tests/test_markers_unit.py` compares the ledger with the collected cases. With a made-up

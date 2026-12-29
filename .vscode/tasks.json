@@ -273,6 +273,28 @@
       }
     },
     {
+      "label": "vdev build",
+      "detail": "For the launch entry \"vdev: debug\"",
+      "type": "process",
+      "command": "python",
+      "linux": {
+        "command": "python3",
+        "problemMatcher": {
+          "owner": "host",
+          "fileLocation": ["autodetect", "${workspaceFolder}/host/superbuild/build/linux"],
+          "pattern": { "regexp": "^(.+?):(\\d+):(\\d+):\\s+(?:fatal\\s+)?(error|warning):\\s+(.*)$",
+                       "file": 1, "line": 2, "column": 3, "severity": 4, "message": 5 }
+        }
+      },
+      "args": ["${workspaceFolder}/tools/dev.py", "host", "build", "drivelink-vdev"],
+      "problemMatcher": {
+        "owner": "host",
+        "fileLocation": ["autodetect", "${workspaceFolder}/host/superbuild/build/windows-mingw"],
+        "pattern": { "regexp": "^(.+?):(\\d+):(\\d+):\\s+(?:fatal\\s+)?(error|warning):\\s+(.*)$",
+                     "file": 1, "line": 2, "column": 3, "severity": 4, "message": 5 }
+      }
+    },
+    {
       "label": "vdev",
       "detail": "On tcp://127.0.0.1:8765",
       "type": "process",
@@ -284,8 +306,17 @@
       "problemMatcher": []
     },
     {
+      "label": "vdev scenario",
+      "detail": "Send one scenario action to a running vdev (host/vdev/README.md)",
+      "type": "process",
+      "command": "python",
+      "linux": { "command": "python3" },
+      "args": ["${workspaceFolder}/tools/dev.py", "scenario", "--board", "${input:vdevBoard}", "${input:scenarioAction}"],
+      "problemMatcher": []
+    },
+    {
       "label": "vdev reset state",
-      "detail": "Remove build/dev/vdev-state",
+      "detail": "Remove every board's state in build/dev/vdev/",
       "type": "process",
       "command": "python",
       "linux": { "command": "python3" },
@@ -320,6 +351,34 @@
       "problemMatcher": {
         "owner": "native",
         "fileLocation": ["autodetect", "${workspaceFolder}/firmware/test/native/build/ucrt64"],
+        "pattern": { "regexp": "^(.+?):(\\d+):(\\d+):\\s+(?:fatal\\s+)?(error|warning):\\s+(.*)$",
+                     "file": 1, "line": 2, "column": 3, "severity": 4, "message": 5 }
+      }
+    },
+    {
+      "label": "Native debug build",
+      "detail": "For the launch entry \"Native test: debug\"",
+      "type": "process",
+      "command": "python",
+      "linux": { "command": "python3" },
+      "args": ["${workspaceFolder}/tools/dev.py", "native", "debug-build"],
+      "problemMatcher": {
+        "owner": "native-debug",
+        "fileLocation": ["autodetect", "${workspaceFolder}/build/dev/debug/native"],
+        "pattern": { "regexp": "^(.+?):(\\d+):(\\d+):\\s+(?:fatal\\s+)?(error|warning):\\s+(.*)$",
+                     "file": 1, "line": 2, "column": 3, "severity": 4, "message": 5 }
+      }
+    },
+    {
+      "label": "Aux native debug build",
+      "detail": "For the launch entry \"Aux native test: debug\"",
+      "type": "process",
+      "command": "python",
+      "linux": { "command": "python3" },
+      "args": ["${workspaceFolder}/tools/dev.py", "aux-native", "debug-build"],
+      "problemMatcher": {
+        "owner": "aux-native-debug",
+        "fileLocation": ["autodetect", "${workspaceFolder}/build/dev/debug/aux-native"],
         "pattern": { "regexp": "^(.+?):(\\d+):(\\d+):\\s+(?:fatal\\s+)?(error|warning):\\s+(.*)$",
                      "file": 1, "line": 2, "column": 3, "severity": 4, "message": 5 }
       }
@@ -492,6 +551,19 @@
       "default": "auto"
     },
     {
+      "id": "vdevBoard",
+      "type": "pickString",
+      "description": "The board of the running vdev",
+      "options": ["esp32s3_devkit", "weact_mini_stm32h723"],
+      "default": "esp32s3_devkit"
+    },
+    {
+      "id": "scenarioAction",
+      "type": "promptString",
+      "description": "Scenario action with its arguments (host/vdev/README.md, \"Scenario controls\")",
+      "default": "stats"
+    },
+    {
       "id": "testFilter",
       "type": "promptString",
       "description": "ctest regex (empty: every test)",
@@ -501,10 +573,10 @@
       "id": "check",
       "type": "pickString",
       "description": "Check (docs/development.md, \"Validation\")",
-      "options": ["gen", "tools", "hil-unit", "dup", "lint", "codeql", "layers", "clang-tidy", "clang-tidy-host", "clang-tidy-ros", "docs", "guide", "native", "aux-native", "host-win", "installer", "host-linux", "agent", "deb", "apt-repo",
+      "options": ["gen", "tools", "hil-unit", "vscode", "dup", "lint", "codeql", "layers", "clang-tidy", "clang-tidy-host", "clang-tidy-ros", "docs", "guide", "native", "aux-native", "faults", "host-win", "installer", "host-linux", "agent", "deb", "apt-repo",
         "ros", "ros-jazzy", "ros-deb", "ros-deb-install",
         "fw-s3", "fw-s3-r8-xip", "fw-s3-r2-xip", "fw-s3-hil-app", "aux-s3", "fw-s3-package", "fw-s3-bench", "qemu-s3", "fw-h723", "fw-h723-package", "aux-f411", "fixture",
-        "codeql-cpp", "san-native", "san-host", "san-thread"]
+        "codeql-cpp", "san-native", "san-host", "san-thread", "faults-all"]
     },
     {
       "id": "releaseVersion",

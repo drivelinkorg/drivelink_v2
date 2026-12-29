@@ -1,9 +1,15 @@
-"""`hil.py list` and the last passes in `status`, from made-up reports and without a board, a lock or an inventory."""
+"""`hil.py list` and the last passes in `status`, from made-up reports and without a board, a lock or an inventory.
+
+`list.json` holds one whole `list --json`, for the tests of the VS Code extension (hw_tests T7).
+`python3 tools/tests/hil/test_list.py --write` records it again.
+"""
 import argparse
 from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
 import os
+from pathlib import Path
+import sys
 import unittest
 from unittest.mock import patch
 
@@ -14,10 +20,12 @@ from bench.boards import adapter
 from bench.groups import GROUPS
 from bench.lock import LOCK_ENV
 from hilrun import history, listing
+import test_events as stream
 
 S3, H723 = 'esp32s3', 'h723'
 A, B, W = 'test_a.py::test_a', 'test_b.py::test_b', 'test_w.py::test_w'
 OLD, NEW, GONE = '1' * 40, '2' * 40, '3' * 40
+RECORDED = Path(__file__).with_name('list.json')
 
 
 class ListTests(FolderTest):
@@ -92,23 +100,39 @@ class ListTests(FolderTest):
         self.assertEqual(self.lines('s3', '--ids', str(path)), [f's3 {A}@generic core - never ran'])
         self.assertEqual(self.lines('s3', '--failed'), [f's3 {A}@normal core 10 s fail 2026-12-24 at 22222222'])
 
-    def test_changed_shows_the_rule_the_files_and_the_cases(self):
-        with patch('hilrun.changed.changed_files', return_value=['docs/x.md', 'firmware/components/mod_bus/x.cpp']):
-            lines = self.lines('s3', '--changed')
-            found = json.loads(self.hil('list', '--changed', '--json')[1])
-        self.assertIn('cases with a wired aux controller run with', lines[0])
-        self.assertIn('1 of 2 changed files since origin/main', lines[1])
-        self.assertEqual(lines[2], 'firmware/components/mod_bus/x.cpp')
+    def test_changed_shows_the_areas_what_is_left_and_the_cases(self):
+        cases = [case(A, boards=(S3, H723), checklist=['HIL-AUX-BARE']), case(W, group='measured', needs=('bare', 'fixture'),
+                                                                            checklist=['HIL-IMU-MISSING'])]
+        bus, sim = 'firmware/components/mod_bus/x.cpp', 'firmware/components/i2c_sim/x.cpp'
+        with patch('hilrun.changed.changed_files', return_value=['docs/x.md', sim, bus]):
+            code, out = self.hil('list', 's3', '--changed', cases=cases)
+            found = json.loads(self.hil('list', '--changed', '--json', cases=cases)[1])
+        lines = [' '.join(line.split()) for line in out.splitlines()]
+        self.assertEqual(code, 0)
+        self.assertEqual(lines[:4], ['s3: 2 cases on normal for 3 changed files since origin/main, 1 wired',
+                                     f'Buses: {bus}', f'not covered: {sim} (no image of a main holds this code)',
+                                     'by hand: Aux bus paths without a peer, on the H723: '
+                                     'python host/test/aux_bus_bench.py --main h723'])
         self.assertIn(f's3 {A}@normal core - never ran', lines)
-        self.assertEqual(found['changed']['s3']['matched'], ['firmware/components/mod_bus/x.cpp'])
+        self.assertEqual((found['changed']['s3']['areas'], found['changed']['s3']['uncovered']), ({'Buses': [bus]}, [sim]))
         self.assertEqual([target['target'] for target in found['targets']], ['s3', 'h723'])
-        self.assertEqual(found['other'], [])
+        self.assertEqual((found['other'], found['notes']), ([], []))
+
+    def test_changed_shows_a_main_without_a_case_too(self):
+        """No case is selected, but a check by hand is due."""
+        with patch('hilrun.changed.changed_files', return_value=['aux_controller/runtime/x.cpp']):
+            lines = self.lines('--changed')
+            found = json.loads(self.hil('list', '--changed', '--json')[1])
+        self.assertEqual([line for line in lines if line.startswith(('s3:', 'h723:'))],
+                         [f'{name}: no case for 1 changed file since origin/main' for name in ('s3', 'h723')])
+        self.assertEqual(sum(line.startswith('by hand: Main with a wired aux controller') for line in lines), 2)
+        self.assertEqual((found['targets'], found['changed']['h723']['by_hand']), ([], ['host/test/aux_hil_bench.py']))
 
     def test_json_holds_the_same_with_a_version(self):
         self.keep('2026-12-20', OLD, (A, 'normal', 'pass', 10), kind=H723)
         code, out = self.hil('list', '--json')
         found = json.loads(out)
-        self.assertEqual((code, found['version'], len(found['head'])), (0, 1, 40))
+        self.assertEqual((code, found['version'], len(found['head'])), (0, 2, 40))
         h723 = found['targets'][1]
         self.assertEqual(h723['groups'][0], dict(
             name='core', holds=GROUPS['core'], cases=1, wired=0, attended=0, expected_s=60, untimed=0, never_passed=0,
@@ -122,8 +146,31 @@ class ListTests(FolderTest):
         found = json.loads(self.hil('list', 'h723', 'link', '--json')[1])
         self.assertEqual((found['targets'], found['notes']), ([], ['h723: no case matches this selection']))
 
+    def test_the_whole_list_is_as_recorded(self):
+        self.assertEqual(self.record(), RECORDED.read_text(encoding='utf-8'),
+                         f'record it again with {Path(__file__).name} --write, and bump VERSION if a reader would break')
+
+    def record(self):
+        """The list of the cases that `events.jsonl` runs, and one more that never ran. The smoke is on both boards."""
+        pins = 'test_pins.py::test_pins[pwm-1]'
+        cases = [{**found, 'line': 10 * number, 'boards': [S3, H723] if found['nodeid'] == stream.A else found['boards']}
+                 for number, found in enumerate(stream.CASES, 1)]
+        self.keep('2026-12-20', OLD, *((node, 'normal', 'pass', seconds) for node, seconds in (
+            (stream.A, 3), (stream.B, 240), (stream.W, 5), (stream.P, 5))))
+        self.keep('2026-12-22', GONE, (stream.C, 'bench', 'pass', 20))
+        self.keep('2026-12-23', NEW, (stream.A, 'normal', 'pass', 3), kind=H723)
+        self.keep('2026-12-24', NEW, (stream.B, 'normal', 'fail', 7), dirty=True)
+        outside = [dict(name='A check outside', path='tools/x.py', command='python tools/x.py', needs='a person')]
+        with patch.object(hil, 'output', return_value=NEW), patch.object(listing, 'other_checks', return_value=outside):
+            code, out = self.hil('list', '--json', cases=[*cases, case(pins, group='outputs', boards=(H723,), line=60)])
+        self.assertEqual(code, 0, out)
+        return out
+
     def test_the_real_cases_can_be_listed_and_named(self):
         found = json.loads(self.hil('list', '--json', cases=real_cases())[1])
+        for entry in (entry for target in found['targets'] for entry in target['cases']):
+            self.assertTrue((hil.ROOT / entry['file']).is_file(), entry)
+            self.assertGreater(entry['line'], 0)
         ids = [entry['id'] for target in found['targets'] for entry in target['cases']]
         self.assertEqual(len(ids), len(set(ids)))
         path = self.folder / 'ids'
@@ -170,5 +217,14 @@ class ListTests(FolderTest):
         self.assertNotIn('z-aux', json.loads(shown.getvalue())['latest'])
 
 
+def write():
+    test = ListTests('test_the_whole_list_is_as_recorded')
+    test.setUp()
+    try:
+        RECORDED.write_text(test.record(), encoding='utf-8', newline='\n')
+    finally:
+        test.doCleanups()
+
+
 if __name__ == '__main__':
-    unittest.main()
+    write() if sys.argv[1:] == ['--write'] else unittest.main()

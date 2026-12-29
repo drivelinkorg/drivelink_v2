@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 
+import faults
 import s3_images
 
 from . import config, toolchains, workspace
@@ -17,6 +18,9 @@ AUX_S3_I2C = ['-B', 'build/i2c', '-D', 'SDKCONFIG=build/i2c/sdkconfig',
               '-D', 'SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.board_i2c']
 AUX_S3_I2C_100KHZ = ['-B', 'build/i2c_100khz', '-D', 'SDKCONFIG=build/i2c_100khz/sdkconfig',
                      '-D', 'SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.board_i2c;sdkconfig.i2c_100khz']
+
+VSCODE_EXTENSION = '.vscode/extensions/drivelink-tests'
+VSCODE_SETUP = f'npm --prefix {VSCODE_EXTENSION} ci'
 
 ROS_PHASES = [
     ('superbuild (agent, vdev, cli)', 'superbuild', 'build'),
@@ -260,6 +264,7 @@ def plan_gen(jobs):
         config.Step('versions match VERSION', [py, 'tools/version.py', '--check']),
         config.Step('rules of the whole tree', [py, '-m', 'unittest', 'discover', '-s', 'tools/tests/repo/code'],
                     env=unit_test_env()),
+        config.Step('fault catalog', [py, 'tools/faults.py', 'check']),
         config.Step('Python frame reference', [py, 'firmware/test/uart_comm/protocol.py']),
         config.Step('GUI Theme is current', [py, 'host/gui/theme/gen_theme.py', '--check']),
         config.Step('GUI Theme generator tests', [py, '-m', 'unittest', 'discover',
@@ -291,14 +296,41 @@ def plan_tools(_jobs):
     return [config.Step('script and generator tests', [config.python(), 'tools/unit_tests.py'])]
 
 
-def plan_native(jobs):
+def plan_vscode(_jobs):
+    """The extension of the test panel: its types, its tests in Node, and one in a real VS Code against a fake runner
+    (hw_tests/D-92). VS Code is downloaded once, into build/vscode-test."""
+    toolchains.need('node')
+    folder = config.ROOT / VSCODE_EXTENSION
+    if not (folder / 'node_modules').is_dir():
+        raise config.Unavailable(f'the npm dependencies of the VS Code extension are missing; run: {VSCODE_SETUP}')
+    screen = []
+    if not config.WINDOWS and sys.platform != 'darwin' and not os.environ.get('DISPLAY'):
+        toolchains.need('xvfb-run')
+        screen = ['xvfb-run', '-a']
+    return [
+        config.Step('types', ['node', 'node_modules/typescript/bin/tsc'], folder),
+        config.Step('tests in Node', ['node', '--test', 'test/*.test.ts'], folder),
+        config.Step('test in VS Code', [*screen, 'node', 'test/vscode/launch.ts'], folder),
+    ]
+
+
+def plan_native(jobs, extra=(), build=None):
     toolchains.need_yaml()
     # The generator fixtures run Python at build time.
-    return cmake_native_steps('firmware/test/native', jobs, [f'-DPython3_EXECUTABLE={config.python()}'])
+    return cmake_native_steps('firmware/test/native', jobs, [f'-DPython3_EXECUTABLE={config.python()}', *extra], build)
 
 
-def plan_aux_native(jobs):
-    return cmake_native_steps('aux_controller/test/native', jobs, [])
+def plan_aux_native(jobs, extra=(), build=None):
+    return cmake_native_steps('aux_controller/test/native', jobs, [*extra], build)
+
+
+def plan_faults(choice):
+    """The entries of the fault catalog that `choice` takes (tools/faults/README.md)."""
+    def plan(jobs):
+        toolchains.need_yaml()
+        faults.need_toolchains(faults.read_catalog(config.ROOT).entries)
+        return [config.Step('planted faults', [config.python(), 'tools/faults.py', 'run', choice, '--jobs', jobs], kind='build')]
+    return plan
 
 
 HOST_SUPERBUILD = 'host/superbuild'

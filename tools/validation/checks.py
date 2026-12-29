@@ -1,5 +1,6 @@
 """Check registry, input pathspecs, and check selection."""
 import dup
+import faults
 import s3_images
 from handbook.settings import KCONFIG_TARGETS
 import version
@@ -35,6 +36,7 @@ HOST_COMMON_INPUTS = (
 FW_PROJECT_INPUTS = (
     config.FW_S3, 'firmware/components', 'firmware/platforms/esp_idf', 'protocol', 'hwcaps',
     'cmake', 'tools/stamp_app_descriptor.py', 'tools/s3_images.py', 'VERSION',
+    'aux_controller/common/include',  # the claim table of mod_aux_link
     *IMU_FUSION_INPUTS, *VALIDATE_INPUTS,
 )
 FW_APP_INPUTS = (*FW_PROJECT_INPUTS, f':(exclude){config.FW_S3}/notices')
@@ -49,7 +51,7 @@ QEMU_S3_INPUTS = (
     'host/test/ota_smoke.py', 'host/test/ota_fixture.py',
     *(f'host/test/bench/{module}.py' for module in (
         '__init__', 'boards', 'cli', 'console', 'endpoints', 'evidence', 'feed', 'fixture', 'h723_pins', 'inventory',
-        'layout', 'lock', 'ota_return', 'runner', 'stacks', 'vdev', 'wait')),
+        'layout', 'lock', 'ota_return', 'runner', 'scenario', 'stacks', 'vdev', 'wait')),
     'firmware/test/uart_comm/smoke_core_firmware.py', 'firmware/test/uart_comm/protocol.py',
 )
 # What the H723 loader and app builds read. fw_update is the loader's update engine and the
@@ -140,10 +142,16 @@ CODEQL_CPP_INPUTS = (
     *(f':(glob)**/*{suffix}' for suffix in ('.c', '.cc', '.cpp', '.cxx', '.h', '.hh', '.hpp', '.hxx')), *CODEQL_TOOL,
 )
 
+# The tool, the catalog and every file that an entry names. Without those names every change selects the check.
+FAULTS_NAMED = faults.named_files()
+FAULTS_INPUTS = None if FAULTS_NAMED is None else ('tools/faults.py', 'tools/faults', *FAULTS_NAMED,
+                                                          'tools/setup_linux.sh', *VALIDATE_INPUTS)
+
 # The workspace.py items each check builds with (their paths join the pass fingerprint).
 QT_KIT = ('qt.root', 'qt.tools')
 HOST_WIN_TOOLS = (*QT_KIT, 'qt.lld')  # the linker joins the fingerprint: lld or GNU ld
 NATIVE_TOOLS = ('qt.tools', 'msys2.ucrt_bin')
+FAULTS_TOOLS = (*QT_KIT, 'msys2.ucrt_bin')
 IDF_TOOLS = ('esp_idf.path', 'esp_idf.tools_path', 'esp_idf.python')
 
 # Inputs read when Guide preparation generates the two handbook sections.
@@ -159,7 +167,7 @@ HANDBOOK_GUIDE_INPUTS = (
 TOOLS_INPUTS = (
     'tools', *(f':(exclude)tools/tests/{folder}' for folder in ('dup', 'hil', 'repo')),
     # the CI workflows and actions, the editor tasks, and the docs the tools quote or check
-    '.github', '.vscode', 'docs/development.md', 'docs/setup.md', 'docs/workspace.example.toml', 'guide/.nvmrc',
+    '.github', ':(glob).vscode/*.json', f'{plans.VSCODE_EXTENSION}/package.json', 'docs/development.md', 'docs/setup.md', 'docs/workspace.example.toml', 'guide/.nvmrc',
     # what the generators read and write
     'protocol/defs', 'protocol/include/drivelink/protocol/gen', 'host/data', 'hwcaps', 'docs/protocol', 'docs/boards',
     *(path for path in HANDBOOK_GUIDE_INPUTS if not path.startswith('tools/')),
@@ -193,6 +201,10 @@ CHECKS = [
                          # H723 pin test the WeAct board, its MCU and the vendor pin data
                          'hwcaps/defs/boards', 'hwcaps/defs/mcus', 'tools/hwcaps/stm32_xml.py',
                          'vendor/stm32_open_pin_data')),
+    config.Check('vscode', 'the VS Code extension of the hardware tests: types, tests in Node, and one in a real VS Code '
+                 'against a fake runner', plans.plan_vscode,
+                 inputs=(plans.VSCODE_EXTENSION, 'tools/tests/hil/events.jsonl', 'tools/tests/hil/list.json',
+                         *VALIDATE_INPUTS)),
     # Its component test reads the scanned files of every folder, docs and .github included.
     config.Check('dup', 'duplication gate: jscpd against tools/dup/baseline.yaml, and its tests', plans.plan_dup,
                  reads_docs=True, reads_also=config.NOT_CODE, inputs=DUP_INPUTS, toolchain=('dup.jscpd',)),
@@ -261,6 +273,10 @@ CHECKS = [
                          'firmware/platforms/stm32/tim/src/tim_math.cpp',
                          'cmake', 'VERSION', 'tools/setup_linux.sh', *VALIDATE_INPUTS),
                  toolchain=NATIVE_TOOLS),
+    # Few entries and few files, so most changes don't select it. faults-all covers the rest of what the builds read.
+    config.Check('faults', 'the planted faults that a change touches: each must make its tests fail',
+                 plans.plan_faults('--changed'), inputs=FAULTS_INPUTS, locks=('linux-deps',), toolchain=FAULTS_TOOLS,
+                 reusable=False),   # the commit it compares with and the rest of the builds count too
     config.Check('host-win', 'host build and tests, Qt MinGW', plans.plan_host_win, windows_only=True,
                  inputs=('host', ':(exclude)host/ros', ':(exclude)host/agent', 'protocol', 'hwcaps',
                          'firmware/components', *SIM_INPUTS, 'firmware/test/uart_comm/protocol.py',
@@ -414,6 +430,12 @@ CHECKS = [
     config.Check('san-thread', 'host library unit and concurrency tests with the thread sanitizer '
                  '(through WSL on Windows)', plans.plan_san_thread, nightly=True,
                  inputs=(*HOST_COMMON_INPUTS, 'host/data', *SANITIZER_INPUTS), locks=('linux-deps',)),
+    # Nightly too (.github/workflows/faults.yml).
+    config.Check('faults-all', 'every planted fault of the catalog: each must make its tests fail',
+                 plans.plan_faults('--all'), nightly=True,
+                 inputs=('firmware', 'aux_controller', 'fixture', 'protocol', 'hwcaps', 'host', ':(exclude)host/ros',
+                         'vendor', 'cmake', 'tools', 'VERSION', 'LICENSE', 'NOTICE'),
+                 locks=('linux-deps',), toolchain=FAULTS_TOOLS),
 ]
 
 

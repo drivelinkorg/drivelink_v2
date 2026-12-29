@@ -334,6 +334,9 @@ turn) and the [groups](../host/test/hil/README.md#groups) of cases to run:
     python tools/hil.py run s3 core safety
     python tools/hil.py run h723 everything --confirm-pins
 
+- **From VS Code:** the user can start, stop and answer the same runs in the
+  [Testing panel](development.md#hardware-tests-in-the-testing-panel). It asks about the wiring itself. An agent uses the
+  commands here.
 - **Filters** take the place of the groups or narrow them: `--ids FILE`, `--failed`,
   `--changed [BASE]`, and `--only EXPR` with a pytest `-k` expression. `list` takes the same ones.
 - **What doesn't run.** Before it starts, a run says how many cases it leaves out and why. A
@@ -358,8 +361,8 @@ turn) and the [groups](../host/test/hil/README.md#groups) of cases to run:
   on generic. `bench` and `hil-app` are not rebuilt on generic, and the OTA
   case runs only on r8-xip.
 - **`--changed`** stays on r8-xip unless a change touches what differs between the
-  images (`GENERIC_PATHS` in `tools/hilrun/changed.py`). Then the unwired
-  normal-image cases also run on generic, and `list --changed` shows them.
+  images (`generic` in [areas.toml](../tools/hilrun/README.md#code-areas)). Then the unwired
+  normal-image cases it selected also run on generic, and `list --changed` shows them.
   `--generic` asks for the same in a run of groups.
 - **The wired cases** (`measured`, with `bench-stall` `EN` recovery on `normal` and
   `bench`) need the tag `fixture`. With it, missing fixture ports, identity mismatches, missing

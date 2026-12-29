@@ -35,6 +35,28 @@ drivelink-vdev [--state DIR] [--port PORT | --pty] [--board ID] [--device-id HEX
 
 None of these options affect hardware firmware.
 
+**From the repository,** `dev.py` builds vdev and starts it, and sends it
+[scenario actions](#scenario-controls) from another terminal:
+
+```sh
+python tools/dev.py vdev --board weact_mini_stm32h723            # any option above; --help lists them
+python tools/dev.py scenario --board weact_mini_stm32h723 fault  # to the vdev of that board
+python tools/dev.py scenario imu-motion -0.5                     # without --board: esp32s3_devkit
+python tools/dev.py vdev --reset                                 # remove all of build/dev/vdev/ (--board: one state)
+```
+
+`dev.py vdev` passes every option on (simulation/D-55) and fills in three that are left out:
+
+| Left out | Default |
+|---|---|
+| `--state` | `build/dev/vdev/<board>`, with `esp32s3_devkit` when no board is named |
+| `--port` | 8765; nothing with `--pty` |
+| `--scenario-file` | `scenario` in the state folder. A file left over there is removed before the start |
+
+`dev.py scenario` finds the file by the same rule: give it the vdev's `--board`, `--state` or
+`--scenario-file`. It prints vdev's answer, with the reported lines for `stats` and
+`aux-outputs`, and exits with 1 when vdev refused the action or no vdev answered.
+
 ## Module types
 
 There is no host-specific module table. The
@@ -193,6 +215,9 @@ vdev behaves normally.
   replace it with `2 fault-clear`. An action that ran prints
   `SCENARIO <sequence> <action>`. An unknown action, or one whose arguments vdev
   can't use or read in full, does nothing and prints `REFUSED <sequence> <action>: <reason>`.
+- **`PATH.answer`** gets the same line first, in place of the last one. A sender that
+  doesn't own vdev's output reads it there and skips an answer with another sequence
+  (simulation/D-56). `send()` in [`bench.scenario`](../test/bench/README.md#scenarios) does all of this.
 
 | Action | Effect |
 |---|---|

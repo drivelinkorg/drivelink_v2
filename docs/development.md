@@ -13,7 +13,7 @@ scoped `CLAUDE.md` files; host builds and usage are in
 | A finding of `lint`, `codeql`, `clang-tidy` or qmllint | [Lint](#lint-toolslintpy), [CodeQL](#codeql-toolscodeqlpy), [clang-tidy](#clang-tidy-toolstidypy), [qmllint](#qmllint-hostguiqmllintini), [suppressing a finding](#suppressing-a-finding) |
 | A finding of the `layers` check | [Firmware layers](../firmware/README.md#layers) |
 | A tool that isn't found | [Toolchain locations](#toolchain-locations), [Linux packages](#linux-packages-toolssetup_linuxsh), [Windows tools](#windows-tools-toolssetup_windowspy) |
-| VS Code, the user guide, the version | [Tasks](#vs-code-tasks-toolsdevpy), [guide](#build-and-preview-the-user-guide), [version](#version-version) |
+| VS Code, the user guide, the version | [Tasks](#vs-code-tasks-toolsdevpy), [debugging vdev and native tests](#debugging-vdev-and-the-native-tests), [guide](#build-and-preview-the-user-guide), [version](#version-version) |
 | GUI and library tests | [Host concurrency and time checks](#host-concurrency-and-time-checks) |
 
 ## Commands
@@ -151,7 +151,8 @@ python tools/dev.py native test                          # all of them
 ```
 
 `aux-native test` does the same for the aux tests, and `host test "<regex>"` for
-the host's CTest tests.
+the host's CTest tests. To step through a case, see
+[debugging vdev and the native tests](#debugging-vdev-and-the-native-tests).
 
 - **Only what the tests need is built,** with at most four compile jobs. The
   commands take no [build slot](#concurrency), so they don't wait for another
@@ -296,8 +297,8 @@ Compiler errors go to the Problems panel. Open the repository root as the folder
 |---|---|
 | Firmware | `Firmware build`, `Firmware flash`, `Firmware flash debug`, `Firmware menuconfig`, `Firmware size`, `Firmware fullclean` |
 | [JTAG](#jtag-debugging-toolsjtagpy) | `JTAG server`, `JTAG stop`, `JTAG info`, `JTAG backtraces`, `JTAG tasks`, `JTAG decode panic` |
-| Host | `Host configure`, `Host build`, `Host tests`, `Host tests (filter)`, `GUI on vdev`, `GUI on board`, `GUI`, `vdev`, `vdev reset state`, `CLI info on board`, `CLI status on board` |
-| Checks | `Native tests`, `Validate affected`, `Validate quick`, `Validate full`, `Validate one check` |
+| Host | `Host configure`, `Host build`, `Host tests`, `Host tests (filter)`, `GUI on vdev`, `GUI on board`, `GUI`, `vdev build`, `vdev`, `vdev scenario`, `vdev reset state`, `CLI info on board`, `CLI status on board` |
+| Checks | `Native tests`, `Native debug build`, `Aux native debug build`, `Validate affected`, `Validate quick`, `Validate full`, `Validate one check` |
 | Generated files | `Generate definitions`, `Generate GUI theme`, `Generate notices`, `Generate check` |
 | User guide | `Guide setup`, `Guide build`, `Guide serve` |
 | Packages | `Package firmware`, `Package H723 firmware`, `Package Windows installer` (Windows only), `Package deb` |
@@ -318,10 +319,62 @@ Compiler errors go to the Problems panel. Open the repository root as the folder
   dependencies with `validate.py`'s code. On Linux, export ESP-IDF first and
   start VS Code from that shell.
 - **`GUI on vdev`** builds both programs, starts a vdev on port 8765 and stops
-  it when the GUI closes. The vdev's state and that GUI's settings are kept in
-  `build/dev/`. Only one vdev may run at a time, as two would share the state.
+  it when the GUI closes. The vdev's state (`build/dev/vdev/esp32s3_devkit/`) and that
+  GUI's settings are kept in `build/dev/`.
+- **`vdev`** starts one with the default board, on port 8765 too, so only one of the two
+  runs at a time. In a terminal `python tools/dev.py vdev` takes every option of
+  [vdev](../host/vdev/README.md#run); `--port 0` or another port lets a second board run
+  beside it. `vdev reset state` removes the kept state of every board.
+- **`vdev scenario`** asks for a board and a
+  [scenario action](../host/vdev/README.md#scenario-controls) and sends it to the running
+  vdev of that board, also to one that the debugger started.
 - A new task also goes into the table above; `tools` checks it
   (`tools/tests/test_dev.py`).
+
+### Debugging vdev and the native tests
+
+Run and Debug lists three entries beside the [JTAG](#jtag-debugging-toolsjtagpy) ones. They
+need the C/C++ extension and no board, and build their program first (simulation/D-57).
+
+| Entry | Debugs | Asks for |
+|---|---|---|
+| `vdev: debug` | vdev, with the state folder, port and scenario file of `dev.py vdev` | Board |
+| `Native test: debug` | One firmware test program from `build/dev/debug/native/` | Program, part of the case's name |
+| `Aux native test: debug` | The aux tests from `build/dev/debug/aux-native/` | Part of the case's name |
+
+- **Setup on Windows,** once: `python tools/doctor.py --write-debug` writes
+  `drivelink.hostGdb` (Qt's MinGW, for vdev) and `drivelink.nativeGdb` (MSYS2 UCRT64, for
+  the tests) into `.vscode/settings.json`. A program needs the gdb of its own compiler.
+  That folder also holds its runtime DLLs, so `drivelink.hostBin` and `drivelink.nativeBin`
+  name it and the entries put it first on the program's `PATH`. UCRT64's gdb comes from
+  `pacman -S mingw-w64-ucrt-x86_64-gdb`, which the setup doesn't install. On Linux gdb comes
+  from `PATH` and nothing has to be set. `python tools/doctor.py --for debug` checks both.
+- **The debug builds** are separate: `python tools/dev.py native debug-build` and
+  `aux-native debug-build`. The normal test build has no debug information.
+- **The case's name** is part of it, and empty means every case. Write `?`, which stands for
+  any character, in place of a comma: doctest reads a comma as the start of a second
+  pattern. (`\,` works too where no shell takes the backslash.) `native_tests` holds every case but those of the STM32 driver programs and
+  `host_allocation_tests`.
+- **An armed vdev disarms at a breakpoint.** The stop makes the control loops late, so the
+  safety monitor disarms. Arm again afterwards.
+- **`dev.py scenario --board ID`** reaches the vdev under the debugger. While it is stopped
+  at a breakpoint no answer comes, and the action may still run when it goes on. Stop
+  another vdev first: both would use port 8765.
+- **Stop in the debugger kills vdev,** which counts as a crash
+  ([persistence and crashes](../host/vdev/README.md#persistence-and-crashes)). The kept
+  state starts in safe mode after three in a row, each within 30 s of its start. Leave it with
+  the CLI's `exit-safe-mode`, or remove the state with `python tools/dev.py vdev --reset --board ID`.
+- **A breakpoint in vdev that doesn't bind** in a second worktree: ccache took the object
+  from the first one, with its source paths. Set `CCACHE_RECACHE=1`, run
+  `cmake --build <build folder> --target clean` and `python tools/dev.py host build
+  drivelink-vdev`. The native debug builds share no objects with other worktrees.
+
+### Hardware tests in the Testing panel
+
+The hardware tests are no tasks. A workspace extension in `.vscode/extensions/drivelink-tests/` shows them in VS Code's
+Testing panel and starts them through `tools/hil.py`, with buttons for changed, failed and all cases, the bench status and
+the recovery. VS Code asks once whether to install it. [Its README](../.vscode/extensions/drivelink-tests/README.md)
+has the setup, the use and how to change it. The check is `vscode`.
 
 ## Build and preview the user guide
 
@@ -454,7 +507,8 @@ with one goal.
   `all` only informs about those.
 - `cloud` checks a [Claude cloud session](cloud.md).
 - `--json` reports each result and its fix.
-- `--for bench` expects a connected bench. `--probe` explicitly checks whether
+- `--for bench` expects a connected bench. It also shows whether VS Code is new enough for the
+  [test panel](#hardware-tests-in-the-testing-panel), which never fails it. `--probe` explicitly checks whether
   the configured probe USB serial enumerates. The Arm probe configuration is
   optional until that debug setup is in use. VS Code's S3 JTAG task uses the
   separate IDF environment.
@@ -462,14 +516,14 @@ with one goal.
 **Worktrees** pick up the machine file automatically. CMake build trees stay
 with the checkout; compiler and dependency caches are reused. For an IDE
 launched outside the development environment, generate ignored files with
-`--write-presets` and `--write-jtag` as needed. Keep source edits independent of
+`--write-presets`, `--write-jtag` and `--write-debug` as needed. Keep source edits independent of
 whether a checkout uses LF or CRLF.
 
 ## Validation (`tools/validate.py`)
 
 One script holds the list of checks and their commands. CI calls it with
 `--only`, so a check runs the same way locally and in CI. It needs only Python 3
-(with PyYAML for `gen`, `tools`, `guide`, `docs`, `dup`, `layers` and `native`). It never flashes a
+(with PyYAML for `gen`, `tools`, `guide`, `docs`, `dup`, `layers`, `native` and `faults`). It never flashes a
 board or opens a serial port. How the code is laid out:
 [tools/validation/README.md](../tools/validation/README.md).
 
@@ -477,7 +531,7 @@ board or opens a serial port. How the code is laid out:
 |---|---|
 | `quick` (the default) | `gen`, `dup`, `lint`, `layers` and `docs`, on every OS: what runs [before a push](#checks-before-a-pr). It compiles nothing and takes about a minute |
 | `affected` | Optional. The checks `--affected <base>` would select for CI (`--base`, default `origin/main`), counting uncommitted and untracked files too. It leaves to CI, without failing, the ones this PC can't run (another OS's check, a missing toolchain). A change to the validator itself selects `gen` and `tools`, which runs its tests, not every check as in CI |
-| `full` | Optional. Every check but the [nightly](#sanitizers-githubworkflowssanitizersyml) and [weekly](#codeql-toolscodeqlpy) ones; with nothing left out it is the full gate |
+| `full` | Optional. Every check but the nightly ones ([sanitizers](#sanitizers-githubworkflowssanitizersyml), [planted faults](#planted-faults-toolsfaultspy)) and the [weekly](#codeql-toolscodeqlpy) one; with nothing left out it is the full gate |
 
 `--only` and `--skip` pick by name. The summary names the checks a run left out.
 
@@ -488,6 +542,7 @@ board or opens a serial port. How the code is laid out:
 | `gen` | `--check` of every generator (protocol, vendor manifest, `hwcaps`, handbook references, `version.py`, GUI theme, third-party notices of the GUI, the four firmwares and the CLI and agent packages), `protocol.py`, and the rules that read the whole tree (`tools/tests/repo/code`): decision IDs, the guide marker, QML packages, partition tables | The Python that runs the script |
 | `tools` | The tests of the scripts, generators and this validator, through [`tools/unit_tests.py`](#generated-files). Selected by `tools/`, `.github/` and the other files those tests read | As `gen` |
 | `hil-unit` | Offline bench library, HIL pytest harness and runner tests | Python with pytest |
+| `vscode` | The [test panel's extension](#hardware-tests-in-the-testing-panel): its types, its tests in Node, and one in a real VS Code against a fake runner. Selected by a change to it or to the runner's recorded list and events | Node 22 and `npm --prefix .vscode/extensions/drivelink-tests ci`; it downloads VS Code itself, into `build/vscode-test/`. Without a screen also `xvfb-run` |
 | `docs` | [Agent docs](#the-docs-check): links, symlinks, READMEs, index, decision IDs, Windows device names | Python with PyYAML |
 | `dup` | The duplication tool's tests (`tools/tests/dup`, with a real-jscpd integration test), then the [duplication gate](#duplication-gate-toolsduppy). Selected by a change to any file jscpd scans | jscpd 5.4.4 (`dup.jscpd`): `pip install -r tools/requirements-dev.txt` on Windows, `tools/setup_linux.sh dup` on Linux; Python with PyYAML |
 | `lint` | [Lint](#lint-toolslintpy) of the Python, the shell scripts and the workflows, and suppressions without a rule or a reason. Selected by a change to any source file, script or workflow | ruff, shellcheck, actionlint and zizmor (`lint.*`) at the versions of `tools/requirements-lint.txt`: `pip install -r` that file on Windows, `tools/setup_linux.sh lint` on Linux |
@@ -499,6 +554,7 @@ board or opens a serial port. How the code is laid out:
 | `guide` | [Guide](#the-guide-check) unit tests, build and check | Python with PyYAML, Node 22, `guide/node_modules` and Playwright's Chromium (`python tools/dev.py guide setup`; on Linux also `sudo sh tools/setup_linux.sh guide`) |
 | `native` | Configure, build and ctest of `firmware/test/native` (C++23) | Windows: MSYS2 UCRT64 GCC 16.2 and Qt's CMake, CTest and Ninja, with an isolated `build/ucrt64/` and runtime PATH. Linux: GCC, CMake, CTest and Ninja from `PATH` |
 | `aux-native` | The same for `aux_controller/test/native` (C++20, no extensions): the aux common code, `hwcaps` built strictly, the S3 and F411 targets' board files (against the generated aux boards) and pure helpers, the F411's clock plan, DFU serial and session-id mix, the bootloader's and the runtime's pure parts | As `native` |
+| `faults` | The [planted faults](#planted-faults-toolsfaultspy) that a change touches: each must make its tests fail. Selected by a change to the tool, the catalog or a file that an entry names. A pass is never reused, because the commit it compares with counts too | As `native`, and as `agent` with pytest. On Windows the compilers of `native` and `host-win`, not WSL |
 | `host-win` (Windows) | The `windows-mingw` preset: build, ctest (with the offscreen GUI tests), `install_smoke.py` | Qt's MinGW GCC 13.1.0 (version checked), CMake and Ninja, first on `PATH`; Qt 6.12.0 from `C:/Qt/6.12.0/mingw_64` or [the configured kit](#toolchain-locations). Links with MSYS2's lld when found (`pacman -S mingw-w64-ucrt-x86_64-lld`; `qt.lld`), else GNU ld, which takes one to two minutes per GUI test program instead of about a second |
 | `installer` (Windows) | `tools/package_win.py`: the `windows-mingw-release` preset (always GNU ld), the `windeployqt` staging directory, its notices coverage and a self-contained smoke (Qt and MinGW off `PATH`), then the Inno Setup installer in `build/installer/` | As `host-win`, plus Inno Setup 6 (`ISCC`): `winget install --id JRSoftware.InnoSetup -e` |
 | `host-linux` | The `linux` preset (with the GUI against Ubuntu's Qt 6.10): build, [qmllint](#qmllint-hostguiqmllintini), ctest (without label `agent`), `install_smoke.py` | On Windows inside WSL (the default distro, or `DRIVELINK_WSL_DISTRO`). It first runs `tools/setup_linux.sh --check host` and names the fix when a package is missing |
@@ -522,6 +578,7 @@ board or opens a serial port. How the code is laid out:
 | `fixture` | `fixture/` (`drivelink_fixture.elf/.bin/.uf2/.map`) | Arm GNU Toolchain `14.3.rel1`, Pico SDK `2.2.0` (`tools/setup_windows.py pico`, `tools/setup_linux.sh arm`), CMake, Ninja and native GCC (`pioasm`) |
 | `codeql-cpp` | [CodeQL](#codeql-toolscodeqlpy)'s security rules on the C++, without a build. Only `--only` runs it | As `codeql`, with `install cpp` and without Node |
 | `san-native`, `san-host`, `san-thread` | The [sanitizer builds](#sanitizers-githubworkflowssanitizersyml) of the native, aux, host and agent tests. Only `--only` runs them | GCC on Linux, on Windows inside WSL; the `base`, `host` and `agent` profile |
+| `faults-all` | Every [planted fault](#planted-faults-toolsfaultspy) of the catalog. Only `--only` runs it | As `faults` |
 
 Every firmware build fails on any `warning:`. `fw-s3` and the two XiP checks are
 local only: CI builds the images in `fw-s3-package`.
@@ -838,7 +895,8 @@ TypeScript, HTML or a workflow ([CodeQL](#codeql-toolscodeqlpy)).
 `hwcaps/` or `cmake/`, and `clang-tidy` for the same without the ESP-IDF code, but
 with `vendor/` ([clang-tidy](#clang-tidy-toolstidypy)). `clang-tidy-host` runs for
 the host and the libraries and components it builds, and `clang-tidy-ros` for the ROS
-packages, the host library, `protocol/` and `hwcaps/`.
+packages, the host library, `protocol/` and `hwcaps/`. `faults` runs only for the files
+that an entry of the [fault catalog](#planted-faults-toolsfaultspy) names, and for the catalog and its tool.
 
 The table names the checks closest to a change, for reading a CI failure or for
 an optional `--only` run.
@@ -909,11 +967,14 @@ Verify the selected board's identity, ports and unloaded wiring before starting.
   campaign, `run s3 core --only test_conformance` the descriptor-driven module
   conformance. `--ids FILE` takes single cases: `list` prints their IDs.
 - **`--changed [BASE]`** selects the cases that the changes in `BASE...HEAD` need
-  (default `origin/main`, plus uncommitted changes with `--worktree`). When
-  no hardware test needs them, it prints the reason and exits 0 without a
-  run folder or log row. A git error exits 3, so name the groups instead.
+  (default `origin/main`, plus uncommitted changes with `--worktree`). [One table](../tools/hilrun/README.md#code-areas)
+  names the cases for each area of the code, and a changed test file selects the cases that use it. Shared host and
+  harness code selects a short set on both mains. The report names the areas with their files, checks that are run
+  by hand, and changed files that no case covers. When no hardware test needs the changes, it prints the reason and
+  exits 0 without a run folder or log row. A git error exits 3, so name the groups instead.
 - **Wired cases** need `--confirm-pins` ([wired runs](bench.md#wired-runs)), and cases that need
   a person `--attended`.
+- **In VS Code** the [Testing panel](#hardware-tests-in-the-testing-panel) shows and starts the same cases.
 - **`--json` and `--events`** are for other programs: the
   [list](../host/test/hil/README.md#what-exists-and-when-it-last-ran) and the
   [event stream](../host/test/hil/README.md#event-stream) with answers and a stop.
@@ -1572,7 +1633,7 @@ list.
 - **The eight FetchContent jobs** (`host-windows-tests`, `host-windows-package`,
   `host-linux-tests`, `agent`, `ros`, `linux-package`, `ros-deb`, `qemu-s3`) also restore
   `DRIVELINK_DEPS_CACHE`, keyed by `tools/validate.py --deps-key` from `changes`.
-- **`size-trend.yml`** restores the caches of the jobs that build the same images and saves none.
+- **`size-trend.yml`**, `faults.yml` and the job `faults` restore the caches of the jobs that build the same code and save none.
 - **Saving** runs only on pushes to `main`; PRs only restore. `v*` tag builds set
   `CCACHE_DISABLE=1` and skip both caches, so release builds compile from clean
   (they keep the pinned `windows-qt` kit cache and the npm cache).
@@ -1585,6 +1646,7 @@ list.
 | `tools-linux`, `tools-windows` | `tools` on `ubuntu-latest` and `windows-2025`, with Python 3.12 and PyYAML |
 | `docs` | `docs` on `ubuntu-latest` with Python 3.12 and PyYAML. The `gen` run in `native-tests` checks the whole tree's decision IDs and README rules, so a bare ID in code or a new component without a README fails there |
 | `hil-unit` | `hil-unit` on `ubuntu-latest` with Python 3.12 and pytest |
+| `vscode` | `vscode` on `ubuntu-latest` with Python 3.12, Node 22 and the runner's `xvfb-run`. It caches VS Code by its version; only `main` saves that cache |
 | `dup` | `dup` on `ubuntu-latest` with Python 3.12 and the PyYAML and jscpd pins of `tools/requirements-dev.txt`. Appends `summary.md` to the job summary and uploads the reports as `dup-reports`, also when the gate fails |
 | `lint` | `lint` on `ubuntu-latest` with Python 3.12 and `pip install -r tools/requirements-lint.txt` |
 | `codeql` | `codeql` on `ubuntu-latest` with Python 3.14, after `tools/codeql.py install`. It uploads nothing |
@@ -1592,6 +1654,7 @@ list.
 | `clang-tidy` | `clang-tidy` in the `amd64`-only `arm` image, which has both compilers |
 | `clang-tidy-host` | `clang-tidy-host` in the `host` image. It restores the dependencies that `host-linux-tests` saves |
 | `clang-tidy-ros` | `clang-tidy-ros` in the `ros` image of `lyrical`, with the dependencies that `ros` saves |
+| `faults` | `faults` in the `host` image, with the entries that differ from the commit a PR or push starts from. It restores the compiler cache of `native-tests` and the dependencies that `host-linux-tests` saves. The job summary holds a table of the entries |
 | `firmware` | `fw-s3-hil-app` and `fw-s3-bench` in `espressif/idf:v5.5.2`, a matrix. Uploads the bench image's flash parts as `s3-bench-image`, which never reaches a release |
 | `aux-s3` | `aux-s3` in the same container |
 | `firmware-package` | `fw-s3-package` in the same container (git marked safe, so the version has its `+g<sha7>`). Uploads `drivelink-firmware`: each image's folder and zip. The guide's web flasher gets the generic (`esp32s3`) package |
@@ -1740,6 +1803,36 @@ python tools/validate.py --only san-native   # needs WSL on Windows
   are never retried.
 - **On a pull request** the workflow runs only when the sanitizer files change, and posts nothing
   (static_analysis/D-44). By hand: *Run workflow*.
+
+## Planted faults (`tools/faults.py`)
+
+An entry of the fault catalog names a bug that could really happen and the tests that must fail with it.
+The tool plants it in a copy of the tree under `build/faults/`, never in the checkout, and runs them.
+Commands, the format of an entry and the outcomes: [tools/faults/README.md](../tools/faults/README.md).
+
+```sh
+python tools/faults.py run --changed          # the entries that the branch touches, as the job does
+python tools/validate.py --only faults-all    # the whole catalog, as each night
+```
+
+- **The job `faults`** runs the entries whose own text, fault file, test file or test helper a pull request or a
+  push to `main` changes, also on a draft (simulation/D-54). A pull request that touches none of these files doesn't start
+  it. One that starts every job, such as a change to `.github/`, ends it without a build.
+- **Each night** at 04:41 UTC, `.github/workflows/faults.yml` runs the whole catalog on `main`, because a change to a
+  file that no entry names can weaken a test too. While its latest run fails, one issue labelled `nightly-faults`
+  is open. Results are never retried. On a pull request it runs only when the tool or the workflow changes, and
+  posts nothing. By hand: *Run workflow*.
+- **Red in your PR?** Run the entry alone: `python tools/faults.py run ID`.
+
+  | Outcome | What to do |
+  |---|---|
+  | `survived` | The tests no longer notice the fault. If you changed a test, it lost a check: put it back. If you changed the code, see whether the fault still breaks the behavior there, and move it to where it does |
+  | `wrong failure` | The tests fail in another way than the entry names, such as a crash in place of an assertion. Find out why before you change `fails_by` |
+  | `no effect` | The fault's code is no longer built into the test's programs. Name a test that builds it |
+  | `bad test` | The test fails, or doesn't run, without the fault. Fix that first |
+  | Exit code 2 | The tool couldn't judge: the output names the text that no longer matches once, the renamed test or the build that failed. For a changed text write the same fault for the new code. `gen` finds this too |
+
+  Never loosen a test or `fails_by` to get an entry green. Drop an entry only when its behavior is gone.
 
 ## Host concurrency and time checks
 
