@@ -70,11 +70,13 @@ class PlanTest(unittest.TestCase):
     def test_the_thread_build_makes_the_control_and_what_it_runs(self):
         (configure, build, test), _ = self.steps(plans.plan_san_thread)
         self.assertIn('-DDRIVELINK_SANITIZE=thread', configure.argv)
-        self.assertEqual(build.argv[-4:], ['--target', 'sanitizer_control', 'host_tests', 'host_concurrency_tests'])
-        self.assertEqual(test.argv[-3:], ['--', '-R', '^(host-unit|host-concurrency)$'])
+        self.assertEqual(build.argv[-5:],
+                         ['--target', 'sanitizer_control', 'host_tests', 'host_concurrency_tests', 'vdev_tests'])
+        self.assertEqual(test.argv[-3:], ['--', '-R', '^(host-unit|host-concurrency|host-vdev-unit)$'])
         # A renamed test would drop out of the pattern unseen.
         cmake = (config.ROOT / 'host/test/CMakeLists.txt').read_text(encoding='utf-8')
-        for name, program in (('host-unit', 'host_tests'), ('host-concurrency', 'host_concurrency_tests')):
+        for name, program in (('host-unit', 'host_tests'), ('host-concurrency', 'host_concurrency_tests'),
+                              ('host-vdev-unit', 'vdev_tests')):
             self.assertIn(f'add_test(NAME {name} COMMAND {program})', cmake)
 
     def test_on_windows_everything_runs_in_wsl_on_its_file_system(self):

@@ -10,6 +10,10 @@ if(NOT TARGET drivelink_aux_bootloader)
     add_subdirectory(${COMPONENTS}/fw_update fw_update)
     add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/../../aux_controller/bootloader aux_bootloader)
 endif()
+if(NOT TARGET drivelink_link)
+    add_subdirectory(${COMPONENTS}/rtos_util rtos_util)
+    add_subdirectory(${COMPONENTS}/link link)
+endif()
 
 # Host tests use the same native firmware core and allocator wrappers as vdev.
 add_library(drivelink_native_core INTERFACE)
