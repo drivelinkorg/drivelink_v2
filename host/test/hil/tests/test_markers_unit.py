@@ -17,7 +17,7 @@ from bench.ledger import load_ledger, problems
 HIL_DIR = Path(__file__).resolve().parents[1]
 # Files for one board. CAPABILITY_FILES hold only cases about something that no other main has: the USB link
 # and timers with several channels.
-CAPABILITY_FILES = {'test_h723.py', 'test_h723_pins.py'}
+CAPABILITY_FILES = {'test_h723.py', 'test_h723_fixture.py', 'test_h723_pins.py'}
 BOARD_FILES = CAPABILITY_FILES | {'test_h723_recovery.py'}
 
 

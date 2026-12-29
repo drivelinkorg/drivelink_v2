@@ -51,7 +51,7 @@ QEMU_S3_INPUTS = (
     'host/test/ota_smoke.py', 'host/test/ota_fixture.py',
     *(f'host/test/bench/{module}.py' for module in (
         '__init__', 'boards', 'cli', 'console', 'endpoints', 'evidence', 'feed', 'fixture', 'h723_pins', 'inventory',
-        'layout', 'lock', 'ota_return', 'runner', 'scenario', 'stacks', 'vdev', 'wait')),
+        'layout', 'lock', 'measured_fixture', 'ota_return', 'runner', 'scenario', 'stacks', 'vdev', 'wait')),
     'firmware/test/uart_comm/smoke_core_firmware.py', 'firmware/test/uart_comm/protocol.py',
 )
 # What the H723 loader and app builds read. fw_update is the loader's update engine and the

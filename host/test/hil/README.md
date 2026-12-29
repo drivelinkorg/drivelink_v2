@@ -288,7 +288,7 @@ the WeAct `[boards.<h723>.fixture]` and
 | Board | Test file | Run with |
 |---|---|---|
 | S3 | `test_fixture.py` (nine checks) | `tools/hil.py run s3 measured --confirm-pins`, or direct `pytest --target bench --confirm-pins` |
-| H723 | `test_fixture.py` (nine checks) | `tools/hil.py run h723 measured --confirm-pins`, or direct pytest |
+| H723 | `test_fixture.py` and the shared-timer case in `test_h723_fixture.py` (nine checks) | `tools/hil.py run h723 measured --confirm-pins`, or direct pytest |
 
 The board adapter supplies the pins, timers, Pico channel map, protocol link
 and per-board limits. `_fixture_checks.py` performs the measurements.
