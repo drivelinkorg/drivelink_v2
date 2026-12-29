@@ -11,6 +11,7 @@ import type { List } from '../../src/contract.ts';
 import type { Dialog } from '../../src/dialogs.ts';
 import { START, VERIFIED, WITHOUT } from '../../src/dialogs.ts';
 import type { Panel } from '../../src/panel.ts';
+import type { SoftwarePanel } from '../../src/software.ts';
 import { tree } from '../../src/tree.ts';
 import type { Node } from '../../src/tree.ts';
 import { list } from '../helpers.ts';
@@ -47,7 +48,7 @@ async function until(what: string, holds: () => boolean, seconds = 30): Promise<
 }
 
 /** Keeps what the panel tells VS Code about each run, and passes it on. A run gets the token that `stopAtOnce` gives. */
-function watchRuns(panel: Panel, stopAtOnce: () => vscode.CancellationTokenSource | undefined): Shown[] {
+function watchRuns(panel: Pick<Panel, 'controller'>, stopAtOnce: () => vscode.CancellationTokenSource | undefined): Shown[] {
   const runs: Shown[] = [];
   const create = panel.controller.createTestRun;
   panel.controller.createTestRun = (request, name, persist) => {
@@ -107,10 +108,10 @@ async function step(name: string, body: () => Promise<void>): Promise<void> {
 }
 
 export async function run(): Promise<void> {
-  const extension = vscode.extensions.getExtension<Panel>('drivelink.drivelink-tests');
+  const extension = vscode.extensions.getExtension<{ hardware: Panel; software: SoftwarePanel }>('drivelink.drivelink-tests');
   assert.ok(extension);
-  const panel = await extension.activate();
-  assert.ok(panel);
+  const { hardware: panel, software } = await extension.activate();
+  await step('software cases show, run by selection, and stop independently', () => checkSoftware(software));
   let early: vscode.CancellationTokenSource | undefined;
   const runs = watchRuns(panel, () => early);
   const dialogs: Dialog[] = [];
@@ -293,4 +294,47 @@ export async function run(): Promise<void> {
     void click(['s3', 's3 core', CAPTURE]);
     await until('the case', () => states(runs.at(-1)).some(([name]) => name === 'started') && !runs.at(-1)?.ended);
   }); // launch.ts checks the rest
+}
+
+async function checkSoftware(panel: SoftwarePanel): Promise<void> {
+  await panel.load();
+  const suite = panel.controller.items.get('tools')?.children.get('tools:suite');
+  assert.ok(suite);
+  assert.match(String(panel.controller.items.get('vdev')?.error), /Configure the host build/);
+  const one = (id: string): vscode.TestItem => suite.children.get('tools:suite|' + id) ?? assert.fail(id);
+  const waiting = one('waiting');
+  assert.equal(one('pass').range?.start.line, 5);
+  assert.equal(suite.children.size, 3);
+
+  const runs = watchRuns(panel, () => undefined);
+  const cancel = new vscode.CancellationTokenSource();
+  try {
+    await panel.profile.runHandler(new vscode.TestRunRequest([suite], [waiting], panel.profile), cancel.token);
+    const marks = states(runs[0]);
+    assert.deepEqual(marks.map(([state, id]) => [state, id]), [
+      ['enqueued', 'tools:suite|pass'], ['enqueued', 'tools:suite|fail'],
+      ['passed', 'tools:suite|pass'], ['failed', 'tools:suite|fail'],
+    ]);
+    const error = marks.at(-1)?.[2] as vscode.TestMessage;
+    assert.equal(error.message, 'bad value');
+    assert.equal(error.location?.range.start.line, 9);
+
+    const pending = panel.profile.runHandler(new vscode.TestRunRequest([waiting], [], panel.profile), cancel.token);
+    const exists = (name: string): boolean => {
+      try {
+        readFileSync(tools(name));
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    await until('software case starting', () => exists('software-started'));
+    cancel.cancel();
+    await pending;
+    assert.ok(exists('software-stopped'));
+    assert.deepEqual(states(runs[1]), [['enqueued', waiting.id], ['skipped', waiting.id]]);
+    assert.ok(runs.every((shown) => shown.ended));
+  } finally {
+    cancel.dispose();
+  }
 }
