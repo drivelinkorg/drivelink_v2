@@ -160,10 +160,14 @@ the phase in the table the firmware takes no command on a refused pin, so a wire
 | S3 aux `EN` | 10 kΩ on the devkit | 0.11 V | 0.83 V, `VIL_nRST`, 0.25 VDD |
 
 - **Sources:** ESP32-S3 datasheet v2.2, tables 5-4 and 2-13 (`EN` low for at least 50 µs); STM32F411 DS10314 Rev 8, tables 53
-  and 56 (pull-up 30 to 50 kΩ, a pulse of 300 ns is never filtered); STM32H723 datasheet, table 51.
-- **Not known yet:** the RP2350's output-low voltage (its datasheet, "Electrical specifications"), and the pull-ups and
-  capacitors on the two boards. SDA and SCL leave about 0.35 V for the Pico. The capacitor at an `EN` or `NRST` discharges through
-  330 Ω, so a pulse lasts milliseconds, not microseconds.
+  and 56 (pull-up 30 to 50 kΩ, a pulse of 300 ns is never filtered); STM32H723 datasheet, table 51; RP2350 datasheet (Release 9,
+  19 November 2026), §14.9.4 table 1683 (`VOL` 0.5 V max at `IOVDD = 3.3 V` for `IOL` = 2, 4, 8 or 12 mA depending on drive
+  strength) and §14.9.4.1 figure 154.
+- **Limits and what is not known yet:** at `VOL = 0.5 V` max, SDA and SCL would reach 0.97 V (above the S3's 0.83 V `VIL`; F411
+  and H723 `NRST`/`EN` stay well below their limits at 0.54–0.61 V). At the ~1.4 mA sink current of a 2 kΩ pull-up and 330 Ω,
+  figure 154 puts typical room-temperature `VOL` well below 0.1 V (even at the 2 mA setting), so the real held level depends on
+  the part and on the actual pull-ups and capacitors on the two boards, which are not checked yet. The capacitor at an `EN` or
+  `NRST` discharges through 330 Ω, so a pulse lasts milliseconds, not microseconds.
 - **To measure** with a meter once the lines are wired: the released levels in T9b, the held ones in T11 and T15. A pull-up
   under 1 kΩ on the bus would lift the held level over 0.8 V: not with this resistor.
 - **RP2350-E9:** a released line keeps its input buffer off, as the reset lines do. `GP13` and `GP16` need theirs on to
