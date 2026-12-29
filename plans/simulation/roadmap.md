@@ -229,6 +229,9 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
   names its source and has a test that breaks it. A layout with `bus.spi`, `link.aux` and an aux motor reaches its target.
 - **Notes from earlier phases:** SIM1d: `_conformance.py` gives the dropped phase D2 of `hil_automation` as the reason for skipping the full IMU
   checks. On vdev the checks run here; for a bare board the skip gets a new reason.
+- **Order:** the HIL cases wait for hw_tests T8 on `main` (D-67).
+- **Part 2** (the user's PC, `/bench-run`): the Windows build, then the changed cases and the parity case on the bare S3 and the bare H723 (D-68).
+- **Plan:** [phase-sim7.md](phase-sim7.md)
 
 ## SIM8 — The S3 image in QEMU
 
