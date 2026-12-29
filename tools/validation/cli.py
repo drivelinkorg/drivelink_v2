@@ -154,6 +154,11 @@ def main(argv=None):
         # This run leaves what this PC can't run to CI instead of failing on it.
         missing = [item for item in work if item[3] and item[3].startswith('UNAVAILABLE')]
         left_to_ci += [f"{item[0].name} ({item[3].partition(': ')[2]})" for item in missing]
+        unbuilt = {item[0].name for item in missing}
+        for item in work:
+            if item[0].name == 'qemu-s3' and item not in missing and unbuilt.intersection(item[0].after):
+                missing.append(item)
+                left_to_ci.append(f"qemu-s3 (needs the output of {', '.join(sorted(unbuilt.intersection(item[0].after)))})")
         work = [item for item in work if item not in missing]
     report_doc['left_to_ci'] = left_to_ci
 

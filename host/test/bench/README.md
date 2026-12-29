@@ -16,6 +16,7 @@ The Python package `bench`, shared by the smoke and bench scripts in
 | `wait` | `wait_until` returns the first truthy value from a predicate; an expired poll raises with the supplied label. `sustained` and `wait_watchdog` build on it |
 | `feed` | `CommandFeed` tracks the time between the commands of a test's loop. If the board disarms after more than the watchdog's 1 s without a command, a failure in the loop becomes `Disarmed`, with the disarm reason, that time and the first error. Another failure keeps its own error, with a disarm as a note |
 | `vdev` | `Vdev` starts an isolated process and returns its TCP or PTY endpoint after READY. `restart` uses the same state directory with the supplied launch flags. Leaving the context stops the child and releases any state directory it created |
+| `scenario` | Sends an action to a running vdev through its scenario file ([Scenarios](#scenarios)) |
 | `layout` | Snapshot, layout guard and recovery ([Layout guard](#layout-guard)) |
 | `ota_return` | `bring_back` returns a board that an OTA campaign left partway to its confirmed baseline and slot, for `ota_smoke.py` after a failure and for the runner's restore. It refuses an image or slot that isn't of the campaign |
 | `watchdog` | Watchdog resets and their cause: `Uptime` finds one reset and a steady board after it, `require_record` checks the task and image of a crash record, `loop_attribution` is the case that stalls one loop |
@@ -55,6 +56,26 @@ Only physical aux console capture and USB port discovery require pyserial.
 - A readiness poll repeats only a read.
 - Use device timestamps and loop counters for timing assertions. Host
   timestamps bound waits.
+
+## Scenarios
+
+[vdev's scenario controls](../../vdev/README.md#scenario-controls) are driven in one of two ways.
+
+| Call | Reads the answer from | For |
+|---|---|---|
+| `Vdev.scenario(path, sequence, action)` | vdev's output | A vdev that the test started; the test counts the sequence |
+| `scenario.send(path, action, timeout=10)` | `PATH.answer` | Any vdev, also one that a debugger started |
+
+- `send` returns vdev's answer line. It raises `ScenarioRefused` with vdev's reason, or
+  `ScenarioTimeout` when no answer comes: no vdev reads the file, or a debugger holds it,
+  which may then still run the action. An action that vdev would ignore without an
+  answer (empty, more than one line, too long) is a `ValueError`.
+- Its sequence is the clock in ms, always above the last one it sent. After it, a small
+  sequence of `Vdev.scenario` is ignored by the same vdev.
+- It removes the scenario file in every case, so the next vdev on that path doesn't run
+  an old action. Only one sender may use a file at a time.
+- Both use `publish`, which replaces the file in one step and tries again while Windows
+  denies it because another program has the file open.
 
 ## Board adapters
 

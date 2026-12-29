@@ -13,7 +13,7 @@ scoped `CLAUDE.md` files; host builds and usage are in
 | A finding of `lint`, `codeql`, `clang-tidy` or qmllint | [Lint](#lint-toolslintpy), [CodeQL](#codeql-toolscodeqlpy), [clang-tidy](#clang-tidy-toolstidypy), [qmllint](#qmllint-hostguiqmllintini), [suppressing a finding](#suppressing-a-finding) |
 | A finding of the `layers` check | [Firmware layers](../firmware/README.md#layers) |
 | A tool that isn't found | [Toolchain locations](#toolchain-locations), [Linux packages](#linux-packages-toolssetup_linuxsh), [Windows tools](#windows-tools-toolssetup_windowspy) |
-| VS Code, the user guide, the version | [Tasks](#vs-code-tasks-toolsdevpy), [guide](#build-and-preview-the-user-guide), [version](#version-version) |
+| VS Code, the user guide, the version | [Tasks](#vs-code-tasks-toolsdevpy), [debugging vdev and native tests](#debugging-vdev-and-the-native-tests), [guide](#build-and-preview-the-user-guide), [version](#version-version) |
 | GUI and library tests | [Host concurrency and time checks](#host-concurrency-and-time-checks) |
 
 ## Commands
@@ -151,7 +151,8 @@ python tools/dev.py native test                          # all of them
 ```
 
 `aux-native test` does the same for the aux tests, and `host test "<regex>"` for
-the host's CTest tests.
+the host's CTest tests. To step through a case, see
+[debugging vdev and the native tests](#debugging-vdev-and-the-native-tests).
 
 - **Only what the tests need is built,** with at most four compile jobs. The
   commands take no [build slot](#concurrency), so they don't wait for another
@@ -296,8 +297,8 @@ Compiler errors go to the Problems panel. Open the repository root as the folder
 |---|---|
 | Firmware | `Firmware build`, `Firmware flash`, `Firmware flash debug`, `Firmware menuconfig`, `Firmware size`, `Firmware fullclean` |
 | [JTAG](#jtag-debugging-toolsjtagpy) | `JTAG server`, `JTAG stop`, `JTAG info`, `JTAG backtraces`, `JTAG tasks`, `JTAG decode panic` |
-| Host | `Host configure`, `Host build`, `Host tests`, `Host tests (filter)`, `GUI on vdev`, `GUI on board`, `GUI`, `vdev`, `vdev reset state`, `CLI info on board`, `CLI status on board` |
-| Checks | `Native tests`, `Validate affected`, `Validate quick`, `Validate full`, `Validate one check` |
+| Host | `Host configure`, `Host build`, `Host tests`, `Host tests (filter)`, `GUI on vdev`, `GUI on board`, `GUI`, `vdev build`, `vdev`, `vdev scenario`, `vdev reset state`, `CLI info on board`, `CLI status on board` |
+| Checks | `Native tests`, `Native debug build`, `Aux native debug build`, `Validate affected`, `Validate quick`, `Validate full`, `Validate one check` |
 | Generated files | `Generate definitions`, `Generate GUI theme`, `Generate notices`, `Generate check` |
 | User guide | `Guide setup`, `Guide build`, `Guide serve` |
 | Packages | `Package firmware`, `Package H723 firmware`, `Package Windows installer` (Windows only), `Package deb` |
@@ -318,10 +319,55 @@ Compiler errors go to the Problems panel. Open the repository root as the folder
   dependencies with `validate.py`'s code. On Linux, export ESP-IDF first and
   start VS Code from that shell.
 - **`GUI on vdev`** builds both programs, starts a vdev on port 8765 and stops
-  it when the GUI closes. The vdev's state and that GUI's settings are kept in
-  `build/dev/`. Only one vdev may run at a time, as two would share the state.
+  it when the GUI closes. The vdev's state (`build/dev/vdev/esp32s3_devkit/`) and that
+  GUI's settings are kept in `build/dev/`.
+- **`vdev`** starts one with the default board, on port 8765 too, so only one of the two
+  runs at a time. In a terminal `python tools/dev.py vdev` takes every option of
+  [vdev](../host/vdev/README.md#run); `--port 0` or another port lets a second board run
+  beside it. `vdev reset state` removes the kept state of every board.
+- **`vdev scenario`** asks for a board and a
+  [scenario action](../host/vdev/README.md#scenario-controls) and sends it to the running
+  vdev of that board, also to one that the debugger started.
 - A new task also goes into the table above; `tools` checks it
   (`tools/tests/test_dev.py`).
+
+### Debugging vdev and the native tests
+
+Run and Debug lists three entries beside the [JTAG](#jtag-debugging-toolsjtagpy) ones. They
+need the C/C++ extension and no board, and build their program first (simulation/D-57).
+
+| Entry | Debugs | Asks for |
+|---|---|---|
+| `vdev: debug` | vdev, with the state folder, port and scenario file of `dev.py vdev` | Board |
+| `Native test: debug` | One firmware test program from `build/dev/debug/native/` | Program, part of the case's name |
+| `Aux native test: debug` | The aux tests from `build/dev/debug/aux-native/` | Part of the case's name |
+
+- **Setup on Windows,** once: `python tools/doctor.py --write-debug` writes
+  `drivelink.hostGdb` (Qt's MinGW, for vdev) and `drivelink.nativeGdb` (MSYS2 UCRT64, for
+  the tests) into `.vscode/settings.json`. A program needs the gdb of its own compiler.
+  That folder also holds its runtime DLLs, so `drivelink.hostBin` and `drivelink.nativeBin`
+  name it and the entries put it first on the program's `PATH`. UCRT64's gdb comes from
+  `pacman -S mingw-w64-ucrt-x86_64-gdb`, which the setup doesn't install. On Linux gdb comes
+  from `PATH` and nothing has to be set. `python tools/doctor.py --for debug` checks both.
+- **The debug builds** are separate: `python tools/dev.py native debug-build` and
+  `aux-native debug-build`. The normal test build has no debug information.
+- **The case's name** is part of it, and empty means every case. Write `?`, which stands for
+  any character, in place of a comma: doctest reads a comma as the start of a second
+  pattern. (`\,` works too where no shell takes the backslash.) `native_tests` holds every case but those of the STM32 driver programs and
+  `host_allocation_tests`.
+- **An armed vdev disarms at a breakpoint.** The stop makes the control loops late, so the
+  safety monitor disarms. Arm again afterwards.
+- **`dev.py scenario --board ID`** reaches the vdev under the debugger. While it is stopped
+  at a breakpoint no answer comes, and the action may still run when it goes on. Stop
+  another vdev first: both would use port 8765.
+- **Stop in the debugger kills vdev,** which counts as a crash
+  ([persistence and crashes](../host/vdev/README.md#persistence-and-crashes)). The kept
+  state starts in safe mode after three in a row, each within 30 s of its start. Leave it with
+  the CLI's `exit-safe-mode`, or remove the state with `python tools/dev.py vdev --reset --board ID`.
+- **A breakpoint in vdev that doesn't bind** in a second worktree: ccache took the object
+  from the first one, with its source paths. Set `CCACHE_RECACHE=1`, run
+  `cmake --build <build folder> --target clean` and `python tools/dev.py host build
+  drivelink-vdev`. The native debug builds share no objects with other worktrees.
 
 ### Hardware tests in the Testing panel
 
@@ -470,7 +516,7 @@ with one goal.
 **Worktrees** pick up the machine file automatically. CMake build trees stay
 with the checkout; compiler and dependency caches are reused. For an IDE
 launched outside the development environment, generate ignored files with
-`--write-presets` and `--write-jtag` as needed. Keep source edits independent of
+`--write-presets`, `--write-jtag` and `--write-debug` as needed. Keep source edits independent of
 whether a checkout uses LF or CRLF.
 
 ## Validation (`tools/validate.py`)
@@ -523,6 +569,8 @@ board or opens a serial port. How the code is laid out:
 | `fw-s3-r8-xip`, `fw-s3-r2-xip` | The same for each XiP image in `build_r8-xip/` or `build_r2-xip/` (`sdkconfig.defaults` plus its fragment), checking the 4 MB flash setting, the `-Os` level, XiP with instruction fetch and rodata in PSRAM, the PSRAM mode, and PSRAM required | As `fw-s3` |
 | `fw-s3-hil-app` | `idf.py build` of the HIL test app, then the `paths` check of `fw-s3` | As `fw-s3` |
 | `fw-s3-package` | [The three S3 release packages](#firmware-packages) | As `fw-s3` (esptool comes with ESP-IDF) |
+| `fw-s3-bench` | `idf.py build` of the generic bench image in `build_bench/`, with the options and the check of the settings of [`tools/bench_fw.py`](#guarded-bench-builds), then the `paths` check of `fw-s3` | As `fw-s3` |
+| `qemu-s3` | Builds the CLI without the GUI, then [four smoke tests in QEMU](qemu.md) on the output of `fw-s3-package` and `fw-s3-bench`. Selected by the S3 firmware, the runner and the smoke tests with what they load, not by the host library or the CLI alone (simulation/D-47) | Linux on x86-64, on Windows inside WSL: the `agent` profile, `python3-serial` and [QEMU's libraries](qemu.md#run-it), without which it is `UNAVAILABLE`; it downloads QEMU itself |
 | `aux-s3` | The S3 aux for SPI, 400 kHz I2C and 100 kHz I2C (`build/spi`, `build/i2c`, `build/i2c_100khz` inside the target), each with the `paths` check of `fw-s3` | As `fw-s3` |
 | `fw-h723` | `firmware/targets/stm32h723` (`drivelink_h723_loader` and `drivelink_h723_app`): the normal build in `build/`, then each [startup-test image](bench.md#startup-test-images) in `build/startup-<mode>/` | Arm GNU Toolchain `14.3.rel1` (`tools/setup_windows.py arm`, `tools/setup_linux.sh arm`), CMake and Ninja |
 | `fw-h723-package` | [The H723 development package](#firmware-packages) | As `fw-h723` |
@@ -680,9 +728,10 @@ integration, smoke and verify steps; the default kind).
   `%LOCALAPPDATA%/drivelink/build-slots` (`~/.cache/drivelink/build-slots` on
   Linux), freed by the OS when a run dies.
 - **Order:** `Check.after`: `apt-repo` waits for `deb`; `ros-deb-install` waits
-  for `deb` and `ros-deb`.
+  for `deb` and `ros-deb`; `qemu-s3` for `fw-s3-package` and `fw-s3-bench`.
 - **Shared folders and caches:** `Check.locks` serializes checks that share one:
-  each S3 image's build folder (its `fw-s3*` check and `fw-s3-package`),
+  each S3 image's build folder (its `fw-s3*` check and `fw-s3-package`), the bench
+  image's (`fw-s3-bench`, `qemu-s3`),
   `firmware/targets/stm32h723/build` (`fw-h723`, `fw-h723-package`),
   `linux-deps` (WSL checks), `docker-ros-jazzy` (`ros-jazzy`,
   `ros-deb-install`).
@@ -718,9 +767,10 @@ changes. `--force` runs it anyway.
   worktree and revision in `execution.source` (and `[from <worktree> @ <sha7>]`
   in the console summary). Log paths are verified by SHA-256 before being
   claimed. Corrupt cache files are ignored and healed on the next pass.
-- **Packages stay fresh:** when `apt-repo` or `ros-deb-install` is going to run,
-  a `deb` or `ros-deb` pass reused from another worktree, or with stale or
-  missing local artifacts, runs again first.
+- **Packages stay fresh:** when `apt-repo`, `ros-deb-install` or `qemu-s3` is going to run,
+  a pass of a check whose output it reads, reused from another worktree or with stale or
+  missing local artifacts, runs again first if the same run selects that check. `affected` always selects
+  the two builds with `qemu-s3`.
 - **Per-worktree state** (the `warned` flag and build directory) is in
   `build/validate/state.json`.
 - **Toolchains:** the configured paths are part of the fingerprint. A toolchain
@@ -812,7 +862,7 @@ over `python tools/pr.py checks <n>`, at least seven minutes between polls.
 
 **Draft and ready** (ci_gate/D-6). A draft runs the quick jobs of what it touches: the
 native, tool, docs, duplication, lint, CodeQL, layer, clang-tidy and HIL unit tests, the Linux host tests, the agent
-and the firmware builds. Marking it ready runs everything it touches, on that commit
+and the firmware builds with the S3 smoke tests in QEMU. Marking it ready runs everything it touches, on that commit
 and on every later push. The label `ci:affected` does the same on a draft; add it when
 the code is done and the PR stays a draft for another reason, such as its bench part.
 
@@ -853,7 +903,7 @@ an optional `--only` run.
 
 | What changes | Its checks, besides `gen` and `native` |
 |---|---|
-| ESP32-S3 firmware | `fw-s3`; also `fw-s3-r8-xip` and `fw-s3-r2-xip` for anything that may differ between the images (sdkconfig fragments, PSRAM, capture memory, flash layout) |
+| ESP32-S3 firmware | `fw-s3`, `fw-s3-bench` and `qemu-s3`; also `fw-s3-r8-xip` and `fw-s3-r2-xip` for anything that may differ between the images (sdkconfig fragments, PSRAM, capture memory, flash layout) |
 | `uart_comm`, Kconfig or sdkconfig fragments, the HIL app | also `fw-s3-hil-app` |
 | `firmware/targets/stm32h723/`, `firmware/components/fw_update/` | `fw-h723` and `fw-h723-package` (only the package and `gen` when `notices/` changes; `fw_update` also `native`) |
 | `firmware/platforms/stm32/` | `fw-h723`, `fw-h723-package`, `aux-f411` and `native` |
@@ -863,6 +913,7 @@ an optional `--only` run.
 | Definitions, generator output, `protocol/`, the wire | `fw-s3`, `host-win` |
 | `hwcaps/`, its generators, or `vendor/` | `native` (`hwcaps` tests), `aux-native` and `gen` (`vendor.py --check`, `hwcaps` generator); a change to `hwcaps/` itself also `fw-s3`, `fw-h723` and `host-win` (core, H723 and `libdrivelink` link it) |
 | Host library, CLI, vdev or GUI | `host-win`, `clang-tidy-host`; `host-linux` for Linux, serial or PTY code |
+| `tools/qemu_s3.py`, or a smoke test it runs | `qemu-s3`, with `fw-s3-package` and `fw-s3-bench` for its images |
 | Agent, or what it uses of the host library or wire | `agent`, `clang-tidy-host` |
 | ROS packages, or what they use of the host library | `ros` |
 | Installer, `.deb`, apt, ROS or firmware packages | the check of that package |
@@ -1563,7 +1614,7 @@ list.
   image ([cloud sessions](cloud.md#cis-images)).
 - **Always stock:** `linux-install`, `apt-install`, `release`, `apt-publish` and
   `guide-deploy`, so the clean-system install checks remain authentic;
-  `firmware`, `aux-s3` and `firmware-package` use `espressif/idf:v5.5.2`;
+  `firmware`, `aux-s3`, `firmware-package` and `qemu-s3` use `espressif/idf:v5.5.2`;
   `guide-preview` uses stock `ubuntu-24.04`, where `setup_linux.sh guide` is
   faster than a container pull.
 
@@ -1581,8 +1632,8 @@ list.
   ccache keeps it, so its image stores paths relative to the build folder, not to the repository:
   the size doesn't depend on the checkout's folder there either, but can differ from CI's by a few
   bytes, and only CI's `paths` check finds a source path that comes back.
-- **The seven FetchContent jobs** (`host-windows-tests`, `host-windows-package`,
-  `host-linux-tests`, `agent`, `ros`, `linux-package`, `ros-deb`) also restore
+- **The eight FetchContent jobs** (`host-windows-tests`, `host-windows-package`,
+  `host-linux-tests`, `agent`, `ros`, `linux-package`, `ros-deb`, `qemu-s3`) also restore
   `DRIVELINK_DEPS_CACHE`, keyed by `tools/validate.py --deps-key` from `changes`.
 - **`size-trend.yml`**, `faults.yml` and the job `faults` restore the caches of the jobs that build the same code and save none.
 - **Saving** runs only on pushes to `main`; PRs only restore. `v*` tag builds set
@@ -1606,9 +1657,10 @@ list.
 | `clang-tidy-host` | `clang-tidy-host` in the `host` image. It restores the dependencies that `host-linux-tests` saves |
 | `clang-tidy-ros` | `clang-tidy-ros` in the `ros` image of `lyrical`, with the dependencies that `ros` saves |
 | `faults` | `faults` in the `host` image, with the entries that differ from the commit a PR or push starts from. It restores the compiler cache of `native-tests` and the dependencies that `host-linux-tests` saves. The job summary holds a table of the entries |
-| `firmware` | `fw-s3-hil-app` in `espressif/idf:v5.5.2` |
+| `firmware` | `fw-s3-hil-app` and `fw-s3-bench` in `espressif/idf:v5.5.2`, a matrix. Uploads the bench image's flash parts as `s3-bench-image`, which never reaches a release |
 | `aux-s3` | `aux-s3` in the same container |
 | `firmware-package` | `fw-s3-package` in the same container (git marked safe, so the version has its `+g<sha7>`). Uploads `drivelink-firmware`: each image's folder and zip. The guide's web flasher gets the generic (`esp32s3`) package |
+| `qemu-s3` | `qemu-s3` in the same container, which has QEMU's libraries, on the images of `firmware` and `firmware-package`. `amd64` only, 20-minute limit, also on drafts. Uploads `qemu-s3-failures` when it fails ([reading a failure](qemu.md#read-a-failure)) |
 | `fw-h723` | `fw-h723`, `fw-h723-package` and `aux-f411` in the `amd64`-only `arm` image |
 | `fixture` | `fixture` in the same image |
 | `host-linux-tests` | `host-linux` in the `host` image (`ubuntu:26.04` with Ubuntu's Qt 6.10, the GUI's API floor). Also covers the installed CMake packages, the Linux PTY serial path and SIGINT during testgen START. It skips the `agent` ctest label, so each test runs once. Except on a draft, it then renders the guide's scenario list against vdev and uploads `guide-screenshots` (ci_gate/D-24) |

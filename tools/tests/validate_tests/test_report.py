@@ -71,6 +71,15 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(statuses['gen'], 'not_selected')
         self.assertIn('left to CI: host-win, guide (not on PATH: node)', self.output)
 
+    def test_the_affected_run_leaves_qemu_to_ci_when_its_images_cannot_be_built(self):
+        build = config.Check('fw-s3-bench', '', mock.Mock(side_effect=config.Unavailable('no ESP-IDF')))
+        qemu = config.Check('qemu-s3', '', mock.Mock(return_value=[]), after=('fw-s3-bench',))
+        with mock.patch.object(checks, 'CHECKS', [*self.checks, build, qemu]), \
+                mock.patch('validation.ci_affected.affected', return_value=(['native', 'fw-s3-bench', 'qemu-s3'], [], 'x')):
+            code, summary = self.run_main('affected')
+        self.assertEqual(code, 0)
+        self.assertEqual(summary['left_to_ci'], ['fw-s3-bench (no ESP-IDF)', 'qemu-s3 (needs the output of fw-s3-bench)'])
+
     def test_the_affected_run_with_nothing_to_run(self):
         with mock.patch('validation.ci_affected.affected', return_value=([], [], 'changes since origin/main')), \
                 mock.patch.object(sys, 'stdout', Output()) as output:

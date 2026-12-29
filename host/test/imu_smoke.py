@@ -18,9 +18,9 @@ import math
 import struct
 import sys
 import time
-from pathlib import Path
 
 from bench import CliError, Device, is_serial, is_vdev, preflight, preserve_layout, wait_until
+from bench.scenario import send
 from aux_smoke import wiring
 
 
@@ -84,32 +84,10 @@ def boot_stages(cli, type_, instance, frames=100):
 
 
 def file_scenario(path):
-    """A scenario publisher for vdev's --scenario-file when only the file is shared.
+    """A scenario sender for vdev's --scenario-file when only the file is shared.
 
-    vdev reads one line about every 100 ms and acknowledges it only on its own
-    stdout, so each line gets a second to be read before the next replaces it.
-    (integration.py passes Vdev.scenario, which waits for the acknowledgement.)"""
-    path = Path(path)
-    sequence = time.time_ns() // 1_000_000  # above any sequence a test wrote before
-
-    def publish(action):
-        nonlocal sequence
-        sequence += 1
-        replacement = path.with_suffix('.new')
-        replacement.write_text(f'{sequence} {action}\n', encoding='ascii')
-        wait_until(lambda: _replace(replacement, path), f'publishing scenario {action}', timeout=10)
-        time.sleep(1)
-    return publish
-
-
-def _replace(source, target):
-    try:
-        source.replace(target)
-        return True
-    except PermissionError as error:  # Windows, while vdev has the file open
-        if getattr(error, 'winerror', None) not in (5, 32):
-            raise
-        return False
+    (integration.py passes Vdev.scenario, which reads vdev's stdout.)"""
+    return lambda action: send(path, action)
 
 
 def run(cli_path, endpoint, modules, missing_sensor=False, sda=8, scl=9, address=None, stack_wait=0,

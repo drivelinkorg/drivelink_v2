@@ -293,7 +293,7 @@ class SharedPassesTest(unittest.TestCase):
 
             return [
                 config.Check('deb', '', plan_deb, inputs=('host',),
-                             artifacts_dir='build/deb', artifacts_glob='*.deb'),
+                             artifacts_dir='build/deb', artifacts_glob=('*.deb',)),
                 config.Check('apt-repo', '', plan_apt, inputs=('host', 'packaging/apt'),
                              after=('deb',)),
             ]

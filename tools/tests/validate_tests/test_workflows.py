@@ -90,13 +90,13 @@ class WorkflowCacheTest(unittest.TestCase):
     EXPECTED_CCACHE_JOBS = {
         'host-windows-tests', 'host-windows-package', 'host-linux-tests', 'agent',
         'ros', 'linux-package', 'ros-deb', 'firmware', 'aux-s3', 'firmware-package',
-        'fw-h723', 'fixture', 'native-tests',
+        'fw-h723', 'fixture', 'native-tests', 'qemu-s3',
     }
     READS_THE_DEPS_OF = {'clang-tidy-host': 'host-linux-tests', 'clang-tidy-ros': 'ros', 'faults': 'host-linux-tests'}
     READS_THE_COMPILER_CACHE_OF = {'faults': 'native-tests'}
     EXPECTED_DEPS_JOBS = {
         'host-windows-tests', 'host-windows-package', 'host-linux-tests', 'agent',
-        'ros', 'linux-package', 'ros-deb',
+        'ros', 'linux-package', 'ros-deb', 'qemu-s3',
     }
     PUSH_SAVE_GATE = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
 

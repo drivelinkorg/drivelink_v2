@@ -171,7 +171,7 @@ def artifacts_digest(check):
     directory = config.ROOT / check.artifacts_dir
     if not directory.is_dir():
         return None
-    files = sorted(p for p in directory.glob(check.artifacts_glob) if p.is_file())
+    files = sorted({p for pattern in check.artifacts_glob for p in directory.glob(pattern) if p.is_file()})
     if not files:
         return None
     digest = hashlib.sha256()

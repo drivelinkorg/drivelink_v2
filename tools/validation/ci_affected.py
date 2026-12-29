@@ -26,11 +26,13 @@ CI_JOBS = {
     'ros-deb': config.CiJob(('ros-deb',), draft=False),
     'apt-repo': config.CiJob(('apt-repo',), needs=('linux-package', 'ros-deb'), draft=False),
     'apt-install': config.CiJob(('ros-deb-install',), needs=('apt-repo',), draft=False),
-    # The firmware images build in firmware-package, so fw-s3 and its XiP
+    # The release images build in firmware-package, so fw-s3 and its XiP
     # siblings stay local.
-    'firmware': config.CiJob(('fw-s3-hil-app',)),
+    'firmware': config.CiJob(('fw-s3-hil-app', 'fw-s3-bench')),
     'aux-s3': config.CiJob(('aux-s3',)),
     'firmware-package': config.CiJob(('fw-s3-package',)),
+    # Runs the images of the two jobs above, also on a draft (simulation/D-47).
+    'qemu-s3': config.CiJob(('qemu-s3',), needs=('firmware', 'firmware-package')),
     # The F411 aux image uses the same Arm toolchain, so it builds in this job.
     'fw-h723': config.CiJob(('fw-h723', 'fw-h723-package', 'aux-f411')),
     'fixture': config.CiJob(('fixture',)),
@@ -133,6 +135,10 @@ def affected(rev, local=False):
             spec = checks.check_pathspec(check)
             return [s for s in spec if s not in checks.VALIDATE_INPUTS] if local else spec
         selected_checks = [c.name for c in checks.CHECKS if not c.nightly and changed(*own(c))]
+        if local and 'qemu-s3' in selected_checks:
+            # The builds of the images it runs, as CI_JOBS' `needs` brings them in CI. A build that is up to date is reused.
+            builds = next(c.after for c in checks.CHECKS if c.name == 'qemu-s3')
+            selected_checks = [c.name for c in checks.CHECKS if c.name in {*selected_checks, *builds}]
         jobs = [job for job, spec in CI_JOBS.items() if spec.inputs and changed(*spec.inputs)]
         return selected_checks, jobs, f'changes since {rev}'
     except (OSError, subprocess.CalledProcessError) as error:

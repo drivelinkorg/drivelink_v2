@@ -13,6 +13,7 @@ import tempfile
 import time
 
 from bench import Device, Vdev, wait_watchdog
+from bench.scenario import ScenarioRefused, send
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'firmware/test/uart_comm'))
 from protocol import CORE_PROTOCOL_VERSION, UartCommProto, encode_frame
@@ -101,7 +102,17 @@ def check_scenarios(path):
                 # A DISARM sent as an ordinary command isn't delayed either.
                 disarm_request = (core_command, bytes([CORE_PROTOCOL_VERSION, 5, system, disarm]))
                 assert answer(4, arm_request[2], disarm_request) == bytes([system, arm, busy, disarm_raced])
-    print('PASS refused scenario actions, and a delayed ARM that a DISARM passed')
+
+            # The same through the answer file. Last: its sequence numbers are above those of this function.
+            assert send(control, 'slow 0').endswith(' slow')
+            try:
+                send(control, 'nonsense')
+            except ScenarioRefused as error:
+                assert 'unknown action' in str(error), error
+            else:
+                raise AssertionError('send() accepted an unknown scenario action')
+            assert not control.exists(), 'send() left the scenario file'
+    print('PASS refused scenario actions, the answer file, and a delayed ARM that a DISARM passed')
 
 
 def main():

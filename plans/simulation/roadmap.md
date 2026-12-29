@@ -159,7 +159,7 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
   - `dev.py vdev` passes on board, state, scenario file and test options, and sends one scenario action to a running
     vdev. VS Code gets debug entries for vdev and for one native test (SF-13). Recording and replay is dropped (D-46).
 - **Depends on:** SIM2.
-- **Gate:** affected CI jobs.
+- **Gate:** affected CI jobs. **Part 2** on the user's Windows PC, without a board (D-58).
 - **Acceptance:** the four cases pass 200 times each under the load of the [audit](audit-simulation.md#this-pc), and
   still fail when the state they check is wrong. The native suite takes at most half of its time in CI
   before. Every combination that the sweep covered is named with where it runs now. Tests show a refused scenario.
@@ -167,6 +167,7 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
   sweep with all its combinations in the same case (the cost was in `counterTotal()`), and `REFUSED` with tests. Left from
   the acceptance: 200 runs of each case under load (it did at least 60 on Windows), the check that the cases still fail on a wrong
   state, and the suite's time in CI.
+- **Plan:** [phase-sim3.md](phase-sim3.md)
 
 ## SIM4 — The device's link in vdev
 
@@ -216,6 +217,8 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
   no time on it. The nightly run fits in 60 min.
 - **Part 2** (the user's PC, `/bench-run`, no board): a native and a vdev entry on Windows, and a run that is cut off (D-53).
 - **Plan:** [phase-sim6.md](phase-sim6.md)
+- **Notes from earlier phases:** SIM8 (D-50): the three faults of its [plan](phase-sim8.md#part-1-cloud-session) (storage, OTA, crash counter) become entries, each with its
+  QEMU test. The phase of the two that merges second adds them.
 
 ## SIM7 — Motor, encoder and SPI in vdev
 
@@ -238,6 +241,7 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
 - **Gate:** `ci:full` once, for the new job.
 - **Acceptance:** the four tests pass 10 times in a row in CI. The median CI time stays within D-10. A fault planted in the ESP-IDF code
   of storage, one in OTA and one in the crash counter each fail the job.
+- **Plan:** [phase-sim8.md](phase-sim8.md)
 
 ## SIM9 — Proofs for the first four areas
 
