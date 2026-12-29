@@ -208,7 +208,7 @@ def read_lock(path: Path | str = DEFAULT_LOCK_PATH) -> LockInfo | None:
 
 
 @contextmanager
-def _guard(path):
+def guard(path):
     """Serialize owner-record changes, including stale takeover and manual unlock."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.with_suffix('.guard').open('a+b') as stream:
@@ -324,7 +324,7 @@ class BenchLock:
         )
 
     def clear_stale(self):
-        with _guard(self.path):
+        with guard(self.path):
             owner = read_lock(self.path)
             if owner is not None:
                 if not self._stale(owner):
@@ -336,7 +336,7 @@ class BenchLock:
         info = LockInfo(os.getpid(), self._host, self._command,
                         datetime.datetime.now(datetime.timezone.utc).isoformat(),
                         uuid.uuid4().hex, sys.platform)
-        with _guard(self.path):
+        with guard(self.path):
             try:
                 owner = read_lock(self.path)
             except ValueError as exc:
@@ -359,7 +359,7 @@ class BenchLock:
 
     def release(self):
         if self.info is not None:
-            with _guard(self.path):
+            with guard(self.path):
                 if read_lock(self.path) == self.info:
                     self.path.unlink()
             self.info = None

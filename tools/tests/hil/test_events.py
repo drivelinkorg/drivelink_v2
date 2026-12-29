@@ -4,6 +4,7 @@
 `python3 tools/tests/hil/test_events.py --write` records it again.
 """
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
+from datetime import datetime, timedelta, timezone
 import io
 import json
 import os
@@ -17,13 +18,13 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[2]), str(Path(__file__).resolve().parents[1])]
-from runner_fakes import FolderTest, case, empty_report, fake_bench, phases, run_args
+from runner_fakes import FolderTest, bench_file, case, confirmed, empty_report, fake_bench, phases, run_args
 import bench_fw
 import hil
-from bench import write_json
+from bench import confirm, write_json
 from bench.lock import recovery_path
 from hilrun.events import Events, Stopped, event_stream
-from hilrun.selection import ATTENDED_REASON, WIRED_REASON
+from hilrun.selection import ATTENDED_REASON
 
 EXAMPLE = hil.ROOT / 'docs/bench.example.toml'
 RECORDED = Path(__file__).with_name('events.jsonl')
@@ -83,7 +84,8 @@ class EventsTests(unittest.TestCase):
         self.assertEqual(len(client.of('error')), 8)
         self.assertIsNone(client.events.stopped)
         self.assertEqual(client.of('question')[0] | dict(time=''), dict(
-            v=1, event='question', time='', id=1, kind='long-run', text='Start?', choices=['start', 'skip'], case=None))
+            v=1, event='question', time='', id=1, kind='long-run', text='Start?', choices=['start', 'skip'], case=None,
+            harness=None))
         closed = client.of('question-closed')[0]
         self.assertEqual((closed['id'], closed['choice'], closed['by']), (1, 'start', 'panel'))
         self.assertEqual((client.events.questions[0]['choice'], client.events.questions[0]['by']), ('start', 'panel'))
@@ -278,8 +280,8 @@ class RunTests(FolderTest):
             tests=[dict(id=f'test_{name}.py::test_{name}', image=image, verdict='pass', rerun=False,
                         attempts=[dict(duration_s=time)]) for name, time in seconds.items() for image in ('normal', 'bench')]))
 
-    def start(self, client, groups=('core', 'safety'), cases=CASES, **options):
-        """Run with this client and return the exit code and the newest report."""
+    def start(self, client, groups=('core', 'safety'), cases=CASES, *, wired=(), **options):
+        """Run with this client, on a bench with these harnesses `wired`, and return the exit code and the newest report."""
         flash = Mock(used=None)
 
         def write(slot, image):
@@ -298,9 +300,9 @@ class RunTests(FolderTest):
 
         flash.write.side_effect = write
         self.restored = None
-        args = run_args(self.folder, EXAMPLE, groups=list(groups), events=True,
+        args = run_args(self.folder, bench_file(self.folder, *wired), groups=list(groups), events=True,
                         client=client.events.client, **options)
-        with fake_bench(self.folder, None, self.board, build=self.build, image=self.image, pytest=self.pytest) as bench, \
+        with fake_bench(self.folder, 'COM98' if wired else None, self.board, build=self.build, image=self.image, pytest=self.pytest) as bench, \
                 patch.object(hil, 'collect', return_value=cases), patch.object(hil, 'event_stream', side_effect=stream), \
                 patch.object(bench_fw, 'SlotFlash', return_value=flash):
             bench.restore.side_effect = restore
@@ -313,14 +315,15 @@ class RunTests(FolderTest):
                          f'record it again with {Path(__file__).name} --write, and bump VERSION if a client would break')
 
     def record(self):
-        """The stream of a run with a question, a rerun, a wired case that isn't run and one that asks a person."""
+        """The stream of a run with a rerun, a case that asks a person, and a wiring question that is skipped."""
         self.keep(smoke=3, capture=240, stall=20, led=5)
         self.outcomes = {B: ['failed', 'passed']}
-        client = Client(name='vscode', on=lambda event, client: event['event'] == 'question' and client.answer(event, event['choices'][0]))
-        code, report = self.start(client, attended=True)
+        client = Client(name='vscode', on=lambda event, client: event['event'] == 'question' and client.answer(
+            event, 'skip' if event['kind'] == 'wiring' else event['choices'][0]))
+        code, report = self.start(client, attended=True, wired=('fixture',))
         self.assertEqual((code, report['verdict']), (0, 'pass-after-rerun'))
         self.assertEqual([(asked['kind'], asked['case'], asked['choice'], asked['by']) for asked in report['questions']],
-                         [('long-run', None, 'start', 'vscode'), ('attended', f's3 {P}@normal', 'yes', 'vscode')])
+                         [('wiring', None, 'skip', 'vscode'), ('long-run', None, 'start', 'vscode'), ('attended', f's3 {P}@normal', 'yes', 'vscode')])
         self.assertEqual((report['run']['client'], report['run']['attended']), ('vscode', True))
         lines = []
         for number, event in enumerate(client.lines):
@@ -336,7 +339,7 @@ class RunTests(FolderTest):
         self.assertEqual((code, report['verdict']), (1, 'fail'))
         plan = client.of('plan')[0]
         self.assertEqual({found['id']: found['reasons'] for found in plan['cases']}, {
-            f's3 {A}@normal': [], f's3 {B}@normal': [], f's3 {C}@bench': [], f's3 {W}@normal': ['missing equipment: fixture', WIRED_REASON],
+            f's3 {A}@normal': [], f's3 {B}@normal': [], f's3 {C}@bench': [], f's3 {W}@normal': ['missing equipment: fixture'],
             f's3 {P}@normal': [ATTENDED_REASON]})
         self.assertEqual((plan['expected_s'], plan['untimed']), (0, 3))
         self.assertEqual([(event['phase'], event['image']) for event in client.of('phase')], [
@@ -407,6 +410,23 @@ class RunTests(FolderTest):
         self.assertEqual((code, report['run']['stopped']['case']), (2, ota))
         self.assertEqual([event['image'] for event in client.of('phase') if event['phase'] == 'build'], ['normal', 'ota-candidate'])
         self.assertEqual((self.restored, self.pair.baseline.elf_sha, self.pair.candidate.elf_sha), ('n' * 64, 'n' * 64, 'o' * 64))
+
+    def test_a_withdrawal_in_the_ota_case_changes_nothing_for_its_restore(self):
+        """The restore after a cut-off OTA case goes over USB, so it needs no confirmation (hw_tests/D-52, hw_tests/D-83)."""
+        ota = 'test_ota.py::test_ota'
+        stop = self.stop_at('case-start', case=f's3 {ota}@normal')
+
+        def on(event, client):
+            if event['event'] == 'case-start':
+                confirm.withdraw('fixture')
+            stop(event, client)
+
+        confirmed(bench_file(self.folder, 'fixture'))
+        cases = [case(ota, group='update'), case(W, group='update', image='bench', needs=('bare', 'fixture'))]
+        code, report = self.start(Client(on=on), ['update'], cases=cases, wired=('fixture',))
+        self.assertEqual((code, report['verdict'], report['bench']['confirmation']['harness']), (2, 'stopped', 'fixture'))
+        self.assertEqual((self.pair.baseline.elf_sha, self.pair.candidate.elf_sha), ('n' * 64, 'o' * 64))
+        self.assertTrue(report['restore']['bench_refused'])
 
     def test_only_the_session_of_the_ota_case_leaves_its_images(self):
         """A session after it can't have left them, so a restore refuses them there (hw_tests/D-83)."""
@@ -482,6 +502,99 @@ class RunTests(FolderTest):
                                  [event['case'] for event in client.of('case-result')])
                 self.assertEqual(client.of('case-result')[-1]['verdict'], verdict)
                 self.assertTrue(report['restore']['bench_refused'])
+
+    def test_a_yes_to_the_wiring_question_starts_the_wired_cases(self):
+        client = Client(name='vscode', on=lambda event, client: event['event'] == 'question' and client.answer(event, 'confirm'))
+        self.keep(smoke=1000)  # a run with wired cases asks no second question
+        code, report = self.start(client, wired=('fixture',))
+        self.assertEqual((code, report['verdict']), (0, 'pass'))
+        [question] = client.of('question')
+        self.assertEqual((question['kind'], question['choices'], question['case']), ('wiring', ['confirm', 'skip'], None))
+        self.assertEqual((question['harness']['harness'], question['harness']['boards'], question['harness']['withdraws']),
+                         ('fixture', ['h723', 'main'], []))
+        self.assertLess(client.lines.index(question), client.lines.index(client.of('plan')[0]))
+        self.assertIn(f's3 {W}@normal', [event['case'] for event in client.of('case-start')])
+        self.assertEqual((report['bench']['confirmation']['harness'], report['bench']['confirmation']['by']), ('fixture', 'vscode'))
+        self.assertNotIn('confirm_pins', report['run'])
+        self.assertIn('confirmation.json', report['artifacts'])
+        self.assertEqual([asked['choice'] for asked in report['questions']], ['confirm'])
+
+    def test_a_wired_case_that_only_everything_runs_is_no_reason_to_ask(self):
+        """Its group leaves it out, so a yes would start nothing (hw_tests/D-81)."""
+        cases = [case(A), case(W, needs=('bare', 'fixture'), full_only=True)]
+        for groups, asked in ((['core'], []), (['everything'], ['wiring'])):
+            client = Client(name='vscode', on=lambda event, client: event['event'] == 'question' and client.answer(event, 'skip'))
+            _, report = self.start(client, groups, cases, wired=('fixture',))
+            with self.subTest(groups=groups):
+                self.assertEqual([event['kind'] for event in client.of('question')], asked)
+                self.assertIn(confirm.not_confirmed('fixture'), report['tests'][1]['reasons'])
+
+    def test_a_run_of_an_agent_starts_the_rest_and_names_the_command(self):
+        client = Client(name='agent')
+        code, report = self.start(client, wired=('fixture',))
+        self.assertEqual((code, report['bench']['confirmation'], client.of('question')), (0, None, []))
+        self.assertEqual({row['id']: row['reasons'] for row in report['tests'] if row['reasons']},
+                         {W: [confirm.not_confirmed('fixture')], P: [ATTENDED_REASON]})
+        confirmed(self.folder / 'bench.toml', by='agent')
+        code, report = self.start(Client(name='agent'), wired=('fixture',))
+        self.assertEqual((code, report['bench']['confirmation']['by']), (0, 'agent'))
+        self.assertEqual([row['id'] for row in report['tests'] if row['reasons']], [P])
+
+    def test_a_skipped_harness_stays_out_of_the_run_whoever_confirms_it_meanwhile(self):
+        def on(event, client):
+            if event['event'] == 'question':
+                client.answer(event, 'skip')
+            elif event['event'] == 'plan':
+                confirmed(self.folder / 'bench.toml')
+
+        client = Client(name='vscode', on=on)
+        code, report = self.start(client, ['core'], wired=('fixture',))
+        self.assertEqual((code, report['bench']['confirmation']), (0, None))
+        self.assertNotIn(f's3 {W}@normal', [event['case'] for event in client.of('case-start')])
+
+    def wiring_ends(self, how, *, at, attempt=1):
+        """A run that began with a confirmation, and `how` is called when the case `at` has ended its attempt. Returns its
+        client and report. The wired case is in the second session, of the image `bench`, and fails once."""
+        cases = [case(A), case(W, image='bench', needs=('bare', 'fixture'))]
+
+        def on(event, client):
+            if event['event'] == 'case-result' and event['case'].split('@')[0] == f's3 {at}' and event['attempt'] == attempt:
+                how()
+
+        confirmed(bench_file(self.folder, 'fixture'))
+        self.outcomes = {W: ['failed', 'passed']}
+        client = Client(on=on)
+        _, report = self.start(client, ['core'], cases, wired=('fixture',))
+        self.assertTrue(report['restore']['bench_refused'])  # over USB
+        self.assertFalse(recovery_path(self.folder / 'bench.lock').exists())
+        return client, report
+
+    def test_a_withdrawal_ends_the_run_before_its_next_session_with_wired_cases(self):
+        def change_the_harness():
+            path = self.folder / 'bench.toml'
+            path.write_text(path.read_text(encoding='utf-8').replace('reset_target = 0 ', '# '), encoding='utf-8')
+
+        for how in (lambda: confirm.withdraw('fixture'), change_the_harness):
+            for at, started in ((A, [A]), (W, [A, W])):  # before its first session, and before its rerun
+                with self.subTest(at=at, how=how):
+                    client, report = self.wiring_ends(how, at=at)
+                    self.assertEqual(report['verdict'], 'error')
+                    self.assertIn("the confirmation of harness 'fixture' was taken back", report['errors'][0])
+                    self.assertEqual([event['case'].split()[1].split('@')[0] for event in client.of('case-start')], started)
+                    bench_file(self.folder, 'fixture')  # as it was: the confirmation ended all the same
+                    self.assertEqual(confirm.refresh(confirm.read_bench(self.folder / 'bench.toml')), {})
+
+    def test_the_end_of_the_twelve_hours_does_not_end_a_run(self):
+        def later():  # another command, 13 hours on
+            bench = confirm.read_bench(self.folder / 'bench.toml')
+            self.assertEqual(confirm.refresh(bench, datetime.now(timezone.utc) + timedelta(hours=13)), {})
+
+        client, report = self.wiring_ends(later, at=A)
+        self.assertEqual((report['verdict'], report['errors']), ('pass-after-rerun', []))
+        self.assertEqual([event['attempt'] for event in client.of('case-start')], [1, 1, 2])
+        client = Client(name='agent')
+        self.start(client, ['core'], [case(W, needs=('bare', 'fixture'))], wired=('fixture',))
+        self.assertEqual(client.of('case-start'), [])  # but no other begins with it
 
     def test_a_long_unwired_run_asks_first(self):
         self.keep(smoke=100, capture=100, stall=20)

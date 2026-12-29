@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from bench.boards import ADAPTERS, DEFAULT_KIND, adapter
+from bench.confirm import not_confirmed
 from bench.groups import EVERYTHING, GROUPS
 
 ALL = 'all'  # the target that names every connected main
@@ -16,7 +17,6 @@ OTA_CASES = 'test_ota.py::'  # the OTA campaign, which installs a second image
 WIRED = 'fixture'  # the equipment tag of the cases that drive or reset a board through its harness
 ATTENDED_REASON = 'needs a person: pass --attended at a terminal'
 FULL_ONLY_REASON = f'only in {EVERYTHING}'
-WIRED_REASON = 'wired: verify the wiring, then pass --confirm-pins'
 
 
 def target_kind(target):
@@ -113,8 +113,9 @@ def read_ids(path, kinds, cases):
     return {kind: frozenset(ids) for kind, ids in found.items()}
 
 
-def not_run_reasons(case, image, inventory, ports, *, confirm_pins=False, attended=False, full=True):
-    """Why this bench doesn't run a selected case now: an empty list when it does. `full` as in `Selection`."""
+def not_run_reasons(case, image, inventory, ports, *, confirmed=False, attended=False, full=True):
+    """Why this bench doesn't run a selected case now: an empty list when it does. `confirmed`: whether the wiring of the
+    harness that holds the board is. `full` as in `Selection`."""
     board = adapter(inventory.main.kind)
     needs, drives, pool = case['needs'], case['drives'], case['pool']
     reasons = []
@@ -127,12 +128,12 @@ def not_run_reasons(case, image, inventory, ports, *, confirm_pins=False, attend
         reasons.append('missing equipment: ' + ', '.join(missing))
     if not ports['main']:
         reasons.append('main protocol port unavailable')
-    if is_wired(case) and not confirm_pins:
-        reasons.append(WIRED_REASON)
+    if is_wired(case) and WIRED not in missing and not confirmed:
+        reasons.append(not_confirmed(inventory.harness.name))
     if case['attended'] and not attended:
         reasons.append(ATTENDED_REASON)
     if drives or pool:
         reasons.extend(inventory.unattended_pin_reasons(drives))
-    if pool and len(inventory.pool_pins(board.pools[pool[1]])) < pool[0]:
-        reasons.append(f'needs {pool[0]} eligible unconnected GPIOs for pool check')
+    if pool:
+        reasons.extend(inventory.pool_reasons(board.pools[pool[1]], pool[0]))
     return reasons

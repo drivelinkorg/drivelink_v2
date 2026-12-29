@@ -17,12 +17,12 @@ TEST_CASE("fixture firmware pin safety policy classification")
     for (uint8_t pin : std::initializer_list<uint8_t>{18U, 19U, 20U, 21U, 22U}) {
         CHECK(pinPolicy(pin) == PinPolicy::ResetOnly);
     }
-    // Quadrature outputs (S3 GP9/10, H723 GP14/15), self-qual TX (GP0/1), and spare GP28 are ReadWrite.
-    for (uint8_t pin : std::initializer_list<uint8_t>{0U, 1U, 9U, 10U, 14U, 15U, 28U}) {
+    // Quadrature outputs (S3 GP9/10, H723 GP14/15) and self-qual TX (GP0/1) are ReadWrite.
+    for (uint8_t pin : std::initializer_list<uint8_t>{0U, 1U, 9U, 10U, 14U, 15U}) {
         CHECK(pinPolicy(pin) == PinPolicy::ReadWrite);
     }
-    // D2/D3 bus pins, onboard LED GP25, and nonexistent/invalid pins are Reserved.
-    for (uint8_t pin : std::initializer_list<uint8_t>{12U, 13U, 16U, 17U, 23U, 24U, 25U, 29U, 40U}) {
+    // D2/D3 bus pins, onboard LED GP25, GP28 for the F411 NRST, and nonexistent/invalid pins are Reserved.
+    for (uint8_t pin : std::initializer_list<uint8_t>{12U, 13U, 16U, 17U, 23U, 24U, 25U, 28U, 29U, 40U}) {
         CHECK(pinPolicy(pin) == PinPolicy::Reserved);
     }
 }
@@ -41,6 +41,13 @@ TEST_CASE("fixture PinGuard enforces ReadOnly, ResetOnly, and busy ownership")
     CHECK(guard.checkGpioWrite(6) == Status::ErrBadArg);
     CHECK(guard.checkGpioWrite(18) == Status::ErrBadArg);
     CHECK(guard.checkGpioWrite(25) == Status::ErrBadArg);
+    // The line to the F411 NRST (GP28) takes no command at all, in any mode.
+    for (uint8_t mode = 0; mode <= static_cast<uint8_t>(GpioMode::Output); ++mode) {
+        CHECK(guard.checkGpioConfig(28, static_cast<GpioMode>(mode)) == Status::ErrBadArg);
+    }
+    CHECK(guard.checkGpioReadMask(1U << 28U) == Status::ErrBadArg);
+    CHECK(guard.checkGpioReadMask((1U << 28U) | (1U << 9U)) == Status::ErrBadArg);
+    CHECK(guard.checkGpioWrite(28) == Status::ErrBadArg);
     // The H723 NRST (GP22) is never a GPIO; the H723 LED sense (GP26) is read-only.
     CHECK(guard.checkGpioConfig(22, GpioMode::InputHiZ) == Status::ErrBadArg);
     CHECK(guard.checkGpioReadMask(1U << 22U) == Status::ErrBadArg);

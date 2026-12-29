@@ -14,9 +14,9 @@ import subprocess
 import sys
 from threading import Event
 import time
-import tomllib
 
-from aux_bus_bench import I2C, S3_PINS, SPI, assignments, h723_inventory_arg, run as bare_board
+from aux_bus_bench import (I2C, S3_PINS, SPI, assignments, h723_inventory_arg, refuse_wired_pins, run as bare_board,
+                           s3_inventory)
 from aux_smoke import (AUX_PID, BLOCKS_ARM, CYCLIC, ENCODER, LINK, LINK_DOWN, LINK_LOST, MOTOR,
                        PID, SERVO, wiring)
 from aux_update_smoke import (AUX_UPDATE_ACTIVE, AUX_UPDATE_IMAGE, HELD_IN_RESET, cut_update, progress,
@@ -28,6 +28,7 @@ from bench.inventory import F411_I2C_NODES, S3_I2C_NODES, PortUnavailable
 from bench.cli import CdcDevice
 from bench.layout import RECOVERY_SCRIPT, Snapshot, preflight, preserve_layout, recovery_instruction, restore
 from bench.lock import BenchLock, board_lock_path, resource_lock_path
+from bench.wiring import F411_I2C_WIRING, F411_MOTOR_WIRING, F411_WIRING, H723_MOTOR_WIRING, H723_WIRING
 
 
 TRANSPORTS = {
@@ -48,21 +49,9 @@ H723_CASES = frozenset({'bare', 'steady', 'hello', 'reset', 'reject', 'link-loss
 # The F411's bootloader (aux_controller 10a): the handoff on its app's boot line, and the hold link.aux reports;
 # (10b1) its updates from the host; (11) its recovery through the ROM bootloader.
 F411_CASES = frozenset({'boot', 'hold', 'update', 'recover'})
-# The aux's motor PWM and DIR and its encoder A/B (aux_controller/D-10, Phase 9b), wired to H723 pins declared in
-# `[boards.aux.motor_roles]`; the H723 never drives them. closed-loop and motor are refused until declared.
-H723_MOTOR_WIRING = (('motor_pwm', 'GPIO1 PWM'), ('motor_dir', 'GPIO2 DIR'),
-                     ('encoder_a', 'GPIO6 encoder A'), ('encoder_b', 'GPIO7 encoder B'))
-H723_MOTOR_CASES = frozenset({'closed-loop', 'motor'})
-H723_WIRING = (('aux_cs0', 'GPIO10 CS'), ('aux_mosi', 'GPIO11 MOSI'), ('aux_sclk', 'GPIO12 SCLK'),
-               ('aux_miso', 'GPIO13 MISO'), ('aux_sda', 'GPIO4 SDA'), ('aux_scl', 'GPIO5 SCL'), ('aux_nrst', 'EN'))
-# The F411 aux (aux_controller 9c, aux_controller/D-12): the H723's SPI2 harness and PD10 moved from the S3 to these pins, and the
-# motor roles to PA6 (TIM3 CH1), PA5, PB6/PB7 (TIM4 CH1/CH2). On I2C (9d) the H723's I2C1 lines also reach its
-# I2C2, beside the S3 aux.
-F411_WIRING = (('aux_cs0', 'PB12 NSS'), ('aux_sclk', 'PB13 SCK'), ('aux_miso', 'PB14 MISO'),
-               ('aux_mosi', 'PB15 MOSI'), ('aux_nrst', 'NRST'))
-F411_I2C_WIRING = (('aux_scl', 'PB10 SCL'), ('aux_sda', 'PB3 SDA'), ('aux_nrst', 'NRST'))
-F411_MOTOR_WIRING = (('motor_pwm', 'PA6 PWM'), ('motor_dir', 'PA5 DIR'),
-                     ('encoder_a', 'PB6 encoder A'), ('encoder_b', 'PB7 encoder B'))
+# The bare case runs before the harness is wired, on the pins it will take (multi_controller/D-166).
+H723_BARE_PINS = {role: h723_pins.code(pin) for role, pin in h723_pins.AUX_HARNESS.items()}
+H723_MOTOR_CASES = frozenset({'closed-loop', 'motor'})  # refused without the harness's `motor_roles`
 # The aux's own pins and units in CONFIGURE, as its board names them: the S3 devkit's GPIOs with LEDC/PCNT unit 0,
 # or the F411's hwcaps codes with the timer (TIMn) as the unit; its servo is PA8 on TIM1 CH1, its own frequency
 # timer (no LEDC timer), and PB12 (NSS) is its link pin for the reject case.
@@ -171,12 +160,12 @@ def loop_rate(args):
 
 
 def h723_buses(inventory, i2c_hz):
-    """The H723's bus.spi and bus.i2c settings and the aux reset line, from the inventory's aux harness."""
+    """The H723's bus.spi and bus.i2c settings and the aux reset line, from the wired aux harness."""
     try:
         pins = {role: inventory.aux_pin_for(role) for role in h723_pins.AUX_ROLES}
         pins.update((role, pin) for role, pin in inventory.harness.aux_roles.items() if role not in pins)
     except KeyError as error:
-        raise RuntimeError(f'declare the wired aux harness: {error}') from error
+        raise RuntimeError(f'declare the aux harness, with wired = true: {error}') from error
     spi_unit = h723_pins.bus_unit('spi', sclk=pins['aux_sclk'], mosi=pins['aux_mosi'], miso=pins['aux_miso'])
     i2c_unit = h723_pins.bus_unit('i2c', sda=pins['aux_sda'], scl=pins['aux_scl'])
     buses = {
@@ -189,28 +178,11 @@ def h723_buses(inventory, i2c_hz):
 
 
 def h723_motor_pins(inventory):
-    """`[boards.aux.motor_roles]` as `hwcaps` codes: every role, on distinct H723 pins that are not the
-    board's own and not in the harness's other tables."""
-    ctx = 'boards.aux.motor_roles'
-    data = tomllib.loads(Path(inventory.path).read_text(encoding='utf-8'))
-    raw = data.get('boards', {}).get('aux', {}).get('motor_roles')
-    roles = [role for role, _ in H723_MOTOR_WIRING]
-    if not isinstance(raw, dict) or set(raw) != set(roles):
-        raise RuntimeError(f'declare the wired aux motor harness: {ctx} needs {", ".join(roles)}')
-    harness = inventory.harness
-    taken = {*harness.unconnected, *harness.roles.values(), *harness.fixture_roles.values(),
-             *harness.aux_roles.values()}
-    pins = {}
-    for role in roles:
-        pin = raw[role]
-        if not isinstance(pin, str) or not h723_pins.PIN_RE.fullmatch(pin):
-            raise RuntimeError(f'{ctx}.{role}: invalid STM32 pin {pin!r}')
-        if pin in h723_pins.BOARD_PINS:
-            raise RuntimeError(f'{ctx}.{role}: {pin} is wired on the WeAct board')
-        if h723_pins.code(pin) in taken or h723_pins.code(pin) in pins.values():
-            raise RuntimeError(f'{ctx}.{role}: {pin} is already declared in the inventory')
-        pins[role] = h723_pins.code(pin)
-    return pins
+    """The H723 pins on the aux's motor and encoder lines, as `hwcaps` codes, from the wired harness."""
+    if not inventory.harness.motor_roles:
+        raise RuntimeError(f'declare the aux motor lines: the wired harness has no motor_roles '
+                           f'({", ".join(h723_pins.MOTOR_ROLES)})')
+    return dict(inventory.harness.motor_roles)
 
 
 def rom_answered(status):
@@ -1492,14 +1464,9 @@ def run(args, report):
         require(info['device_id'].lower() == args.device_id.lower(), 'wrong main devkit')
         report['firmware'] = info
         report['initial_status'] = cli('status')
-        pins = S3_PINS
-        if h723:
-            # Before the harness is declared, on the pins it will take (multi_controller/D-166).
-            pins = args.inventory.harness.aux_roles or {
-                role: h723_pins.code(pin) for role, pin in h723_pins.AUX_HARNESS.items()}
         if not args.confirm_bare_board:
             if h723:
-                names = ', '.join(h723_pins.name(pin) for pin in pins.values())
+                names = ', '.join(h723_pins.name(pin) for pin in args.bare_pins.values())
                 checkpoint(f'Confirm the H723 pins {names} are disconnected and motor power is off')
             else:
                 checkpoint('Confirm COM3 GPIO4–5 and GPIO10–15 are disconnected and motor power is off')
@@ -1508,7 +1475,7 @@ def run(args, report):
             return link_main_stacks(cli, loops)
 
         bare_board(cli, args.out / 'bare.json', args.recovery_file, observe_stacks=stack_evidence,
-                   board=adapter('h723' if h723 else 'esp32s3'), pins=pins)
+                   board=adapter('h723' if h723 else 'esp32s3'), pins=args.bare_pins)
         report['bare'] = read_json(args.out / 'bare.json')
         report['restored'] = True
         return
@@ -1602,7 +1569,7 @@ def h723_args(parser, args):
     if args.case == 'recover':
         needed = ('aux_boot0', 'aux_peer_nrst') if args.transport == 'i2c' else ('aux_boot0',)
         if missing := [role for role in needed if role not in args.h723_pins]:
-            parser.error(f'recover needs {" and ".join(missing)} in the harness\'s aux_roles')
+            parser.error(f'recover needs {" and ".join(missing)} in the wired harness\'s aux_roles')
     args.aux_kind = inventory.aux.kind if inventory.aux else 'esp32s3'
     if args.case in F411_CASES and args.aux_kind != 'f411':
         parser.error(f'{args.case} runs only with the F411 aux ([boards.aux] board)')
@@ -1628,7 +1595,7 @@ def parse_args(argv=None):
                              'pins from the bench inventory (M11), and the aux: the S3, or the F411 entry that '
                              '[boards.aux] board names (aux_controller 9c, and on I2C 9d)')
     parser.add_argument('--inventory', type=Path,
-                        help='bench inventory for --main h723 (default: the configured one)')
+                        help='bench inventory for --main h723 and the bare case (default: the configured one)')
     parser.add_argument('--board', default='h723', help='the inventory entry of the H723 main')
     parser.add_argument('--i2c-hz', type=int, choices=sorted(H723_I2C_RATES), default=400_000,
                         help='--main h723: the I2C clock, matched by the aux image (400 kHz on the 100 Hz loop, '
@@ -1685,6 +1652,7 @@ def parse_args(argv=None):
         return args
     if not args.case or not args.out:
         parser.error('--case and --out are required')
+    inventory = args.inventory if args.main == 'h723' else s3_inventory(parser, args.inventory)
     if args.stack_bytes is not None and args.case != 'closed-loop':
         parser.error('--stack-bytes applies only to --case closed-loop')
     if args.case == 'closed-loop' and args.stack_bytes is None:
@@ -1692,6 +1660,8 @@ def parse_args(argv=None):
     if args.case == 'bare':
         if args.transport or args.node is not None:
             parser.error('the bare-board case runs both transports')
+        args.bare_pins = H723_BARE_PINS if args.main == 'h723' else S3_PINS
+        refuse_wired_pins(parser, args.bare_pins.values(), inventory)
         return args
     if args.confirm_bare_board:
         parser.error('--confirm-bare-board applies only to --case bare')

@@ -44,6 +44,9 @@ inline constexpr uint8_t kH723PwmBCap = 27;
 inline constexpr uint8_t kH723QuadA = 14;
 inline constexpr uint8_t kH723QuadB = 15;
 
+// The F411 aux's NRST: wired for hw_tests T11, which makes it a reset target. Reserved until then (hw_tests/D-89).
+inline constexpr uint8_t kF411Nrst = 28;
+
 inline constexpr uint8_t kLedPin = 25;
 
 inline constexpr uint32_t kCapabilities =

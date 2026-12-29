@@ -26,6 +26,8 @@ The Python package `bench`, shared by the smoke and bench scripts in
 | `stacks` | `parse` keeps each task's minimum free bytes across all stack marks. `require_free` requires more than 1,024 bytes by default and identifies missing or low tasks. `require_baseline` compares with a stored baseline |
 | `evidence` | `write_json` writes UTF-8 to a temporary file beside the destination and replaces the destination on success. `read_json` reads the complete report |
 | `inventory`, `lock` | Which board and harness a run may use, and exclusive access to it ([Inventory and locks](#inventory-and-locks)) |
+| `confirm` | The stored wiring confirmations: `question` gives what a dialog shows, `confirm` stores the user's yes, `refresh` returns those that hold now and ends the others, `still_confirmed` is the check during a run |
+| `wiring` | The other end of each line of a harness: the fixture's pin or the aux's |
 | `fixture` | Fixture client ([Fixture](#fixture)) |
 | `h723_led` | Pure decoder for an H723 LED trace: heartbeat (120 ms per second), N-blink hold codes, install (400/100 ms), rollback (100/400 ms) and DFU arming (50/50 ms), each with its start on the fixture clock. `decode_groups` reads the self-test's reports of digit groups, `find` returns the first segment of a kind and `summary` prints a trace for evidence |
 | `h723_pins` | WeAct MiniSTM32H723 pin codes and usable timer, encoder and bus lookups (`timer_for`, `pwm_timer`, `encoder_timer`, `bus_unit`), matching `hwcaps` and the vendor pin data |
@@ -134,15 +136,18 @@ Before a run that drives pins, follow the [approvals](../../../docs/bench.md#app
 
 ## Inventory and locks
 
-`load_inventory(path, board)` validates the main-board identity, flash method,
-port, harness (`roles` and optional `fixture_roles`) and equipment. See the
-[template](../../../docs/bench.example.toml). Without a path it reads `inventory_path()`:
+`load_inventory(path, board)` gives the bench as one main has it: its identity, flash method, port, pins and
+equipment. `read_bench(path)` is the whole file with every harness. See the
+[template](../../../docs/bench.example.toml). Without a path they read `inventory_path()`:
 the configured inventory, else `bench.local.toml` at the repository root.
 
-- **Hash.** Its SHA-256 covers only the selected board's effective inventory:
-  the S3 with the shared tables, or the WeAct with `[bench]` and its own entry.
-- **S3** is the default without `board`, including for old `[boards.main]`
-  inventories.
+- **Pins.** `[boards.<main>.harness]` holds the loose pins, `[harness.<name>.<main>]` the lines of one harness.
+  `Inventory.harness` has the loose pins without those of the wired harness, and that harness's lines and name. So
+  `unattended_pin_reasons`, `pool_reasons` and `wired_pin_reasons` refuse a wired pin (hw_tests/D-53, hw_tests/D-87).
+- **Tags** `fixture` and `aux-pair` follow from the wired harness.
+- **Hash.** Its SHA-256 covers `[bench]`, the board's entry, the wired harness that holds the board with the entries of
+  its other boards, and `[fixture]` if that harness uses it. Notes stay out.
+- **S3** is the default without `board`.
 - **WeAct H723** has its own bare equipment flags, and a USB serial matching its
   complete device UID.
 - **`f411`** (the Black Pill aux) is the same as the WeAct, with its own USB ID,
@@ -150,7 +155,12 @@ the configured inventory, else `bench.local.toml` at the repository root.
   it.
 
 `list_boards(path)` returns every board of the inventory, the aux and the fixture
-included, with its kind, port and `note`. Notes stay out of the hash.
+included, with its kind, port and `note`.
+
+**Wiring confirmations** (`confirm`, [rules](../../../docs/bench.md#wiring-confirmation)) are files beside the shared
+`bench.lock`, one for each harness. Their digest covers the harness's lines, the identity, loose pins and equipment of
+its boards and the fixture's identity. `refresh` is the only reader that decides whether one holds, and it ends the
+others for good; `held_by` does that for one main. Every change of the files is under one guard.
 
 `board_lock_path` resolves a board's lock across worktrees, independent of the
 inventory label. It refuses an override that names another board's lock or
@@ -203,8 +213,7 @@ test cleanup. It attempts both outstanding stops and drops DTR on a stop
 failure to invoke the fixture's session teardown.
 
 **Physical resets.** Use `open_fixture_for_reset(inventory, board)` and the
-declared reset target (`main`, `aux`, or `h723` from
-`[boards.<h723>.fixture]`).
+reset target that the wired harness declares (`main`, or `h723`).
 
 - The context holds the target's board lock (`bench.lock`, or `bench-h723.lock`
   for the WeAct) before `fixture.lock` and verifies the Pico identity.

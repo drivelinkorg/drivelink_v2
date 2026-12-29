@@ -36,8 +36,7 @@ what this initiative adds.
   power cut. No verdict from a halted core on watchdog, stall or timing.
 - **Option bytes are never written** (D-13).
 - **Ask before** changing the fixture protocol or a safety rule, and before a wired run
-  without a valid confirmation (D-2, D-11, D-14). Until T9a stores confirmations, ask for each
-  wired run.
+  without a valid confirmation (D-2, D-11, D-14).
 - **A person at the bench** (D-49): an agent never answers an attended or powered question, and
   never starts such a case without the user at the terminal or the panel.
 - **No SWD connection** while a motor or supply is declared, without the user's yes (D-51).
