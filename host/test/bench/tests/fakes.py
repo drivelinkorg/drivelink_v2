@@ -10,7 +10,7 @@ import aux_bus_bench as bench
 from bench import Snapshot, confirm, read_bench
 from bench.cli import CliError
 from bench.layout import SAFE_MODE
-from bench.lock import LOCK_ENV
+from bench.lock import FIXTURE_LOCK_ENV, LOCK_ENV
 
 
 EXAMPLE = Path(__file__).resolve().parents[4] / 'docs' / 'bench.example.toml'
@@ -30,7 +30,7 @@ def bench_text(*wired, text=None):
 def private_locks(directory):
     """The environment that keeps every bench lock in `directory`, whatever the machine config names."""
     root = Path(directory).resolve()
-    return {LOCK_ENV: str(root / 'bench.lock'), **{
+    return {LOCK_ENV: str(root / 'bench.lock'), FIXTURE_LOCK_ENV: str(root / 'fixture.lock'), **{
         f'DRIVELINK_{name}_BENCH_LOCK': str(root / f'bench-{name.lower().replace("_", "-")}.lock')
         for name in ('H723', 'F411', 'AUX_PEER')}}
 

@@ -1,4 +1,5 @@
-// The words and buttons of every dialog that stands before or in a run. Closing one never starts anything.
+// The words and buttons of every dialog that stands before or in a run. Closing one never confirms the wiring and never
+// starts an attended case.
 
 import type { Case, Harness, QuestionEvent } from './contract.ts';
 import { closingChoice } from './run.ts';

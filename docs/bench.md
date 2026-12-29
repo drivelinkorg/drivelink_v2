@@ -369,8 +369,8 @@ turn) and the [groups](../host/test/hil/README.md#groups) of cases to run:
     python tools/hil.py run h723 everything
 
 - **From VS Code:** the user can start, stop and answer the same runs in the
-  [Testing panel](development.md#hardware-tests-in-the-testing-panel). It asks about the wiring itself. An agent uses the
-  commands here.
+  [Testing panel](development.md#hardware-tests-in-the-testing-panel). It shows the runner's question about the wiring.
+  An agent uses the commands here.
 - **Filters** take the place of the groups or narrow them: `--ids FILE`, `--failed`,
   `--changed [BASE]`, and `--only EXPR` with a pytest `-k` expression. `list` takes the same ones.
 - **What doesn't run.** Before it starts, a run says how many cases it leaves out and why. A

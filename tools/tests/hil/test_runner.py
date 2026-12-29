@@ -1254,6 +1254,20 @@ class HilTest(unittest.TestCase):
                 # The writer inside the guard takes a board that is already in ROM DFU only after a change.
                 self.assertIs(writer.allow_existing_dfu, mutated)
 
+    def test_h723_restore_waits_for_usb_before_the_fixture_after_a_cut_off_ota_case(self):
+        """As in a recovery: the loader may still copy an image, and then the port comes back by itself (hw_tests/D-83)."""
+        for pair in ('pair', None):
+            run, report = self.restore_run(mutated=True)
+            run.kind, run.flash, run.fixture_lock = 'h723', Mock(), Mock()
+            report['tests'] = [{'id': RECOVERY_CASE + 'test_h723_fixture_qual', 'verdict': 'pass'}]
+            done = []
+            run.device.connect.side_effect = lambda *, timeout, done=done: done.append(('connect', timeout))
+            with self.subTest(pair=pair), patch.object(hil, 'recorded_pair', return_value=pair), \
+                    patch.object(boards, 'h723_reach_dfu', side_effect=lambda *_, done=done: done.append('fixture')), \
+                    patch.object(hil, 'restore_board', side_effect=lambda *_, pair, done=done, **__: done.append(pair)):
+                run.restore()
+                self.assertEqual(done, [*([('connect', 45)] if pair else []), 'fixture', pair])
+
     def test_h723_recovery_images_are_built_only_for_a_pending_recovery_case(self):
         image = self.run / 'built.bin'
         image.write_bytes(h723_image.description(bytes.fromhex('cd' * 32)) + b'app')
