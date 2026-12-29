@@ -6,7 +6,7 @@ devices use. Runtime settings come from the type YAML; there is no Kconfig.
 | Type | Generated reference | Definition | Registered by |
 |---|---|---|---|
 | `bus.sim` | [bus.sim.md](../../../docs/protocol/types/bus.sim.md) | [YAML](../../../protocol/defs/bus.sim.yaml) | Native tests and vdev |
-| `bus.spi` | [bus.spi.md](../../../docs/protocol/types/bus.spi.md) | [YAML](../../../protocol/defs/bus.spi.yaml) | Both main controllers |
+| `bus.spi` | [bus.spi.md](../../../docs/protocol/types/bus.spi.md) | [YAML](../../../protocol/defs/bus.spi.yaml) | Both main controllers, and vdev over simulated auxes |
 | `bus.i2c` | [bus.i2c.md](../../../docs/protocol/types/bus.i2c.md) | [YAML](../../../protocol/defs/bus.i2c.yaml) | Both main controllers, and vdev over simulated sensors |
 
 Diagnostic codes are in [diag codes](../../../docs/protocol/diag-codes.md).

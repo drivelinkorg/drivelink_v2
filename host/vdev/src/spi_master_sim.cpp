@@ -90,9 +90,11 @@ bool validPins(uint8_t unit, uint8_t sclk, uint8_t mosi, uint8_t miso)
     return stm32_module_adapters::findAltFunctions(hw::PeripheralKind::Spi, unit, pins);
 }
 
-/// How many chip selects the S3's unit has.
+/// How many chip selects a unit has for bus.spi, 0 for a unit that the board doesn't have.
 size_t chipSelects(uint8_t unit)
 {
+    if (!existingUnit(unit)) { return 0U; }
+    if (family() == Family::Stm32h723) { return kSlots; }
     const hw::PeripheralPool *pool = hw::findPool(*vdev::models::board().mcu, hw::PeripheralKind::Spi);
     const size_t i = pool != nullptr ? size_t{unit} - pool->first_unit : 0U;
     return pool != nullptr && i < pool->unit_cs_limits.size() ? pool->unit_cs_limits[i] : 0U;
@@ -120,7 +122,7 @@ namespace vdev::spi {
 
 bool plugAux(unsigned unit, unsigned slot, bool plugged)
 {
-    if (unit >= kMaxUnits || !existingUnit(static_cast<uint8_t>(unit)) || slot >= kSlots) { return false; }
+    if (unit >= kMaxUnits || slot >= std::min<size_t>(kSlots, chipSelects(static_cast<uint8_t>(unit)))) { return false; }
     g_unplugged[unit][slot].store(!plugged);
     return true;
 }
@@ -200,7 +202,7 @@ core_os::Err SpiMaster::open(uint8_t unit, uint8_t sclk, uint8_t mosi, uint8_t m
 {
     const bool stm32 = family() == Family::Stm32h723;
     if (stm32 && m_host >= 0) { return errors().taken; }
-    if (!existingUnit(unit) || slots > (stm32 ? kSlots : chipSelects(unit)) || !validPins(unit, sclk, mosi, miso)) {
+    if (!existingUnit(unit) || slots > chipSelects(unit) || !validPins(unit, sclk, mosi, miso)) {
         return errors().invalid_arg;
     }
     const std::lock_guard lock(g_mutex);

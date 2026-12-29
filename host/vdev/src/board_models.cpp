@@ -34,7 +34,7 @@ constexpr DriverErrors kStm32h723{
     .port_unavailable = -16, // stm32/bus_master/src/gpio.cpp
     .i2c_nack = -5,
     .i2c_timeout = -110,
-    .i2c_held = -110,
+    .i2c_held = -110, // assumed: H723-I2C-FAIL in model_rules.hpp
 };
 
 } // namespace

@@ -46,7 +46,7 @@ All types of the [platform reference](../../docs/platforms.md).
 | `actuator.aux_pwm_dir` | P | P | The aux's timer and pins | `test_aux_types_module`, `aux_smoke.py` |
 | `feedback.aux_quadrature` | P | P | The aux's counter | as above |
 | `actuator.aux_servo_pwm` | P | P | The aux's servo timer | as above |
-| `controller.aux_cascade_pid` | P | P | Control timer jitter on the aux; the plant is a first-order model | as above, [aux_plant.cpp](../../host/vdev/src/motor_plant.cpp) |
+| `controller.aux_cascade_pid` | P | P | Control timer jitter on the aux; the plant is a first-order model | as above, [motor_plant.cpp](../../host/vdev/src/motor_plant.cpp) (then `aux_plant.cpp`) |
 
 ## Core services
 

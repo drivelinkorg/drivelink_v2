@@ -222,7 +222,8 @@ with its own registers (imu_i2c/D-40):
 - Units, pins and error codes are those of vdev's board (`--board`): on the H723 a pin must have the
   function on the unit.
 - A NACK reaches `bus.i2c` as a transfer abort and a timeout as a timeout. Lines held low end a
-  transfer with an abort on the S3 and with a timeout and a unit reset on the H723. A simulated
+  transfer with an abort on the S3 and with a timeout and a unit reset on the H723. The latter is an
+  assumption: the driver reports an abort if the unit sees a lost arbitration instead. A simulated
   timeout returns at once.
 - `bus_master::sleepMs` sleeps for real, and the sensors run on a monotonic
   process clock (the core's boot clock restarts at REBOOT). The BNO055 driver's
@@ -398,6 +399,7 @@ vdev cannot:
 
 - make a UART fail to open on a link;
 - recover or update an aux on `bus.spi` (`bus.sim` does both), or host an aux on `bus.i2c`;
+- free a held I2C line by itself, as ESP-IDF may on the S3 when it finds the bus busy; only `bus.i2c`'s line clearing does;
 - follow the H723's shorter time from an I2C call to the START: `kI2cCallToRequestUs` is one constant, the S3's;
 - establish ESP image execution, eFuse compatibility, flash timing or power-loss
   behavior;

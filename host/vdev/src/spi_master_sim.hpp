@@ -10,7 +10,7 @@
 
 namespace vdev::spi {
 
-inline constexpr uint8_t kMaxUnits = 6; ///< by number: the S3's 2 and 3, the H723's 1 to 5
+inline constexpr uint8_t kMaxUnits = 6; ///< by number: the S3's 2 and 3, the H723's 1 to 4 (5 has no pins there)
 inline constexpr uint8_t kSlots = 4;
 
 /// `spi-unplug UNIT SLOT`, `spi-replug UNIT SLOT`: without an aux the bus reads zeros; a replugged one starts

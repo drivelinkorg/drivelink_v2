@@ -33,7 +33,7 @@ Labels: **verified** (read in the code or measured here), **inferred** (follows 
 | [i2c_sim](../../firmware/components/i2c_sim/README.md) | 906 | Register models of the BNO055 and MPU6050, with motion, reset times and faults | vdev and the native tests |
 | `bus.sim` (`mod_bus/src/sim`) | 1,415 | A bus with simulated auxes: the production `LinkSlave`, the F411 update engine over a RAM flash, a model of the STM32 ROM bootloader | vdev and the native tests |
 | [mod_mock](../../firmware/components/mod_mock/README.md) | 138 | Actuator, feedback and fusion types; a seeded, tick-based plant | vdev, native tests, and both boards |
-| [aux_plant.cpp](../../host/vdev/src/motor_plant.cpp) | 114 of vdev's | First-order motor for the simulated aux, on a 1 kHz PC thread | vdev |
+| [motor_plant.cpp](../../host/vdev/src/motor_plant.cpp) (then `aux_plant.cpp`) | 114 of vdev's | First-order motor for the simulated aux, on a 1 kHz PC thread | vdev |
 | Native fakes (`firmware/test/native/tests/fake_*`) | 921 | Bus master, motor, servo, pin drive, IMU buses | Native tests |
 | Aux test support (`aux_controller/test/support`) | 1,126 | Test master, bus, HAL and a second set of motor and servo fakes | Aux and firmware native tests |
 | STM32 register shims (`stm32_*shim*`) | 489 | Seven register layouts with hooks; the behavior is in each driver's test | Nine small test programs |

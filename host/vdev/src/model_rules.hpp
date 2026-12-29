@@ -56,7 +56,7 @@ inline constexpr std::array kModelRules{
               "ticks of 80 MHz",
               "rotary_encoder_hal/src/encoder.cpp, pcnt_pool.cpp; pulse_cnt.c"},
     ModelRule{"S3-ENCODER-COUNT", "Counts in 32 bits, from 0 at the open", "rotary_encoder_hal/src/pcnt_pool.cpp"},
-    ModelRule{"S3-ENCODER-FILTER", "Takes every filter length up to 10 us as asked",
+    ModelRule{"S3-ENCODER-FILTER", "Takes every filter length up to 10 us without a cut, at least 13 ns, in ticks of 12.5 ns",
               "rotary_encoder_hal/src/pcnt_pool.cpp; pulse_cnt.c"},
     ModelRule{"H723-ENCODER-UNIT", "The encoder has its timer to itself: -16 when anything else is on it",
               "stm32/tim/src/timer.cpp"},
@@ -106,8 +106,9 @@ inline constexpr std::array kModelRules{
               "driver has no timing for, or a device added twice or not at all",
               "stm32/bus_master/src/i2c.cpp; stm32/i2c_v2/src/timing.cpp"},
     ModelRule{"H723-I2C-FAIL",
-              "A NACK is -5, an abort for bus.i2c; held lines and a timeout are -110 and reset the unit, which the "
-              "transfer counts",
+              "A NACK is -5, an abort for bus.i2c; a timeout is -110 and resets the unit, which the transfer counts. "
+              "Assumed: held lines are a timeout too. The driver would make -5 of them if the unit reports a lost "
+              "arbitration, and no board has shown which it is",
               "stm32/bus_master/src/i2c.cpp; stm32/i2c_v2/src/master.cpp"},
     ModelRule{"H723-I2C-CLEAR", "The lines can only be cleared with the controller closed: -16",
               "stm32/bus_master/src/i2c.cpp"},
@@ -125,12 +126,13 @@ inline constexpr std::array kModelRules{
               "chip select on",
               "bus_master_idf/src/spi.cpp; spi_master.c, spi_ll.h (spi_ll_master_cal_clock)"},
     ModelRule{"S3-SPI-TRANSFER",
-              "Pending until its bytes have gone at the real clock. One for each chip select: another is refused "
-              "without an error until the result is read. One at a time on the unit",
-              "bus_master_idf/src/spi.cpp; spi_master.c"},
+              "Pending until its bytes have gone at the real clock, one at a time on the unit. One for each chip select: "
+              "another is refused without an error until the result is read, as queue()'s contract says. ESP-IDF's own "
+              "queue could take one sooner",
+              "bus_master/include/bus_master/spi.hpp (queue()); bus_master_idf/src/spi.cpp; spi_master.c"},
     ModelRule{"H723-SPI-UNIT",
-              "Units 1 to 5, each with one owner: -16 for a taken one, or for a master already open; two open at once, "
-              "a third is -12",
+              "The units with pins, 1 to 4 on this board, each with one owner: -16 for a taken one, or for a master "
+              "already open; two open at once, a third is -12",
               "stm32/bus_master/src/spi.cpp; stm32/spi_h7/src/master.cpp"},
     ModelRule{"H723-SPI-REFUSE",
               "-22 for another unit, more than four chip selects, a pin without the function on the unit, a clock "

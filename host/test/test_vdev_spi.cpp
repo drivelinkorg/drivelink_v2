@@ -122,9 +122,11 @@ RULE_CASE("S3-SPI-REFUSE")
     CHECK(openS3(spi, 1) == kEspInvalidArg);
     CHECK(openS3(spi, 4) == kEspInvalidArg);
     CHECK(spi.open(2, 22, 11, 13, 1, 10'000'000) == kEspInvalidArg); // the S3 has no GPIO 22
-    CHECK(openS3(spi, 2, 1, 80'000'001) == core_os::kOk);
-    CHECK(spi.add(0, 10, 0) == kEspInvalidArg);
-    CHECK(spi.close() == 0);
+    for (const uint32_t hz : {0U, 80'000'001U}) {
+        CHECK(openS3(spi, 2, 1, hz) == core_os::kOk);
+        CHECK(spi.add(0, 10, 0) == kEspInvalidArg);
+        CHECK(spi.close() == 0);
+    }
     CHECK(openS3(spi) == core_os::kOk);
     CHECK(spi.add(0, 22, 0) == kEspInvalidArg);
     CHECK(spi.add(0, 10, 0) == core_os::kOk);
@@ -330,6 +332,8 @@ TEST_CASE("an unplugged SPI aux is a lost link, and a replugged one starts afres
     for (const hw::Board *board : {&kS3, &kH723}) {
         start(*board);
         CHECK_FALSE(vdev::spi::plugAux(2, 4, false));
+        CHECK(vdev::spi::plugAux(3, 3, false) == (board == &kH723)); // the S3's unit 3 has three chip selects
+        (void)vdev::spi::plugAux(3, 3, true);
         CHECK_FALSE(vdev::spi::plugAux(board == &kS3 ? 1 : 6, 0, false));
         REQUIRE(vdev::spi::plugAux(2, 0, false)); // before the layout has the bus
         Rig rig(*board);
