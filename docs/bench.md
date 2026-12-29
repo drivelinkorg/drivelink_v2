@@ -271,8 +271,7 @@ qualification first.
 **Pins on a wired Harness v1 bench:**
 
 - Keep the bare motor and servo roles in `harness.roles` on separately
-  verified unconnected pins (for example `pwm = 6`, `dir = 7`, `imu_sda = 8`,
-  `imu_scl = 9`).
+  verified unconnected pins (for example `pwm = 6`, `dir = 7`).
 - Keep 14 eligible pins in the bare motor pool.
 - Record the fixture signal mapping in `harness.fixture_roles` (`pwm = 39`,
   `dir = 40`, `servo = 16`, `enc_a = 17`, `enc_b = 18`). The inventory rejects
@@ -357,12 +356,12 @@ turn) and the [groups](../host/test/hil/README.md#groups) of cases to run:
 - `normal` and `bench` are built on r8-xip, the image the bench board runs.
   `generic` is the normal firmware on the generic S3 image. Every run restores
   the r8-xip normal image.
-- **`everything`** runs each case on its own image, then every normal-image case again
-  on generic. `bench` and `hil-app` are not rebuilt on generic, and the OTA
-  case runs only on r8-xip.
+- **`everything`** runs each case on its own image, then the cases marked `generic` again
+  on generic: hardware smoke, core layout, identity, stacks, clock, OTA and capture
+  (hw_tests/D-82). `bench` and `hil-app` are not rebuilt on generic.
 - **`--changed`** stays on r8-xip unless a change touches what differs between the
-  images (`generic` in [areas.toml](../tools/hilrun/README.md#code-areas)). Then the unwired
-  normal-image cases it selected also run on generic, and `list --changed` shows them.
+  images (`generic` in [areas.toml](../tools/hilrun/README.md#code-areas)). Then the selected
+  cases marked `generic` also run on that image, and `list --changed` shows them.
   `--generic` asks for the same in a run of groups.
 - **The wired cases** (`measured`, with `bench-stall` `EN` recovery on `normal` and
   `bench`) need the tag `fixture`. With it, missing fixture ports, identity mismatches, missing
@@ -371,11 +370,12 @@ turn) and the [groups](../host/test/hil/README.md#groups) of cases to run:
   holds `bench.lock` before `fixture.lock` and records both board identities
   in `report.json`.
 - r2-xip stays untested on hardware until an R2 board joins the bench.
-- **The OTA case** (`test_ota.py`) is the S3's group `update`
-  (hw_tests/D-67). The runner builds its second image, `ota-image` on r8-xip, only
-  when the case is due. The campaign ends on the normal image in the slot where it
-  started, also after a failure. [Recovery](#recovery-record) does the same after
-  a run that was cut off.
+- **The OTA case** (`test_ota.py`) is the group `update` of both mains
+  (hw_tests/D-67, hw_tests/D-83). It installs a second image beside the one that runs:
+  `ota-image` on r8-xip or on generic (hw_tests/D-82), and image B (`variant`) on the H723. The
+  runner builds it only when the case is due. The campaign ends on the image and in the slot where
+  it started, also after a failure. [Recovery](#recovery-record) does the same after a run that
+  was cut off.
 
 **Before a `v*` tag,** run `python tools/hil.py run all everything --confirm-pins` from a
 clean checkout of that commit on the bench PC, a manual step that no workflow runs.
@@ -411,8 +411,10 @@ Select the WeAct with the target `h723`.
 
 | Group | Cases and needs |
 |---|---|
-| `core`, `clock`, `outputs` | Pinless cases, with a three-minute clock check at idle and another under traffic. `test_h723_pins.py` drives the roles in `[boards.h723.harness.roles]`: STM32 pin names that must also be in `unconnected` ([example](bench.example.toml)). The inventory refuses the WeAct's own pins (`bench.h723_pins.BOARD_PINS`). A case with missing roles is deferred |
-| `safety` | The safety smoke on the normal image. On the `bench` image (`--startup-test crash`): safe mode, BenchCrash, BenchStall, the watchdog and the loop attribution |
+| `core`, `clock` | Pinless cases, and the GPIO conformance on the pins in `unconnected`. It finds pins and units for each module type itself. A clock case watches the clock for 75 s, at idle and again under traffic |
+| `outputs`, `buses` | Bare cases on the roles in `[boards.h723.harness.roles]`: STM32 pin names that must also be in `unconnected` ([example](bench.example.toml)). The inventory refuses the WeAct's own pins (`bench.h723_pins.BOARD_PINS`), but for `PE12` to `PE14` on the TFT header. Declare those only with nothing plugged into it (hw_tests/D-80). A case with missing roles is deferred |
+| `safety` | The safety smoke on the normal image. On the `bench` image (`--startup-test crash`): safe mode, BenchCrash, BenchStall, the watchdog, the motor and stall case, and the loop attribution |
+| `update` | The [OTA case](#s3-images). It installs an update and rolls it back over USB alone |
 | `measured` | `test_h723_fixture.py` measures `[boards.h723.harness.fixture_roles]` on Fixture Protocol v4. Those six pins stay separate from `roles` and `unconnected`. The shared-timer case also needs bare `dir_b` declared unconnected. For each approved run pass `--confirm-pins` to `tools/hil.py run` or direct pytest; without it they don't run |
 | `recovery` | [Recovery through the fixture](#h723-recovery-through-the-fixture). Needs only `[boards.h723.fixture]`, and `--confirm-pins`. These cases install updates, so they run after all others, in a pytest session of their own |
 
@@ -448,8 +450,8 @@ additionally allows a decrease of up to 256 bytes. On the H723, the boot that
 confirms an OTA update leaves `core_cfg` at about 4,040 bytes free, below that
 allowance. The runner therefore reboots the H723 after its OTA install, before it
 tests a board that already runs the image, and before it reruns another case after
-the recovery cases (hw_tests/D-60). After an install of your own, reboot before
-reading the marks.
+the recovery cases (hw_tests/D-60). The OTA case ends with a reboot for the same reason. After an
+install of your own, reboot before reading the marks.
 
 ### Recovery record
 
@@ -472,10 +474,12 @@ also names the lock, for a run with an override. It:
 - uses the layout recovery record one test left, if any, to remove only that
   test's known temporary instances and restore its settings. Reconcile any
   remaining edits using the printed test recovery instructions before retrying;
-- brings an S3 back that the run left in its OTA case: it aborts an open upload,
-  rolls the second image back or installs the normal one over it, and confirms a
-  pending normal image. The record names the second image. Any other image or slot
-  is refused;
+- brings a board back that the run left in its OTA case: it aborts an open upload, rolls the
+  second image back or installs the case's own image over it, and confirms a pending one of
+  its own. Then it writes the normal image, if the case ran on generic. The record names both
+  images and their digests while the session with the case runs. Any other image is refused, and on
+  the S3 any other slot. The H723's slot is only a bit that each install flips
+  (multi_controller/D-140);
 - clears the record without flashing when no write or test began and the board
   still runs its preflight app, slot and saved layout, and reports that normal
   firmware was not restored (the runner does the same).
@@ -874,7 +878,7 @@ Use pinless types only (the mocks and `controller.cascade_pid`).
   `heap-stats` (free, minimum, largest block) and check it again after a USB
   restart and after SAVE and REVERT.
 - **Pinless conformance:**
-  `python host/test/hil/h723_conformance.py --port COMn --out <file>`. Mock
+  `python tools/hil.py run h723 core --only test_conformance_pinless`. Mock
   layouts must survive SAVE, reboot, REVERT and FACTORY_RESET as documented.
 - **USB-loss DISARM (multi_controller/D-114):**
   1. Stage a mock actuator with `watchdog_ms` 1000 and a command group. Close
@@ -888,7 +892,7 @@ Use pinless types only (the mocks and `controller.cascade_pid`).
      `WatchdogTimeout` (code 261), with no reset. A watchdog expiry would show
      `WatchdogTimeout` or a reset instead.
   4. If Windows sends neither a suspend nor a bus reset, stop and ask.
-- **Time:** run `host/test/time_smoke.py` idle and under traffic and keep the
+- **Time:** run `python tools/hil.py run h723 clock --long` and keep the
   raw reports. If it misses its criteria, stop and ask (multi_controller/D-77).
 - **By the runner:** `run h723 safety` covers the next two checks
   (`test_core.py::test_smoke_safety_bench` and `test_loop_attribution`).
@@ -1155,7 +1159,7 @@ python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport <spi|i2c> 
 
 | Case | Bus | Extra options and needs |
 |---|---|---|
-| `bare` | both, no `--transport` | Run before wiring, with PB8, PB9, PB12–PB15 and PD10 checked unconnected. Checks both bus layouts, then adds `imu.i2c` (model `bno055`) on I2C1 (PB9 SDA, PB8 SCL): the bus starts, the IMU reports `InitFailed` with no sensor fitted, ARM is refused |
+| `bare` | both, no `--transport` | Run before wiring, with PB8, PB9, PB12–PB15 and PD10 checked unconnected. Checks both bus layouts |
 | `steady`, `hello`, `link-loss`, `request-cut`, `watchdog` | both | |
 | `reset`, `reject` | both | `--baseline <hello run>` |
 | `sda-held`, `sda-release`, `scl-held`, `i2c-abort` | I2C | |

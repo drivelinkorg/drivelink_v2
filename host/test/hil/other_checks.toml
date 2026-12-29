@@ -10,13 +10,6 @@ needs = "A main wired to an S3 or F411 aux, a person for most cases"
 moves = "T9b, T11, T12"
 
 [[check]]
-name = "Aux bus paths without a peer, on the H723"
-path = "host/test/aux_bus_bench.py"
-command = "python host/test/aux_bus_bench.py --main h723"
-needs = "Bare H723"
-moves = "T8"
-
-[[check]]
 name = "Pin drive registers, live and after a reboot"
 path = "host/test/pin_drive_bench.py"
 command = "python host/test/pin_drive_bench.py main-bare|aux-drive|f411-boot"

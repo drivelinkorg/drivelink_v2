@@ -30,12 +30,14 @@ protocol = { usb_serial = "0123456789ABCDEF01234567" }
 # Use STM32 pin names such as "PA0".
 unconnected = []
 
-# The bare pin cases (test_h723_pins.py, M10a) drive these roles; each pin must
-# be in unconnected. pwm and pwm_b share a timer, servo is on an advanced timer,
-# enc_a/enc_b are CH1/CH2 of an encoder timer, and the pwm_* probes are refused
-# at SET (another frequency on the shared timer, the encoder's timer, TIM5), so
-# they are never driven. When wiring the M10b fixture harness, move bare `servo`
-# from PE9 to PA10 (TIM1 CH3) so PE9/PA9 remain free for 16-bit encoder capture.
+# The bare cases drive these roles; each pin must be in unconnected. pwm and
+# pwm_b share a timer, servo is on an advanced timer, enc_a/enc_b are CH1/CH2 of
+# an encoder timer, and the pwm_* probes are refused at SET (another frequency on
+# the shared timer, the encoder's timer, TIM5), so they are never driven. When
+# wiring the M10b fixture harness, move bare `servo` from PE9 to PA10 (TIM1 CH3)
+# so PE9/PA9 remain free for 16-bit encoder capture. The aux_* roles are the bus
+# cases without an aux or a sensor, clear of the aux harness below: SPI4 on the
+# TFT header, which must be empty, and I2C2.
 # [boards.h723.harness.roles]
 # pwm = "PB0"           # TIM3 CH3
 # dir = "PC0"
@@ -45,8 +47,16 @@ unconnected = []
 # enc_a = "PA0"         # TIM2 CH1
 # enc_b = "PA1"         # TIM2 CH2
 # pwm_freq = "PB5"      # TIM3 CH2
-# pwm_busy = "PB10"     # TIM2 CH3
+# pwm_busy = "PA5"      # TIM2 CH1
 # pwm_reserved = "PA2"  # TIM5 CH3 (also TIM2 CH3, TIM15 CH1)
+# aux_sclk = "PE12"     # SPI4 SCK
+# aux_miso = "PE13"     # SPI4 MISO
+# aux_mosi = "PE14"     # SPI4 MOSI
+# aux_cs0 = "PC4"
+# aux_scl = "PB10"      # I2C2 SCL
+# aux_sda = "PB11"      # I2C2 SDA
+# aux_nrst = "PC5"
+# aux_boot0 = "PC3"
 
 # M10b measured fixture harness (Fixture Protocol v4, 330 ohm series resistors):
 # keep these six pins out of unconnected and bare [boards.h723.harness.roles].
@@ -152,6 +162,16 @@ unconnected = [1, 2, 16, 39, 40, 41, 42, 47]
 pwm = 39
 dir = 40
 servo = 16
+# The bus cases without an aux or a sensor, each on a loose pin that is also in
+# unconnected.
+# aux_sclk = 12
+# aux_mosi = 11
+# aux_miso = 13
+# aux_cs0 = 10
+# aux_sda = 4
+# aux_scl = 5
+# aux_boot0 = 14
+# aux_nrst = 15
 
 # Keep bare roles on physically unconnected GPIOs. When Harness v1 is wired and
 # qualified, keep those five pins out of both unconnected and harness.roles,

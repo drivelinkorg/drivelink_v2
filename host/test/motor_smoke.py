@@ -175,7 +175,7 @@ def loop0_overruns(status):
     return next(o['overruns'] for o in status['overruns'] if o['loop_id'] == 0)
 
 
-def stall_check(cli, io, values, stall_ms, loop_rate, real=False, motor=None):
+def stall_check(cli, io, values, stall_ms, loop_rate, real=False, motor=None, status_during_stall=True):
     """Stall control loop 0 while armed and driving `values`.
 
     Samples are (pos, vel, duty, ...); index 5 is the applied duty, and with
@@ -189,10 +189,19 @@ def stall_check(cli, io, values, stall_ms, loop_rate, real=False, motor=None):
     therefore receive a frame sent during the stall, so status is read at the
     link's known rate: finding the rate can take as long as the stall
     (Device.frames).
+
+    On a board with one core the stalled loop blocks the task that sends STATUS
+    (`status_during_stall=False`, hw_tests/D-84). The first Fault frame then comes
+    after the stall, and the check shows less: Fault/LoopStalled, the overruns of
+    the stall, zero duty, and ACK_FAULT with re-ARM.
     """
     # One CLI call between watchdog feeds, as in Stream.drive: on the CH343
     # two calls can outlast the 1 s watchdog.
     io.command(values)
+    before_stall = None
+    if not status_during_stall:
+        before_stall = loop0_overruns(cli('status'))
+        io.command(values)
     baud = cli.link_baud()
     end = time.monotonic() + .3
     while True:
@@ -213,16 +222,18 @@ def stall_check(cli, io, values, stall_ms, loop_rate, real=False, motor=None):
         frames += cli.frames('status', 10, baud=baud)
         if fault is None:
             fault = next((f for f in frames if f['arm_state'] == 2), None)
-        if fault is not None and loop0_overruns(frames[-1]) >= loop0_overruns(fault) + jump:
+        if fault is not None and before_stall is None:
+            before_stall = loop0_overruns(fault)
+        if fault is not None and loop0_overruns(frames[-1]) >= before_stall + jump:
             break
     assert fault is not None, ('no Fault after the stall request',
                                {'count': len(frames), 'last_frames': frames[-3:]})
     assert fault['last_disarm_reason'] == 4, ('Fault, but not LoopStalled',
                                             {'count': len(frames), 'last_frames': frames[-3:]})
-    assert loop0_overruns(frames[-1]) >= loop0_overruns(fault) + jump, (
+    assert loop0_overruns(frames[-1]) >= before_stall + jump, (
         'the stall\'s overruns were already counted when Fault was reported: not provably '
-        'the monitor during the stall', 'fault_overruns', loop0_overruns(fault),
-        {'count': len(frames), 'last_frames': frames[-3:]})
+        'the monitor during the stall' if status_during_stall else 'the stall added no overruns',
+        'overruns before', before_stall, {'count': len(frames), 'last_frames': frames[-3:]})
     after, deadline = None, time.monotonic() + 5
     while time.monotonic() < deadline:  # skip samples queued from before the stall
         after = io.sample()
@@ -245,7 +256,8 @@ def stall_check(cli, io, values, stall_ms, loop_rate, real=False, motor=None):
     if real:
         assert s[6] is False, ('re-arm releases the force', s)
     print(f'PASS loop stall: Fault/LoopStalled sent with loop-0 overruns at {loop0_overruns(fault)}, '
-          f'before the stall added {loop0_overruns(frames[-1]) - loop0_overruns(fault)}; '
+          f'{"before" if status_during_stall else "after"} the stall added '
+          f'{loop0_overruns(frames[-1]) - before_stall}; '
           'zero duty after it, ACK_FAULT and re-arm')
 
 
@@ -309,9 +321,10 @@ def repeat_boots(cli, pid, motor, loop_rate, trace, boots):
     assert not failures, ('boots failed before or while tracking', failures)
 
 
-def run(cli_path, endpoint, loop_rate=None, report=None, stack_wait=0, stall_ms=0, boots=0):
-    """`boots`: only repeat the start and the velocity check, on that many boots."""
-    cli = Device(cli_path, endpoint)
+def run(cli_path, endpoint, loop_rate=None, report=None, stack_wait=0, stall_ms=0, boots=0, cli=None,
+        status_during_stall=True):
+    """`boots`: only repeat the start and the velocity check, on that many boots. `cli` as in `run_real`."""
+    cli = cli or Device(cli_path, endpoint)
     info, snapshot = preflight(cli, stall_ms=stall_ms)
     loop_rate = loop_rate or (VDEV_LOOP_HZ if is_vdev(info) else 50)
     snapshot.temporary = list(MOCK_MOTOR_LAYOUT)
@@ -333,7 +346,7 @@ def run(cli_path, endpoint, loop_rate=None, report=None, stack_wait=0, stall_ms=
             return
         io = start_tracking(cli, pid, motor, loop_rate, trace)
         if stall_ms:
-            stall_check(cli, io, [0, 2, 0], stall_ms, loop_rate)
+            stall_check(cli, io, [0, 2, 0], stall_ms, loop_rate, status_during_stall=status_during_stall)
         io.command()
         cli('set', f'{pid}:16=2')
         io.command(); held = io.sample(); assert held[4] is True
@@ -363,7 +376,7 @@ def run(cli_path, endpoint, loop_rate=None, report=None, stack_wait=0, stall_ms=
             time.sleep(stack_wait)
         print('PASS cascade velocity/position, mode freshness, persistence, watchdog and re-arm')
     if report:
-        Path(report).write_text(json.dumps({'pass': True, 'endpoint': endpoint, 'trace': trace}, indent=2))
+        Path(report).write_text(json.dumps({'pass': True, 'endpoint': cli.endpoint, 'trace': trace}, indent=2))
 
 
 def setup_real(cli, a, created):
@@ -375,10 +388,8 @@ def setup_real(cli, a, created):
     motor, encoder, controller = [i for _, i in created]
     pid = f'{PID}:{controller}'
     flag = lambda value: 'true' if value else 'false'
-    # The S3's MCPWM and PCNT unit 0; on the H723 the timers the pins reach.
-    pwm_unit, quad_unit = getattr(a, 'pwm_unit', 0), getattr(a, 'quad_unit', 0)
     cli('set', f'{PWM_DIR}:{motor}:1={a.pwm_pin}', f'{PWM_DIR}:{motor}:2={a.dir_pin}',
-        f'{PWM_DIR}:{motor}:{PWM_DIR_UNIT}={pwm_unit}', f'{QUAD}:{encoder}:{QUAD_UNIT}={quad_unit}',
+        f'{PWM_DIR}:{motor}:{PWM_DIR_UNIT}={a.pwm_unit}', f'{QUAD}:{encoder}:{QUAD_UNIT}={a.quad_unit}',
         f'{PWM_DIR}:{motor}:3={flag(a.invert_motor)}', f'{PWM_DIR}:{motor}:4={a.duty_cap}',
         f'{QUAD}:{encoder}:1={a.enc_a}', f'{QUAD}:{encoder}:2={a.enc_b}',
         f'{QUAD}:{encoder}:3={flag(not a.no_pullup)}', f'{QUAD}:{encoder}:4={a.cpr}',
@@ -394,7 +405,7 @@ def setup_real(cli, a, created):
 
 
 def run_real(cli_path, endpoint, a, cli=None):
-    """`cli`: a connected device to use instead of one on `endpoint` (the H723's CdcDevice)."""
+    """`cli`: a connected device instead of one on `endpoint`, for a board whose port changes at a reboot."""
     cli = cli or Device(cli_path, endpoint)
     # Read-only, before any change: a vdev (TCP or a serial PTY) has no pins
     # and does not register the hardware types. The type list cannot tell: it
@@ -449,7 +460,7 @@ def run_real(cli_path, endpoint, a, cli=None):
     if a.freq_check:
         freq_check(cli, a, trace)
     if a.report:
-        Path(a.report).write_text(json.dumps({'pass': True, 'endpoint': endpoint, 'trace': trace}, indent=2))
+        Path(a.report).write_text(json.dumps({'pass': True, 'endpoint': cli.endpoint, 'trace': trace}, indent=2))
 
 
 def run_no_motor(cli, io, a, bounded):
@@ -622,6 +633,8 @@ def main():
     real.add_argument('--dir-pin', type=int)
     real.add_argument('--enc-a', type=int)
     real.add_argument('--enc-b', type=int)
+    real.add_argument('--pwm-unit', type=int, default=0, help='MCPWM unit, or the timer of the PWM pin on an STM32')
+    real.add_argument('--quad-unit', type=int, default=0, help='PCNT unit, or the timer of the encoder pins on an STM32')
     real.add_argument('--cpr', type=float, default=1440, help='counts per motor revolution (4x decoded)')
     real.add_argument('--gear', type=float, default=1)
     real.add_argument('--invert-motor', action='store_true')

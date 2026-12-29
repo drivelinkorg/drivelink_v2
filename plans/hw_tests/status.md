@@ -22,7 +22,7 @@ and importance ratings (1–10) of the agent workflow.
 | T5 | Safety cases on the H723, OTA on the S3 | T4 | 6 | 10 | merged | [#535](https://github.com/drivelinkorg/drivelink_v2/pull/535) |
 | T6 | Names, list, events; the scheduled bench removed | T4, T5 | 6 | 8 | merged | [#536](https://github.com/drivelinkorg/drivelink_v2/pull/536) |
 | T7 | VS Code extension | T6 | 6 | 7 | merged | [#557](https://github.com/drivelinkorg/drivelink_v2/pull/557) |
-| T8 | Shared cases on both mains, test depth | T5, T6 | 5 | 7 | planned | |
+| T8 | Shared cases on both mains, test depth | T5, T6 | 6 | 7 | in progress | |
 | T9a | Harness entries, wiring confirmation, fixture pin plan | T6 | 5 | 9 | planned | |
 | T9b | Pairs in the runner, traffic cases | T3, T9a | 7 | 9 | planned | |
 | T10a | Selection by case for the unwired cases of both mains | T6 | 6 | 9 | merged | [#555](https://github.com/drivelinkorg/drivelink_v2/pull/555) |

@@ -87,6 +87,12 @@ class H723PinsTest(unittest.TestCase):
         self.assertEqual(set(h723_pins.AUX_HARNESS), set(h723_pins.AUX_ROLES))
         self.assertEqual(harness & h723_pins.BOARD_PINS, h723_pins.CAMERA_I2C_PINS)
         self.assertLessEqual(h723_pins.CAMERA_I2C_PINS, h723_pins.BOARD_PINS)
+        self.assertLessEqual(h723_pins.TFT_SPI_PINS, h723_pins.BOARD_PINS)
+        # hw_tests/D-80: outside the board's pins and the aux harness, only the measured harness's `dir`
+        # reaches an SPI MISO.
+        free = {pin for pin, functions in vendor.items() if any(fn == 'spi_miso' and unit != 6 for _, unit, fn in functions)
+                and re.fullmatch('P[A-E][0-9]+', pin)} - h723_pins.BOARD_PINS - harness
+        self.assertEqual(free, {'PC2'})
 
     def test_bus_units(self):
         pins = h723_pins.AUX_HARNESS
@@ -94,10 +100,33 @@ class H723PinsTest(unittest.TestCase):
                                             miso=pins['aux_miso']), 2)
         # PB8/PB9 reach I2C1 and I2C4: the lowest, I2C1 (multi_controller/D-166).
         self.assertEqual(h723_pins.bus_unit('i2c', sda='PB9', scl=h723_pins.code('PB8')), 1)
+        # The bare bus cases (hw_tests/D-80).
+        self.assertEqual(h723_pins.bus_unit('spi', sclk='PE12', miso='PE13', mosi='PE14'), 4)
+        self.assertEqual(h723_pins.bus_unit('i2c', sda='PB11', scl='PB10'), 2)
         with self.assertRaises(ValueError):
             h723_pins.bus_unit('i2c', sda='PB8', scl='PB9')  # swapped
         with self.assertRaises(ValueError):
             h723_pins.bus_unit('spi', sclk='PA0')  # not a harness bus pin
+
+    def test_module_pins_reach_one_unit_whatever_their_order(self):
+        def named(type_name, params, *free):
+            pins = h723_pins.module_pins(type_name, params, [h723_pins.code(pin) for pin in free])
+            return pins and ({param: h723_pins.name(pin) for param, pin in pins.items()},
+                             h723_pins.module_unit(type_name, pins))
+
+        spi = ('sclk', 'mosi', 'miso', 'cs0', 'cs1')
+        self.assertEqual(named('bus.spi', spi, 'PC3', 'PE14', 'PE13', 'PE12'),
+                         (dict(sclk='PE12', mosi='PE14', miso='PE13', cs0='PC3'), 4))
+        self.assertIsNone(named('bus.spi', spi, 'PC3', 'PE14', 'PE13', 'PB10'))  # SPI4 without its clock
+        self.assertEqual(named('bus.i2c', ('sda', 'scl', 'boot0'), 'PB10', 'PB11'), (dict(sda='PB11', scl='PB10'), 2))
+        # PA2 reaches two free timers, so its unit would be a guess; PC0 reaches none.
+        self.assertEqual(named('actuator.pwm_dir', ('pwm_pin', 'dir_pin'), 'PC0', 'PA2', 'PB0'),
+                         (dict(pwm_pin='PB0', dir_pin='PC0'), 3))
+        self.assertEqual(named('actuator.servo_pwm', ('pwm_pin',), 'PA10'), (dict(pwm_pin='PA10'), 1))
+        self.assertEqual(named('feedback.quadrature', ('pin_a', 'pin_b'), 'PB0', 'PA0', 'PB1', 'PA1'),
+                         (dict(pin_a='PA0', pin_b='PA1'), 2))
+        self.assertIsNone(named('feedback.quadrature', ('pin_a', 'pin_b'), 'PA0', 'PA5'))  # both are CH1
+        self.assertIsNone(named('actuator.servo_pwm', ('pwm_pin',)))
 
 
 if __name__ == '__main__':

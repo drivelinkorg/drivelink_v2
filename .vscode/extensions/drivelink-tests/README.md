@@ -40,6 +40,7 @@ to configure the build. A missing or broken vdev setup affects only its group.
 | In the panel | Does |
 |---|---|
 | Run on a case, a group or a board | `hil.py run` with the IDs of these cases |
+| Run long profile | Same case selection with `--long`, for 180 s clock cases (hw_tests/D-93) |
 | Run All | All cases of both boards |
 | Run Changed, Run Failed, Run Everything | `run all --changed --worktree`, `run all --failed`, `run all everything` |
 | Stop | Sends the stop. The run stays open until the board is restored |

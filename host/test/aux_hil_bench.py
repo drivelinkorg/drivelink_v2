@@ -16,13 +16,14 @@ from threading import Event
 import time
 import tomllib
 
-from aux_bus_bench import I2C, SPI, assignments, h723_inventory_arg, run as bare_board
+from aux_bus_bench import I2C, S3_PINS, SPI, assignments, h723_inventory_arg, run as bare_board
 from aux_smoke import (AUX_PID, BLOCKS_ARM, CYCLIC, ENCODER, LINK, LINK_DOWN, LINK_LOST, MOTOR,
                        PID, SERVO, wiring)
 from aux_update_smoke import (AUX_UPDATE_ACTIVE, AUX_UPDATE_IMAGE, HELD_IN_RESET, cut_update, progress,
                               resume_update)
 from bench import (Device, capture, h723_pins, is_vdev, main_board_lock, read_json, run_json,
                    stacks, wait_until, write_json)
+from bench.boards import adapter
 from bench.inventory import F411_I2C_NODES, S3_I2C_NODES, PortUnavailable
 from bench.cli import CdcDevice
 from bench.layout import RECOVERY_SCRIPT, Snapshot, preflight, preserve_layout, recovery_instruction, restore
@@ -1491,11 +1492,14 @@ def run(args, report):
         require(info['device_id'].lower() == args.device_id.lower(), 'wrong main devkit')
         report['firmware'] = info
         report['initial_status'] = cli('status')
-        pins = dict(args.inventory.harness.aux_roles) if h723 and args.inventory.harness.aux_roles else None
+        pins = S3_PINS
+        if h723:
+            # Before the harness is declared, on the pins it will take (multi_controller/D-166).
+            pins = args.inventory.harness.aux_roles or {
+                role: h723_pins.code(pin) for role, pin in h723_pins.AUX_HARNESS.items()}
         if not args.confirm_bare_board:
             if h723:
-                names = ', '.join(h723_pins.name(pin) for pin in (pins or {}).values()) or \
-                    ', '.join(h723_pins.AUX_HARNESS.values())
+                names = ', '.join(h723_pins.name(pin) for pin in pins.values())
                 checkpoint(f'Confirm the H723 pins {names} are disconnected and motor power is off')
             else:
                 checkpoint('Confirm COM3 GPIO4–5 and GPIO10–15 are disconnected and motor power is off')
@@ -1504,7 +1508,7 @@ def run(args, report):
             return link_main_stacks(cli, loops)
 
         bare_board(cli, args.out / 'bare.json', args.recovery_file, observe_stacks=stack_evidence,
-                   **(dict(main='h723', pins=pins) if h723 else {}))
+                   board=adapter('h723' if h723 else 'esp32s3'), pins=pins)
         report['bare'] = read_json(args.out / 'bare.json')
         report['restored'] = True
         return

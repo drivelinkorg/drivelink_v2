@@ -156,6 +156,18 @@ class BenchFlowAndSafeguardTest(unittest.TestCase):
             self.assertIn('error', saved)
             self.assertEqual(saved['checks']['drive_not_applied_state'], pdb.DIAG_OCCURRED)
 
+    def test_the_s3_layout_drives_only_unconnected_pins(self):
+        roles = dict(aux_sclk=12, aux_mosi=11, aux_miso=13, aux_cs0=10, aux_sda=4, aux_scl=5, aux_boot0=14, aux_nrst=15,
+                     pwm=39, dir=40, servo=16)
+        for missing in (None, 15, 14, 21):
+            harness = Mock(roles=roles, unconnected=[pin for pin in (*roles.values(), 21) if pin != missing])
+            with self.subTest(missing=missing):
+                if missing is None:
+                    self.assertEqual(pdb.main_bare_layout('s3', Mock(harness=harness))['nrst'], 15)
+                else:
+                    with self.assertRaisesRegex(AssertionError, f'pin {missing} not in unconnected'):
+                        pdb.main_bare_layout('s3', Mock(harness=harness))
+
     def test_the_configured_inventory_is_the_default(self):
         with tempfile.TemporaryDirectory() as tmp:
             path, out = h723_inventory(tmp), str(Path(tmp) / 'out')

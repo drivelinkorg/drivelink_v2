@@ -32,9 +32,9 @@ put a narrow area before the folder around it.
 | `by_hand` | Checks of [other_checks.toml](../../host/test/hil/other_checks.toml) to name in the report, by their `path` |
 | `every_main` | `true` for code that concerns every main, whatever a build reads: the shared harness (hw_tests/D-78) and the fixture |
 
-At the top, `ignored` holds paths that never need a hardware test, `generic` those that repeat the unwired cases
-of the normal image on [the generic S3 image](../../docs/bench.md#s3-images), and `[startup]` the case that each
-main runs with every change of its firmware.
+At the top, `ignored` holds paths that never need a hardware test. Changes to paths in `generic` repeat the
+selected cases marked `generic` on [the generic S3 image](../../docs/bench.md#s3-images). `[startup]` names
+the case that each main runs with every change of its firmware.
 
 - **A new firmware file** in no area fails `test_hil_areas.py` (the `gen` check). Until it has one, it selects
   every unwired case of its main. Add it to the area whose cases would show that it broke.

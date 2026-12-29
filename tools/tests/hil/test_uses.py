@@ -5,7 +5,7 @@ from runner_fakes import FolderTest, real_cases  # first: it puts tools/ on the 
 from hilrun.uses import Uses, holds, is_test_file
 
 REAL = Uses()
-MOTOR_USERS = {'HIL-MOTOR-MOCK', 'HIL-MOTOR-STALL', 'HIL-MOTOR-FUNCTION', 'HIL-MOTOR-POOL', 'HIL-H723-MOTOR', 'HIL-H723-SHARED',
+MOTOR_USERS = {'HIL-MOTOR-MOCK', 'HIL-MOTOR-STALL', 'HIL-MOTOR-FUNCTION', 'HIL-MOTOR-POOL', 'HIL-H723-SHARED',
                # servo_smoke, capture_smoke and testgen_smoke import it, and aux_smoke for the aux and IMU smokes
                'S5-1-FUNCTION', 'S5-1-POOL', 'HIL-CAPTURE-MOCK', 'HIL-TESTGEN-MOCK', 'HIL-AUX-BARE', 'HIL-IMU-MISSING'}
 
@@ -22,7 +22,7 @@ class RealTests(unittest.TestCase):
         safety = {'HIL-SAFETY', 'HIL-SAFETY-BENCH', 'HIL-WATCHDOG'}
         for path, cases in ((smokes + 'motor_smoke.py', MOTOR_USERS), (smokes + 'hardware_smoke.py', {'HIL-CORE-SMOKE'}),
                             (smokes + 'aux_smoke.py', {'HIL-AUX-BARE', 'HIL-IMU-MISSING'}),
-                            (smokes + 'time_smoke.py', {'HIL-CLOCK', 'HIL-H723-TIME'}),
+                            (smokes + 'time_smoke.py', {'HIL-CLOCK'}),
                             (smokes + 'testgen_cli_failure.py', {'HIL-TESTGEN-MOCK'}),
                             (raw + 'smoke_sources_firmware.py', {'HIL-SOURCES'}),
                             (raw + 'smoke_safety_firmware.py', {*safety, 'HIL-SOURCES'}),
@@ -48,8 +48,7 @@ class RealTests(unittest.TestCase):
         self.assertEqual(users('host/test/bench/watchdog.py'), recovery | {'HIL-LOOP-ATTRIBUTION'})
         # Shared, and named by these cases too.
         self.assertIn('host/test/bench/stacks.py', REAL.shared)
-        self.assertEqual(users('host/test/bench/stacks.py'), {'HIL-AFFINITY', 'HIL-STACK-NORMAL', 'HIL-STACK-BENCH',
-                                                              'HIL-H723-STACK', 'HIL-H723-STACK-BENCH'})
+        self.assertEqual(users('host/test/bench/stacks.py'), {'HIL-STACK-NORMAL', 'HIL-STACK-BENCH'})
         # What every case runs on is no use by one of them.
         for path in ('host/test/bench/__init__.py', 'host/test/hil/_helpers.py', 'host/test/hil/conftest.py',
                      'host/test/bench/groups.py'):

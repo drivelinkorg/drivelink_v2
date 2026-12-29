@@ -42,6 +42,7 @@ export class Panel implements vscode.Disposable {
   /** Every warning and error about a run goes through this, for the same reason. */
   tell: Tell = message;
   readonly profile: vscode.TestRunProfile;
+  readonly longProfile: vscode.TestRunProfile;
   private readonly log = vscode.window.createOutputChannel('DriveLink Tests');
   private readonly folder: vscode.WorkspaceFolder;
   private boards: Node[] = [];
@@ -62,6 +63,7 @@ export class Panel implements vscode.Disposable {
     };
     this.controller.refreshHandler = () => this.load();
     this.profile = this.controller.createRunProfile('Run', vscode.TestRunProfileKind.Run, (request) => this.start(request), true);
+    this.longProfile = this.controller.createRunProfile('Run long', vscode.TestRunProfileKind.Run, (request) => this.start(request), false);
   }
 
   get running(): boolean {
@@ -213,7 +215,7 @@ export class Panel implements vscode.Disposable {
       ask: (question) => this.ask(questionDialog(question)),
       tell: (...told) => this.tell(...told),
       recover: () => void this.recover(),
-    }, this.profile);
+    }, request.profile ?? this.profile);
     from?.notes.forEach((note) => shown.output(note));
     for (const { id } of selection.left) {
       shown.output('Not run: only in everything. Pick the case itself, its board or Run All.', id);
@@ -237,8 +239,8 @@ export class Panel implements vscode.Disposable {
       await file.remove();
       return;
     }
-    const child = new Child(command(runArguments(selection.cases, approved, file.path, from?.button)), this.folder.uri.fsPath,
-      (line) => run?.line(line));
+    const args = runArguments(selection.cases, approved, file.path, from?.button, request.profile === this.longProfile);
+    const child = new Child(command(args), this.folder.uri.fsPath, (line) => run?.line(line));
     this.child = child;
     const wired = selection.cases.filter((found) => found.wired).map((found) => found.id);
     run = new Run(ids, shown, child, approved.confirmPins ? new Set(wired) : undefined);

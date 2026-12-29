@@ -145,9 +145,10 @@ export async function run(): Promise<void> {
     return id === undefined ? found : found?.children.get(id);
   };
   /** A click as VS Code passes it on. No command of it takes what is excluded, or an item that is gone. */
-  const request = async (include: (vscode.TestItem | undefined)[], exclude: (vscode.TestItem | undefined)[] = []): Promise<void> => {
+  const request = async (include: (vscode.TestItem | undefined)[], exclude: (vscode.TestItem | undefined)[] = [],
+    profile = panel.profile): Promise<void> => {
     const items = (from: typeof include) => from.map((found) => found ?? assert.fail('no such item'));
-    await panel.profile.runHandler(new vscode.TestRunRequest(items(include), items(exclude), panel.profile),
+    await profile.runHandler(new vscode.TestRunRequest(items(include), items(exclude), profile),
       new vscode.CancellationTokenSource().token);
   };
 
@@ -172,6 +173,16 @@ export async function run(): Promise<void> {
     assert.deepEqual([dialogs.at(-3)?.choices, dialogs.at(-2)?.choices, dialogs.at(-1)?.choices],
       [[VERIFIED, WITHOUT], [START], [VERIFIED, WITHOUT]]);
     assert.deepEqual([calls('ids').length, runs.length], [before, 1]);
+  });
+
+  await step('Run long keeps the selected case and passes --long', async () => {
+    answers = ['start'];
+    assert.equal(panel.longProfile.label, 'Run long');
+    assert.equal(panel.longProfile.isDefault, false);
+    await request([item('s3 core', SMOKE)], [], panel.longProfile);
+    await until('the end', idle);
+    assert.deepEqual(calls('ids').at(-1), [SMOKE]);
+    assert.deepEqual(calls('argv').at(-2), ['run', 's3', '--ids', 'ids.txt', '--events', '--client', 'vscode', '--long']);
   });
 
   await step('the question about the wiring counts the cases of now, not those of the last list', async () => {

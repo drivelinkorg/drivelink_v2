@@ -13,7 +13,7 @@ from validation import state
 
 from . import areas
 from .listing import other_checks
-from .selection import GENERIC, OTA_CASES, Selection, images_of, is_wired
+from .selection import GENERIC, Selection, images_of, is_wired
 from .uses import BENCH, HIL, RAW, Uses, holds, is_test_file
 
 TEST_FILES = 'Test files'  # stands in the report beside the areas, as does the next
@@ -151,11 +151,10 @@ class _Rules:
             self.found.uncovered.append(path)
 
     def generic(self, paths):
-        """What changes the generic S3 image repeats the unwired cases of the normal image there (hw_tests/D-33)."""
+        """Changes that affect the generic image repeat the selected cases marked for it (hw_tests/D-82)."""
         if GENERIC in adapter(self.found.kind).images and any(areas.matches(path, self.table.generic) for path in paths):
             self.ids |= {(case['nodeid'], GENERIC) for case in self.cases
-                         if (case['nodeid'], 'normal') in self.ids and not is_wired(case)
-                         and not case['nodeid'].startswith(OTA_CASES)}
+                         if (case['nodeid'], case['image']) in self.ids and case['generic']}
 
 
 def _count(number, what):
