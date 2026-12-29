@@ -21,7 +21,7 @@ and importance ratings (1–10) of the agent workflow.
 | T4 | Board adapter, capabilities, coverage ledger | T2 | 7 | 9 | merged | [#529](https://github.com/drivelinkorg/drivelink_v2/pull/529) |
 | T5 | Safety cases on the H723, OTA on the S3 | T4 | 6 | 10 | merged | [#535](https://github.com/drivelinkorg/drivelink_v2/pull/535) |
 | T6 | Names, list, events; the scheduled bench removed | T4, T5 | 6 | 8 | merged | [#536](https://github.com/drivelinkorg/drivelink_v2/pull/536) |
-| T7 | VS Code extension | T6 | 6 | 7 | planned | |
+| T7 | VS Code extension | T6 | 6 | 7 | in progress | |
 | T8 | Shared cases on both mains, test depth | T5, T6 | 5 | 7 | planned | |
 | T9a | Harness entries, wiring confirmation, fixture pin plan | T6 | 5 | 9 | planned | |
 | T9b | Pairs in the runner, traffic cases | T3, T9a | 7 | 9 | planned | |

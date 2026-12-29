@@ -80,7 +80,10 @@ the cases, with IDs that `run --ids FILE` takes. It needs no board, lock or CLI.
   the commit marks a run with uncommitted changes.
 - **Usual time:** the median of a case's last ten passes, without the time that a person took. A run's time
   adds what the runner needs for each case and image.
-- **`list --json`** holds the same for other programs. `version` changes when a reader would break.
+- **`list --json`** holds the same for other programs. `version` changes when a reader would break. Each case has
+  its `file`, from the repository root, and the `line` where it begins, its decorators included.
+  [list.json](../../../tools/tests/hil/list.json) is a recorded list of made-up cases, those of the recorded
+  [event stream](#event-stream) among them. A test keeps it current.
 
 ## Event stream
 
