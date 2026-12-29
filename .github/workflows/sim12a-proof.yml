@@ -78,7 +78,7 @@ jobs:
           GTEST_REPEAT: '5'
         run: python3 tools/validate.py --only ros
       - name: Each test must have passed five times
-        shell: python
+        shell: python3 {0}
         env:
           LAYOUT: ${{ matrix.layout }}
         run: |
@@ -127,7 +127,7 @@ jobs:
           toolchain-file: tools/setup_linux.sh
           max-size: 500M
       - name: Plant the fault
-        shell: python
+        shell: python3 {0}
         env:
           FAULT: ${{ matrix.fault }}
         run: |
@@ -168,7 +168,7 @@ jobs:
           GTEST_FILTER: '*IntegrationAux.CutLink*'
         run: python3 tools/validate.py --only "$CHECK"
       - name: The named test must have failed, by its assertion
-        shell: python
+        shell: python3 {0}
         env:
           OUTCOME: ${{ steps.check.outcome }}
           CHECK: ${{ matrix.check }}
