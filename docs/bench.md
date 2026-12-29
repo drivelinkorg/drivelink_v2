@@ -333,6 +333,12 @@ turn) and the [groups](../host/test/hil/README.md#groups) of cases to run:
     python tools/hil.py run s3 core safety
     python tools/hil.py run h723 everything --confirm-pins
 
+For the T14 clock trial, first run `python tools/hil.py run all clock` in
+sequence. Then run `python tools/hil.py run all clock --parallel-clock` to
+overlap the same normal-image cases for both mains. Each board holds its
+own lock and restores its own layout. Fixture runs use the shared fixture
+lock and run one board at a time.
+
 - **From VS Code:** the user can start, stop and answer the same runs in the
   [Testing panel](development.md#hardware-tests-in-the-testing-panel). It asks about the wiring itself. An agent uses the
   commands here.
@@ -415,7 +421,7 @@ Select the WeAct with the target `h723`.
 | `outputs`, `buses` | Bare cases on the roles in `[boards.h723.harness.roles]`: STM32 pin names that must also be in `unconnected` ([example](bench.example.toml)). The inventory refuses the WeAct's own pins (`bench.h723_pins.BOARD_PINS`), but for `PE12` to `PE14` on the TFT header. Declare those only with nothing plugged into it (hw_tests/D-80). A case with missing roles is deferred |
 | `safety` | The safety smoke on the normal image. On the `bench` image (`--startup-test crash`): safe mode, BenchCrash, BenchStall, the watchdog, the motor and stall case, and the loop attribution |
 | `update` | The [OTA case](#s3-images). It installs an update and rolls it back over USB alone |
-| `measured` | `test_h723_fixture.py` measures `[boards.h723.harness.fixture_roles]` on Fixture Protocol v4. Those six pins stay separate from `roles` and `unconnected`. The shared-timer case also needs bare `dir_b` declared unconnected. For each approved run pass `--confirm-pins` to `tools/hil.py run` or direct pytest; without it they don't run |
+| `measured` | `test_fixture.py` measures `[boards.h723.harness.fixture_roles]` on Fixture Protocol v4. Those six pins stay separate from `roles` and `unconnected`. The shared-timer case also needs bare `dir_b` declared unconnected. For each approved run pass `--confirm-pins` to `tools/hil.py run` or direct pytest; without it they don't run |
 | `recovery` | [Recovery through the fixture](#h723-recovery-through-the-fixture). Needs only `[boards.h723.fixture]`, and `--confirm-pins`. These cases install updates, so they run after all others, in a pytest session of their own |
 
 A change to the shared fixture code selects `measured` on both mains, and `recovery` on the H723. A change

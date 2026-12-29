@@ -11,6 +11,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+from threading import Barrier
 import unittest
 from unittest.mock import Mock, patch
 import zlib
@@ -57,6 +58,56 @@ class HilTest(unittest.TestCase):
         """A run of `groups` over `cases`, in the folder of this test."""
         return hil.Run(self.args, self.run, empty_report() if report is None else report,
                        by_groups(kind, groups or ('everything',)), cases)
+
+    def test_parallel_clock_runs_overlap_and_reports_worst_verdict(self):
+        chosen = [(by_groups(kind, ('clock',)), [], {}) for kind in ('esp32s3', 'h723')]
+        both_started = Barrier(2)
+        both_restored = Barrier(2)
+
+        def run_board(_args, selection, _cases, _asked, _events):
+            path = self.run / f'{selection.kind}.lock'
+            with BenchLock(path):
+                both_started.wait(timeout=5)
+                self.assertTrue(all((self.run / f'{kind}.lock').exists() for kind in ('esp32s3', 'h723')))
+                both_restored.wait(timeout=5)
+            return {'verdict': 'pass' if selection.kind == 'esp32s3' else 'fail'}
+
+        with patch.object(hil, 'run_board', side_effect=run_board):
+            self.assertEqual(hil.run_parallel_clock(self.args, chosen, hil.Events()), hil.EXIT['fail'])
+        self.assertFalse(list(self.run.glob('*.lock')))
+
+    def test_parallel_clock_rejects_wired_selection_before_either_board_runs(self):
+        args = Namespace(parallel_clock=True, generic=False)
+        chosen = [(by_groups(kind, ('clock',)), [case('test_time.py::test_time_sync[idle]', group='clock', needs=('bare', 'fixture'))], {})
+                  for kind in ('esp32s3', 'h723')]
+        plan = dict(boards=[dict(port='COM1'), dict(port='COM2')], cases=[])
+        with patch.object(hil, 'run_targets', return_value=['esp32s3', 'h723']), \
+                patch.object(hil, 'select', return_value=chosen), patch.object(hil, 'make_plan', return_value=plan), \
+                patch.object(hil, 'run_board') as run_board:
+            with self.assertRaisesRegex(ValueError, 'unwired clock cases'):
+                hil.run_selected(args, hil.Events())
+        run_board.assert_not_called()
+
+    def test_parallel_clock_stop_waits_for_both_restore_paths(self):
+        chosen = [(by_groups(kind, ('clock',)), [], {}) for kind in ('esp32s3', 'h723')]
+        events = hil.Events()
+        both_started = Barrier(2)
+        stop_sent = Barrier(2)
+        finished = []
+
+        def run_board(_args, selection, _cases, _asked, stream):
+            both_started.wait(timeout=5)
+            if selection.kind == 'esp32s3':
+                stream.stop('test stop')
+            stop_sent.wait(timeout=5)
+            with self.assertRaisesRegex(hil.Stopped, 'test stop'):
+                stream.check()
+            finished.append(selection.kind)
+            return {'verdict': 'stopped'}
+
+        with patch.object(hil, 'run_board', side_effect=run_board):
+            self.assertEqual(hil.run_parallel_clock(self.args, chosen, events), hil.EXIT['stopped'])
+        self.assertCountEqual(finished, ['esp32s3', 'h723'])
 
     def test_h723_reporting_is_independent_of_s3_lock_and_recovery(self):
         self.args.target, self.args.groups, self.args.lock_path = 'h723', ['core'], None
@@ -1104,7 +1155,7 @@ class HilTest(unittest.TestCase):
                 run, report = self.restore_run(mutated=True)
                 run.kind, run.flash, run.fixture_lock, run.inventory = 'h723', Mock(), Mock(), Mock()
                 report['tests'] = [
-                    {'id': 'test_h723_fixture.py::test_h723_fixture_pwm', 'verdict': 'pass'},
+                    {'id': 'test_fixture.py::test_fixture_pwm', 'verdict': 'pass'},
                     {'id': RECOVERY_CASE + 'test_h723_fixture_qual', 'verdict': recovery_verdict},
                 ]
                 with patch.object(hil, 'restore_board'), patch.object(boards, 'h723_reach_dfu') as reach_dfu:
@@ -1113,7 +1164,7 @@ class HilTest(unittest.TestCase):
                 self.assertFalse(run.guard.exists())
 
     def test_h723_restore_resets_only_a_changed_board_of_a_recovery_run_with_the_fixture(self):
-        recovery, measured = RECOVERY_CASE + 'test_h723_fixture_qual', 'test_h723_fixture.py::test_h723_fixture_pwm'
+        recovery, measured = RECOVERY_CASE + 'test_h723_fixture_qual', 'test_fixture.py::test_fixture_pwm'
         for case_run, mutated, fixture_lock, reset in (
                 (recovery, True, Mock(), True), (recovery, True, None, False),
                 (measured, True, Mock(), False), (recovery, False, Mock(), False)):

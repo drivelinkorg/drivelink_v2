@@ -36,7 +36,7 @@ class RealTests(unittest.TestCase):
 
     def test_the_raw_smokes_and_the_fixture_cases_share_the_protocol_smoke(self):
         found = users('firmware/test/uart_comm/smoke_protocol_firmware.py')
-        fixture = {name for case in real_cases() if case['nodeid'].startswith(('test_fixture.py', 'test_h723_fixture.py'))
+        fixture = {name for case in real_cases() if case['nodeid'].startswith('test_fixture.py')
                    for name in case['checklist']} - {'C2B-RESET'}  # over the CLI alone
         # smoke_h723_cdc.py imports it, and smoke_core_firmware.py imports that one inside a function.
         self.assertEqual(found, {'HIL-PROTOCOL', 'HIL-H723-CDC', 'HIL-CORE-LAYOUT', 'HIL-SAFE-MODE', 'HIL-SAFETY',

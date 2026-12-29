@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from dataclasses import dataclass, replace
 import datetime
@@ -947,10 +948,21 @@ def run_selected(args, events):
         # No run folder, no report, no hardware-log row.
         return EXIT['pass'] if kinds and (args.failed or args.changed is not None) else EXIT['deferred']
     plan = make_plan(args, chosen)
+    parallel_clock = getattr(args, 'parallel_clock', False)
+    if parallel_clock:
+        ports = {board['port'] for board in plan['boards']}
+        if (len(chosen) != 2 or len(ports) != 2 or None in ports
+                or any(not cases or any(is_wired(case) or case['attended'] or case['group'] != 'clock'
+                                       or case['image'] != 'normal'
+                                       for case in cases) for _, cases, _ in chosen)
+                or any(row['reasons'] for row in plan['cases'])):
+            raise ValueError('--parallel-clock needs two distinct connected mains with runnable, unwired clock cases')
     events.emit('plan', **plan)
     if not start_long_run(args, plan, events):
         events.note('Nothing was started.')
         return EXIT['stopped']
+    if parallel_clock:
+        return run_parallel_clock(args, chosen, events)
     codes = []
     for selection, cases, asked in chosen:
         if events.stopped:
@@ -961,6 +973,22 @@ def run_selected(args, events):
         codes.append(EXIT[report['verdict']])
         if INTERRUPTED in report['errors']:
             break  # Ctrl+C ends the whole run, not only this board's part
+    return max(codes, key=WORST.index)
+
+
+def run_parallel_clock(args, chosen, events):
+    """Trial the clock cases under each main's existing lock and restore guard."""
+    if events.stopped:
+        return EXIT['stopped']
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        runs = [pool.submit(run_board, args, selection, cases, asked, events)
+                for selection, cases, asked in chosen]
+        try:
+            codes = [EXIT[run.result()['verdict']] for run in runs]
+        except KeyboardInterrupt:
+            # The workers must run both restore paths before this invocation leaves the bench.
+            events.stop(INTERRUPTED)
+            return EXIT['stopped']
     return max(codes, key=WORST.index)
 
 
@@ -1406,6 +1434,8 @@ def main(argv=None):
                                  help=f'also run the cases marked `generic` on the {GENERIC} S3 image '
                                       f'({EVERYTHING} always does)')
         if name == 'run':
+            command.add_argument('--parallel-clock', action='store_true',
+                                 help='trial normal clock cases on both mains at once (run all clock only)')
             command.add_argument('--confirm-pins', action='store_true',
                                  help='the wiring was verified for this run: start the wired cases too')
             command.add_argument('--long', action='store_true',
@@ -1452,6 +1482,11 @@ def check_selection(parser, args):
         parser.error('--client requires --events')
     named = [option for option, value in (('--ids', args.ids), ('--changed', args.changed is not None),
                                           ('--failed', args.failed)) if value]
+    if args.command == 'run' and args.parallel_clock and (
+            args.target != ALL or args.groups != ['clock'] or named or args.only or args.generic or args.long
+            or args.confirm_pins or args.attended or args.lock_path
+    ):
+        parser.error('--parallel-clock requires run all clock, normal images and the configured board locks')
     if len(named) > 1:
         parser.error(f'{" and ".join(named)} each select the cases; pass one of them')
     if args.command == 'run' and args.events and not (args.groups or named):

@@ -288,12 +288,12 @@ the WeAct `[boards.<h723>.fixture]` and
 | Board | Test file | Run with |
 |---|---|---|
 | S3 | `test_fixture.py` (nine checks) | `tools/hil.py run s3 measured --confirm-pins`, or direct `pytest --target bench --confirm-pins` |
-| H723 | `test_h723_fixture.py` (nine checks) | `tools/hil.py run h723 measured --confirm-pins`, or direct pytest |
+| H723 | `test_fixture.py` (nine checks) | `tools/hil.py run h723 measured --confirm-pins`, or direct pytest |
 
-Both files measure through `_fixture_checks.py`: a `Board` names the pins,
-timers, Pico capture channels and protocol port, and the test cases keep the
-tolerances and verdicts that differ. `tests/test_fixture_checks_unit.py` runs
-the measurements on a simulated board and Pico.
+The board adapter supplies the pins, timers, Pico channel map, protocol link
+and per-board limits. `_fixture_checks.py` performs the measurements.
+`tests/test_fixture_checks_unit.py` runs the measurement logic on a simulated
+board and Pico.
 
 They cover:
 
@@ -304,7 +304,8 @@ They cover:
 - reversal, DISARM within 10 ms and the watchdog at 98 to 115 ms;
 - 16-bit encoder rollover, invert and glitch filters, including
   `EncoderGlitchCapped`;
-- cross-clock sanity at 25 kHz and 50 Hz over at least 60 s.
+- cross-clock sanity at 25 kHz and 50 Hz over at least 60 s. On the H723 the
+  target comparison starts after the test layout boots and includes capture time.
 
 Rules:
 

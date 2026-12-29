@@ -18,9 +18,18 @@ import time
 from . import h723_pins
 from .cli import CdcDevice, Device
 from .endpoints import as_endpoint
-from .fixture import Capability as FixtureCapability
+from .fixture import (
+    H723_CAP_DIR,
+    H723_CAP_PWM,
+    H723_CAP_PWMB,
+    H723_CAP_SERVO,
+    TARGET_H723,
+    TARGET_MAIN_S3,
+    Capability as FixtureCapability,
+)
 from .inventory import RESERVED_GPIOS, PortUnavailable
 from .lock import board_lock_path
+from .measured_fixture import FixtureProfile, open_uart_client, open_usb_client
 
 DEFAULT_KIND = 'esp32s3'  # the main of an inventory or a record that names no kind
 
@@ -33,6 +42,7 @@ CAPABILITIES = {
     'ledc-pool': 'servo PWM comes from LEDC channels on any GPIO',
     'shared-timers': 'PWM outputs, servos and encoders share timers with fixed pins',
     'loader': 'a DriveLink loader installs, rolls back and holds, seen through the fixture',
+    'fixture-stall-reset': 'a qualified fixture can reset an intentional loop stall',
     'usb-link': 'the host link is the USB device of the MCU',
     'image-variants': 'the normal firmware is also built as the generic image',
 }
@@ -98,6 +108,7 @@ class Board:
     stack_baseline: str  # in host/test/hil/
     stack_images: tuple[str, ...]
     conformance_target: str  # the row of `_conformance.EXPECTED_UNREGISTERED`
+    fixture_profile: FixtureProfile
     fixture_capabilities = FixtureCapability(0)  # beside those that every measured run needs
     # The logical slot is only a generation bit: an install that the loader finished alone may have moved it.
     logical_slot = False
@@ -127,6 +138,14 @@ class Board:
 
     def module_units(self, type_name, pins):
         """The unit parameters of a module type on `pins` (by parameter)."""
+        raise NotImplementedError
+
+    def fixture_client(self, inventory, port):
+        """Open the target's raw client during a measured fixture case."""
+        raise NotImplementedError
+
+    def fixture_servo_units(self, pin):
+        """The servo's timer or timer/channel parameters for a fixture pin."""
         raise NotImplementedError
 
     def raw_args(self, port, device_id):
@@ -198,7 +217,14 @@ class Esp32S3(Board):
     title = 'ESP32-S3'
     identity = Identity(mcu=1, cores=2, board=1, transport=1, image='esp32s3', name='an ESP32-S3 devkit')
     project = 'drivelink_v2'
-    capabilities = frozenset({'two-cores', 'uart-rate', 'uart-app', 'mcpwm-pool', 'ledc-pool', 'image-variants'})
+    capabilities = frozenset({'two-cores', 'uart-rate', 'uart-app', 'mcpwm-pool', 'ledc-pool', 'image-variants',
+                              'fixture-stall-reset'})
+    fixture_profile = FixtureProfile(
+        pwm_chan=0, dir_chan=1, servo_chan=2, quad_pins=(9, 10), quad_target=TARGET_MAIN_S3,
+        # A 10 µs rejection window rejects 500 kHz and passes 20 kHz.
+        encoder_reject_hz=500_000, encoder_pass_hz=20_000,
+        pwm_duty_quantization_hz=10_000_000.0,
+    )
     # Every image but `generic` is built on r8-xip, the image the bench board runs.
     images = {'normal': Build('normal', 'r8-xip'), 'bench': Build('bench', 'r8-xip'), 'hil-app': Build('hil-app'),
               'generic': Build('normal', 'generic')}
@@ -219,6 +245,12 @@ class Esp32S3(Board):
     def module_units(self, type_name, pins):
         # The GPIO matrix routes every unit to every pin. SPI2 is the first one for general use.
         return {'unit': 2 if type_name == 'bus.spi' else 0, 'ledc_timer': 0}
+
+    def fixture_client(self, _inventory, port):
+        return open_uart_client(port)
+
+    def fixture_servo_units(self, _pin):
+        return ('14=0', '15=0')
 
     def build(self, directory, wanted, begin, *, recovery=False):
         import bench_fw
@@ -282,6 +314,13 @@ class WeActH723(Board):
     stack_images = ('normal', 'bench')
     conformance_target = 'h723'
     fixture_capabilities = FixtureCapability.H723_RESET | FixtureCapability.H723_SIGNALS
+    fixture_profile = FixtureProfile(
+        pwm_chan=H723_CAP_PWM, dir_chan=H723_CAP_DIR, servo_chan=H723_CAP_SERVO,
+        extra_pwm_chan=H723_CAP_PWMB, quad_pins=(14, 15), quad_target=TARGET_H723,
+        # A 10 µs request caps at about 3.73 µs of guaranteed rejection.
+        encoder_reject_hz=800_000, encoder_pass_hz=250_000, encoder_filter_caps=True,
+        safety_cadence_hz=5000, compare_target_clock=True, stop_signals=True, full_self_qualification=True,
+    )
     logical_slot = True
     keeps_port = False
     # BenchCrash executes an undefined instruction: CFSR has UNDEFINSTR.
@@ -311,6 +350,14 @@ class WeActH723(Board):
 
     def module_units(self, type_name, pins):
         return {'unit': h723_pins.module_unit(type_name, pins), 'ledc_timer': 0xFF}  # no LEDC: unset
+
+    def fixture_client(self, inventory, _port):
+        return open_usb_client(inventory.main.protocol)
+
+    def fixture_servo_units(self, pin):
+        # PA3 reaches TIM2 and TIM15. Prefer TIM15 to verify advanced-timer MOE (multi_controller/D-158).
+        preferred = 15 if any(timer == 15 for timer, _ in h723_pins.timers(pin)) else None
+        return (f'14={h723_pins.timer_for(pin, preferred=preferred)}',)
 
     def device(self, cli, board, port=None, **kwargs):
         # USB CDC has no rate to detect; skips --baud auto's probe (~55 ms per call).

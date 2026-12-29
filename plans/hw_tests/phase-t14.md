@@ -3,7 +3,7 @@
 T8 is merged in #556. D-23 and HWT-03 put the measurements on the board
 adapter. D-37 calls for a parallel trial using the two main-board locks.
 The user approved qualifying parallel execution for the unwired `clock`
-group and running the bench steps in this session.
+group and running the bench steps in Part 2 on the bench PC with `/bench-run`.
 
 ## Steps
 
@@ -17,16 +17,15 @@ group and running the bench steps in this session.
    configuration reboot and count time from the first valid comparison sample,
    preserving its 60 s minimum and both comparison bounds. Test the timing
    and coverage ledger offline, including wired and generic exclusion.
-3. Compare serial `clock` runs with three overlapping runs of the same
-   unwired cases on both mains. Qualify parallel `run all clock` only if all
-   six board runs pass on the first attempt within their existing limits.
-   Keep every fixture run serial. If parallel is retained, test selection,
-   stop and restoration with the runner fakes, and document the qualified
-   command and its limits in the HIL README and bench instructions.
-4. After requalification, remove the superseded cases and reconcile
-   `coverage.toml`, the selection tests and the docs. Keep the evidence for
-   each retired checklist ID and its shared replacement. X9b already closed
-   `s3-fixture-suite`.
+3. Add the explicit `run all clock --parallel-clock` trial, with offline
+   coverage for selection, lock isolation and stopping. In Part 2, compare
+   a serial baseline with three overlapping runs of the same unwired cases
+   on both mains. Keep parallel execution only if all six board runs pass
+   on the first attempt within their existing limits. Fixture runs stay serial.
+4. Reconcile `coverage.toml`, the selection tests and the docs in the draft.
+   Keep the original implementation at the baseline commit for the bench
+   comparison. The cutover requires requalification before the PR is ready.
+   X9b already closed `s3-fixture-suite`.
 
 ## Bench
 
@@ -35,6 +34,10 @@ group and running the bench steps in this session.
   harnesses installed and both boards unloaded, with the driver supply off.
 - B1–B2. Run the old S3 and H723 `measured` suites separately. Confirm the
   wiring immediately before each run and preserve the reports and ELF hashes.
+  Use baseline commit `38a0eb31` and the PR head in the same bench worktree.
+  Set one `DRIVELINK_VERSION_FULL` value for both revisions so their builds
+  can retain the same binaries. Use the same host CLI and verify the hashes
+  in each report even when the build folders were reused.
 - B3–B4. Run the unified S3 and H723 `measured` suites separately, again asking
   before each run. Match the normal and bench ELF hashes to B1–B2. Compare
   like-for-like captures at fixture resolution, retain the existing limits
