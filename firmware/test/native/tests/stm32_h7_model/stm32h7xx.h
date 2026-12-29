@@ -10,29 +10,21 @@
 #include <cstdint>
 
 #include "../stm32_irq_shim.hpp"
+#include "../stm32_model/blocks.hpp"
 
 namespace h7_model {
 enum class GpioReg : uint8_t { Bsrr };
 enum class SpiReg : uint8_t { Cr1, Cr2, Cfg1, Cfg2, Ier, Ifcr };
-enum class StreamReg : uint8_t { Cr, Ndtr, Par, M0ar, Fcr };
-enum class DmaReg : uint8_t { Lifcr, Hifcr };
 enum class I2cReg : uint8_t { Cr1, Cr2, Timingr, Isr, Icr, Rxdr, Txdr };
-enum class TimReg : uint8_t { Cr1, Cr2, Smcr, Sr, Egr, Ccer, Cnt, Psc, Arr, Bdtr };
 enum class UsartReg : uint8_t { Cr1, Cr2, Cr3, Brr, Rtor, Rqr, Isr, Icr, Rdr, Tdr, Presc };
 
 void onRead(const void *reg, GpioReg which);
 void onRead(const void *reg, SpiReg which);
-void onRead(const void *reg, StreamReg which);
-void onRead(const void *reg, DmaReg which);
 void onRead(const void *reg, I2cReg which);
-void onRead(const void *reg, TimReg which);
 void onRead(const void *reg, UsartReg which);
 void onWrite(void *reg, GpioReg which, uint32_t value);
 void onWrite(void *reg, SpiReg which, uint32_t value);
-void onWrite(void *reg, StreamReg which, uint32_t value);
-void onWrite(void *reg, DmaReg which, uint32_t value);
 void onWrite(void *reg, I2cReg which, uint32_t value);
-void onWrite(void *reg, TimReg which, uint32_t value);
 void onWrite(void *reg, UsartReg which, uint32_t value);
 } // namespace h7_model
 
@@ -78,22 +70,6 @@ struct SPI_TypeDef {
     uint32_t RXDR = 0;
 };
 
-struct DMA_Stream_TypeDef {
-    HookedReg<h7_model::StreamReg::Cr> CR;
-    HookedReg<h7_model::StreamReg::Ndtr> NDTR;
-    HookedReg<h7_model::StreamReg::Par> PAR;
-    HookedReg<h7_model::StreamReg::M0ar> M0AR;
-    uint32_t M1AR = 0;
-    HookedReg<h7_model::StreamReg::Fcr> FCR;
-};
-
-struct DMA_TypeDef {
-    uint32_t LISR = 0;
-    uint32_t HISR = 0;
-    HookedReg<h7_model::DmaReg::Lifcr> LIFCR;
-    HookedReg<h7_model::DmaReg::Hifcr> HIFCR;
-};
-
 struct DMAMUX_Channel_TypeDef {
     uint32_t CCR = 0;
 };
@@ -110,27 +86,6 @@ struct I2C_TypeDef {
     uint32_t PECR = 0;
     HookedReg<h7_model::I2cReg::Rxdr> RXDR;
     HookedReg<h7_model::I2cReg::Txdr> TXDR;
-};
-
-struct TIM_TypeDef {
-    HookedReg<h7_model::TimReg::Cr1> CR1;
-    HookedReg<h7_model::TimReg::Cr2> CR2;
-    HookedReg<h7_model::TimReg::Smcr> SMCR;
-    uint32_t DIER = 0;
-    HookedReg<h7_model::TimReg::Sr> SR;
-    HookedReg<h7_model::TimReg::Egr> EGR;
-    uint32_t CCMR1 = 0;
-    uint32_t CCMR2 = 0;
-    HookedReg<h7_model::TimReg::Ccer> CCER;
-    HookedReg<h7_model::TimReg::Cnt> CNT;
-    HookedReg<h7_model::TimReg::Psc> PSC;
-    HookedReg<h7_model::TimReg::Arr> ARR;
-    uint32_t RCR = 0;
-    uint32_t CCR1 = 0;
-    uint32_t CCR2 = 0;
-    uint32_t CCR3 = 0;
-    uint32_t CCR4 = 0;
-    HookedReg<h7_model::TimReg::Bdtr> BDTR;
 };
 
 struct USART_TypeDef {

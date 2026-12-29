@@ -1,5 +1,5 @@
 // The STM32 GPIO helper and TIM driver on the F4 register layout
-// (tests/stm32_f4_shim: ST's stm32f411xe.h structs in host memory): the port
+// (tests/stm32_f4_model: ST's stm32f411xe.h, with timers that hold the driver to RM0383): the port
 // clocks in AHB1ENR, and each timer's clock and reset in the RCC registers its
 // unit-table entry names.
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
@@ -35,7 +35,7 @@ using namespace stm32_tim::regs;
 
 // TIM1 (advanced, APB2), TIM2 (32-bit, APB1), TIM3 (16-bit, APB1) and TIM9
 // (APB2, no encoder), with the F411's RCC bits.
-std::array<TIM_TypeDef, 4> tims;
+auto &tims = f4_model::chip.tim;
 
 uintptr_t addressOf(volatile uint32_t &reg) { return reinterpret_cast<uintptr_t>(&reg); }
 
@@ -61,7 +61,7 @@ const std::array<UnitInfo, 4> &testUnits()
         unit(1, tims[0], Bus::Apb2, RCC_APB2ENR_TIM1EN_Pos, 4, false, true, true),
         unit(2, tims[1], Bus::Apb1, RCC_APB1ENR_TIM2EN_Pos, 4, true, false, true),
         unit(3, tims[2], Bus::Apb1, RCC_APB1ENR_TIM3EN_Pos, 4, false, false, true),
-        unit(9, tims[3], Bus::Apb2, RCC_APB2ENR_TIM9EN_Pos, 2, false, false, false),
+        unit(9, tims[8], Bus::Apb2, RCC_APB2ENR_TIM9EN_Pos, 2, false, false, false),
     }};
     return table;
 }
@@ -81,9 +81,9 @@ constexpr uint32_t kApb2TimerHz = 96'000'000;
 template <typename T> void clear(T &regs) { std::memset(const_cast<void *>(static_cast<const volatile void *>(&regs)), 0, sizeof regs); }
 
 struct Fresh {
+    f4_model::Session session;
     Fresh()
     {
-        for (auto &tim : tims) { clear(tim); }
         for (auto &port : f4_shim::gpio) { clear(port); }
         clear(f4_shim::rcc);
         clear(f4_shim::syscfg);
@@ -141,7 +141,7 @@ TEST_CASE("stm32 f4 tim: a PWM channel enables its timer in APB1ENR and leaves i
     CHECK(f4_shim::rcc.APB1RSTR == (1U << 17));
     CHECK(f4_shim::rcc.APB2ENR == 0);
     CHECK(channel.period() == 3'840);
-    CHECK(tim3().ARR == 3'839);
+    CHECK(tim3().ARR.value == 3'839);
     CHECK((tim3().CCMR1 & ocModeMask(2)) == ocModeBits(2, kOcForceInactive));
     CHECK((tim3().CCMR1 & (1U << 24)) == 0); // OC2M[3] is reserved on the F4
     CHECK(af('B', 5) == 2);
@@ -156,7 +156,7 @@ TEST_CASE("stm32 f4 tim: TIM1 runs from APB2ENR with MOE, TIM9 has no encoder")
     REQUIRE(channel.open(1, 1, {code('A', 8), 1}, 25'000) == kOk);
     CHECK(f4_shim::rcc.APB2ENR == RCC_APB2ENR_TIM1EN);
     CHECK(f4_shim::rcc.APB1ENR == 0);
-    CHECK(tim1().BDTR == kBdtrMoe);
+    CHECK(tim1().BDTR.value == kBdtrMoe);
     channel.close();
     CHECK(f4_shim::rcc.APB2ENR == 0);
 
@@ -171,8 +171,8 @@ TEST_CASE("stm32 f4 tim: a 32-bit TIM2 encoder counts on its full counter")
     EncoderCounter encoder;
     REQUIRE(encoder.open(2, {code('A', 0), 1}, {code('A', 1), 1}, false, true, 0) == kOk);
     CHECK(f4_shim::rcc.APB1ENR == RCC_APB1ENR_TIM2EN);
-    CHECK(tim2().ARR == 0xFFFF'FFFFU);
-    CHECK((tim2().SMCR & TIM_SMCR_SMS) == kSmsEncoderX4);
+    CHECK(tim2().ARR.value == 0xFFFF'FFFFU);
+    CHECK((tim2().SMCR.value & TIM_SMCR_SMS) == kSmsEncoderX4);
     CHECK(field2(gpio('A').PUPDR, 0) == 1);
     encoder.close();
     CHECK(f4_shim::rcc.APB1ENR == 0);

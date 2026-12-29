@@ -17,6 +17,7 @@
 #include <string>
 #include <vector>
 
+#include "stm32_f4_model/rules.hpp"
 #include "stm32_device.h"
 #include "stm32_gpio/gpio.hpp"
 #include "stm32_i2c_slave/i2c_v1_bits.hpp"
@@ -245,6 +246,8 @@ struct Fixture {
         stop();
     }
 
+    ~Fixture() { hw_rules::expectNone(); }
+
     void reply(std::initializer_list<uint8_t> bytes)
     {
         const std::span<uint8_t> buf = slave.beginReply();
@@ -273,8 +276,28 @@ struct Fixture {
 
 namespace i2c_v1_shim {
 
+namespace rules = f4_model::rules;
+
+bool clocked()
+{
+    if ((f4_shim::rcc.APB1ENR & RCC_APB1ENR_I2C2EN) != 0U) { return true; }
+    hw_rules::breach(rules::kClock, "I2C2 accessed with its clock off.");
+    return false;
+}
+
+/// A register that RM0383 lets change only with PE=0.
+void configure(uint32_t &stored, uint32_t value, Reg which)
+{
+    if ((m.cr1 & kCr1Pe) != 0U) {
+        hw_rules::breach(rules::kI2cConfig, std::string(name(which)) + " written with PE=1.");
+        return;
+    }
+    stored = value;
+}
+
 uint32_t read(Reg which)
 {
+    if (!clocked()) { return 0; }
     m.log.push_back(std::string("r ") + name(which));
     switch (which) {
     case Reg::Cr1: return m.cr1;
@@ -289,6 +312,7 @@ uint32_t read(Reg which)
         m.sr1_read_with_addr = (m.sr1 & kSr1Addr) != 0U;
         return m.sr1;
     case Reg::Sr2:
+        if (!m.sr1_read_with_addr && (m.sr1 & kSr1Stopf) != 0U) { hw_rules::breach(rules::kI2cSr2, "STOPF is set."); }
         if (m.sr1_read_with_addr) {
             m.sr1 &= ~kSr1Addr;
             m.sr1_read_with_addr = false;
@@ -303,6 +327,7 @@ uint32_t read(Reg which)
 
 void write(Reg which, uint32_t value)
 {
+    if (!clocked()) { return; }
     m.log.push_back(std::string("w ") + name(which));
     switch (which) {
     case Reg::Cr1:
@@ -328,9 +353,9 @@ void write(Reg which, uint32_t value)
     case Reg::Cr2: m.cr2 = value; return;
     case Reg::Oar1: m.oar1 = value; return;
     case Reg::Oar2: m.oar2 = value; return;
-    case Reg::Ccr: m.ccr = value; return;
-    case Reg::Trise: m.trise = value; return;
-    case Reg::Fltr: m.fltr = value; return;
+    case Reg::Ccr: configure(m.ccr, value, which); return;
+    case Reg::Trise: configure(m.trise, value, which); return;
+    case Reg::Fltr: configure(m.fltr, value, which); return;
     case Reg::Sr1: m.sr1 &= value | ~kSr1ClearableMask; return; // rc_w0
     case Reg::Sr2: return;
     case Reg::Dr:
@@ -651,4 +676,37 @@ TEST_CASE("i2c slave another target's traffic touches nothing")
     fx.exchange({0x01}, 1, 0);
     CHECK(m.got == std::vector<uint8_t>{0x01});
     CHECK(fx.count(Counter::Requests) == 1U);
+}
+
+TEST_CASE("i2c slave rules: the clock, the filter with PE=0, and SR2 only with ADDR or without STOPF")
+{
+    namespace rules = f4_model::rules;
+    Fixture fx;
+    fx.reply({0x01}); // configured, PE=1
+    const uint32_t filter = m.fltr;
+    unit_regs.FLTR = 3;
+    CHECK(hw_rules::take(rules::kI2cConfig));
+    CHECK(m.fltr == filter);
+    unit_regs.CCR = 40;
+    CHECK(hw_rules::take(rules::kI2cConfig));
+    unit_regs.TRISE = 9;
+    CHECK(hw_rules::take(rules::kI2cConfig));
+    unit_regs.CR1 = 0;
+    unit_regs.FLTR = 3;
+    CHECK(m.fltr == 3U);
+
+    m.sr1 = kSr1Stopf;
+    (void)static_cast<uint32_t>(unit_regs.SR2);
+    CHECK(hw_rules::take(rules::kI2cSr2));
+    m.sr1 = kSr1Stopf | kSr1Addr;
+    (void)static_cast<uint32_t>(unit_regs.SR1);
+    (void)static_cast<uint32_t>(unit_regs.SR2);
+    CHECK_FALSE(hw_rules::take(rules::kI2cSr2));
+
+    const uint32_t clocks = f4_shim::rcc.APB1ENR;
+    f4_shim::rcc.APB1ENR = 0;
+    unit_regs.CR1 = 1;
+    CHECK(hw_rules::take(rules::kClock));
+    CHECK(m.cr1 == 0U);
+    f4_shim::rcc.APB1ENR = clocks;
 }

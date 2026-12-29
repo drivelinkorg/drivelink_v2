@@ -1,6 +1,6 @@
 #pragma once
 // The STM32H723's rules that the model holds a driver to, from RM0468 Rev 3.
-#include "../stm32_hw_rules.hpp"
+#include "../stm32_model/hw_rules.hpp"
 
 namespace h7_model::rules {
 using hw_rules::Rule;

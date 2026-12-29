@@ -6,16 +6,18 @@
 
 #include <cstdint>
 
+#include "stm32_model/unit_cases.hpp"
 #include "rules.hpp"
 #include "stm32h7xx.h"
 
 namespace {
 
 using h7_model::chip;
-using hw_rules::take;
+using namespace stm32_model;
 namespace rules = h7_model::rules;
 
-constexpr uint32_t bit(unsigned n) { return 1U << n; }
+constexpr DmaRules kDmaRules{rules::kDmaConfig, rules::kDmaFlags};
+constexpr TimRules kTimRules{rules::kTimSelect, rules::kTimUpdate, rules::kTimEncoder};
 
 // SPI2 on DMA1 streams 2 (RX) and 3 (TX), as the H72x table has it.
 constexpr uint32_t kSpe = bit(0);
@@ -50,6 +52,7 @@ struct I2cOn {
 struct Tim3On {
     h7_model::Session session;
     TIM_TypeDef &tim = chip.tim[2];
+    TimCase cases{tim, kTimRules, &h7_model::sync};
     Tim3On() { chip.rcc.APB1LENR = bit(1); }
 };
 
@@ -62,16 +65,6 @@ void connectEncoderPins()
     gpio.AFR[0] = (2U << 24U) | (2U << 28U);
     gpio.MODER = (gpio.MODER & ~(0xFU << 12U)) | (0xAU << 12U);
     h7_model::sync();
-}
-
-/// Encoder mode 3 on both inputs, unfiltered, counting from 0.
-void startEncoder(TIM_TypeDef &tim)
-{
-    tim.CCMR1 = bit(0) | bit(8);
-    tim.SMCR = 3;
-    tim.EGR = 1;
-    tim.CNT = 0;
-    tim.CR1 = 1;
 }
 
 } // namespace
@@ -225,45 +218,14 @@ TEST_CASE("h7 rules: a DMA stream takes its setup only once EN reads 0")
 {
     const SpiOn on;
     chip.dmamux[2].CCR = 0; // no SPI behind it
-    rx.NDTR = 4;
-    rx.CR = bit(10) | kEn;
-    rx.NDTR = 8;
-    CHECK(take(rules::kDmaConfig));
-    rx.PAR = 1;
-    CHECK(take(rules::kDmaConfig));
-    rx.M0AR = 1;
-    CHECK(take(rules::kDmaConfig));
-    rx.FCR = 1;
-    CHECK(take(rules::kDmaConfig));
-    rx.CR = kEn; // MINC off
-    CHECK(take(rules::kDmaConfig));
-    CHECK(rx.CR.value == (bit(10) | kEn));
-    CHECK(rx.NDTR.value == 4U);
-    rx.CR = bit(10) | bit(2) | kEn; // an interrupt enable is free
-    CHECK(rx.CR.value == (bit(10) | bit(2) | kEn));
-
-    // Clearing EN isn't enough: it reads 1 until the current transfer has ended.
-    rx.CR = bit(10);
-    rx.NDTR = 8;
-    CHECK(take(rules::kDmaConfig));
-    CHECK((rx.CR & kEn) == kEn);
-    CHECK((rx.CR & kEn) == 0U);
-    rx.NDTR = 8;
-    CHECK(rx.NDTR.value == 8U);
+    casesOfStreamSetup(rx, kDmaRules);
 }
 
 TEST_CASE("h7 rules: a DMA stream starts with its flags cleared")
 {
     const SpiOn on;
     chip.dmamux[2].CCR = 0;
-    chip.dma[0].LISR = bit(5 + 16); // TCIF2
-    rx.CR = kEn;
-    CHECK(take(rules::kDmaFlags));
-    CHECK((rx.CR.value & kEn) == 0U);
-    chip.dma[0].LIFCR = 0x3DU << 16U;
-    chip.dma[0].LISR |= bit(5); // stream 0's own
-    rx.CR = kEn;
-    CHECK((rx.CR.value & kEn) != 0U);
+    casesOfStreamFlags(chip.dma[0], rx, kDmaRules);
 }
 
 // -- I2C -----------------------------------------------------------------------------
@@ -327,61 +289,19 @@ TEST_CASE("h7 rules: the I2C's address and length hold while START is set, and T
 TEST_CASE("h7 rules: a timer channel changes between input and output only while it is off")
 {
     Tim3On on;
-    on.tim.CCER = bit(4); // CC2E
-    on.tim.CCMR1 = bit(8); // CC2S: input
-    h7_model::sync();
-    CHECK(take(rules::kTimSelect));
-    CHECK(on.tim.CCMR1 == 0U);
-    on.tim.CCMR1 = bit(0) | (6U << 12U); // CC1S of the channel that is off, and OC2M
-    on.tim.CCER = 0;
-    on.tim.CCMR1 |= bit(8);
-    h7_model::sync();
-    CHECK(on.tim.CCMR1 == (bit(0) | bit(8) | (6U << 12U)));
+    casesOfCaptureSelect(on.cases);
 }
 
 TEST_CASE("h7 rules: a timer loads its preloaded registers before it starts")
 {
     Tim3On on;
-    SUBCASE("the prescaler")
-    {
-        on.tim.PSC = 73;
-        on.tim.CR1 = 1;
-        CHECK(take(rules::kTimUpdate));
-    }
-    SUBCASE("the preloaded period")
-    {
-        on.tim.CR1 = bit(7); // ARPE
-        on.tim.ARR = 9'599;
-        on.tim.CR1 = bit(7) | 1U;
-        CHECK(take(rules::kTimUpdate));
-    }
-    SUBCASE("with UG")
-    {
-        on.tim.CR1 = bit(7);
-        on.tim.PSC = 73;
-        on.tim.ARR = 9'599;
-        on.tim.EGR = 1;
-        on.tim.CR1 = bit(7) | 1U;
-    }
-    SUBCASE("a period without preload needs none")
-    {
-        on.tim.ARR = 9'599;
-        on.tim.CR1 = 1;
-    }
+    casesOfUpdate(on.cases);
 }
 
 TEST_CASE("h7 rules: an encoder has no prescaler, and its range before it starts")
 {
     Tim3On on;
-    on.tim.PSC = 1;
-    startEncoder(on.tim);
-    CHECK(take(rules::kTimEncoder));
-    on.tim.CR1 = 0;
-    on.tim.PSC = 0;
-    startEncoder(on.tim);
-    CHECK_FALSE(take(rules::kTimEncoder));
-    on.tim.ARR = 100;
-    CHECK(take(rules::kTimEncoder));
+    casesOfEncoderSetup(on.cases);
 }
 
 TEST_CASE("h7 model: an encoder that starts before its pull-ups have risen counts them (HD-11)")

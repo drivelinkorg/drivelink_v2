@@ -287,6 +287,7 @@ set_tests_properties(stm32_timer_service_tests PROPERTIES TIMEOUT 20)
 add_executable(stm32_tim_driver_tests
     tests/test_stm32_tim_driver.cpp
     tests/stm32_h7_model/model.cpp
+    tests/stm32_model/units.cpp
     ${STM32_PLATFORM_DIR}/gpio/src/gpio.cpp
     ${STM32_PLATFORM_DIR}/gpio/src/family/h7/compensation.cpp
     ${STM32_PLATFORM_DIR}/module_adapters/src/pin_drive_stm32.cpp
@@ -309,8 +310,9 @@ add_test(NAME stm32_tim_driver_tests COMMAND stm32_tim_driver_tests)
 add_executable(stm32_h7_rules_tests
     tests/test_stm32_h7_rules.cpp
     tests/stm32_h7_model/model.cpp
+    tests/stm32_model/units.cpp
 )
-target_include_directories(stm32_h7_rules_tests PRIVATE tests/stm32_h7_model)
+target_include_directories(stm32_h7_rules_tests PRIVATE tests tests/stm32_h7_model)
 target_include_directories(stm32_h7_rules_tests SYSTEM PRIVATE third_party/doctest)
 target_compile_features(stm32_h7_rules_tests PRIVATE cxx_std_20)
 drivelink_warnings(stm32_h7_rules_tests)
@@ -322,11 +324,14 @@ add_test(NAME stm32_h7_rules_tests COMMAND stm32_h7_rules_tests)
 set(STM32_F4_VENDOR_INCLUDE ${CMAKE_CURRENT_LIST_DIR}/../../../vendor/cmsis_device_f4/Include)
 add_executable(stm32_f4_tim_driver_tests
     tests/test_stm32_f4_tim_driver.cpp
+    tests/stm32_f4_model/model.cpp
+    tests/stm32_model/units.cpp
     ${STM32_PLATFORM_DIR}/gpio/src/gpio.cpp
     ${STM32_PLATFORM_DIR}/gpio/src/family/f4/compensation.cpp
     ${STM32_PLATFORM_DIR}/tim/src/timer.cpp
 )
 target_include_directories(stm32_f4_tim_driver_tests PRIVATE
+    tests/stm32_f4_model
     tests/stm32_f4_shim
     ${STM32_PLATFORM_DIR}/gpio/include
     ${STM32_PLATFORM_DIR}/gpio/src/family/f4
@@ -337,6 +342,19 @@ target_compile_definitions(stm32_f4_tim_driver_tests PRIVATE STM32F411xE)
 target_link_libraries(stm32_f4_tim_driver_tests PRIVATE drivelink_stm32_tim_math)
 drivelink_warnings(stm32_f4_tim_driver_tests)
 add_test(NAME stm32_f4_tim_driver_tests COMMAND stm32_f4_tim_driver_tests)
+
+# The F411 register model's own cases: every hardware rule broken and kept.
+add_executable(stm32_f4_rules_tests
+    tests/test_stm32_f4_rules.cpp
+    tests/stm32_f4_model/model.cpp
+    tests/stm32_model/units.cpp
+)
+target_include_directories(stm32_f4_rules_tests PRIVATE tests tests/stm32_f4_model tests/stm32_f4_shim)
+target_include_directories(stm32_f4_rules_tests SYSTEM PRIVATE third_party/doctest ${STM32_F4_VENDOR_INCLUDE})
+target_compile_definitions(stm32_f4_rules_tests PRIVATE STM32F411xE)
+target_compile_features(stm32_f4_rules_tests PRIVATE cxx_std_20)
+drivelink_warnings(stm32_f4_rules_tests)
+add_test(NAME stm32_f4_rules_tests COMMAND stm32_f4_rules_tests)
 
 # The F411 unit table against the hwcaps stm32f411ceux pins.
 add_executable(stm32_f411_tim_units_tests
@@ -361,10 +379,13 @@ add_test(NAME stm32_f411_tim_units_tests COMMAND stm32_f411_tim_units_tests)
 # the F4 register layout, with a test unit in host memory.
 add_executable(stm32_f4_spi_slave_tests
     tests/test_stm32_f4_spi_slave.cpp
+    tests/stm32_f4_model/model.cpp
+    tests/stm32_model/units.cpp
     ${STM32_PLATFORM_DIR}/gpio/src/gpio.cpp
     ${STM32_PLATFORM_DIR}/spi_v1_slave/src/slave.cpp
 )
 target_include_directories(stm32_f4_spi_slave_tests PRIVATE
+    tests/stm32_f4_model
     tests/stm32_f4_shim
     ${STM32_PLATFORM_DIR}/spi_v1_slave/include
     ${STM32_PLATFORM_DIR}/gpio/include
@@ -402,6 +423,7 @@ add_test(NAME stm32_f4_i2c_slave_tests COMMAND stm32_f4_i2c_slave_tests)
 add_executable(stm32_i2c_driver_tests
     tests/test_stm32_i2c_driver.cpp
     tests/stm32_h7_model/model.cpp
+    tests/stm32_model/units.cpp
     ${STM32_PLATFORM_DIR}/i2c_v2/src/master.cpp
 )
 target_include_directories(stm32_i2c_driver_tests PRIVATE
@@ -419,6 +441,7 @@ add_test(NAME stm32_i2c_driver_tests COMMAND stm32_i2c_driver_tests)
 add_executable(stm32_spi_driver_tests
     tests/test_stm32_spi_driver.cpp
     tests/stm32_h7_model/model.cpp
+    tests/stm32_model/units.cpp
     tests/test_stm32_unit_table.cpp
     ${STM32_PLATFORM_DIR}/gpio/src/gpio.cpp
     ${STM32_PLATFORM_DIR}/spi_h7/src/master.cpp
@@ -438,6 +461,7 @@ add_test(NAME stm32_spi_driver_tests COMMAND stm32_spi_driver_tests)
 add_executable(stm32_usart_driver_tests
     tests/test_stm32_usart_driver.cpp
     tests/stm32_h7_model/model.cpp
+    tests/stm32_model/units.cpp
     ${STM32_PLATFORM_DIR}/usart/src/usart.cpp
 )
 target_include_directories(stm32_usart_driver_tests PRIVATE

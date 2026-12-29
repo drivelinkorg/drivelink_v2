@@ -1,9 +1,9 @@
 // What the STM32H723's units do on a register access, and the rules that a
 // driver has to keep (rules.hpp). The bits are RM0468's, named here apart from the
 // drivers' own constants.
-#include <algorithm>
 #include <string>
 
+#include "../stm32_model/units.hpp"
 #include "rules.hpp"
 #include "stm32h7xx.h"
 
@@ -14,22 +14,16 @@ Chip chip;
 namespace {
 
 using hw_rules::breach;
+using namespace stm32_model;
 
-constexpr uint32_t bit(unsigned n) { return 1U << n; }
 
 Outside nothing_connected;
 Outside *outside = &nothing_connected;
 
-constexpr uint32_t kDmaEn = bit(0);
+constexpr DmaRules kDmaRules{rules::kDmaConfig, rules::kDmaFlags};
+constexpr TimRules kTimRules{rules::kTimSelect, rules::kTimUpdate, rules::kTimEncoder};
 constexpr uint32_t kAlternate = 2; // MODER's field
 constexpr uint32_t kAnalog = 3;
-
-struct TimState {
-    std::array<uint32_t, 2> ccmr{}; ///< as last seen, for the CCxS bits
-    uint32_t prescaler = 0;         ///< the active one; PSC is only its preload
-    uint32_t reload = 0;            ///< the active one, behind ARR while ARPE=1
-    std::array<bool, 2> input{};    ///< TI1 and TI2 after the input filter
-};
 
 constexpr uint64_t kNever = UINT64_MAX;
 
@@ -37,7 +31,7 @@ constexpr uint64_t kNever = UINT64_MAX;
 struct Hidden {
     std::array<GPIO_TypeDef, 11> gpio; ///< the plain registers as last seen
     uint32_t cccsr = 0;
-    std::array<uint8_t, 16> stream_stopping{}; ///< reads of CR until EN reads 0
+    std::array<StreamState, 16> stream{};
     std::array<bool, 5> i2c_pe_unread{};       ///< PE went low, and nobody has read CR1 since
     std::array<TimState, 17> tim{};
     uint64_t now = 0;                            ///< in ticks of kTimerHz
@@ -45,21 +39,9 @@ struct Hidden {
 };
 Hidden hidden;
 
-template <typename Block, size_t N>
-size_t indexOf(const std::array<Block, N> &blocks, const void *reg)
-{
-    return static_cast<size_t>(static_cast<const char *>(reg) - reinterpret_cast<const char *>(blocks.data())) /
-           sizeof(Block);
-}
-
-std::string unitName(const char *kind, size_t index) { return kind + std::to_string(index + 1U); }
-
-/// Whether the clock is on; a breach if not.
 bool clocked(uint32_t enable_register, unsigned enable_bit, const std::string &name)
 {
-    if ((enable_register & bit(enable_bit)) != 0U) { return true; }
-    breach(rules::kClock, name + " accessed with its clock off.");
-    return false;
+    return stm32_model::clocked(enable_register, enable_bit, rules::kClock, name);
 }
 
 bool gpioClocked(size_t port)
@@ -124,8 +106,6 @@ void syncGpio()
     }
 }
 
-bool encoderMode(const TIM_TypeDef &tim) { return (tim.SMCR.value & 7U) >= 1U && (tim.SMCR.value & 7U) <= 3U; }
-
 /// The input filter's delay in timer ticks (RM0468 §43.4.7, ICxF: N samples at a divided clock).
 uint64_t filterTicks(const TIM_TypeDef &tim, unsigned channel)
 {
@@ -187,23 +167,6 @@ void syncTimerInputs()
     }
 }
 
-/// CCxS (two bits at the start of a channel's half) changed while the channel is on.
-void syncCaptureSelect(size_t i)
-{
-    TIM_TypeDef &tim = chip.tim[i];
-    const std::array<uint32_t *, 2> ccmr{&tim.CCMR1, &tim.CCMR2};
-    for (unsigned channel = 0; channel < 4U; ++channel) {
-        uint32_t &now = *ccmr[channel / 2U];
-        const uint32_t before = hidden.tim[i].ccmr[channel / 2U];
-        const uint32_t select = 3U << (8U * (channel % 2U));
-        if (((now ^ before) & select) != 0U && (tim.CCER.value & bit(4U * channel)) != 0U) {
-            breach(rules::kTimSelect, unitName("TIM", i) + " CC" + std::to_string(channel + 1U) + "S.");
-            now = (now & ~select) | (before & select);
-        }
-    }
-    hidden.tim[i].ccmr = {tim.CCMR1, tim.CCMR2};
-}
-
 } // namespace
 
 void sync()
@@ -213,7 +176,9 @@ void sync()
         (void)clocked(chip.rcc.APB4ENR, 1, "SYSCFG");
         hidden.cccsr = chip.syscfg.CCCSR;
     }
-    for (size_t i = 0; i < chip.tim.size(); ++i) { syncCaptureSelect(i); }
+    for (size_t i = 0; i < chip.tim.size(); ++i) {
+        checkCaptureSelect(chip.tim[i], hidden.tim[i], i, kTimRules);
+    }
     syncTimerInputs();
 }
 
@@ -238,11 +203,7 @@ Session::Session(Outside *connected)
     hidden.gpio = chip.gpio;
     for (auto &port : hidden.high_at) { port.fill(kNever); }
     for (I2C_TypeDef &i2c : chip.i2c) { i2c.ISR.value = bit(0); } // TXE
-    for (size_t i = 0; i < chip.tim.size(); ++i) {
-        const bool counter32 = i == 1U || i == 4U;
-        chip.tim[i].ARR.value = counter32 ? 0xFFFF'FFFFU : 0xFFFFU;
-        hidden.tim[i].reload = chip.tim[i].ARR.value;
-    }
+    for (size_t i = 0; i < chip.tim.size(); ++i) { resetTim(chip.tim[i], hidden.tim[i], i == 1U || i == 4U); }
 }
 
 Session::~Session()
@@ -302,78 +263,48 @@ bool streamsRun(size_t spi)
 constexpr uint32_t kRxDmaEn = bit(14);
 constexpr uint32_t kTxDmaEn = bit(15);
 
-void enableStream(size_t s)
+/// The order of RM0468 §55.4.14, at a stream that has just been turned on.
+void checkStartOrder(size_t s)
 {
-    constexpr std::array<uint8_t, 4> kFlagShift{0, 6, 16, 22};
-    const DMA_TypeDef &dma = chip.dma[s / 8U];
-    const uint32_t flags = (s % 8U) < 4U ? dma.LISR : dma.HISR;
-    if (((flags >> kFlagShift[s % 4U]) & 0x3DU) != 0U) {
-        breach(rules::kDmaFlags, "stream " + std::to_string(s) + ".");
-        return;
-    }
     const Route route = routeOf(s);
-    if (route.spi != SIZE_MAX) {
-        const uint32_t cfg1 = chip.spi[route.spi].CFG1.value;
-        if (route.rx && (cfg1 & kRxDmaEn) == 0U) {
-            breach(rules::kSpiDmaStart, unitName("SPI", route.spi) + " RX stream on before RXDMAEN.");
-        }
-        if (!route.rx && (cfg1 & kTxDmaEn) != 0U) {
-            breach(rules::kSpiDmaStart, unitName("SPI", route.spi) + " TX stream on after TXDMAEN.");
-        }
+    if (route.spi == SIZE_MAX) { return; }
+    const uint32_t cfg1 = chip.spi[route.spi].CFG1.value;
+    if (route.rx && (cfg1 & kRxDmaEn) == 0U) {
+        breach(rules::kSpiDmaStart, unitName("SPI", route.spi) + " RX stream on before RXDMAEN.");
     }
-    chip.stream[s].CR.value |= kDmaEn;
+    if (!route.rx && (cfg1 & kTxDmaEn) != 0U) {
+        breach(rules::kSpiDmaStart, unitName("SPI", route.spi) + " TX stream on after TXDMAEN.");
+    }
 }
 
 } // namespace
+} // namespace h7_model
 
-void onRead(const void *reg, StreamReg which)
+void stm32_model::onRead(const void *reg, StreamReg which)
 {
-    const size_t s = indexOf(chip.stream, reg);
-    (void)dmaClocked(s / 8U);
-    // EN goes to 0 once the current single transfer has ended (RM0468 §15.3.19): one read later here.
-    if (which == StreamReg::Cr && hidden.stream_stopping[s] != 0U && --hidden.stream_stopping[s] == 0U) {
-        chip.stream[s].CR.value &= ~kDmaEn;
+    const size_t s = indexOf(h7_model::chip.stream, reg);
+    if (h7_model::dmaClocked(s / 8U)) { readStream(h7_model::chip.stream[s], h7_model::hidden.stream[s], which); }
+}
+
+void stm32_model::onWrite(void *reg, StreamReg which, uint32_t value)
+{
+    const size_t s = indexOf(h7_model::chip.stream, reg);
+    if (!h7_model::dmaClocked(s / 8U)) { return; }
+    if (writeStream(h7_model::chip.stream[s], h7_model::hidden.stream[s], which, value, h7_model::chip.dma[s / 8U],
+                    static_cast<unsigned>(s % 8U), h7_model::kDmaRules)) {
+        h7_model::checkStartOrder(s);
     }
 }
 
-void onWrite(void *reg, StreamReg which, uint32_t value)
+void stm32_model::onRead(const void *, DmaReg) {}
+
+void stm32_model::onWrite(void *reg, DmaReg which, uint32_t value)
 {
-    const size_t s = indexOf(chip.stream, reg);
-    DMA_Stream_TypeDef &stream = chip.stream[s];
-    if (!dmaClocked(s / 8U)) { return; }
-    const bool on = (stream.CR.value & kDmaEn) != 0U;
-    if (on && which != StreamReg::Cr) {
-        breach(rules::kDmaConfig, "stream " + std::to_string(s) + ".");
-        return;
-    }
-    switch (which) {
-    case StreamReg::Cr: {
-        constexpr uint32_t kFree = 0x1FU; // EN and the interrupt enables
-        if (on && ((stream.CR.value ^ value) & ~kFree) != 0U) {
-            breach(rules::kDmaConfig, "CR of stream " + std::to_string(s) + ".");
-            value = (stream.CR.value & ~kFree) | (value & kFree);
-        }
-        stream.CR.value = on ? value | kDmaEn : value & ~kDmaEn;
-        if (on && (value & kDmaEn) == 0U) { hidden.stream_stopping[s] = 2; }
-        if (!on && (value & kDmaEn) != 0U) { enableStream(s); }
-        return;
-    }
-    case StreamReg::Ndtr: stream.NDTR.value = value & 0xFFFFU; return;
-    case StreamReg::Par: stream.PAR.value = value; return;
-    case StreamReg::M0ar: stream.M0AR.value = value; return;
-    case StreamReg::Fcr: stream.FCR.value = value; return;
-    }
+    const size_t i = indexOf(h7_model::chip.dma, reg);
+    if (h7_model::dmaClocked(i)) { writeDma(h7_model::chip.dma[i], which, value); }
 }
 
-void onRead(const void *, DmaReg) {}
-
-void onWrite(void *reg, DmaReg which, uint32_t value)
-{
-    const size_t i = indexOf(chip.dma, reg);
-    if (!dmaClocked(i)) { return; }
-    uint32_t &flags = which == DmaReg::Lifcr ? chip.dma[i].LISR : chip.dma[i].HISR;
-    flags &= ~value;
-}
+namespace h7_model {
 
 // -- SPI -------------------------------------------------------------------------
 
@@ -536,78 +467,28 @@ void onWrite(void *reg, I2cReg which, uint32_t value)
 
 // -- TIM ------------------------------------------------------------------------
 
-namespace {
+} // namespace h7_model
 
-constexpr uint32_t kCen = bit(0);
-constexpr uint32_t kArpe = bit(7);
-
-void writeTimCr1(size_t i, uint32_t value)
+void stm32_model::onRead(const void *reg, TimReg which)
 {
-    TIM_TypeDef &tim = chip.tim[i];
-    TimState &state = hidden.tim[i];
-    if ((value & kArpe) == 0U) { state.reload = tim.ARR.value; }
-    if ((tim.CR1.value & kCen) == 0U && (value & kCen) != 0U) {
-        const std::string name = unitName("TIM", i);
-        if (state.prescaler != tim.PSC.value) { breach(rules::kTimUpdate, name + " starts with an old prescaler."); }
-        if (state.reload != tim.ARR.value) { breach(rules::kTimUpdate, name + " starts with an old period."); }
-        if (encoderMode(tim) && tim.PSC.value != 0U) { breach(rules::kTimEncoder, name + " has a prescaler."); }
-    }
-    tim.CR1.value = value;
+    const size_t i = indexOf(h7_model::chip.tim, reg);
+    if (!h7_model::timClocked(i)) { return; }
+    h7_model::sync();
+    const uint32_t ticks = readTim(h7_model::chip.tim[i], h7_model::hidden.tim[i], which);
+    if (ticks == 0U) { return; }
+    h7_model::hidden.now += ticks;
+    h7_model::sync();
 }
 
-} // namespace
-
-void onRead(const void *reg, TimReg which)
+void stm32_model::onWrite(void *reg, TimReg which, uint32_t value)
 {
-    const size_t i = indexOf(chip.tim, reg);
-    if (!timClocked(i)) { return; }
-    sync();
-    if (which != TimReg::Cnt) { return; }
-    // A loop around this read takes a few ticks of the timer.
-    constexpr uint32_t kReadTicks = 8;
-    TIM_TypeDef &tim = chip.tim[i];
-    hidden.now += kReadTicks;
-    if ((tim.CR1.value & kCen) != 0U && (tim.SMCR.value & 7U) == 0U) {
-        const uint64_t period = uint64_t{hidden.tim[i].reload} + 1U;
-        const uint32_t counts = kReadTicks / (hidden.tim[i].prescaler + 1U);
-        tim.CNT.value = static_cast<uint32_t>((uint64_t{tim.CNT.value} + counts) % period);
-    }
-    sync();
+    const size_t i = indexOf(h7_model::chip.tim, reg);
+    if (!h7_model::timClocked(i)) { return; }
+    h7_model::sync();
+    writeTim(h7_model::chip.tim[i], h7_model::hidden.tim[i], which, value, i, h7_model::kTimRules);
 }
 
-void onWrite(void *reg, TimReg which, uint32_t value)
-{
-    const size_t i = indexOf(chip.tim, reg);
-    TIM_TypeDef &tim = chip.tim[i];
-    if (!timClocked(i)) { return; }
-    sync();
-    TimState &state = hidden.tim[i];
-    switch (which) {
-    case TimReg::Cr1: writeTimCr1(i, value); return;
-    case TimReg::Cr2: tim.CR2.value = value; return;
-    case TimReg::Smcr: tim.SMCR.value = value; return;
-    case TimReg::Sr: tim.SR.value &= value; return; // a flag clears with a 0
-    case TimReg::Egr:
-        if ((value & bit(0)) != 0U) { // UG
-            state.prescaler = tim.PSC.value;
-            state.reload = tim.ARR.value;
-            tim.CNT.value = 0;
-            tim.SR.value |= bit(0); // UIF
-        }
-        return;
-    case TimReg::Ccer: tim.CCER.value = value; return;
-    case TimReg::Cnt: tim.CNT.value = value; return;
-    case TimReg::Psc: tim.PSC.value = value & 0xFFFFU; return;
-    case TimReg::Arr:
-        if ((tim.CR1.value & kCen) != 0U && encoderMode(tim)) {
-            breach(rules::kTimEncoder, unitName("TIM", i) + " ARR written while it counts.");
-        }
-        tim.ARR.value = value;
-        if ((tim.CR1.value & kArpe) == 0U) { state.reload = value; }
-        return;
-    case TimReg::Bdtr: tim.BDTR.value = value; return;
-    }
-}
+namespace h7_model {
 
 // -- USART ----------------------------------------------------------------------
 
