@@ -4,6 +4,7 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include "doctest.h"
 
+#include <array>
 #include <cstdint>
 
 #include "rules.hpp"
@@ -65,13 +66,15 @@ TEST_CASE("f4 rules: a register access needs the unit's clock")
 TEST_CASE("f4 rules: the SPI's clock mode and frame change only while it is off")
 {
     const Clocked on;
+    constexpr uint32_t kOn = SPI_CR1_CPOL | SPI_CR1_SPE;
+    constexpr std::array<uint32_t, 3> kConfig{SPI_CR1_CPHA, SPI_CR1_DFF, SPI_CR1_CRCEN};
     spi2.CR1 = SPI_CR1_CPOL;
-    spi2.CR1 = SPI_CR1_CPOL | SPI_CR1_SPE;
+    spi2.CR1 = kOn;
     CHECK_FALSE(take(rules::kSpiConfig));
-    for (const uint32_t config : {SPI_CR1_CPHA, SPI_CR1_DFF, SPI_CR1_CRCEN}) {
-        spi2.CR1 = SPI_CR1_CPOL | SPI_CR1_SPE | config;
+    for (const uint32_t config : kConfig) {
+        spi2.CR1 = kOn | config;
         CHECK(take(rules::kSpiConfig));
-        spi2.CR1 = SPI_CR1_CPOL | SPI_CR1_SPE;
+        spi2.CR1 = kOn;
         CHECK(take(rules::kSpiConfig));
     }
     spi2.CR1 = 0;
