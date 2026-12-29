@@ -993,6 +993,7 @@ def make_project(copy, runs, jobs):
         configure, build, _ = plan(jobs)
         return Project(copy, runs, configure, build)
     env = plans.qt_kit_env() if config.WINDOWS else toolchains.ccache_env()
+    env.setdefault('CCACHE_NOHASHDIR', '1')  # nobody debugs the copy, so it shares the checkout's objects
     options = ['-DDRIVELINK_BUILD_GUI=OFF', f'-DPython3_EXECUTABLE={config.python()}']
     configure = plans.host_configure('windows-mingw' if config.WINDOWS else 'linux', env, options, HostProject.FOLDER)
     build = config.Step('build', ['cmake', '--build', HostProject.FOLDER, '--parallel', jobs], env=env, kind='build')

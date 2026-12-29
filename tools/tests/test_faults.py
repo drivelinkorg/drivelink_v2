@@ -904,6 +904,14 @@ class ProjectTest(unittest.TestCase):
                     self.assertEqual(step.env['CCACHE_BASEDIR'], str(copy.tree))
                     self.assertNotIn('+g', step.env['DRIVELINK_VERSION_FULL'])
 
+    def test_the_host_copy_shares_the_objects_of_the_checkout(self):
+        from validation import config, plans, toolchains
+        for windows, owner, name in ((True, plans, 'qt_kit_env'), (False, toolchains, 'ccache_env')):
+            with self.subTest(windows=windows), unittest.mock.patch.object(config, 'WINDOWS', windows), \
+                    unittest.mock.patch.object(owner, name, return_value={'PATH': ''}):
+                project = faults.make_project(faults.Copy(faults.ROOT), 'host', '3')
+                self.assertEqual(project.build_step.env['CCACHE_NOHASHDIR'], '1')
+
 
 class HostProjectTest(Tree):
     """How a case on vdev and a doctest case of a host program are started, from what CMake wrote."""
