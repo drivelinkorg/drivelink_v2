@@ -3,11 +3,10 @@ from __future__ import annotations
 
 import pytest
 
-from bench import Device, write_json
+from bench import write_json
 from hil._conformance import (
-    CORE_PINLESS_TYPES, EXPECTED_UNREGISTERED, MODULE_CATALOG, check_accounting, run_conformance_suite,
+    CORE_PINLESS_TYPES, MODULE_CATALOG, VARIANTS, check_accounting, run_conformance_suite,
 )
-from hil._helpers import endpoint_for
 
 
 @pytest.mark.hil(
@@ -15,22 +14,25 @@ from hil._helpers import endpoint_for
     needs=('bare',),
     image='normal',
     targets=('vdev', 'bench'),
+    every_vdev=True,
     checklist=('HIL-CONFORMANCE',),
 )
-def test_conformance_pinless(request, bench, evidence):
-    if bench.board:
-        cli, target = request.getfixturevalue('device'), bench.board.conformance_target
-    else:
-        cli, target = Device(bench.cli_path, endpoint_for(request, bench)), bench.target
-    mode = 'all' if target == 'vdev' else 'pinless'
-    summary = run_conformance_suite(cli, target=target, mode=mode, board=bench.board, catalog=MODULE_CATALOG)
+def test_conformance_pinless(device, bench, evidence, bare):
+    """On vdev one run of all types: those with pins too, on the board's documented ones."""
+    simulated = bench.target == 'vdev'
+    summary = run_conformance_suite(
+        device, target='vdev' if simulated else bench.board.conformance_target, mode='all' if simulated else 'pinless',
+        pins=bench.pool('gpio') if simulated else (), board=bench.board, catalog=MODULE_CATALOG)
     write_json(evidence.path('conformance_pinless.json'), summary)
     evidence.metric('tested_count', len(summary['tested']))
     evidence.metric('excluded_count', len(summary['excluded']))
-    # vdev registers every type; stricter than the shared map's row until that row is empty.
-    check_accounting(summary, {**EXPECTED_UNREGISTERED, 'vdev': frozenset()})
+    check_accounting(summary)
     tested = {row['name'] for row in summary['tested']}
     assert CORE_PINLESS_TYPES <= tested, sorted(CORE_PINLESS_TYPES - tested)
+    if simulated:
+        assert not summary['skipped_insufficient_pins'], summary['skipped_insufficient_pins']
+        assert {row['variant'] for row in summary['tested'] if row['name'] == 'imu.i2c'} == {
+            variant.name for variant in VARIANTS['imu.i2c']}
 
 
 @pytest.mark.hil(

@@ -317,6 +317,8 @@ class WeActH723(Board):
         return h723_pins.module_pins(type_name, params, free)
 
     def module_units(self, type_name, pins):
+        if type_name not in h723_pins.MODULE_UNITS:  # the unit of an aux, which its own board numbers
+            return {}
         return {'unit': h723_pins.module_unit(type_name, pins), 'ledc_timer': 0xFF}  # no LEDC: unset
 
     def device(self, cli, board, port=None, **kwargs):

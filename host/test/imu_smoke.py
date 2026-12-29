@@ -7,7 +7,8 @@ it needs vdev's --scenario-file, through which it turns the motion and unplugs
 and replugs the sensor. --missing-sensor checks clean failure instead (an unplugged sensor on
 vdev). --recovery (MPU6050) asks the operator to unplug and replug the
 breakout, or does it through the scenario file on vdev, where it also resets
-the sensor and makes its transfers and the bus fail. Requires a clean
+the sensor and makes its transfers and the bus fail. noise_checks() is for the
+HIL suite: the bias and the tilt with vdev's noise on. Requires a clean
 loops-only layout and idle groups; restores the original saved
 layout/settings. Real calibration quality and movement accuracy must be
 checked with the attached sensor in the HW campaign.
@@ -41,6 +42,13 @@ STANDARD_GRAVITY = 9.80665
 RESET_TRIES = 10  # simulated resets allowed until one is noticed as a stall
 SIM_RATE = 0.1  # vdev's default yaw rate, rad/s (imu_i2c/D-40)
 SIM_FAST_RATE = 1.0  # faster than any gyro bias, rad/s
+# The MPU6050's noise at `imu-noise 1`, from its datasheet (firmware/components/i2c_sim/README.md, Noise).
+NOISE_HZ = 44  # the bandwidth of the default mpu6050.dlpf
+GYRO_NOISE = math.radians(0.005) * math.sqrt(NOISE_HZ)  # rad/s rms
+ACCEL_NOISE = 400e-6 * math.sqrt(NOISE_HZ)  # g rms
+GYRO_STEP = math.radians(1 / 65.5)  # one count at the default gyro_range, rad/s
+BIAS_SAMPLES = 160  # what calibrate_gyro_bias averages (imu_i2c/D-61)
+MEAN_SAMPLES = 40
 # Non-default MPU6050 params for the SAVE/reboot readback: (CLI text, value).
 MPU6050_PARAMS = {'mpu6050.gyro_range': ('dps_1000', 2), 'mpu6050.accel_range': ('g_8', 2),
                   'mpu6050.dlpf': ('hz_21', 4), 'mpu6050.sample_rate_div': ('9', 9),
@@ -92,14 +100,17 @@ def file_scenario(path):
 
 def run(cli_path, endpoint, modules, missing_sensor=False, sda=8, scl=9, address=None, stack_wait=0,
         calibration_wait=0, skip_calibration=False, unit=0, model='bno055', recovery=False, scenario=None,
-        cli=None):
-    """`cli`: a connected device instead of one on `endpoint`, for a board whose port changes at a reboot."""
+        cli=None, noise=False):
+    """`cli`: a connected device instead of one on `endpoint`, for a board whose port changes at a reboot.
+    `noise`: only `noise_checks`, on vdev's MPU6050."""
     if model not in DEFAULT_ADDRESS:
         raise RuntimeError(f'unknown model {model}; no configuration was changed')
     if modules not in ('real', 'sim'):
         raise RuntimeError(f'unknown modules {modules}; no configuration was changed')
     if recovery and (model != 'mpu6050' or missing_sensor):
         raise RuntimeError('--recovery requires --model mpu6050 with the sensor attached; no configuration was changed')
+    if noise and (model != 'mpu6050' or modules != 'sim' or missing_sensor or recovery):
+        raise RuntimeError('noise requires --modules sim --model mpu6050; no configuration was changed')
     if modules == 'sim' and scenario is None:
         raise RuntimeError('--modules sim requires vdev\'s --scenario-file; no configuration was changed')
     if address is None:
@@ -183,6 +194,9 @@ def run(cli_path, endpoint, modules, missing_sensor=False, sda=8, scl=9, address
             if stack_wait: time.sleep(stack_wait)
             return
         cli.reboot()
+        if noise:
+            noise_checks(cli, ref, action, stream, scenario)
+            return
         if modules == 'sim':
             motion_checks(cli, model, stream_frame, scenario)
         if model == 'mpu6050':
@@ -317,6 +331,50 @@ def bias_motion_check(cli, ref, action, stream, scenario):
     cli('set', *(f'{r}=0' for r in refs))
     print(f'PASS calibrate_gyro_bias refuses {SIM_FAST_RATE} rad/s (SensorMoving) and measures {bias[2]:.4f} rad/s',
           flush=True)
+
+
+def noise_checks(cli, ref, action, stream, scenario):
+    """calibrate_gyro_bias and the fused tilt of vdev's MPU6050 with its datasheet's noise, gyro offset and drift
+    (simulation/D-66). The limits follow from the figures, at 5 sigma."""
+    axes = ('gyro.x', 'gyro.y', 'gyro.z')
+    refs = [ref(name) for name in GYRO_BIAS]
+
+    def mean_rates():
+        rows = [stream(['valid', *axes]) for _ in range(MEAN_SAMPLES)]
+        assert all(row[0] for row in rows), rows
+        return [sum(row[1 + axis] for row in rows) / len(rows) for axis in range(3)]
+
+    scenario('imu-motion 0')
+    scenario('imu-noise 1')
+    try:
+        # Two means of independent samples and the rounding to counts; the offset drifts less than a count meanwhile.
+        limit = 5 * GYRO_NOISE * math.sqrt(1 / BIAS_SAMPLES + 1 / MEAN_SAMPLES) + GYRO_STEP
+        before = mean_rates()
+        assert max(map(abs, before)) > 2 * limit, ('no gyro offset to take away', before)
+        action('calibrate_gyro_bias')
+        bias = cli('get', *refs)['typed_values']
+        wait_until(lambda: stream(['valid'])[0], 'samples after the calibration', timeout=10)
+        after = mean_rates()
+        assert max(map(abs, after)) < limit, ('mean rate less the bias', after, limit, bias)
+
+        # The sensor lies level. The fused tilt is nowhere worse than that of a single accel sample.
+        limit_tilt = math.degrees(5 * ACCEL_NOISE)
+        tilts = []
+        for _ in range(MEAN_SAMPLES):
+            gravity = stream(['gravity.x', 'gravity.y', 'gravity.z'])
+            tilts.append(math.degrees(math.atan2(math.hypot(*gravity[:2]), gravity[2])))
+        assert max(tilts) < limit_tilt, ('the fused tilt of a level sensor', max(tilts), limit_tilt)
+
+        scenario(f'imu-motion {SIM_FAST_RATE}')
+        refused = action('calibrate_gyro_bias', code=5)
+        assert (refused['result'], refused['detail']) == (BUSY, SENSOR_MOVING), refused
+        assert cli('get', *refs)['typed_values'] == bias, 'the bias after a refusal'
+    finally:
+        scenario('imu-noise 0')
+        scenario(f'imu-motion {SIM_RATE}')
+    print('PASS simulated MPU6050 with noise: mean rate {:.4f} rad/s before and {:.5f} after the bias calibration '
+          '(limit {:.5f}), tilt at most {:.2f}° (limit {:.2f}°), a turning sensor refused'
+          .format(max(map(abs, before)), max(map(abs, after)), limit, max(tilts), limit_tilt), flush=True)
 
 
 def mpu6050_orientation(cli, ref, action, stream):
