@@ -13,7 +13,7 @@ namespace {
 namespace hw = drivelink::hwcaps;
 namespace protocol = drivelink::protocol;
 
-// The one STM32H723 image (design §6).
+// The one STM32H723 image.
 constexpr std::string_view kImageName = "stm32h723";
 static_assert(protocol::validImageName(kImageName));
 

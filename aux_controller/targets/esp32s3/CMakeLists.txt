@@ -36,4 +36,5 @@ if(NOT DEFINED PROJECT_VER)
 endif()
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/../../../cmake/DriveLinkSourcePaths.cmake)
 project(drivelink_aux_s3)

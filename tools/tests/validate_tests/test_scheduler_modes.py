@@ -82,8 +82,9 @@ class SchedulerModesTest(SchedulerHarnessMixin, unittest.TestCase):
             self.assertEqual([s.kind for s in plans.idf_build('firmware/targets/esp32s3')('4')], ['build'])
             package = plans.plan_fw_package('4')
             self.assertEqual([s.kind for s in package],
-                             ['build', 'test', 'build', *(['build', 'build', 'test', 'build'] * 2)])
-            # Each image: (fresh sdkconfig,) its own build directory, its settings check, its package.
+                             ['build', 'test', 'test', 'build', *(['build', 'build', 'test', 'test', 'build'] * 2)])
+            # Each image: (fresh sdkconfig,) its own build directory, its settings check, its paths check,
+            # its package.
             self.assertEqual([s.argv[-2:] for s in package if s.argv[-2:][0] == '--image'],
                              [['--image', 'generic'], ['--image', 'r8-xip'], ['--image', 'r2-xip']])
             self.assertEqual([s.argv[-2:] for s in package if 'fresh' in s.argv], [['fresh', 'r8-xip'],
@@ -101,8 +102,16 @@ class SchedulerModesTest(SchedulerHarnessMixin, unittest.TestCase):
             self.assertEqual([s.argv[-1] for s in package if 'check' in s.argv],
                              [f'firmware/targets/esp32s3/{b}/config/sdkconfig.h'
                               for b in ('build', 'build_r8-xip', 'build_r2-xip')])
+            self.assertEqual([s.argv[-1] for s in (*package, *plans.plan_aux_s3('4'), *plans.plan_fw_s3_hil_app('4'))
+                              if 'paths' in s.argv],
+                             [*(f'firmware/targets/esp32s3/{b}/drivelink_v2.bin'
+                                for b in ('build', 'build_r8-xip', 'build_r2-xip')),
+                              *(f'aux_controller/targets/esp32s3/build/{b}/drivelink_aux_s3.bin'
+                                for b in ('spi', 'i2c', 'i2c_100khz')),
+                              'firmware/test/uart_comm/build/uart_comm_test.bin'])
             for image in ('generic', 'r8-xip', 'r2-xip'):
-                steps = plans.plan_fw_image(image)('4')
+                *steps, paths = plans.plan_fw_image(image)('4')
+                self.assertEqual(paths.argv[-2], 'paths')
                 self.assertEqual([s.kind for s in steps], ['build', 'test'] if image == 'generic'
                                  else ['build', 'build', 'test'])
                 if image != 'generic':

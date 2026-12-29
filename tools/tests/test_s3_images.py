@@ -153,6 +153,31 @@ class CheckTest(unittest.TestCase):
 
 
 
+class BuildFolderTest(unittest.TestCase):
+    """An app image that holds the checkout's path has a size that depends on the folder (issue 429)."""
+
+    def test_only_strings_under_the_checkout_are_found(self):
+        root = Path('/work/drivelink')
+        content = (b'\xe9\x00./main/main.cpp\0/IDF/components/heap/heap_caps.c\0/work/drivelink2/a.cpp\0'
+                   b'/work/drivelink/firmware/b.hpp\0\xff/WORK/drivelink\\firmware\\a.cpp\0'
+                   b'/work/drivelink/firmware/b.hpp\0')
+        self.assertEqual(s3_images.checkout_paths(content, root),
+                         ['/WORK/drivelink\\firmware\\a.cpp', '/work/drivelink/firmware/b.hpp'])
+        self.assertEqual(s3_images.checkout_paths(b'firmware/b.hpp\0', root), [])
+
+    def test_the_cli_names_the_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            binary = Path(tmp) / 'app.bin'
+            binary.write_bytes(b'firmware/b.hpp\0')
+            with unittest.mock.patch('sys.stdout'):
+                self.assertEqual(s3_images.main(['paths', str(binary)]), 0)
+            source = (ROOT / 'firmware/b.hpp').as_posix()
+            binary.write_bytes(b'\0' + source.encode() + b'\0')
+            with self.assertRaises(SystemExit) as caught:
+                s3_images.main(['paths', str(binary)])
+            self.assertIn(source, str(caught.exception.code))
+
+
 class NamesTest(unittest.TestCase):
     def test_every_image_has_a_release_name_and_a_boards_line(self):
         self.assertEqual(list(s3_images.NAMES), list(s3_images.IMAGES))

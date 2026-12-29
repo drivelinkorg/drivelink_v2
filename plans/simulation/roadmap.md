@@ -163,6 +163,10 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
 - **Acceptance:** the four cases pass 200 times each under the load of the [audit](audit-simulation.md#this-pc), and
   still fail when the state they check is wrong. The native suite takes at most half of its time in CI
   before. Every combination that the sweep covered is named with where it runs now. Tests show a refused scenario.
+- **Notes from earlier phases:** PR #548 did the first three points of the scope, before this phase: `retryWithdrawn()`, the
+  sweep with all its combinations in the same case (the cost was in `counterTotal()`), and `REFUSED` with tests. Left from
+  the acceptance: 200 runs of each case under load (it did at least 60 on Windows), the check that the cases still fail on a wrong
+  state, and the suite's time in CI.
 
 ## SIM4 — The device's link in vdev
 
@@ -179,6 +183,8 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
   Every option and scenario of the [vdev README](../../host/vdev/README.md) works as before or its change is named there. All host, GUI,
   agent, ROS and HIL tests pass with no weaker assertion. The tests that use `slow` are listed with what changed for them: status now waits with the commands, diagnostic queries no longer do. No firmware source changes. A search finds no second status or time encoder.
 - **Notes:** the largest change of the plan. If its planning finds over 4000 lines, it splits by TCP and PTY.
+  PR #548 fixed #546 in vdev's present dispatch, and #543 in its reporter (SIM4b). `check_scenarios` in `host/test/integration.py`
+  and the GUI's `disarmRacesDelayedArm` test the overtaken ARM and have to keep passing here.
 
 ### SIM4b
 

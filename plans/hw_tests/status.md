@@ -20,7 +20,7 @@ and importance ratings (1–10) of the agent workflow.
 | T3 | ST-Link: probe by chip ID, F411 flash, rescue, dump | T0 | 6 | 8 | planned | |
 | T4 | Board adapter, capabilities, coverage ledger | T2 | 7 | 9 | in progress | |
 | T5 | Safety cases on the H723, OTA on the S3 | T4 | 6 | 10 | in progress | |
-| T6 | Names, list, events; the scheduled bench removed | T4 | 5 | 8 | planned | |
+| T6 | Names, list, events; the scheduled bench removed | T4, T5 | 6 | 8 | in progress | |
 | T7 | VS Code extension | T6 | 6 | 7 | planned | |
 | T8 | Shared cases on both mains, test depth | T5, T6 | 5 | 7 | planned | |
 | T9a | Harness entries, wiring confirmation, fixture pin plan | T6 | 5 | 9 | planned | |

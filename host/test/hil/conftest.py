@@ -1,10 +1,12 @@
 """pytest HIL harness configuration, marker validation, deferral tracking, and fixtures."""
 from __future__ import annotations
 
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 import re
 import sys
+import time
 
 import pytest
 
@@ -33,6 +35,7 @@ from bench import (
 
 from bench.boards import ADAPTERS, CAPABILITIES, DEFAULT_KIND, Board, adapter, exclusion
 from bench.fixture import Capability, ClockReading, FixtureClient, FixtureHello
+from bench.groups import GROUPS
 from bench.inventory import KNOWN_TAGS
 from bench.ledger import load_ledger
 from bench.lock import (
@@ -44,6 +47,7 @@ from bench.lock import (
     recovery_path,
     require_recovered,
 )
+from bench.runner import RunnerLink
 from bench.safety import check_identity, checked_board, verify_snapshot
 from validation import workspace
 
@@ -52,8 +56,9 @@ VALID_TARGETS = ('vdev', 'bench')
 # The S3 images of tools/s3_images.py (IMAGES; a hil-unit test keeps them equal);
 # the HIL runner passes the one it built.
 VALID_FIRMWARE = ('generic', 'r8-xip', 'r2-xip')
+ATTENDED_REASON = 'needs a person: start it with tools/hil.py run --attended'
 VDEV_KEY = pytest.StashKey[Vdev]()  # on the module whose `vdev` fixture runs
-_HIL_KWARGS = frozenset({'needs', 'image', 'drives', 'checklist', 'targets', 'pool'})
+_HIL_KWARGS = frozenset({'group', 'attended', 'needs', 'image', 'drives', 'checklist', 'targets', 'pool'})
 
 
 @dataclass
@@ -149,6 +154,17 @@ class EvidenceRecorder:
         )
 
 
+class Person:
+    """The person at the bench, for a case with attended=True. The time they take doesn't count as the case's."""
+
+    def __init__(self, link: RunnerLink, nodeid: str):
+        self._link, self._nodeid = link, nodeid
+
+    def ask(self, text: str, choices: tuple[str, ...] = ('done',)) -> str:
+        """Show `text` and return the choice. A stop of the run ends the case here."""
+        return self._link.ask(self._nodeid, text, choices)
+
+
 class ConsoleHelper:
     """Wrapper around bench.console.capture that binds evidence paths and checks port availability."""
 
@@ -195,7 +211,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     group.addoption(
         '--confirm-pins',
         action='store_true',
-        help='Confirm per-run bare-board pin driving for direct pytest',
+        help='The pins and the wiring were verified for this run (hw_tests/D-70)',
     )
     group.addoption(
         '--allow-powered',
@@ -208,11 +224,15 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         help='Verify the parent runner owns the shared bench lock',
     )
     group.addoption('--lock-path', default=None, help='Override bench lock path (default build/hil/bench.lock)')
+    group.addoption('--attended', action='store_true',
+                    help='From hil.py: a person is there, so start the cases that need one (hw_tests/D-49)')
+    group.addoption('--runner-events', default=None, metavar='FILE',
+                    help='From hil.py: append the events of the cases to FILE, take answers and a stop on stdin')
     group.addoption('--ota-baseline', default=None, help='Baseline firmware .bin for bench OTA test')
     group.addoption('--ota-candidate', default=None, help='Candidate firmware .bin for bench OTA test')
     group.addoption('--h723-images', default=None,
                     help='Folder with the H723 recovery images (normal.bin, one .bin for each of the adapter\'s '
-                         'recovery_images, and memory_map.json); hil.py --suite recovery builds it')
+                         'recovery_images, and memory_map.json); hil.py builds it for the recovery cases')
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -222,6 +242,7 @@ def pytest_configure(config: pytest.Config) -> None:
     config._hil_results = {}
     config._hil_guard_errors = {}
     config._hil_owner = None
+    config._hil_link = None
 
     if config.getoption('--allow-powered') and not sys.stdin.isatty():
         raise pytest.UsageError('--allow-powered requires an interactive terminal')
@@ -267,6 +288,52 @@ def pytest_configure(config: pytest.Config) -> None:
             except (ValueError, OSError, RuntimeError, KeyError) as exc:
                 raise pytest.UsageError(str(exc)) from exc
 
+    if config.getoption('--runner-events'):
+        config._hil_link = RunnerLink(config.getoption('--runner-events')).start()
+
+
+def pytest_sessionstart(session: pytest.Session) -> None:
+    def stop():
+        session.shouldstop = 'the run was stopped'
+
+    if session.config._hil_link:
+        session.config._hil_link.on_stop = stop
+
+
+@contextmanager
+def interruptible(item):
+    """Where a stop of the runner may cut a case off: in its setup and its call, not in a teardown."""
+    link = item.config._hil_link
+    with link.in_case() if link else nullcontext():
+        yield
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_setup(item):
+    with interruptible(item):
+        return (yield)
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_call(item):
+    with interruptible(item):
+        return (yield)
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_protocol(item):
+    """Tell the runner when a case starts and when it has ended. One that was cut off doesn't end."""
+    config = item.config
+    if config._hil_link is None:
+        return (yield)
+    config._hil_link.emit('case-start', node=item.nodeid, time=time.time())
+    result = yield
+    config._hil_link.emit(
+        'case-end', node=item.nodeid, phases=config._hil_results.get(item.nodeid, []),
+        guard_error=config._hil_guard_errors.get(item.nodeid), waited_s=config._hil_link.waited.get(item.nodeid, 0),
+        deferred=[reason for entry in config._hil_deferred if entry['nodeid'] == item.nodeid for reason in entry['reasons']])
+    return result
+
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     target = config.getoption('--target')
@@ -289,6 +356,12 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
         if unknown:
             raise pytest.UsageError(f'{item.nodeid}: unknown @pytest.mark.hil argument(s): {", ".join(sorted(unknown))}')
 
+        group = marker.kwargs.get('group')
+        if not isinstance(group, str) or group not in GROUPS:
+            raise pytest.UsageError(f'{item.nodeid}: @pytest.mark.hil group={group!r} is not one of {", ".join(GROUPS)}')
+        attended = marker.kwargs.get('attended', False)
+        if not isinstance(attended, bool):
+            raise pytest.UsageError(f'{item.nodeid}: @pytest.mark.hil attended={attended!r} is not True or False')
         wanted = _as_str_tuple(marker.kwargs.get('needs', ('bare',)), 'needs', item.nodeid)
         strange = [name for name in wanted if name not in KNOWN_TAGS and name not in CAPABILITIES]
         if strange:
@@ -311,8 +384,8 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
                 or not isinstance(pool[1], str) or pool[0] <= 0):
             raise pytest.UsageError(f'{item.nodeid}: invalid @pytest.mark.hil pool={pool!r}; '
                                     'expected (number of pins, pool name)')
-        metadata = dict(nodeid=item.nodeid, needs=needs, capabilities=capabilities, image=image, drives=drives,
-                        checklist=checklist, targets=targets, pool=pool,
+        metadata = dict(nodeid=item.nodeid, group=group, attended=attended, needs=needs, capabilities=capabilities,
+                        image=image, drives=drives, checklist=checklist, targets=targets, pool=pool,
                         skipped=item.get_closest_marker('skip') is not None)
         metadata['boards'] = tuple(kind for kind, board in ADAPTERS.items()
                                    if 'bench' in targets and exclusion(board, metadata, ledger) is None)
@@ -322,25 +395,28 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
             if drives and needs != ('bare',) and ADAPTERS[kind].drives_only_bare:
                 raise pytest.UsageError(f'{item.nodeid}: a case that drives pins of the {kind} may need no equipment')
         item._hil_metadata = metadata
+        if not attended and 'person' in item.fixturenames:
+            raise pytest.UsageError(f'{item.nodeid}: a case that uses `person` needs attended=True')
 
         if target not in targets:
             item.add_marker(pytest.mark.skip(reason=f'target={target} (only for {", ".join(targets)})'))
             continue
 
+        reasons: list[str] = []
+        if attended and not (config._hil_link and config.getoption('--attended')):
+            reasons.append(ATTENDED_REASON)
         if target == 'bench' and inventory is not None:
             board = adapter(inventory.main.kind)
             excluded = exclusion(board, metadata, ledger)
             if excluded:
                 item.add_marker(pytest.mark.skip(reason=excluded))
                 continue
-            reasons: list[str] = []
             missing_tags = inventory.missing_tags(needs)
             if missing_tags:
                 reasons.append('missing-tag: ' + ', '.join(missing_tags))
             if image != active_image:
                 reasons.append(f'image: requires {image}, active {active_image}')
-            if ('fixture' in needs and not missing_tags and not confirm_pins
-                    and (board.needs_confirmation(item.nodeid, needs) or not config._hil_owner)):
+            if 'fixture' in needs and not missing_tags and not confirm_pins:
                 reasons.append('pin-approval-required: pass --confirm-pins after verifying wired fixture')
             if drives or pool:
                 if config._hil_owner:
@@ -353,18 +429,18 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
                         reasons.append('pin-approval-required: pass --confirm-pins after verifying bare board')
                 if pool and len(inventory.pool_pins(board.pools[pool[1]])) < pool[0]:
                     reasons.append(f'needs {pool[0]} eligible unconnected GPIOs for pool check')
-            if reasons:
-                config._hil_deferred.append(
-                    {
-                        'nodeid': item.nodeid,
-                        'reasons': reasons,
-                        'needs': list(needs),
-                        'image': image,
-                        'drives': list(drives),
-                        'checklist': list(checklist),
-                    }
-                )
-                item.add_marker(pytest.mark.skip(reason='DEFERRED: ' + '; '.join(reasons)))
+        if reasons:
+            config._hil_deferred.append(
+                {
+                    'nodeid': item.nodeid,
+                    'reasons': reasons,
+                    'needs': list(needs),
+                    'image': image,
+                    'drives': list(drives),
+                    'checklist': list(checklist),
+                }
+            )
+            item.add_marker(pytest.mark.skip(reason='DEFERRED: ' + '; '.join(reasons)))
 
 
 def pytest_collection_finish(session):
@@ -385,9 +461,19 @@ def pytest_runtest_makereport(item, call):
         # its stderr with that test, or not at all if that one passed.
         report.sections.append(('module vdev stderr', vdev.stderr_tail))
     item.config._hil_results.setdefault(item.nodeid, []).append({
-        'phase': report.when, 'outcome': report.outcome, 'duration_s': report.duration,
+        'phase': report.when, 'outcome': report.outcome, 'start': report.start, 'stop': report.stop,
+        'duration_s': report.duration,
         'detail': report.longreprtext[-6000:] if report.longrepr else '',
+        **(failure_of(call.excinfo) if report.failed else {}),
     })
+
+
+def failure_of(excinfo):
+    """The message of a failure, and the last line of ours that it passed through."""
+    ours = [entry for entry in excinfo.traceback
+            if Path(entry.path).is_relative_to(REPO_ROOT) and 'site-packages' not in Path(entry.path).parts]
+    place = dict(file=Path(ours[-1].path).relative_to(REPO_ROOT).as_posix(), line=ours[-1].lineno + 1) if ours else {}
+    return {'message': excinfo.exconly()[:2000], **place}
 
 
 def pytest_terminal_summary(terminalreporter, exitstatus: int, config: pytest.Config) -> None:
@@ -398,7 +484,16 @@ def pytest_terminal_summary(terminalreporter, exitstatus: int, config: pytest.Co
             terminalreporter.write_line(f"{entry['nodeid']}: {'; '.join(entry['reasons'])}")
 
 
-def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
+@pytest.hookimpl(wrapper=True)
+def pytest_sessionfinish(session: pytest.Session, exitstatus: int):
+    """Write the results after the last fixture is torn down: a case that was cut off restores its layout there."""
+    try:
+        return (yield)
+    finally:
+        write_results(session, exitstatus)
+
+
+def write_results(session: pytest.Session, exitstatus: int) -> None:
     evidence_opt = session.config.getoption('--evidence')
     if not evidence_opt:
         return
@@ -426,6 +521,7 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
             'lock': session.config._hil_owner.to_dict() if session.config._hil_owner else None,
             'results': session.config._hil_results,
             'guard_errors': session.config._hil_guard_errors,
+            'waited': session.config._hil_link.waited if session.config._hil_link else {},
         },
     )
 
@@ -602,6 +698,11 @@ def evidence(request: pytest.FixtureRequest, bench: BenchContext):
         yield recorder
     finally:
         recorder.flush()
+
+
+@pytest.fixture
+def person(request: pytest.FixtureRequest) -> Person:
+    return Person(request.config._hil_link, request.node.nodeid)
 
 
 @pytest.fixture

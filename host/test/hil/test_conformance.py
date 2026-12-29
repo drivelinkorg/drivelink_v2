@@ -11,6 +11,7 @@ from hil._helpers import endpoint_for
 
 
 @pytest.mark.hil(
+    group='core',
     needs=('bare',),
     image='normal',
     targets=('vdev', 'bench'),
@@ -32,6 +33,7 @@ def test_conformance_pinless(request, bench, evidence):
 
 
 @pytest.mark.hil(
+    group='core',
     needs=('bare',),
     image='normal',
     targets=('bench',),

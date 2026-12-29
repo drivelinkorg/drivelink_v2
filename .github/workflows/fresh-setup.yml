@@ -68,7 +68,7 @@ jobs:
           if ($LASTEXITCODE -notin 0, 2) { throw "doctor exited $LASTEXITCODE" }
           $report = $json | ConvertFrom-Json
           if (-not $report.items) { throw 'doctor printed no lines' }
-          # Hosted runners can't run WSL (design §8), so its line is the one
+          # Hosted runners can't run WSL (setup.md step 8), so its line is the one
           # allowed to fail here.
           $failed = @($report.items | Where-Object { ($_.state -in 'missing', 'wrong') -and ($_.name -notlike 'WSL distro*') })
           if ($failed.Count) { throw "doctor: $($failed.name -join ', ')" }

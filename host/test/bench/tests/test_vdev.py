@@ -25,6 +25,12 @@ else:
         (state / 'marker').write_text('saved')
     print('running diagnostic', file=sys.stderr, flush=True)
     print('READY tcp://127.0.0.1:1234', flush=True)
+if '--scenario-file' in args:
+    control = Path(args[args.index('--scenario-file') + 1])
+    while not control.exists():
+        time.sleep(.01)
+    sequence, action = control.read_text().split()
+    print('REFUSED 1 nonsense: unknown action' if action == 'nonsense' else f'SCENARIO {sequence} {action}', flush=True)
 time.sleep(30)
 """
 
@@ -68,6 +74,16 @@ class VdevTest(unittest.TestCase):
             wait_until(lambda: vdev.stderr_tail == 'running diagnostic\n', 'the stderr line', timeout=10)
             self.assertIsNone(self.children[0].poll())
         self.assertEqual(vdev.stderr_tail, 'running diagnostic\n')
+
+    def test_a_scenario_returns_once_applied_and_fails_when_refused(self):
+        with tempfile.TemporaryDirectory() as directory:
+            control = Path(directory) / 'scenario'
+            with Vdev(self.script, '--scenario-file', control) as vdev:
+                vdev.scenario(control, 1, 'fault')
+            control.unlink()
+            with Vdev(self.script, '--scenario-file', control) as vdev:
+                with self.assertRaisesRegex(AssertionError, "refused the scenario 'nonsense'.*unknown action"):
+                    vdev.scenario(control, 1, 'nonsense')
 
     def test_bad_ready_includes_stderr_and_stops_process(self):
         with self.assertRaisesRegex(AssertionError, 'BOGUS.*startup diagnostic'):

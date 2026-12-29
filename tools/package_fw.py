@@ -57,9 +57,9 @@ PARTS = {'bootloader/bootloader.bin': 'bootloader.bin',
 MERGED = 'drivelink-merged.bin'
 APP_DESC_MAGIC = 0xABCD5432
 IMAGE_MAGIC = 0xE9
-# design §5: every image is built for the 4 MB table.
+# Every image is built for the 4 MB table (firmware/targets/esp32s3/README.md, Partitions).
 FLASH_SIZE = '4MB'
-# design §9: an app past this share of its slot fails the package, leaving
+# An app past this share of its slot fails the package, leaving
 # room for the features to come before an OTA update no longer fits.
 SLOT_PERCENT = 75
 # esp_partition_info_t: magic, type, subtype, offset, size, label[16], flags.
