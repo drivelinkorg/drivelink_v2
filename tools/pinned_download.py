@@ -1,6 +1,8 @@
 """Downloads a file whose SHA-256 is pinned in the repo, for the tools that fetch their own program."""
 import hashlib
+from pathlib import Path
 import shutil
+import tempfile
 import time
 import urllib.request
 
@@ -32,3 +34,26 @@ def fetch(url, target, sha256, pins):
         digest = hashlib.file_digest(file, 'sha256').hexdigest()
     if digest != sha256:
         raise DownloadError(f'{target.name} has the SHA-256 {digest}, not the one in {pins}')
+
+
+def install(path, folder, unpack, url, sha256, pins):
+    """`path`, a program below `folder`. When it isn't there, the pinned archive is downloaded and
+    `unpack(archive, out)` puts what becomes `folder` into the new folder `out`."""
+    if path.is_file():
+        return path
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    # Beside its place, so that the rename at the end is one step: an interrupted download leaves nothing usable.
+    with tempfile.TemporaryDirectory(dir=folder.parent, prefix=f'.{folder.name}-') as scratch:
+        archive, out = Path(scratch) / f'{folder.parent.name}{Path(url).suffix}', Path(scratch) / 'out'
+        print(f'{folder.parent.name}: downloading {folder.name} to {folder}', flush=True)
+        fetch(url, archive, sha256, pins)
+        unpack(archive, out)
+        (out / path.relative_to(folder)).chmod(0o755)
+        try:
+            if folder.exists() and not path.is_file():      # incomplete: a virus scanner took the program, say
+                folder.rename(Path(scratch) / 'incomplete')
+            out.rename(folder)
+        except OSError:
+            if not path.is_file():      # else another run was faster
+                raise
+    return path

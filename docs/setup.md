@@ -147,7 +147,11 @@ wsl -d Ubuntu-26.04 -u root sh tools/setup_linux.sh host
 
 - **Another distro already installed:** make `Ubuntu-26.04` the default
   (`wsl -s Ubuntu-26.04`) or set `DRIVELINK_WSL_DISTRO=Ubuntu-26.04`.
-- **Only to run `python3 tools/doctor.py` inside WSL** (the Windows checks don't
+- **For the check `qemu-s3`,** which boots the S3 images in QEMU: `python3-serial` and
+  QEMU's libraries ([qemu.md](qemu.md#run-it)), with
+  `wsl -d Ubuntu-26.04 -u root apt-get install -y python3-serial libgcrypt20 libglib2.0-0 libpixman-1-0 libsdl2-2.0-0 libslirp0`.
+  Without them it is left to CI.
+- **Only to run `python3 tools/doctor.py` inside WSL** (the other Windows checks don't
   need it): `wsl -d Ubuntu-26.04 -u root apt-get install -y python3-serial` and
   `wsl -d Ubuntu-26.04 -u root sh tools/setup_linux.sh dup`, then the same with `lint`.
 
