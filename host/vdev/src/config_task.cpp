@@ -31,6 +31,10 @@ int64_t microseconds(std::chrono::steady_clock::duration time)
     return std::chrono::duration_cast<std::chrono::microseconds>(time).count();
 }
 
+// A pass takes its command first, so one that has run this long takes none any more. On MinGW it can look
+// for one for a whole timer tick (15.6 ms), because a condition variable sleeps there also with a timeout of 0.
+constexpr std::chrono::milliseconds kPassTakesCommand{50};
+
 // The native backend runs every periodic task at a priority above all others on Windows. The command
 // task isn't a loop: on a board it runs below them, and here a SAVE writes files.
 void leaveLoopPriority()
@@ -98,9 +102,20 @@ void ConfigTask::setSlow(unsigned ms)
 
 void ConfigTask::arrived(unsigned commands, unsigned saves)
 {
-    std::lock_guard lock(m_mutex);
-    m_waiting.insert(m_waiting.end(), commands, Clock::now());
-    m_saves += saves;
+    {
+        std::unique_lock lock(m_mutex);
+        if (commands != 0 && m_slow.count() != 0)
+        {
+            // A pass that was let through before these commands could still take the first of them at once. The
+            // wait has an end, because a pass that reboots waits for this thread to write its reply.
+            m_arriving = true;
+            (void)m_changed.wait_for(lock, kPassTakesCommand, [this] { return !m_in_pass; });
+            m_arriving = false;
+        }
+        m_waiting.insert(m_waiting.end(), commands, Clock::now());
+        m_saves += saves;
+    }
+    m_changed.notify_all();
 }
 
 void ConfigTask::forgetWaiting()
@@ -122,7 +137,7 @@ void ConfigTask::post(Job job)
 }
 
 // Whether the next pass runs. A pass takes at most one command off CoreLink's queue, and each one is
-// noted here before it gets there: so no command runs before its time.
+// noted here before it gets there, outside a pass: so no command runs before its time.
 bool ConfigTask::waitForTurn()
 {
     std::unique_lock lock(m_mutex);
@@ -137,17 +152,32 @@ bool ConfigTask::waitForTurn()
             lock.lock();
             continue;
         }
+        if (m_arriving)
+        {
+            m_changed.wait(lock);
+            continue;
+        }
         if (m_slow.count() == 0) { m_waiting.clear(); }
-        if (m_waiting.empty()) { return true; }
+        if (m_waiting.empty()) { break; }
         const auto due = m_waiting.front() + m_slow;
         if (Clock::now() >= due)
         {
             m_waiting.pop_front();
-            return true;
+            break;
         }
         m_changed.wait_until(lock, due);
     }
-    return false;
+    m_in_pass = !m_ended;
+    return m_in_pass;
+}
+
+void ConfigTask::passEnded()
+{
+    {
+        std::lock_guard lock(m_mutex);
+        m_in_pass = false;
+    }
+    m_changed.notify_all();
 }
 
 void ConfigTask::run(core_os::TickFn body, void *body_ctx, uint32_t elapsed)
@@ -165,6 +195,7 @@ void ConfigTask::run(core_os::TickFn body, void *body_ctx, uint32_t elapsed)
     {
         rebooted = true;
     }
+    passEnded();
     if (m_trace) { traceAfter(started); }
     if (rebooted)
     {

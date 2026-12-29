@@ -40,7 +40,8 @@ public:
 
     /// Hold every core command back until it is `ms` old. 0 ends that.
     void setSlow(unsigned ms);
-    /// `commands` core commands are on their way to the device, `saves` of them a SAVE.
+    /// `commands` core commands are on their way to the device, `saves` of them a SAVE. Call it before
+    /// they get there. With setSlow() it waits for a pass that runs, but not long.
     void arrived(unsigned commands, unsigned saves);
     /// The connection ended, so what waits is refused and needs no delay.
     void forgetWaiting();
@@ -52,6 +53,7 @@ private:
 
     void run(core_os::TickFn body, void *body_ctx, uint32_t elapsed);
     bool waitForTurn();
+    void passEnded();
     void traceBefore();
     void traceAfter(Clock::time_point started);
     void report(const char *event, int64_t dispatch_us = -1);
@@ -64,6 +66,8 @@ private:
     std::condition_variable m_changed;
     core::Core *m_core = nullptr;
     bool m_ended = true;
+    bool m_in_pass = false;
+    bool m_arriving = false; ///< arrived() waits for the pass to end, so no other starts
     std::chrono::milliseconds m_slow{0};
     std::deque<Clock::time_point> m_waiting; ///< arrival times, oldest first
     std::deque<Job> m_jobs;

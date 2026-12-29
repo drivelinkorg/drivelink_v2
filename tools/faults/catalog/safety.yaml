@@ -1,0 +1,37 @@
+# Boot, update and safety. The format: tools/faults/README.md.
+area: safety
+entries:
+  - id: FC-SAFETY-01
+    behavior: A command that finds the command queue full is answered with Busy.
+    fault:
+      file: firmware/components/core/backend/freertos/src/core_link.cpp
+      old: if(impl->uart.sendResponse(f,msg::kCoreResponse,out,w.size())!=LinkResult::Ok) { DIAG_COUNT(diag::codes::core::kResponseDropped); }
+      new: ""
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_link_task.cpp
+        case: CoreLink answers a command that its full queue refuses
+      - runs: vdev
+        file: host/test/hil/test_core_link.py
+        case: test_full_command_queue
+    covers: []
+    covers_reason: No hardware case fills the command queue.
+    history: none
+    history_reason: No defect of the refusal is recorded.
+  - id: FC-SAFETY-02
+    behavior: The status stream carries the flag for unsaved changes.
+    fault:
+      file: firmware/components/core/backend/freertos/src/core_link.cpp
+      old: (core.nvsDirty()?8:0)|
+      new: ""
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_link_task.cpp
+        case: CoreLink's status carries each condition in its own flag
+      - runs: vdev
+        file: host/test/hil/test_core_link.py
+        case: test_unsaved_flag
+    covers: []
+    covers_reason: The hardware case that reads the flag, S3-06, belongs to the area core.
+    history: none
+    history_reason: No defect of the flag is recorded.

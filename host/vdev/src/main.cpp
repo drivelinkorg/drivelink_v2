@@ -305,6 +305,11 @@ struct Server
     void clientLost()
     {
         port.lose();
+        // As the H723 on its USB link (multi_controller/D-114): the connection closes, then the core disarms.
+        if (!running_link.uart() && core->disarm(core::DisarmReason::Watchdog))
+        {
+            core_os::reportDiag(p::defs::diag::codes::core::kUsbLinkLost, 0, 0, 0);
+        }
         config.forgetWaiting();
         pending_timer.cancel();
         releasing = true;
