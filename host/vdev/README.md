@@ -1,7 +1,7 @@
 # drivelink-vdev
 
 A virtual device: the firmware
-[core](../../firmware/components/core/README.md) on the native
+[core](../../firmware/components/core/README.md) and its command link on the native
 [core_os](../../firmware/components/core_os/README.md) backend, with mock
 modules ([mod_mock](../../firmware/components/mod_mock/README.md)), simulated
 aux controllers, and the real `bus.i2c` and `imu.i2c` over simulated I2C
@@ -87,14 +87,27 @@ counts as a default of every pin there: a pin opened at `low` writes no line on 
   including the factory layout, safe mode, arming, heartbeat and command
   monitor, mock emergency force, capture, the per-loop test generator and core
   events. Safe mode starts no loop threads.
+- **Command link.** The device's own `Link` and `CoreLink` receive the frames, queue and run the
+  commands, and send replies, events, streams, status and time replies (simulation/D-34). Around them
+  vdev has:
+
+  | Source | Holds |
+  |---|---|
+  | `src/link_port.*` | The byte transport between `Link` and the TCP client or PTY, over bounded buffers |
+  | `src/frame_faults.*` | The scenarios that lose or hold frames, and the counts of `stats` |
+  | `src/config_task.*` | The command task: `slow`, the way out at a reboot, and the test trace |
+  | `src/core_link_platform_vdev.*` | Identity, bench crash and the ROM loader |
+  | `src/reporter.*` | vdev's own diagnostics reporter, which answers diagnostic queries from vdev's main thread |
+
+- **ROM loader.** vdev has none. It accepts `reboot-to-loader`, answers it and ends with exit code 87
+  (simulation/D-59). The next start doesn't count that as a crash.
 - **Link settings**, the trial, its timeout and LINK_CONFIRM are stored in the
   state directory like on a device.
 - **Versions.** Core v15, time v1 and diagnostics v4.
 - **Diagnostics** use fixed 254-slot identities and a bounded record queue;
   control loops never allocate them. CPU load reports 255 (unavailable).
-- **Time requests** use the shared codecs, take RX time at dispatch, and patch
-  TX time and CRC when their queued write begins. Malformed time requests are
-  dropped and counted. See the [time contract](../../docs/protocol/time.md).
+- **Time requests** are answered as on a device; see the
+  [time contract](../../docs/protocol/time.md).
 - **Real-time guard** violations in loop, controller and mock ticks are counted
   and reported on stderr.
 
@@ -178,24 +191,24 @@ its own registers (imu_i2c/D-40):
 
 - **One client** owns the device at a time; extra TCP connections are closed. A
   PTY keeps its slave open across CLI invocations and reboots.
+- **The next TCP client** is served once the device has taken in what the last one sent and has
+  ended the command it was running. Commands of the lost client that still wait in the queue don't run. Capture and test generator
+  events that end without a client are lost.
+- **A lost USB link disarms.** The H723 profile runs its USB link unless the settings say UART. When its
+  TCP client goes, vdev disarms at once with the reason Watchdog and records `core.UsbLinkLost`, as the
+  board does when the cable is pulled (simulation/D-60). On a UART link, and so on the S3, nothing sees
+  the loss, and the command watchdog disarms.
 - **Baud and pins.** A PTY carries bytes whatever its rate is, and has no pins.
   vdev therefore drops every byte in both directions while the client's termios
   rate is not the running `link.baud`, or the running pins are not the ones the
   simulated wires are on (the board's factory UART pins at start, 43/44 on the
   S3; the scenario `wires` moves them). Over TCP the link settings work and
   change nothing about the traffic.
-- **Drain deadline.** Command, diag and time replies have two seconds from
-  enqueue.
-  - A failed TCP drain closes the connection and cancels a pending reboot.
-    A REBOOT reply that was sent takes effect, even if the client closes first.
-  - A failed PTY drain drops queued replies and effects but keeps the master, so
-    a new client can reconnect.
-- **Streams.** Idle PTY streams may wait for a reader; their queues stay bounded
-  and newer status samples replace pending ones. Slow streams use latest-wins
-  queueing. Coalescing compares the channel, so one group never replaces another
-  group or the status stream.
-- **REBOOT** writes its reply before the core is rebuilt; loops, boot clock and
-  diagnostics then reset.
+- **A client that doesn't read** fills vdev's buffers. The link then drops a reply after 200 ms, counts
+  it, and skips streams, as on a device. The connection stays.
+- **REBOOT** takes effect once its reply is written, even if the client closes first. If nobody reads the
+  reply for about a second, the reboot is cancelled. Otherwise the link and the core are rebuilt, and loops, boot clock and
+  diagnostics reset. Commands that wait behind REBOOT are lost, as on a device.
 - **REBOOT over TCP** then disconnects gracefully: vdev sends FIN, discards
   further input (frames pipelined behind REBOOT are lost, as on a device) and
   closes when the client closes or after one second. A new client can connect
@@ -222,8 +235,8 @@ vdev behaves normally.
 | Action | Effect |
 |---|---|
 | `fault`, `fault-clear` | Raise/clear the real `core.LoopStalled` condition for loop 0; acknowledgement still uses the real core service |
-| `stall`, `resume` | Stop/resume transport RX/TX while the core keeps running |
-| `slow N` | Delay ordinary core/diag request dispatch by 0..1000 ms; DISARM and time/status keep running, and an ARM that a DISARM passed is refused with `Busy/DisarmRaced`, as on a device; at most four delayed requests per peer |
+| `stall`, `resume` | Lose every frame in both directions, or stop that, while the core keeps running |
+| `slow N` | Hold each core command back until it is N ms old (0..1000). The command task waits with it, and so do status, events and group streams. DISARM, time and diagnostic queries keep running, and an ARM that a DISARM passed is refused with `Busy/DisarmRaced`. Eight commands wait; the next is refused with `Busy/StagingBusy`, as on a device |
 | `reboot` | Rebuild the core, closing TCP or retaining the PTY and emitting Boot |
 | `drop-config-reply N` | Suppress the Nth following CMD_CONFIG reply after the real mutation, once (0 disables, maximum 32) |
 | `drop-set-reply N` | Suppress the Nth following PARAM SET reply after the real mutation, once (0 disables, maximum 32) |
@@ -289,8 +302,8 @@ ctest is run.
 Reading a trace line:
 
 - It has the device time, arm state, disarm reason, per-loop overrun counts and
-  `max_tick_gap_us`, the longest time since the previous line that the thread
-  serving requests did not run.
+  `max_tick_gap_us`, the longest time since the previous line that the command
+  task did not run. A SAVE's end line also has `dispatch_us`, the longest pass of that task.
 - A SAVE that a test gave up on is a start line without an end line. One that
   waited before its dispatch shows a long gap.
 - The test fixtures include stderr in failure output.

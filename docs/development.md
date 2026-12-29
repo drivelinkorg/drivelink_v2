@@ -1770,7 +1770,7 @@ The tests built with GCC's sanitizers, each night on `main` at 03:17 UTC
 |---|---|---|
 | `san-native` | Every test of `native` and `aux-native` | Memory errors, leaks and undefined behaviour |
 | `san-host` | Every host and agent test but the GUI's, with the vdevs, CLIs and probes they start | The same |
-| `san-thread` | `host-unit` and `host-concurrency` | Data races |
+| `san-thread` | `host-unit`, `host-vdev-unit` and `host-concurrency` | Data races |
 
 ```sh
 python tools/validate.py --only san-native   # needs WSL on Windows
@@ -1888,7 +1888,7 @@ They run beside the unit, model, CLI replay, integration and install tests.
 - **`time_smoke.py`** checks the production mapped-time fields and the held-out
   residual and drift gates. Run it idle and with `--traffic` for the CH343.
 
-`python tools/validate.py --only san-thread` runs `host-unit` and `host-concurrency` with
+`python tools/validate.py --only san-thread` runs `host-unit`, `host-vdev-unit` and `host-concurrency` with
 the [thread sanitizer](#sanitizers-githubworkflowssanitizersyml).
 
 ### Loop-affinity checks

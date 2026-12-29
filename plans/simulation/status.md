@@ -21,7 +21,7 @@ and importance ratings (1–10) of the agent workflow.
 | SIM1d | Audit report, findings settled with the user | SIM1a, SIM1b, SIM1c | 6 | 10 | merged | [#547](https://github.com/drivelinkorg/drivelink_v2/pull/547) |
 | SIM2 | Implementation plan | SIM1d | 6 | 10 | merged | [#549](https://github.com/drivelinkorg/drivelink_v2/pull/549) |
 | SIM3 | Dependable tests, refused scenarios, vdev options and debug entries | SIM2 | 3 | 6 | merged | [#554](https://github.com/drivelinkorg/drivelink_v2/pull/554) |
-| SIM4a | The device's `Link` and `CoreLink` in vdev, faults on frames | SIM3 | 8 | 9 | planned | |
+| SIM4a | The device's `Link` and `CoreLink` in vdev, faults on frames | SIM3 | 8 | 9 | in progress | |
 | SIM4b | The device's diagnostics reporter in vdev and native tests | SIM4a | 6 | 7 | planned | |
 | SIM5 | A clock that waits for the loops | SIM4a | 8 | 8 | planned | |
 | SIM6 | Fault catalog, its tool and CI jobs | SIM2 | 6 | 9 | merged | [#553](https://github.com/drivelinkorg/drivelink_v2/pull/553) |
