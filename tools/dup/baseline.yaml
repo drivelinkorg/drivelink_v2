@@ -2230,6 +2230,41 @@ groups:
     category: coincidental
     reason: "Tables from a clock-plan value to the LL driver's constant, one row per value and checked at compile time; the constants of each RCC or FLASH field are different names."
   - kind: renamed
+    tokens: 62
+    files:
+      - firmware/test/native/tests/core_link_rig.hpp
+      - firmware/test/native/tests/core_link_rig.hpp
+    keys:
+      - "6d5e1c0aea8620fc"
+    category: coincidental
+    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
+  - kind: renamed
+    tokens: 50
+    files:
+      - firmware/test/native/tests/core_link_rig.hpp
+      - host/gui/backend/file_jobs.hpp
+      - host/gui/backend/tune_view.hpp
+    keys:
+      - "22b6d62399ff178a"
+      - "da0d42841840a4fd"
+    category: coincidental
+    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
+  - kind: renamed
+    tokens: 64
+    files:
+      - firmware/test/native/tests/core_link_rig.hpp
+      - host/gui/tests/test_support.hpp
+      - host/gui/tests/test_support.hpp
+      - host/gui/tests/test_support.hpp
+      - host/gui/tests/test_support.hpp
+    keys:
+      - "290082fbd6268077"
+      - "315f9577b692d227"
+      - "4462211d4142863b"
+      - "ae5806519e863466"
+    category: coincidental
+    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
+  - kind: renamed
     tokens: 58
     files:
       - firmware/test/native/tests/core_test_modules.hpp
@@ -2665,6 +2700,35 @@ groups:
       - "ddd182daa5f0ad2d"
     category: test-arrange
     reason: "A link trial's transport and remaining time after a boot; the bounds are the case."
+  - kind: renamed
+    tokens: 56
+    files:
+      - firmware/test/native/tests/test_core_link_task.cpp
+      - host/libdrivelink/src/client.cpp
+    keys:
+      - "acc20fea21536b2d"
+    category: coincidental
+    reason: "A few field-by-field reads of different messages; each follows its own wire layout."
+  - kind: renamed
+    tokens: 59
+    files:
+      - firmware/test/native/tests/test_core_link_task.cpp
+      - host/libdrivelink/src/client.cpp
+    keys:
+      - "adb56127ad4902ee"
+    category: coincidental
+    reason: "A few field-by-field reads of different messages; each follows its own wire layout."
+  - kind: renamed
+    tokens: 54
+    files:
+      - firmware/test/native/tests/test_core_link_task.cpp
+      - protocol/src/aux_link/session.cpp
+      - protocol/src/aux_link/session.cpp
+    keys:
+      - "06e731321911ffea"
+      - "d640c45c53336336"
+    category: coincidental
+    reason: "A few field-by-field reads of different messages; each follows its own wire layout."
   - kind: exact
     tokens: 70
     files:
@@ -4667,15 +4731,6 @@ groups:
     category: coincidental
     reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (code_duplication/D-39), so the lists match in shape only."
   - kind: renamed
-    tokens: 50
-    files:
-      - host/gui/backend/file_jobs.hpp
-      - host/gui/tests/test_support.hpp
-    keys:
-      - "c4eac99cbedacfe5"
-    category: coincidental
-    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
-  - kind: renamed
     tokens: 52
     files:
       - host/gui/backend/file_picker.hpp
@@ -5335,15 +5390,6 @@ groups:
       - "510f1512716af52d"
     category: test-arrange
     reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
-  - kind: renamed
-    tokens: 103
-    files:
-      - host/gui/tests/test_support.hpp
-      - host/gui/tests/test_support.hpp
-    keys:
-      - "c49b76f6d360e93d"
-    category: coincidental
-    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
   - kind: renamed
     tokens: 56
     files:
@@ -6304,15 +6350,6 @@ groups:
       - protocol/src/aux_link/session.cpp
     keys:
       - "01239acabc7d9466"
-    category: coincidental
-    reason: "Field-by-field reads or writes of different messages or structs; each line is its own field."
-  - kind: renamed
-    tokens: 52
-    files:
-      - protocol/src/aux_link/session.cpp
-      - protocol/src/aux_link/session.cpp
-    keys:
-      - "62abbae19e5c7003"
     category: coincidental
     reason: "Field-by-field reads or writes of different messages or structs; each line is its own field."
   - kind: renamed

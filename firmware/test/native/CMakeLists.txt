@@ -110,6 +110,7 @@ set(TEST_SOURCES
     tests/test_core_ota.cpp
     tests/test_core_aux_update.cpp
     tests/test_core_link.cpp
+    tests/test_core_link_task.cpp
     tests/test_firmware_link.cpp
     tests/test_core_groups.cpp
     tests/test_core_capture.cpp

@@ -8,7 +8,7 @@
 #include "core_os/native_diag.hpp"
 #include "core_os/native_realtime.hpp"
 #include "core_os/native_task.hpp"
-#include "core_link_platform_config.hpp"
+#include "core_link_rig.hpp"
 #include "core_os/realtime.hpp"
 #include "diag_observer.hpp"
 #include "diag_table.hpp"
@@ -364,96 +364,19 @@ TEST_CASE("ARM on a stopped core is refused at once, not at its closed stop gate
     CHECK(s.c.armStatus() == core::ArmStatus::Disarmed);
 }
 
-namespace {
-// The byte side of a native Link for the production CoreLink: frames go in
-// as the host sends them, and the core responses the link writes come back
-// by sequence number.
-class CoreLinkTransport final : public drivelink::link::ByteTransport {
-public:
-    void send(uint8_t type, std::span<const uint8_t> payload) {
-        std::vector<uint8_t> frame(drivelink::protocol::frameSize(payload.size()));
-        REQUIRE(drivelink::protocol::encodeFrame(frame.data(), frame.size(), type, payload.data(), payload.size()) ==
-                frame.size());
-        std::lock_guard lock(m_mutex);
-        m_input.insert(m_input.end(), frame.begin(), frame.end());
-        m_received = true;
-        m_changed.notify_all();
-    }
-    drivelink::link::ReceiveEvent waitForReceive(uint32_t timeout_ms) override {
-        std::unique_lock lock(m_mutex);
-        m_changed.wait_for(lock, std::chrono::milliseconds(timeout_ms), [this] { return m_received; });
-        m_received = false;
-        return drivelink::link::ReceiveEvent::Wake;
-    }
-    size_t read(std::span<uint8_t> out) override {
-        std::lock_guard lock(m_mutex);
-        const auto n = std::min(out.size(), m_input.size());
-        std::copy_n(m_input.begin(), n, out.begin());
-        m_input.erase(m_input.begin(), m_input.begin() + static_cast<std::ptrdiff_t>(n));
-        return n;
-    }
-    bool write(std::span<const uint8_t> bytes) override {
-        std::lock_guard lock(m_mutex);
-        while (!bytes.empty()) {
-            size_t space = 0;
-            auto *window = m_scanner.writable(space);
-            const auto n = std::min(space, bytes.size());
-            std::memcpy(window, bytes.data(), n);
-            m_scanner.commit(n);
-            bytes = bytes.subspan(n);
-            drivelink::protocol::Scanner::Frame frame;
-            while (m_scanner.next(frame)) {
-                if (frame.msg_type == defs::msg::kCoreResponse && frame.len >= cw::kResponseHeader) {
-                    m_responses.emplace_back(frame.payload, frame.payload + frame.len);
-                }
-            }
-        }
-        m_changed.notify_all();
-        return true;
-    }
-    drivelink::link::Result drain(uint32_t) override { return drivelink::link::Result::Ok; }
-    /// The response to request `seq`, waited for up to `wait` (a hang guard).
-    std::optional<std::vector<uint8_t>> response(uint8_t seq, std::chrono::milliseconds wait = std::chrono::seconds(10)) {
-        std::unique_lock lock(m_mutex);
-        std::optional<std::vector<uint8_t>> found;
-        m_changed.wait_for(lock, wait, [&] {
-            for (const auto &r : m_responses) {
-                if (r[1] == seq) { found = r; return true; }
-            }
-            return false;
-        });
-        return found;
-    }
-private:
-    std::mutex m_mutex;
-    std::condition_variable m_changed;
-    std::deque<uint8_t> m_input;
-    bool m_received = false;
-    drivelink::protocol::Scanner m_scanner{drivelink::protocol::kMaxPayload};
-    std::vector<std::vector<uint8_t>> m_responses;
-};
-std::array<uint8_t, 4> systemRequest(defs::SystemOp op, uint8_t seq) {
-    return {cw::kVersion, seq, static_cast<uint8_t>(defs::Family::System), static_cast<uint8_t>(op)};
-}
-bool responds(const std::optional<std::vector<uint8_t>> &response, core::Status expected) {
-    return response && (*response)[4] == static_cast<uint8_t>(expected.result) &&
-           (*response)[5] == static_cast<uint8_t>(expected.detail);
-}
-}
 // The production CoreLink, not a copy of its queue handoff (#438): the RX
 // callback stamps a queued command with the disarm generation, and the
 // command task hands that stamp to the service.
 TEST_CASE("CoreLink cancels an ARM that a DISARM overtook in its command queue") {
     Safety s;
-    auto owned = std::make_unique<CoreLinkTransport>();
+    auto owned = std::make_unique<core_link_test::Transport>();
     auto &io = *owned;
-    drivelink::link::Link link(std::move(owned), {core::platform::kMaxPayload, 4, 4, {"test_rx", 8192, 5},
-                                                  {"test_tx", 8192, 5}});
+    drivelink::link::Link link(std::move(owned), core_link_test::linkConfig());
     REQUIRE(link.isValid());
     core::CoreLink core_link(s.c, link); // its command task runs only by runManualTask
     REQUIRE(core_link.isValid());
     const auto send = [&](defs::SystemOp op, uint8_t seq) {
-        const auto request = systemRequest(op, seq);
+        const auto request = core_link_test::systemRequest(op, seq);
         io.send(defs::msg::kCoreCommand, request);
     };
 
@@ -461,12 +384,12 @@ TEST_CASE("CoreLink cancels an ARM that a DISARM overtook in its command queue")
     const auto generation = s.c.disarmGeneration();
     send(defs::SystemOp::Disarm, 2);
     // DISARM is answered on the RX path, after the ARM ahead of it was queued.
-    REQUIRE(responds(io.response(2), core::Status::success()));
+    REQUIRE(core_link_test::responds(io.response(2), core::Status::success()));
     CHECK(s.c.disarmGeneration() != generation);
     CHECK_FALSE(io.response(1, std::chrono::milliseconds(0)));
 
     REQUIRE(core_os::native::runManualTask("core_cfg"));
-    CHECK(responds(io.response(1), core::Status::fail(core::Result::Busy, core::Detail::DisarmRaced)));
+    CHECK(core_link_test::responds(io.response(1), core::Status::fail(core::Result::Busy, core::Detail::DisarmRaced)));
     CHECK(s.c.armStatus() == core::ArmStatus::Disarmed);
 
     // A later ARM carries the current generation and arms. Its RX callback
@@ -478,7 +401,7 @@ TEST_CASE("CoreLink cancels an ARM that a DISARM overtook in its command queue")
         REQUIRE(core_os::native::runManualTask("core_cfg"));
         armed = io.response(3, std::chrono::milliseconds(1));
     }
-    CHECK(responds(armed, core::Status::success()));
+    CHECK(core_link_test::responds(armed, core::Status::success()));
     CHECK(s.c.armStatus() == core::ArmStatus::Armed);
 }
 
