@@ -186,6 +186,7 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
 - **Notes:** the largest change of the plan. If its planning finds over 4000 lines, it splits by TCP and PTY.
   PR #548 fixed #546 in vdev's present dispatch, and #543 in its reporter (SIM4b). `check_scenarios` in `host/test/integration.py`
   and the GUI's `disarmRacesDelayedArm` test the overtaken ARM and have to keep passing here.
+- **Plan:** [phase-sim4a.md](phase-sim4a.md)
 
 ### SIM4b
 
