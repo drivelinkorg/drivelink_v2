@@ -1,4 +1,5 @@
 """bench.scenario against a thread that plays vdev."""
+import os
 from pathlib import Path
 import tempfile
 import threading
@@ -67,6 +68,7 @@ class ScenarioTest(unittest.TestCase):
             with self.assertRaisesRegex(ScenarioTimeout, 'no vdev reads') as caught:
                 send(self.path, 'fault', timeout=.1)
             self.assertRegex(caught.exception.__notes__[0], '^removing .*: another program keeps the file open$')
+            os.remove(self.path)  # else the player can take the line that was kept for the next action
             self.play(lambda n: [f'REFUSED {n} nonsense: unknown action\n'])
             with self.assertRaises(ScenarioRefused):
                 send(self.path, 'nonsense')
