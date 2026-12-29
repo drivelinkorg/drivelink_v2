@@ -1,0 +1,200 @@
+# Temporary proof of SIM12a's tests (step 5 of plans/simulation/phase-sim12a.md): ten clean runs
+# of each, and four faults that a step plants on the CI machine. Removed in the next commit.
+name: SIM12a proof
+
+on:
+  push:
+    branches: [simulation-phase-sim12a]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sim12a-proof
+  cancel-in-progress: true
+
+jobs:
+  clean-agent:
+    name: Clean agent runs, machine ${{ matrix.machine }}
+    runs-on: ubuntu-latest
+    container: ghcr.io/drivelinkorg/drivelink-ci:agent-ubuntu-26.04-a26062f17f42  # zizmor: ignore[unpinned-images] our own image, the one the CI job uses
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/ccache
+        with:
+          job: agent
+          os: ubuntu-26.04
+          arch: amd64
+          toolchain: agent-debug
+          toolchain-file: tools/setup_linux.sh
+          max-size: 400M
+      - name: The check of the job agent (run 1)
+        run: python3 tools/validate.py --only agent
+      - name: The integration test again (run 2)
+        run: ctest --test-dir host/superbuild/build/linux-no-gui -V -R '^agent-integration$' --no-tests=error
+      - if: always()
+        run: grep -hE 'agent-integration|scenario_S|PASS agent' build/validate/agent.log
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: proof-agent-${{ matrix.machine }}
+          path: |
+            build/validate/
+            build/ros/build/drivelink_hardware/ament_cmake_gtest/
+          if-no-files-found: ignore
+
+  clean-ros:
+    name: Clean ROS runs, ${{ matrix.distro }} ${{ matrix.layout }}
+    runs-on: ubuntu-latest
+    container: ghcr.io/drivelinkorg/drivelink-ci:ros-${{ matrix.distro }}-89eca48cc43e  # zizmor: ignore[unpinned-images] our own image, the one the CI job uses
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: [lyrical, jazzy]
+        layout: [RawIO, ClosedLoop]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/ccache
+        with:
+          job: ros-${{ matrix.distro }}
+          os: ros-${{ matrix.distro }}
+          arch: amd64
+          toolchain: ros-relwithdebinfo
+          toolchain-file: tools/setup_linux.sh
+          max-size: 500M
+      - name: The check of the job ros, with the aux tests five times
+        env:
+          GTEST_FILTER: '*IntegrationAux.*/${{ matrix.layout }}'
+          GTEST_REPEAT: '5'
+        run: python3 tools/validate.py --only ros
+      - name: Each test must have passed five times
+        shell: python3 {0}
+        env:
+          LAYOUT: ${{ matrix.layout }}
+        run: |
+          import collections, os, pathlib, re, sys
+          log = pathlib.Path('build/ros/build/drivelink_hardware/ament_cmake_gtest/test_integration.txt').read_text(encoding='utf-8')
+          passed = re.findall(r'^\[       OK \] \S*IntegrationAux\.(\w+)/(\w+) \((\d+) ms\)', log, re.MULTILINE)
+          print(*passed, sep='\n')
+          runs = collections.Counter((test, layout) for test, layout, _ in passed)
+          tests = ('ClaimArmsAndVelocityMovesTheAuxPlant', 'CutLinkFailsTheComponentAndRecovers', 'EveryCommandDrivesTheAuxPlant')
+          if '[  FAILED  ]' in log or runs != {(test, os.environ['LAYOUT']): 5 for test in tests}:
+              sys.exit(f'not five clean runs of each: {runs}')
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: proof-ros-${{ matrix.distro }}-${{ matrix.layout }}
+          path: |
+            build/validate/
+            build/ros/build/drivelink_hardware/ament_cmake_gtest/
+          if-no-files-found: ignore
+
+  fault:
+    name: 'Planted fault: ${{ matrix.fault }} (${{ matrix.check }})'
+    runs-on: ubuntu-latest
+    container: ghcr.io/drivelinkorg/drivelink-ci:${{ matrix.check == 'ros' && 'ros-lyrical-89eca48cc43e' || 'agent-ubuntu-26.04-a26062f17f42' }}  # zizmor: ignore[unpinned-images] our own image, the one the CI job uses
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {fault: not-reported, check: agent, message: timed out waiting for LinkDown while the link is cut}
+          - {fault: stays-reported, check: agent, message: timed out waiting for LinkDown to clear once the link is back}
+          - {fault: no-label, check: agent, message: the aux instances run under their labels}
+          - {fault: not-reported, check: ros, message: 'h->diagnostic("aux0", "LinkDown").active'}
+          - {fault: stays-reported, check: ros, message: LinkDown stayed active after the link came back}
+          - {fault: no-disarm, check: ros, message: no ERROR after the link was cut}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/ccache
+        with:
+          job: ${{ matrix.check == 'ros' && 'ros-lyrical' || 'agent' }}
+          os: ${{ matrix.check == 'ros' && 'ros-lyrical' || 'ubuntu-26.04' }}
+          arch: amd64
+          toolchain: ${{ matrix.check == 'ros' && 'ros-relwithdebinfo' || 'agent-debug' }}
+          toolchain-file: tools/setup_linux.sh
+          max-size: 500M
+      - name: Plant the fault
+        shell: python3 {0}
+        env:
+          FAULT: ${{ matrix.fault }}
+        run: |
+          import os, pathlib
+          MODULE = 'firmware/components/mod_aux_link/src/module.cpp'
+          DOWN = '        setLatched(m_down, e.state() != LinkState::Cyclic, codes::kLinkDown);\n'
+          FAULTS = {
+              'not-reported': [(MODULE, DOWN,
+                                '        if (e.state() == LinkState::Cyclic) { setLatched(m_down, false, codes::kLinkDown); }\n')],
+              'stays-reported': [
+                  (MODULE, DOWN,
+                   '        const bool planted_cyclic = e.state() == LinkState::Cyclic;\n'
+                   '        m_planted_lost = m_planted_lost || (m_planted_up && !planted_cyclic);\n'
+                   '        m_planted_up = m_planted_up || planted_cyclic;\n'
+                   '        setLatched(m_down, !planted_cyclic || m_planted_lost, codes::kLinkDown);\n'),
+                  (MODULE, '    uint32_t m_reported_hold = 0;\n',
+                   '    uint32_t m_reported_hold = 0;\n    bool m_planted_up = false, m_planted_lost = false;\n')],
+              'no-disarm': [(MODULE, '        if (e.takeLinkLost() && m_armed) {\n',
+                             '        if (e.takeLinkLost() && m_armed && m_planted_never) {\n'),
+                            (MODULE, '    uint32_t m_reported_hold = 0;\n',
+                             '    uint32_t m_reported_hold = 0;\n    bool m_planted_never = false;\n')],
+              'no-label': [('firmware/components/core/src/core.cpp',
+                            '    const size_t label_len = std::min(std::strlen(label), kLabelBytes);\n',
+                            '    const size_t label_len = std::strcmp(desc.name, "link.aux") == 0 ? 0U : '
+                            'std::min(std::strlen(label), kLabelBytes);\n')],
+          }
+          for name, old, new in FAULTS[os.environ['FAULT']]:
+              path = pathlib.Path(name)
+              text = path.read_text(encoding='utf-8')
+              assert text.count(old) == 1, f'{text.count(old)} matches in {path}: {old}'
+              path.write_text(text.replace(old, new), encoding='utf-8')
+              print(f'{path}\n- {old}+ {new}')
+      - name: The check of the CI job
+        id: check
+        continue-on-error: true
+        env:
+          CHECK: ${{ matrix.check }}
+          GTEST_FILTER: '*IntegrationAux.CutLink*'
+        run: python3 tools/validate.py --only "$CHECK"
+      - name: The named test must have failed, by its assertion
+        shell: python3 {0}
+        env:
+          OUTCOME: ${{ steps.check.outcome }}
+          CHECK: ${{ matrix.check }}
+          MESSAGE: ${{ matrix.message }}
+        run: |
+          import os, pathlib, re, sys
+          ros = os.environ['CHECK'] == 'ros'
+          log = pathlib.Path('build/ros/build/drivelink_hardware/ament_cmake_gtest/test_integration.txt' if ros
+                             else 'build/validate/agent.log').read_text(encoding='utf-8')
+          if ros:
+              lines = re.findall(r'^.*(?:: Failure|OK \]|FAILED  \]).*\n(?:(?!\[).*\n){0,4}', log, re.MULTILINE)
+              failed = set(re.findall(r'^\[  FAILED  \] \S*IntegrationAux\.CutLinkFailsTheComponentAndRecovers/(\w+)', log, re.MULTILINE))
+              failures = '\n'.join(re.findall(r'test_integration\.cpp:\d+: Failure\n(?:.*\n){1,4}', log))
+              noticed = failed == {'RawIO', 'ClosedLoop'} and failures.count(os.environ['MESSAGE']) >= 2
+          else:
+              lines = re.findall(r'^.*(?:PASS scenario_P|FAIL ).*\n', log, re.MULTILINE)
+              noticed = 'PASS scenario_P' in log and f'FAIL {os.environ["MESSAGE"]}' in log
+          print(*lines, sep='')
+          if os.environ['OUTCOME'] != 'failure' or not noticed:
+              sys.exit('NOT NOTICED by the assertion: ' + os.environ['MESSAGE'])
+          print('Noticed: ' + os.environ['MESSAGE'])
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: proof-fault-${{ matrix.fault }}-${{ matrix.check }}
+          path: |
+            build/validate/
+            build/ros/build/drivelink_hardware/ament_cmake_gtest/
+          if-no-files-found: ignore
