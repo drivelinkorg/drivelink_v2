@@ -6,8 +6,8 @@ include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/DriveLinkWarnings.cmake)
 if(NOT TARGET drivelink_hwcaps)
     add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/../../hwcaps" "${CMAKE_CURRENT_BINARY_DIR}/hwcaps")
 endif()
-foreach(component IN ITEMS diag os_base core_os core bus_master mod_bus mod_motor mod_servo imu_fusion mod_imu_i2c mod_aux_link
-                          mod_mock module_catalog i2c_sim)
+foreach(component IN ITEMS diag rtos_util os_base core_os core bus_master mod_bus mod_motor mod_servo imu_fusion mod_imu_i2c
+                          mod_aux_link mod_mock module_catalog i2c_sim)
     add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/${component}"
                      "${CMAKE_CURRENT_BINARY_DIR}/firmware/${component}")
 endforeach()

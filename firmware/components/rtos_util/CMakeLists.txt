@@ -1,7 +1,10 @@
 include(${CMAKE_CURRENT_LIST_DIR}/../../../cmake/DriveLinkWarnings.cmake)
 
 if(NOT ESP_PLATFORM)
-    add_library(drivelink_rtos_util STATIC "backend/native/src/rtos_native.cpp")
+    add_library(drivelink_rtos_util STATIC
+        "backend/native/src/clock_rule.cpp"
+        "backend/native/src/device_clock.cpp"
+        "backend/native/src/rtos_native.cpp")
     target_include_directories(drivelink_rtos_util PUBLIC "include" "backend/native/include")
     target_compile_features(drivelink_rtos_util PUBLIC cxx_std_20)
     find_package(Threads REQUIRED)

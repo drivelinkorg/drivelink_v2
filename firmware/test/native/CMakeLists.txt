@@ -119,6 +119,7 @@ set(TEST_SOURCES
     tests/test_core_safety.cpp
     tests/test_configurable_loops.cpp
     tests/test_core_os.cpp
+    tests/test_device_clock.cpp
     tests/test_core_registry.cpp
     tests/test_core_bind.cpp
     tests/test_core_value.cpp
@@ -201,7 +202,6 @@ add_subdirectory(${STM32_PLATFORM_DIR}/spi_v1_slave ${CMAKE_CURRENT_BINARY_DIR}/
 add_subdirectory(${STM32_PLATFORM_DIR}/i2c_v1_slave ${CMAKE_CURRENT_BINARY_DIR}/stm32_i2c_slave)
 add_subdirectory(${STM32_PLATFORM_DIR}/usart ${CMAKE_CURRENT_BINARY_DIR}/stm32_usart)
 
-add_subdirectory(${COMPONENTS_DIR}/rtos_util ${CMAKE_CURRENT_BINARY_DIR}/rtos_util)
 add_subdirectory(${COMPONENTS_DIR}/core_os/backend/littlefs ${CMAKE_CURRENT_BINARY_DIR}/lfs_kv)
 add_subdirectory(${COMPONENTS_DIR}/link ${CMAKE_CURRENT_BINARY_DIR}/link)
 add_subdirectory(${FIXTURE_DIR}/common ${CMAKE_CURRENT_BINARY_DIR}/fixture_common)

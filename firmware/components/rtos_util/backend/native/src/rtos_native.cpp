@@ -1,26 +1,25 @@
+#include "rtos_native/device_clock.hpp"
 #include "rtos_sync.hpp"
 #include "stoppable_task.hpp"
 
 #include <algorithm>
 #include <cassert>
-#include <chrono>
 #include <cstring>
 #include <system_error>
 #include <utility>
 
 namespace rtos_util {
 namespace {
-using Milliseconds = std::chrono::milliseconds;
+constexpr int64_t usOf(Tick ticks) { return int64_t{ticks} * 1000; }
 }
 
 Tick ticksNow()
 {
-    const auto now = std::chrono::steady_clock::now().time_since_epoch();
-    return static_cast<Tick>(std::chrono::duration_cast<Milliseconds>(now).count());
+    return static_cast<Tick>(native::deviceUs() / 1000);
 }
 Tick ticksForMs(uint32_t ms) { return ms; }
 uint32_t msForTicks(Tick ticks) { return ticks; }
-void delayTicks(Tick ticks) { std::this_thread::sleep_for(Milliseconds(ticks)); }
+void delayTicks(Tick ticks) { native::sleepFor(usOf(ticks)); }
 
 Queue::Queue(std::span<uint8_t> storage, size_t item_size)
 {
@@ -53,7 +52,7 @@ bool Queue::receive(void* item, Tick timeout)
     const auto has_item = [this] { return m_state.count != 0; };
     if (timeout == kWaitForever) {
         m_state.available.wait(lock, has_item);
-    } else if (!m_state.available.wait_for(lock, Milliseconds(timeout), has_item)) {
+    } else if (!native::waitFor(m_state.available, lock, usOf(timeout), has_item)) {
         return false;
     }
     std::memcpy(item, m_state.storage.data() + m_state.read * m_state.item_size, m_state.item_size);
@@ -72,7 +71,15 @@ TimedMutex::TimedMutex() = default;
 TimedMutex::~TimedMutex() = default;
 bool TimedMutex::tryLock(Tick timeout)
 {
-    return timeout == 0 ? m_state.mutex.try_lock() : m_state.mutex.try_lock_for(Milliseconds(timeout));
+    if (m_state.mutex.try_lock()) { return true; }
+    if (timeout == 0) { return false; }
+    const int64_t deadline = native::deviceUs() + usOf(timeout);
+    const native::WaitInBody in_body(deadline);
+    while (true) {
+        const native::DeadlineWatch watch(deadline, [](void*) {}, nullptr);
+        if (watch.pcTime().count() == 0) { return false; }
+        if (m_state.mutex.try_lock_for(watch.pcTime())) { return true; }
+    }
 }
 void TimedMutex::unlock() { m_state.mutex.unlock(); }
 
@@ -129,7 +136,7 @@ void StoppableTask::notify()
 void StoppableTask::waitForNotification(Tick timeout)
 {
     std::unique_lock lock(m_state.mutex);
-    m_state.wake.wait_for(lock, Milliseconds(timeout), [this] { return m_state.notified; });
+    (void)native::waitFor(m_state.wake, lock, usOf(timeout), [this] { return m_state.notified; });
     m_state.notified = false;
 }
 
