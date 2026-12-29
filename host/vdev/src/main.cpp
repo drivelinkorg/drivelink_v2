@@ -21,6 +21,7 @@
 #include "drivelink/protocol/scanner.hpp"
 #include "aux_plant.hpp"
 #include "board_models.hpp"
+#include "motor_axes.hpp"
 #include "pin_drive_sim.hpp"
 #include "bus_sim.hpp"
 #include "i2c_master_sim.hpp"
@@ -340,6 +341,7 @@ struct Server
     {
         commands.reset();
         core.reset();
+        vdev::models::newBoot();
         core_os::native::setDiagSinks(nullptr, nullptr, nullptr);
         if (!first)
         {

@@ -2929,6 +2929,15 @@ groups:
     category: coincidental
     reason: "Two fakes at different layers: FakeTransport implements the link's transport, FakeUsbController models the USB core with packets, SOF and SDIS. Only the queue and hook methods the interface dictates match."
   - kind: renamed
+    tokens: 50
+    files:
+      - firmware/test/native/tests/test_firmware_link.cpp
+      - host/test/test_vdev_models.cpp
+    keys:
+      - "9cdd71ac65dcce6d"
+    category: coincidental
+    reason: "The include lists of two test programs"
+  - kind: renamed
     tokens: 56
     files:
       - firmware/test/native/tests/test_fw_update.cpp
@@ -6032,6 +6041,24 @@ groups:
       - "fc705c78b0c56615"
     category: test-arrange
     reason: "Each fit is checked on its own capture; the plant and the capture are the case."
+  - kind: renamed
+    tokens: 73
+    files:
+      - host/test/test_vdev_models.cpp
+      - host/test/test_vdev_models.cpp
+    keys:
+      - "21e79a72c05e9c31"
+    category: test-arrange
+    reason: "The same three steps for two of the S3's units, a motor's and an encoder's: each reads as its own rule"
+  - kind: renamed
+    tokens: 53
+    files:
+      - host/vdev/src/motor_hw_sim.cpp
+      - host/vdev/src/servo_hw_sim.cpp
+    keys:
+      - "da8f926a50e9b91e"
+    category: coincidental
+    reason: "Two driver seams of vdev that each choose the board's backend; the arguments differ"
   - kind: renamed
     tokens: 76
     files:

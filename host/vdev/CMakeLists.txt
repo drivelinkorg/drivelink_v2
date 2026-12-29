@@ -20,8 +20,8 @@ target_link_libraries(drivelink_native_core INTERFACE
 
 # The hardware models (README.md, "Models by board"), for vdev and their own tests. An object library:
 # the module libraries call the seams that the models implement, and the models use the modules.
-# The H723's models use the firmware's own code without registers: the arithmetic of its
-# drivers, its pin lookup and its clock plan.
+# The H723's models use the firmware's own code without registers: its motor and servo adapters,
+# the arithmetic of its drivers, its pin lookup and its clock plan.
 set(STM32 ${COMPONENTS}/../platforms/stm32)
 foreach(driver tim spi_h7 i2c_v2)
     add_subdirectory(${STM32}/${driver} stm32_${driver})
@@ -30,15 +30,24 @@ add_library(drivelink_vdev_models OBJECT
     src/board_models.cpp
     src/servo_hw_sim.cpp
     src/motor_hw_sim.cpp
+    src/motor_axes.cpp
+    src/stm32_timers_sim.cpp
     src/pin_drive_sim.cpp
     src/aux_plant.cpp
     src/i2c_master_sim.cpp
     src/spi_master_sim.cpp
     ${STM32}/module_adapters/src/pins.cpp
+    ${STM32}/module_adapters/src/motor_hw_stm32.cpp
+    ${STM32}/module_adapters/src/servo_hw_stm32.cpp
     ${COMPONENTS}/mod_aux_link/src/native/reset_line_native.cpp)
 target_include_directories(drivelink_vdev_models
     PUBLIC src ${COMPONENTS}/mod_aux_link/src/native ${STM32}/module_adapters/include
-    PRIVATE ${STM32}/boot/include ${STM32}/../../targets/stm32h723/config)
+    PRIVATE ${STM32}/gpio/include ${STM32}/boot/include ${STM32}/../../targets/stm32h723/config)
+# These two define the same functions as the S3's models, which call them by these names for the H723.
+set_source_files_properties(${STM32}/module_adapters/src/motor_hw_stm32.cpp PROPERTIES
+    COMPILE_DEFINITIONS "openPwmDir=openStm32PwmDir;openQuadrature=openStm32Quadrature")
+set_source_files_properties(${STM32}/module_adapters/src/servo_hw_stm32.cpp PROPERTIES
+    COMPILE_DEFINITIONS openServoPwm=openStm32ServoPwm)
 drivelink_warnings(drivelink_vdev_models)
 target_link_libraries(drivelink_vdev_models PUBLIC drivelink_native_core drivelink_module_catalog
     drivelink_mod_aux_link drivelink_bus_sim drivelink_mod_bus drivelink_bus_master drivelink_i2c_sim
