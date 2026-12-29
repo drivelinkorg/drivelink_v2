@@ -33,7 +33,7 @@ add_library(drivelink_vdev_models OBJECT
     src/motor_axes.cpp
     src/stm32_timers_sim.cpp
     src/pin_drive_sim.cpp
-    src/aux_plant.cpp
+    src/motor_plant.cpp
     src/i2c_master_sim.cpp
     src/spi_master_sim.cpp
     ${STM32}/module_adapters/src/pins.cpp

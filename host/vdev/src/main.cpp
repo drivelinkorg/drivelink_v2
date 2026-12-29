@@ -19,9 +19,9 @@
 #include "drivelink/protocol/identity_codec.hpp"
 #include "drivelink/protocol/time_codec.hpp"
 #include "drivelink/protocol/scanner.hpp"
-#include "aux_plant.hpp"
 #include "board_models.hpp"
 #include "motor_axes.hpp"
+#include "motor_plant.hpp"
 #include "pin_drive_sim.hpp"
 #include "bus_sim.hpp"
 #include "i2c_master_sim.hpp"
@@ -585,6 +585,8 @@ struct Server
     }
     // Whether no text is left. An action checks it before it runs, so one that vdev read only partly is refused.
     static bool atEnd(std::istream &in) {std::string rest;return !(in>>rest);}
+    // The last number of an action, which may be left out: `out` then keeps its value.
+    static bool lastNumber(std::istream &in, unsigned &out) {return (in>>std::ws).eof() || (number(in,out) && atEnd(in));}
     void scenario()
     {
         const auto now=core_os::nowUs();
@@ -600,6 +602,7 @@ struct Server
         scenario_sequence=sequence;
         auto outcome=setDrops(action,command);
         if(outcome==Outcome::Unknown) {outcome=i2cAction(action,command);}
+        if(outcome==Outcome::Unknown) {outcome=motorAction(action,command);}
         if(outcome==Outcome::Unknown) {outcome=runAction(action,command);}
         std::ostringstream answer;
         answer<<(outcome==Outcome::Ran?"SCENARIO ":"REFUSED ")<<sequence<<' '<<action
@@ -658,6 +661,25 @@ struct Server
             return ranIf(number(command,unit) && command>>state && atEnd(command) && (state=="on" || state=="off") && vdev::i2c::hold(unit,state=="on"));
         }
         return Outcome::Unknown;
+    }
+    // The motors and encoders on the main's own pins, by the order in which they opened.
+    static Outcome motorAction(std::string_view action, std::istream &command)
+    {
+        if(action=="motor-noise") {
+            unsigned counts=0,seed=1;
+            const bool valid=number(command,counts) && lastNumber(command,seed);
+            return ranIf(valid && vdev::models::setEncoderNoise(counts,static_cast<uint16_t>(seed)));
+        }
+        if(action!="motor-unplug" && action!="motor-replug") {return Outcome::Unknown;}
+        std::string which;
+        if(!(command>>which) || !atEnd(command)) {return Outcome::Refused;}
+        std::optional<size_t> k;
+        std::istringstream digits(which);
+        if(unsigned value=0;which!="all") {
+            if(!number(digits,value)) {return Outcome::Refused;}
+            k=value;
+        }
+        return ranIf(vdev::models::attachMotor(k,action=="motor-replug"));
     }
     Outcome runAction(std::string_view action, std::istream &command)
     {
@@ -1521,8 +1543,8 @@ int main(int argc, char **argv)
             s.accept();
             std::cout << "READY tcp://127.0.0.1:" << s.acceptor.local_endpoint().port() << std::endl;
         }
-        // Moves the simulated auxes' encoders with their motors (bus.sim).
-        vdev::AuxPlant aux_plant;
+        // Moves the encoders with their motors: the main's own and the simulated auxes'.
+        vdev::models::MotorPlant plant;
         s.signals.async_wait(
             [&](auto ec, int)
             {

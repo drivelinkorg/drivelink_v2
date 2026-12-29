@@ -2884,15 +2884,6 @@ groups:
     category: coincidental
     reason: "Two fakes at different layers: FakeTransport implements the link's transport, FakeUsbController models the USB core with packets, SOF and SDIS. Only the queue and hook methods the interface dictates match."
   - kind: renamed
-    tokens: 65
-    files:
-      - firmware/test/native/tests/test_firmware_link.cpp
-      - firmware/test/native/tests/test_usb_lifecycle.cpp
-    keys:
-      - "769b43cef9230a4c"
-    category: coincidental
-    reason: "Standard includes at the top of two threaded tests."
-  - kind: renamed
     tokens: 51
     files:
       - firmware/test/native/tests/test_firmware_link.cpp
@@ -2929,14 +2920,16 @@ groups:
     category: coincidental
     reason: "Two fakes at different layers: FakeTransport implements the link's transport, FakeUsbController models the USB core with packets, SOF and SDIS. Only the queue and hook methods the interface dictates match."
   - kind: renamed
-    tokens: 50
+    tokens: 65
     files:
       - firmware/test/native/tests/test_firmware_link.cpp
+      - firmware/test/native/tests/test_usb_lifecycle.cpp
       - host/test/test_vdev_models.cpp
     keys:
-      - "9cdd71ac65dcce6d"
+      - "6a4a865143460688"
+      - "769b43cef9230a4c"
     category: coincidental
-    reason: "The include lists of two test programs"
+    reason: "The include lists of test programs"
   - kind: renamed
     tokens: 56
     files:

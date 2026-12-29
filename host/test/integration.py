@@ -78,6 +78,9 @@ def check_scenarios(path):
                                    ('wires 64 1', 'bad arguments'), ('imu-motion fast', 'bad arguments'),
                                    ('i2c-fail 0 0x28 nak 1', 'bad arguments'), ('i2c-unplug 0 0x30', 'bad arguments'),
                                    ('i2c-hold 8 on', 'bad arguments'), ('i2c-hold 0 on off', 'bad arguments'),
+                                   ('motor-unplug', 'bad arguments'), ('motor-unplug 32', 'bad arguments'),
+                                   ('motor-replug 0 1', 'bad arguments'), ('motor-noise 1001', 'bad arguments'),
+                                   ('motor-noise 5 x', 'bad arguments'), ('motor-noise 5 1 1', 'bad arguments'),
                                    ('aux-outputs', 'bad arguments'), ('aux-outputs 77', 'bad arguments')):
                 try:
                     vdev.scenario(control, next(sequence), action)
@@ -85,6 +88,9 @@ def check_scenarios(path):
                     assert reason in str(error), (action, error)
                 else:
                     raise AssertionError(f'vdev confirmed the scenario {action!r}')
+
+            for action in ('motor-unplug all', 'motor-replug 0', 'motor-replug all', 'motor-noise 5', 'motor-noise 0 7'):
+                vdev.scenario(control, next(sequence), action)
 
             vdev.scenario(control, next(sequence), 'slow 300')
             with RawConnection(vdev.endpoint) as raw:

@@ -3,6 +3,8 @@
 #include <array>
 #include <mutex>
 
+#include "motor_plant.hpp"
+
 namespace vdev::models {
 namespace {
 
@@ -60,9 +62,10 @@ void ShaftCounter::open(AxisKey key)
         m_place = g_encoder_places.find(key);
     }
     m_start = shaftAt(m_place).load();
+    m_reads = 0;
 }
 
-int64_t ShaftCounter::read() { return shaftAt(m_place).load() - m_start; }
+int64_t ShaftCounter::read() { return shaftAt(m_place).load() - m_start + encoderNoise(m_place, m_reads++); }
 
 MotorSignal motorAt(size_t k)
 {

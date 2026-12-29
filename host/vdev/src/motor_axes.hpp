@@ -37,12 +37,13 @@ class ShaftCounter {
 public:
     /// Starts at 0, wherever the shaft stands. Setup only.
     void open(AxisKey key);
-    /// The counts since open(). One reader.
+    /// The counts since open(), with the plant's noise. One reader.
     int64_t read();
 
 private:
     size_t m_place = 0;
     int64_t m_start = 0;
+    uint64_t m_reads = 0;
 };
 
 /// The k-th motor's signal; without a PWM when there is none.

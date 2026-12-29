@@ -6,13 +6,16 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "board_models.hpp"
 #include "core_os/realtime.hpp"
@@ -23,6 +26,7 @@
 #include "module_catalog/module_types.hpp"
 #include "motor_axes.hpp"
 #include "motor_hw_sim.hpp"
+#include "motor_plant.hpp"
 #include "servo_hw_sim.hpp"
 #include "stm32_timers_sim.hpp"
 
@@ -110,11 +114,21 @@ int32_t count(const Encoder &e)
     return sample.count;
 }
 
+/// The first motor, encoder and servo of a board, on units and pins that go together.
+Motor firstMotor(const hw::Board &board) { return &board == &kH723 ? motor(3, kPB0, kPC0) : motor(0, 4, 5); }
+Encoder firstEncoder(const hw::Board &board) { return &board == &kH723 ? encoder(1, kPE9, kPA9) : encoder(0, 6, 7); }
+Servo firstServo(const hw::Board &board)
+{
+    return &board == &kH723 ? servo(2, hw::kNoUnit, kPB10) : servo(0, 0, 8);
+}
+
 /// A board that has just started.
 void start(const hw::Board &board)
 {
     models::setBoard(board);
     models::newBoot();
+    (void)models::attachMotor(std::nullopt, true);
+    (void)models::setEncoderNoise(0, 0);
 }
 
 } // namespace
@@ -565,10 +579,9 @@ TEST_CASE("the outputs and counters do nothing on their real-time paths that a l
 {
     for (const hw::Board *board : {&kS3, &kH723}) {
         start(*board);
-        const bool h723 = board == &kH723;
-        const auto m = h723 ? motor(3, kPB0, kPC0) : motor(0, 4, 5);
-        auto e = h723 ? encoder(1, kPE9, kPA9) : encoder(0, 6, 7);
-        const auto s = h723 ? servo(2, hw::kNoUnit, kPB10) : servo(0, 0, 8);
+        const auto m = firstMotor(*board);
+        const auto e = firstEncoder(*board);
+        const auto s = firstServo(*board);
         const auto before = core_os::realtimeViolations();
         {
             const core_os::RealtimeScope realtime(true);
@@ -601,4 +614,134 @@ TEST_CASE("motors and encoders keep their place within one boot")
     CHECK(models::motorAt(0).pwm == nullptr);
     const auto third = motor(2, 8, 9);
     CHECK(models::motorAt(0).pwm == &models::mcpwmOutput(2));
+}
+
+// -- The plant ----------------------------------------------------------------
+
+namespace {
+
+/// Steps of 1 ms, like the plant's thread.
+void run(double seconds)
+{
+    for (int ms = 0; ms < static_cast<int>(std::lround(seconds * 1000.0)); ++ms) { models::stepPlant(0.001); }
+}
+
+void drive(const Motor &m, float duty)
+{
+    CHECK(m.hw->write(duty) == core_os::kOk);
+    CHECK(m.hw->releaseForce() == core_os::kOk);
+}
+
+/// Counts in the next second.
+int32_t countsIn1s(const Encoder &e)
+{
+    const int32_t before = count(e);
+    run(1.0);
+    return count(e) - before;
+}
+
+} // namespace
+
+TEST_CASE("plant: a motor reaches the speed of its duty with a time constant of 0.1 s")
+{
+    models::PlantMotor motor;
+    for (int ms = 0; ms < 100; ++ms) { motor.step(1.0, 0.001); }
+    // 1 - (1 - 0.001 / 0.1)^100 = 63.4 % after one time constant.
+    CHECK(motor.velocity == doctest::Approx(2880.0 * 0.634).epsilon(0.001));
+    for (int ms = 0; ms < 900; ++ms) { motor.step(1.0, 0.001); }
+    CHECK(motor.velocity == doctest::Approx(2880.0).epsilon(0.001));
+    // A step longer than the time constant doesn't overshoot.
+    motor.step(-0.5, 1.0);
+    CHECK(motor.velocity == doctest::Approx(-1440.0));
+}
+
+TEST_CASE("plant: the main's encoder follows its motor, its direction and its force on both boards")
+{
+    for (const hw::Board *board : {&kS3, &kH723}) {
+        start(*board);
+        const auto m = firstMotor(*board);
+        const auto e = firstEncoder(*board);
+        CHECK(m.hw->write(0.5F) == core_os::kOk);
+        CHECK(countsIn1s(e) == 0); // still forced low
+        drive(m, 0.5F);
+        run(1.0);
+        CHECK(countsIn1s(e) == doctest::Approx(1440).epsilon(0.002));
+        drive(m, -0.25F);
+        run(1.0);
+        CHECK(countsIn1s(e) == doctest::Approx(-720).epsilon(0.002));
+        CHECK(m.hw->forceLow() == core_os::kOk);
+        run(1.0);
+        CHECK(countsIn1s(e) == 0);
+    }
+}
+
+TEST_CASE("plant: the k-th encoder follows the k-th motor in the order in which they opened")
+{
+    start(kS3);
+    const auto lone = encoder(0, 4, 5); // opened before any motor
+    CHECK(countsIn1s(lone) == 0);
+    auto first = motor(2, 6, 7);
+    const auto second = motor(1, 8, 9);
+    const auto other = encoder(3, 10, 11);
+    const auto spare = encoder(2, 12, 13); // a third encoder has no motor
+    drive(first, 0.5F);
+    drive(second, -0.5F);
+    run(1.0);
+    CHECK(countsIn1s(lone) == doctest::Approx(1440).epsilon(0.002));
+    CHECK(countsIn1s(other) == doctest::Approx(-1440).epsilon(0.002));
+    CHECK(countsIn1s(spare) == 0);
+
+    first.hw.reset(); // its encoder keeps the place, and stops
+    run(1.0);
+    CHECK(countsIn1s(lone) == 0);
+    CHECK(countsIn1s(other) == doctest::Approx(-1440).epsilon(0.002));
+}
+
+TEST_CASE("plant: a detached motor turns nothing until it is attached again, also over a reboot")
+{
+    models::setBoard(kS3);
+    models::newBoot();
+    CHECK(models::attachMotor(0, false)); // before there is a motor
+    CHECK_FALSE(models::attachMotor(models::kMaxAxes, false));
+    models::newBoot();
+    const auto a = motor(0, 4, 5);
+    const auto b = motor(1, 6, 7);
+    const auto ea = encoder(0, 8, 9);
+    const auto eb = encoder(1, 10, 11);
+    drive(a, 1.0F);
+    drive(b, 1.0F);
+    run(1.0);
+    CHECK(count(ea) == 0);
+    CHECK(countsIn1s(eb) == doctest::Approx(2880).epsilon(0.002));
+    CHECK(models::attachMotor(0, true));
+    models::stepPlant(0.001);
+    CHECK(count(ea) == 0); // from rest: 0.03 counts
+    run(1.0);
+    CHECK(countsIn1s(ea) == doctest::Approx(2880).epsilon(0.002));
+    CHECK(models::attachMotor(std::nullopt, false));
+    CHECK(countsIn1s(ea) == 0);
+    CHECK(countsIn1s(eb) == 0);
+}
+
+TEST_CASE("plant: the same seed gives the same encoder noise, within its bound")
+{
+    const auto readings = [](uint32_t counts, uint16_t seed, bool attached) {
+        start(kS3);
+        CHECK(models::setEncoderNoise(counts, seed));
+        CHECK(models::attachMotor(0, attached));
+        const auto m = motor(0, 4, 5);
+        const auto e = encoder(0, 8, 9);
+        std::vector<int32_t> all;
+        for (int i = 0; i < 200; ++i) { all.push_back(count(e)); }
+        return all;
+    };
+    const auto noisy = readings(3, 7, true);
+    CHECK(std::ranges::min(noisy) == -3);
+    CHECK(std::ranges::max(noisy) == 3);
+    CHECK(readings(3, 7, true) == noisy);
+    CHECK(readings(3, 8, true) != noisy);
+    CHECK(readings(0, 7, true) == std::vector<int32_t>(200, 0));
+    CHECK(readings(3, 7, false) == std::vector<int32_t>(200, 0)); // no motor turns it
+    CHECK(models::setEncoderNoise(models::kMaxNoiseCounts, 1));
+    CHECK_FALSE(models::setEncoderNoise(models::kMaxNoiseCounts + 1U, 1));
 }
