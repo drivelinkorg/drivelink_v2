@@ -39,9 +39,9 @@ test('a case shows its name, usual time and last result', () => {
 });
 
 test('a list of another version is refused, with what to do', () => {
-  const other = JSON.stringify({ ...JSON.parse(LIST_TEXT), version: 2 });
+  const other = JSON.stringify({ ...JSON.parse(LIST_TEXT), version: 1 });
   assert.throws(() => parseList(other), (error: Error) => error instanceof ContractError
-    && /has version 2, and the panel reads version 1/.test(error.message) && /Reload Window/.test(error.message));
+    && /has version 1, and the panel reads version 2/.test(error.message) && /Reload Window/.test(error.message));
   assert.throws(() => parseList('Traceback'), /is no JSON object: Traceback/);
-  assert.deepEqual(tree(parseList(JSON.stringify({ version: 1, targets: [], notes: [] }))), []);
+  assert.deepEqual(tree(parseList(JSON.stringify({ version: 2, targets: [], notes: [] }))), []);
 });

@@ -50,6 +50,7 @@ CI_JOBS = {
     'clang-tidy-host': config.CiJob(('clang-tidy-host',)),
     'clang-tidy-ros': config.CiJob(('clang-tidy-ros',)),
     'native-tests': config.CiJob(('gen', 'native', 'aux-native')),
+    'faults': config.CiJob(('faults',)),
     'tools-linux': config.CiJob(('tools',)),
     'tools-windows': config.CiJob(('tools',)),
     'docs': config.CiJob(('docs',)),

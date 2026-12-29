@@ -100,23 +100,39 @@ class ListTests(FolderTest):
         self.assertEqual(self.lines('s3', '--ids', str(path)), [f's3 {A}@generic core - never ran'])
         self.assertEqual(self.lines('s3', '--failed'), [f's3 {A}@normal core 10 s fail 2026-12-24 at 22222222'])
 
-    def test_changed_shows_the_rule_the_files_and_the_cases(self):
-        with patch('hilrun.changed.changed_files', return_value=['docs/x.md', 'firmware/components/mod_bus/x.cpp']):
-            lines = self.lines('s3', '--changed')
-            found = json.loads(self.hil('list', '--changed', '--json')[1])
-        self.assertIn('cases with a wired aux controller run with', lines[0])
-        self.assertIn('1 of 2 changed files since origin/main', lines[1])
-        self.assertEqual(lines[2], 'firmware/components/mod_bus/x.cpp')
+    def test_changed_shows_the_areas_what_is_left_and_the_cases(self):
+        cases = [case(A, boards=(S3, H723), checklist=['HIL-AUX-BARE']), case(W, group='measured', needs=('bare', 'fixture'),
+                                                                            checklist=['HIL-IMU-MISSING'])]
+        bus, sim = 'firmware/components/mod_bus/x.cpp', 'firmware/components/i2c_sim/x.cpp'
+        with patch('hilrun.changed.changed_files', return_value=['docs/x.md', sim, bus]):
+            code, out = self.hil('list', 's3', '--changed', cases=cases)
+            found = json.loads(self.hil('list', '--changed', '--json', cases=cases)[1])
+        lines = [' '.join(line.split()) for line in out.splitlines()]
+        self.assertEqual(code, 0)
+        self.assertEqual(lines[:4], ['s3: 2 cases on normal for 3 changed files since origin/main, 1 wired',
+                                     f'Buses: {bus}', f'not covered: {sim} (no image of a main holds this code)',
+                                     'by hand: Aux bus paths without a peer, on the H723: '
+                                     'python host/test/aux_bus_bench.py --main h723'])
         self.assertIn(f's3 {A}@normal core - never ran', lines)
-        self.assertEqual(found['changed']['s3']['matched'], ['firmware/components/mod_bus/x.cpp'])
+        self.assertEqual((found['changed']['s3']['areas'], found['changed']['s3']['uncovered']), ({'Buses': [bus]}, [sim]))
         self.assertEqual([target['target'] for target in found['targets']], ['s3', 'h723'])
-        self.assertEqual(found['other'], [])
+        self.assertEqual((found['other'], found['notes']), ([], []))
+
+    def test_changed_shows_a_main_without_a_case_too(self):
+        """No case is selected, but a check by hand is due."""
+        with patch('hilrun.changed.changed_files', return_value=['aux_controller/runtime/x.cpp']):
+            lines = self.lines('--changed')
+            found = json.loads(self.hil('list', '--changed', '--json')[1])
+        self.assertEqual([line for line in lines if line.startswith(('s3:', 'h723:'))],
+                         [f'{name}: no case for 1 changed file since origin/main' for name in ('s3', 'h723')])
+        self.assertEqual(sum(line.startswith('by hand: Main with a wired aux controller') for line in lines), 2)
+        self.assertEqual((found['targets'], found['changed']['h723']['by_hand']), ([], ['host/test/aux_hil_bench.py']))
 
     def test_json_holds_the_same_with_a_version(self):
         self.keep('2026-12-20', OLD, (A, 'normal', 'pass', 10), kind=H723)
         code, out = self.hil('list', '--json')
         found = json.loads(out)
-        self.assertEqual((code, found['version'], len(found['head'])), (0, 1, 40))
+        self.assertEqual((code, found['version'], len(found['head'])), (0, 2, 40))
         h723 = found['targets'][1]
         self.assertEqual(h723['groups'][0], dict(
             name='core', holds=GROUPS['core'], cases=1, wired=0, attended=0, expected_s=60, untimed=0, never_passed=0,

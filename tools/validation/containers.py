@@ -24,6 +24,7 @@ IMAGES = {
     'host-linux': 'image-host', 'agent': 'image-agent-2604',
     'fw-h723': 'image-arm', 'fw-h723-package': 'image-arm', 'aux-f411': 'image-arm', 'fixture': 'image-arm',
     'clang-tidy': 'image-arm', 'clang-tidy-host': 'image-host', 'clang-tidy-ros': 'image-ros-lyrical',
+    'faults': 'image-host',
 }
 OWNER = 'drivelinkorg'
 INSIDE = config.CI_IMAGE_VARIABLE  # set in the container, which never starts another

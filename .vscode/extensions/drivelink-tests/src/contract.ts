@@ -1,6 +1,6 @@
 // What tools/hil.py writes: `list --json`, and the events of `run --events` (host/test/hil/README.md).
 
-export const LIST_VERSION = 1;
+export const LIST_VERSION = 2;
 export const EVENTS_VERSION = 1;
 
 /** Output of the runner that this extension can't read. The message says what to do. */

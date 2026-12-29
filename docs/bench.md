@@ -361,8 +361,8 @@ turn) and the [groups](../host/test/hil/README.md#groups) of cases to run:
   on generic. `bench` and `hil-app` are not rebuilt on generic, and the OTA
   case runs only on r8-xip.
 - **`--changed`** stays on r8-xip unless a change touches what differs between the
-  images (`GENERIC_PATHS` in `tools/hilrun/changed.py`). Then the unwired
-  normal-image cases also run on generic, and `list --changed` shows them.
+  images (`generic` in [areas.toml](../tools/hilrun/README.md#code-areas)). Then the unwired
+  normal-image cases it selected also run on generic, and `list --changed` shows them.
   `--generic` asks for the same in a run of groups.
 - **The wired cases** (`measured`, with `bench-stall` `EN` recovery on `normal` and
   `bench`) need the tag `fixture`. With it, missing fixture ports, identity mismatches, missing

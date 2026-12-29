@@ -11,8 +11,9 @@ happens underneath.
 |---|---|
 | `python3 tools/validate.py quick` | Yes |
 | `python3 tools/dev.py native test`, `aux-native test` | Yes, with the session's own compiler |
+| `python3 tools/faults.py run`, with entries, `--changed` or `--all` | Yes, in CI's `host` image when the session lacks the host's packages |
 | `python3 tools/dev.py host configure`, `build`, `test` | Yes, in CI's `host` image |
-| `python3 tools/validate.py --only` with `host-linux`, `agent`, `fw-h723`, `fw-h723-package`, `aux-f411`, `fixture`, `clang-tidy`, `clang-tidy-host` or `clang-tidy-ros` | Yes, in the image of the check's CI job |
+| `python3 tools/validate.py --only` with `host-linux`, `agent`, `fw-h723`, `fw-h723-package`, `aux-f411`, `fixture`, `clang-tidy`, `clang-tidy-host`, `clang-tidy-ros` or `faults` | Yes, in the image of the check's CI job |
 | The guide: `python3 tools/dev.py guide setup`, `build` | Yes, when the environment's network allows it ([below](#the-environment)) |
 | `python3 tools/validate.py --only vscode` | Types and Node tests; the test in VS Code when the environment's network allows its download ([below](#the-environment)), otherwise in CI |
 | ESP-IDF builds, `ros`, `deb` and the package checks | Leave them to CI (ci_gate/D-17) |

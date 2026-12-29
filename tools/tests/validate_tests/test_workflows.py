@@ -92,7 +92,8 @@ class WorkflowCacheTest(unittest.TestCase):
         'ros', 'linux-package', 'ros-deb', 'firmware', 'aux-s3', 'firmware-package',
         'fw-h723', 'fixture', 'native-tests',
     }
-    READS_THE_DEPS_OF = {'clang-tidy-host': 'host-linux-tests', 'clang-tidy-ros': 'ros'}
+    READS_THE_DEPS_OF = {'clang-tidy-host': 'host-linux-tests', 'clang-tidy-ros': 'ros', 'faults': 'host-linux-tests'}
+    READS_THE_COMPILER_CACHE_OF = {'faults': 'native-tests'}
     EXPECTED_DEPS_JOBS = {
         'host-windows-tests', 'host-windows-package', 'host-linux-tests', 'agent',
         'ros', 'linux-package', 'ros-deb',
@@ -120,16 +121,22 @@ class WorkflowCacheTest(unittest.TestCase):
                               f'{job} save step {save.get("name")} must only run on pushes to main')
             if uses_ccache:
                 self.assertEqual(len(uses_ccache), 1, job)
-                ccache_jobs.add(job)
-                ccache_saves = [s for s in saves if s.get('name') == 'Save compiler cache']
-                self.assertEqual(len(ccache_saves), 1, job)
-                self.assertEqual(ccache_saves[0].get('if'), self.PUSH_SAVE_GATE, job)
-                save_ccache_jobs.add(job)
                 stats_steps = [s for s in steps if s.get('name') == 'Compiler cache stats']
                 self.assertEqual(len(stats_steps), 1, job)
                 self.assertIn("always() && !startsWith(github.ref, 'refs/tags/v')", stats_steps[0].get('if', ''), job)
                 self.assertIn('GITHUB_STEP_SUMMARY', stats_steps[0].get('run', ''), job)
                 self.assertIn(' -s', stats_steps[0].get('run', ''), job)
+                if job in self.READS_THE_COMPILER_CACHE_OF:   # the other job saves it
+                    saver = next(s for s in self.jobs[self.READS_THE_COMPILER_CACHE_OF[job]]['steps']
+                                 if s.get('uses') == './.github/actions/ccache')
+                    self.assertEqual(uses_ccache[0]['with'], saver['with'], job)
+                    self.assertEqual(saves, [], job)
+                    continue
+                ccache_jobs.add(job)
+                ccache_saves = [s for s in saves if s.get('name') == 'Save compiler cache']
+                self.assertEqual(len(ccache_saves), 1, job)
+                self.assertEqual(ccache_saves[0].get('if'), self.PUSH_SAVE_GATE, job)
+                save_ccache_jobs.add(job)
             elif job != 'vscode':  # which saves its download of VS Code
                 self.assertEqual(saves, [], f'non-compiling job {job} should not save caches')
 

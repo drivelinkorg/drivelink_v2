@@ -288,19 +288,21 @@ D-36, SIM6. It makes the first proof of [§5](#5-evidence-bar) repeatable and ke
 - an ID (`FC-...`), the behavior in one sentence and the area;
 - the fault: file, exact old text, new text. It must match once. Only production sources are allowed, never a model, a
   fake or a test;
-- the tests that must fail: a native filter, a host test or a QEMU test;
-- the hardware cases it stands for, and past defects (`HD-`, issues) or the reason why none applies.
+- the tests that must fail: native, aux native, host program or HIL case on vdev, all of them (D-51). QEMU follows with SIM8;
+- the behaviors of hardware cases it stands for, and past defects or the reason why none applies.
+
+**The case table** beside it lists for each hardware case its area, its behaviors and what stays on hardware (D-52).
 
 **The tool** `tools/faults.py`:
 
 | Command | Does |
 |---|---|
 | `check` | Every entry is complete and its old text matches once. Part of `validate.py quick` |
-| `run [IDS or --changed]` | In a copy of the tree: first the named tests without a fault, which must pass. Then for each entry plant, build, run and take back. An entry holds only if its named test fails by an assertion. A build error, a crash of the tool or a timeout doesn't count unless the entry names it |
-| `cover AREA` | The hardware cases of an area without an entry |
+| `run IDS`, `--changed` or `--all` | In a copy of the tree: first the named tests without a fault, which must pass. Then for each entry plant, build, run and take back. An entry holds only if its named test fails by an assertion. A build error, a crash of the tool or a timeout doesn't count unless the entry names it |
+| `cover AREA` | The behaviors of an area's hardware cases without an entry, and the cases that nobody has broken down yet |
 
-- **In a PR** a job runs the entries whose fault file or test file the PR changes, beside the other jobs. **Each night** all run,
-  without hardware, and a failure opens or updates an issue.
+- **In a PR** a job runs the entries whose fault file, test file or own text the PR changes, beside the other jobs. **Each night** all run,
+  without hardware, and a failure opens or updates an issue. A PR that changes the tool runs all too (D-54).
 - **A fault that survives** fails the PR. Whoever changed the code or the test repairs the proof in that PR, or the
   area leaves the freed list.
 - **Boot, update and safety code** may be the place of a planted fault: the edit exists only in the copy.

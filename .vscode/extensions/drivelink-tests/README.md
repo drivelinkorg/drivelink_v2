@@ -43,7 +43,7 @@ extension, run "Developer: Reload Window".
 
 ## Contracts
 
-- **`hil.py list --json`** version 1, and the [event stream](../../../host/test/hil/README.md#event-stream) version 1.
+- **`hil.py list --json`** version 2, and the [event stream](../../../host/test/hil/README.md#event-stream) version 1.
   Another version is refused with a message, and a run is stopped.
 - **No path here kills the runner.** A stop is the stop line or a closed stdin, since a killed runner can't restore the
   board.
