@@ -2286,15 +2286,6 @@ groups:
     category: coincidental
     reason: "A module's bind calls, one line per item of its own descriptor."
   - kind: renamed
-    tokens: 79
-    files:
-      - firmware/test/native/tests/fake_bus_master.cpp
-      - host/vdev/src/i2c_master_sim.cpp
-    keys:
-      - "638cde2d2019811e"
-    category: independent-implementation
-    reason: "Two implementations of the same bus_master I2C interface: the native tests' recording fake and vdev's simulated master (imu_i2c/D-39). The error mapping and the RAII close match because the interface does; each maps its own error codes."
-  - kind: renamed
     tokens: 63
     files:
       - firmware/test/native/tests/stm32_i2c_shim/stm32h7xx.h

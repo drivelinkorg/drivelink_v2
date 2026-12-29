@@ -41,6 +41,10 @@ bool outputPin(uint8_t pin);
 /// True when `board()` has the pin.
 bool inputPin(uint8_t pin);
 
+/// True when `board()` has that unit of `peripheral`: in the MCU's pool on the S3, whose matrix takes any pin, and
+/// on the H723 on a pin that serves `fn` there.
+bool hasUnit(drivelink::hwcaps::PeripheralKind peripheral, drivelink::hwcaps::PinFunction fn, uint8_t unit);
+
 /// vdev's module types: the list of the main-controller targets, then `bus.sim`.
 using ModuleTypes = std::array<const core::ModuleType *, module_catalog::kModuleTypes.size() + 1U>;
 const ModuleTypes &moduleTypes();

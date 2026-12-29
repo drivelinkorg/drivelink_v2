@@ -18,8 +18,11 @@
 #include <vector>
 
 #include "board_models.hpp"
+#include "bus_master/gpio.hpp"
+#include "bus_master/i2c.hpp"
 #include "core_os/realtime.hpp"
 #include "drivelink/hwcaps/gen/boards.hpp"
+#include "i2c_master_sim.hpp"
 #include "mod_motor/hardware.hpp"
 #include "mod_servo/hardware.hpp"
 #include "model_rules.hpp"
@@ -744,4 +747,164 @@ TEST_CASE("plant: the same seed gives the same encoder noise, within its bound")
     CHECK(readings(3, 7, false) == std::vector<int32_t>(200, 0)); // no motor turns it
     CHECK(models::setEncoderNoise(models::kMaxNoiseCounts, 1));
     CHECK_FALSE(models::setEncoderNoise(models::kMaxNoiseCounts + 1U, 1));
+}
+
+// -- bus.i2c ------------------------------------------------------------------
+
+namespace {
+
+using bus_master::I2cFailure;
+using bus_master::I2cMaster;
+constexpr uint8_t kPB8 = hw::stm32Pin('B', 8); // I2C1 SCL
+constexpr uint8_t kPB9 = hw::stm32Pin('B', 9); // I2C1 SDA
+constexpr uint8_t kBno055 = 0x28;
+
+/// A master with the first simulated sensor on its unit.
+struct SensorBus {
+    I2cMaster master;
+    I2cMaster::Device device;
+    bus_master::I2cDriverCounts counts;
+    uint8_t unit;
+
+    explicit SensorBus(const hw::Board &board) : unit(&board == &kH723 ? 1 : 0)
+    {
+        CHECK((unit == 1 ? master.open(1, kPB9, kPB8) : master.open(0, 4, 5)) == core_os::kOk);
+        CHECK(master.add(device, kBno055, 400'000) == core_os::kOk);
+    }
+    core_os::Err read()
+    {
+        constexpr std::array<uint8_t, 1> kChipId{0};
+        std::array<uint8_t, 1> value{};
+        const core_os::Err err = master.transfer(device, kChipId, value, 10, nullptr, &counts);
+        CHECK((value[0] == 0xA0) == (err == core_os::kOk));
+        return err;
+    }
+};
+
+} // namespace
+
+RULE_CASE("S3-I2C-UNIT")
+{
+    start(kS3);
+    I2cMaster first;
+    I2cMaster second;
+    CHECK(first.open(1, 4, 5) == core_os::kOk);
+    CHECK(second.open(1, 6, 7) == kEspInvalidState);
+    CHECK(second.open(0, 6, 7) == core_os::kOk);
+    CHECK(first.close() == core_os::kOk);
+    I2cMaster third;
+    CHECK(third.open(1, 8, 9) == core_os::kOk);
+    CHECK(bus_master::unavailablePortError() == 0x105); // ESP_ERR_NOT_FOUND: bus.i2c's own code for a port in use
+}
+
+RULE_CASE("S3-I2C-REFUSE")
+{
+    start(kS3);
+    I2cMaster master;
+    CHECK(master.open(2, 4, 5) == kEspInvalidArg);
+    CHECK(master.open(0, 22, 5) == kEspInvalidArg);
+    CHECK(master.open(0, 4, 22) == kEspInvalidArg);
+    CHECK(bus_master::invalidPinError() == kEspInvalidArg);
+    I2cMaster::Device device;
+    CHECK(master.add(device, kBno055, 400'000) == kEspInvalidArg); // no unit open
+    CHECK(master.open(0, 4, 5) == core_os::kOk);
+    CHECK(master.add(device, kBno055, 0) == kEspInvalidArg);
+    std::array<uint8_t, 1> value{};
+    CHECK(master.transfer(device, {}, value, 10) == kEspInvalidArg); // not added
+}
+
+RULE_CASE("S3-I2C-FAIL")
+{
+    start(kS3);
+    SensorBus bus(kS3);
+    CHECK(bus.read() == core_os::kOk);
+    CHECK(vdev::i2c::fail(0, kBno055, false, 1));
+    CHECK(bus.read() == kEspInvalidState);
+    CHECK(vdev::i2c::fail(0, kBno055, true, 1));
+    CHECK(bus.read() == 0x107); // ESP_ERR_TIMEOUT
+    CHECK(bus.counts.unit_resets == 0);
+    CHECK(vdev::i2c::hold(0, true));
+    CHECK(bus.read() == kEspInvalidState);
+    CHECK(bus.master.lowLines() == bus_master::kSdaLow);
+    CHECK(vdev::i2c::hold(0, false));
+    CHECK(bus.read() == core_os::kOk);
+
+    CHECK(bus_master::i2cFailure(kEspInvalidState) == I2cFailure::Aborted);
+    CHECK(bus_master::i2cFailure(0x108) == I2cFailure::Aborted); // ESP_ERR_INVALID_RESPONSE
+    CHECK(bus_master::i2cFailure(0x107) == I2cFailure::Timeout);
+    CHECK(bus_master::i2cFailure(kEspInvalidArg) == I2cFailure::Driver);
+    CHECK_FALSE(vdev::i2c::hold(2, true)); // a unit that the board doesn't have
+}
+
+RULE_CASE("H723-I2C-UNIT")
+{
+    start(kH723);
+    I2cMaster first;
+    I2cMaster second;
+    CHECK(first.open(1, kPB9, kPB8) == core_os::kOk);
+    CHECK(first.open(1, kPB9, kPB8) == kEbusy);
+    CHECK(second.open(1, kPB9, kPB8) == kEbusy);
+    CHECK(first.close() == core_os::kOk);
+    CHECK(second.open(1, kPB9, kPB8) == core_os::kOk);
+    CHECK(bus_master::unavailablePortError() == kEbusy);
+}
+
+RULE_CASE("H723-I2C-REFUSE")
+{
+    start(kH723);
+    I2cMaster master;
+    CHECK(master.open(0, kPB9, kPB8) == kEinval);
+    CHECK(master.open(6, kPB9, kPB8) == kEinval);
+    CHECK(master.open(2, kPB9, kPB8) == kEinval); // I2C1's (and I2C4's) pins
+    CHECK(master.open(1, kPB8, kPB9) == kEinval); // the wrong way round
+    CHECK(master.open(1, kPB9, kPB9) == kEinval);
+    CHECK(bus_master::invalidPinError() == kEinval);
+    I2cMaster::Device device;
+    CHECK(master.add(device, kBno055, 400'000) == kEinval);
+    CHECK(master.open(1, kPB9, kPB8) == core_os::kOk);
+    std::array<uint8_t, 1> value{};
+    CHECK(master.transfer(device, {}, value, 10) == kEinval);
+    CHECK(master.add(device, kBno055, 1'000'001) == kEinval);
+    CHECK(master.add(device, kBno055, 400'000) == core_os::kOk);
+    CHECK(master.add(device, kBno055, 400'000) == kEinval);
+}
+
+RULE_CASE("H723-I2C-FAIL")
+{
+    start(kH723);
+    SensorBus bus(kH723);
+    CHECK(bus.read() == core_os::kOk);
+    CHECK(vdev::i2c::fail(1, kBno055, false, 1));
+    CHECK(bus.read() == -5);
+    CHECK(bus.counts.unit_resets == 0);
+    CHECK(vdev::i2c::fail(1, kBno055, true, 1));
+    CHECK(bus.read() == -110);
+    CHECK(bus.counts.unit_resets == 1);
+    CHECK(vdev::i2c::hold(1, true));
+    CHECK(bus.read() == -110);
+    CHECK(bus.counts.unit_resets == 1);
+    CHECK(bus.master.lowLines() == bus_master::kSdaLow);
+    CHECK(vdev::i2c::hold(1, false));
+
+    CHECK(bus_master::i2cFailure(-5) == I2cFailure::Aborted);
+    CHECK(bus_master::i2cFailure(-110) == I2cFailure::Timeout);
+    CHECK(bus_master::i2cFailure(kEinval) == I2cFailure::Driver);
+    CHECK_FALSE(vdev::i2c::hold(0, true)); // a unit that the board doesn't have
+}
+
+RULE_CASE("H723-I2C-CLEAR")
+{
+    start(kH723);
+    I2cMaster master;
+    CHECK(master.clearLines().error == kEbusy); // never opened: no pins
+    CHECK(master.open(1, kPB9, kPB8) == core_os::kOk);
+    CHECK(vdev::i2c::hold(1, true));
+    const auto refused = master.clearLines();
+    CHECK(refused.error == kEbusy);
+    CHECK(refused.low == bus_master::kSdaLow);
+    CHECK(master.close() == core_os::kOk);
+    CHECK(master.lowLines() == bus_master::kSdaLow);
+    const auto cleared = master.clearLines();
+    CHECK(cleared.error == core_os::kOk);
+    CHECK(cleared.low == 0);
 }

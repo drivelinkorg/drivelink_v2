@@ -90,6 +90,27 @@ inline constexpr std::array kModelRules{
               "servo_hal/src/ledc_pool.cpp, esp_servo.cpp"},
     ModelRule{"H723-SERVO-STOP", "Created stopped; a write starts the pulses and stop() ends them",
               "stm32/tim/src/timer.cpp"},
+    // -- bus.i2c
+    ModelRule{"S3-I2C-UNIT", "Units 0 and 1, each with one owner: a taken one is ESP_ERR_INVALID_STATE",
+              "bus_master_idf/src/i2c.cpp; i2c_master.c, i2c_common.c"},
+    ModelRule{"S3-I2C-REFUSE", "ESP_ERR_INVALID_ARG for another unit, a bad pin, a clock of 0, or a device not added",
+              "i2c_master.c"},
+    ModelRule{"S3-I2C-FAIL",
+              "A NACK and lines held low both end a transfer with ESP_ERR_INVALID_STATE, an abort for bus.i2c; "
+              "ESP_ERR_TIMEOUT is its timeout",
+              "bus_master_idf/src/i2c.cpp; i2c_master.c"},
+    ModelRule{"H723-I2C-UNIT", "Units 1 to 5, each with one owner: -16 for a taken one, or for a master already open",
+              "stm32/bus_master/src/i2c.cpp; stm32/i2c_v2/src/master.cpp"},
+    ModelRule{"H723-I2C-REFUSE",
+              "-22 for another unit, a pin without the function on it, the same pin twice, a clock that the "
+              "driver has no timing for, or a device added twice or not at all",
+              "stm32/bus_master/src/i2c.cpp; stm32/i2c_v2/src/timing.cpp"},
+    ModelRule{"H723-I2C-FAIL",
+              "A NACK is -5, an abort for bus.i2c; held lines and a timeout are -110 and reset the unit, which the "
+              "transfer counts",
+              "stm32/bus_master/src/i2c.cpp; stm32/i2c_v2/src/master.cpp"},
+    ModelRule{"H723-I2C-CLEAR", "The lines can only be cleared with the controller closed: -16",
+              "stm32/bus_master/src/i2c.cpp"},
 };
 
 } // namespace vdev::models

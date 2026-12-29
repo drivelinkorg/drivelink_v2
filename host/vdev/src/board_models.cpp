@@ -59,6 +59,18 @@ bool outputPin(uint8_t pin)
     return desc != nullptr && (desc->flags & hw::pin_flag::kInputOnly) == 0U;
 }
 
+bool hasUnit(hw::PeripheralKind peripheral, hw::PinFunction fn, uint8_t unit)
+{
+    const hw::Mcu &mcu = *board().mcu;
+    if (mcu.gpio_matrix) {
+        const hw::PeripheralPool *pool = hw::findPool(mcu, peripheral);
+        return pool != nullptr && unit >= pool->first_unit && unit < pool->first_unit + pool->unit_count;
+    }
+    return std::ranges::any_of(mcu.pins, [&](const hw::PinDesc &pin) {
+        return hw::findAltFunc(pin, fn, unit, peripheral) != nullptr;
+    });
+}
+
 const ModuleTypes &moduleTypes()
 {
     static const ModuleTypes types = [] {

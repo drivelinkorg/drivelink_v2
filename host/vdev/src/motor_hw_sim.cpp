@@ -34,12 +34,8 @@ constexpr uint32_t kPcntMaxGlitchTicks = 1023;    // PCNT_LL_MAX_GLITCH_WIDTH
 template <size_t N>
 class UnitPool {
 public:
-    explicit UnitPool(hw::PeripheralKind kind) : m_kind(kind) {}
-    bool exists(uint8_t unit) const
-    {
-        const hw::PeripheralPool *pool = hw::findPool(*board().mcu, m_kind);
-        return pool != nullptr && unit < std::min<size_t>(pool->unit_count, N);
-    }
+    UnitPool(hw::PeripheralKind kind, hw::PinFunction fn) : m_kind(kind), m_fn(fn) {}
+    bool exists(uint8_t unit) const { return unit < N && hasUnit(m_kind, m_fn, unit); }
     bool take(uint8_t unit)
     {
         const std::lock_guard lock(m_mutex);
@@ -53,12 +49,13 @@ public:
 
 private:
     hw::PeripheralKind m_kind;
+    hw::PinFunction m_fn;
     std::mutex m_mutex; // guards m_taken
     std::array<bool, N> m_taken{};
 };
 
-UnitPool<6> g_mcpwm_units{hw::PeripheralKind::Mcpwm};
-UnitPool<4> g_pcnt_units{hw::PeripheralKind::Pcnt};
+UnitPool<6> g_mcpwm_units{hw::PeripheralKind::Mcpwm, hw::PinFunction::MotorPwm};
+UnitPool<4> g_pcnt_units{hw::PeripheralKind::Pcnt, hw::PinFunction::EncoderA};
 std::array<PwmOutput, 6> g_mcpwm_outputs{};
 
 class Esp32Motor final : public PwmDirOutput {
