@@ -738,12 +738,12 @@ groups:
     category: coincidental
     reason: "Each UART counter maps to its own diagnostic code and previous value."
   - kind: renamed
-    tokens: 71
+    tokens: 70
     files:
       - firmware/components/diag/backend/freertos/src/diag_reporter.cpp
-      - host/vdev/src/main.cpp
+      - host/vdev/src/reporter.cpp
     keys:
-      - "c02a1000a28b9193"
+      - "3521a967ead5e1ac"
     category: independent-implementation
     reason: "The vdev diagnostic reporter models coalescing independently of the FreeRTOS reporter and its TX retry behavior."
   - kind: renamed
@@ -2229,6 +2229,15 @@ groups:
       - "dac7b14dc84425e5"
     category: coincidental
     reason: "Tables from a clock-plan value to the LL driver's constant, one row per value and checked at compile time; the constants of each RCC or FLASH field are different names."
+  - kind: exact
+    tokens: 64
+    files:
+      - firmware/test/native/core_link_platform/core_link_platform_config.hpp
+      - host/vdev/src/core_link_platform_config.hpp
+    keys:
+      - "91430c1dd74d77fa"
+    category: independent-implementation
+    reason: "Each platform names its own CoreLink settings; vdev follows the boards and sets the bench crash at run time, the native tests choose what a test needs."
   - kind: renamed
     tokens: 62
     files:
@@ -2788,7 +2797,9 @@ groups:
     files:
       - firmware/test/native/tests/test_core_safety.cpp
       - firmware/test/native/tests/test_core_safety.cpp
+      - host/vdev/src/main.cpp
     keys:
+      - "407adc59b1670fac"
       - "cc9db2ceb8e98a94"
     category: coincidental
     reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
@@ -2808,7 +2819,6 @@ groups:
       - host/ros/drivelink_hardware/test/harness.cpp
       - host/ros/drivelink_hardware/test/harness.cpp
       - host/ros/drivelink_hardware/test/test_integration.cpp
-      - host/vdev/src/main.cpp
     keys:
       - "33476ccf6c21e5b3"
       - "353cd2decabaafd2"
@@ -2817,7 +2827,6 @@ groups:
       - "50bb1a981b5194cd"
       - "54b5fbd9f2511747"
       - "72dc7fba8954c5ea"
-      - "92c7448461383922"
       - "972a0bfc66e67777"
       - "b5164f0d9d79398a"
       - "c8ad375ab742d955"
@@ -2841,7 +2850,7 @@ groups:
       - host/vdev/src/main.cpp
     keys:
       - "1619f8b596852855"
-      - "1c871d303b6fadf1"
+      - "1f910a33cb300b44"
       - "46318be14efae0a3"
       - "80c8cf0120ca5981"
       - "8d29692fd8070db8"
@@ -3884,15 +3893,6 @@ groups:
       - "fdbfb310a3e1ad0c"
     category: coincidental
     reason: "An include list (or a header's opening comment and includes); the files include what each needs."
-  - kind: renamed
-    tokens: 103
-    files:
-      - host/agent/src/agent.cpp
-      - host/vdev/src/main.cpp
-    keys:
-      - "4c2fb285dfd35597"
-    category: disproportionate-cost
-    reason: "Each feed loop copies socket bytes into its own Scanner, but each exits its own way (closing the connection, stopping on a closed flag, failing a probe with its own error); a shared loop would need a callback for every exit, in code under the threading rules."
   - kind: renamed
     tokens: 65
     files:
@@ -5695,7 +5695,7 @@ groups:
       - host/libdrivelink/src/session.cpp
       - host/vdev/src/main.cpp
     keys:
-      - "0c10229a851184ac"
+      - "f99672c7d05870ae"
     category: coincidental
     reason: "An include list (or a header's opening comment and includes); the files include what each needs."
   - kind: renamed
