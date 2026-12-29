@@ -1,8 +1,8 @@
 # SIM5 — A clock that waits
 
-[Roadmap](roadmap.md#sim5--a-clock-that-waits) · Design [§9](design.md#a-clock-that-waits) · Decisions D-35, D-80 to D-82
+[Roadmap](roadmap.md#sim5--a-clock-that-waits) · Design [§9](design.md#a-clock-that-waits) · Decisions D-35, D-80 to D-86
 
-One part, no board. **Built on SIM7's branch and merged after it** (D-82): this plan names SIM7's files. No firmware source changes (D-4): below
+**Two parts, no board** (D-86). Part 1 is the code, checked by CI. Part 2 is the rounds under load, on the user's Windows PC with `/bench-run`. **Built on SIM7's branch and merged after it** (D-82): this plan names SIM7's files. No firmware source changes (D-4): below
 `firmware/components/` only `backend/native/`, native branches of CMake files and READMEs. If a step seems to need more, stop and ask the user.
 
 **Size:** about 1,500 changed lines (*estimate*), one PR. D 8, I 8.
@@ -90,11 +90,66 @@ device's clock. If SIM4b merges first, step 3 converts them. If SIM5 merges firs
 
 ## Gate
 
-Affected CI jobs, no `ci:full`, no bench run. The PR names what the new tests add to the CI time ([design §13](design.md#13-targets-and-limits)). Windows is checked on this PC, since CI runs the native tests only on Linux.
+Affected CI jobs, no `ci:full`, no board. The PR names what the new tests add to the CI time ([design §13](design.md#13-targets-and-limits)). Windows is checked on this PC, since CI runs the native tests only on Linux.
+
+## Part 2 (Windows PC, no board, no lock)
+
+With `/bench-run 575`, on the PR's head, after CI has passed there. No other heavy program runs meanwhile, and no other
+session builds or tests. The rounds of Part 1 don't count here: the review changed the clock rule after them (D-85).
+
+- **B0.** `python tools/dev.py host build`. Pass: exit code 0. Note the commit.
+- **B1.** Save the script below outside the repository as `rounds.py`, and run one idle round from the repository's root:
+  `python <folder>/rounds.py <evidence folder>/idle 1 0`, about 2 minutes. Pass: the round passes in 217 s or less, the time
+  before SIM5.
+- **B2.** Ten rounds in a row under load: `python <folder>/rounds.py <evidence folder>/loaded 10 14`, about 32 minutes. Pass:
+  its last line is `PASSED 10`.
+  - A `repeat` round failed only by a watchdog disarm after a gap of the host of at least 1 s (D-81). The script runs another one;
+    list the round with its gap in the PR.
+  - Every other failure ends the run. Find the cause first (`round<n>.log`), and after a fix start the ten again. A `SAVE`
+    that times out, as `test_testgen_mock` had once in Part 1, counts as well: keep the log and vdev's trace in it.
+
+```python
+"""rounds.py OUTDIR PASSES BUSY: rounds of the vdev HIL parts and host-integration beside BUSY busy processes."""
+import pathlib, re, subprocess, sys, time, xml.etree.ElementTree as ET
+sys.path.insert(0, 'tools')
+import dev
+
+out, need, busy = pathlib.Path(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3])
+out.mkdir(parents=True, exist_ok=True)
+host, passed, verdict = dev.Host(), 0, ''
+gap = re.compile(r'Watchdog; longest time without a command ([\d.]+) s')
+spin = [subprocess.Popen([sys.executable, '-c', 'while True: pass']) for _ in range(busy)]
+try:
+    for n in range(1, 2 * need + 1):
+        xml, start, row, verdict = out / f'round{n}.xml', time.monotonic(), [], 'pass'
+        with open(out / f'round{n}.log', 'wb') as log:
+            subprocess.run(['ctest', '--test-dir', str(host.build_dir), '-R', '^(host-hil-vdev-.*|host-integration)$',
+                            '-j', '16', '--output-on-failure', '--test-output-size-failed', '400000',
+                            '--output-junit', str(xml.resolve())], env=host.env, stdout=log, stderr=log)
+        cases = list(ET.parse(xml).getroot().iter('testcase'))
+        assert len(cases) == 7, 'six vdev parts and host-integration'
+        for case in cases:
+            row.append(f"{case.get('name')} {float(case.get('time')):.0f} s")
+            if case.get('status') != 'run':
+                text = case.findtext('system-out') or ''
+                gaps = [float(g) for g in gap.findall(text)]
+                late = len(gaps) >= max(1, len(re.findall(r'^FAILED ', text, re.M))) and min(gaps) >= 1
+                row[-1] += f' HOST GAP {max(gaps)} s' if late else ' FAIL'
+                verdict = 'repeat' if late and verdict != 'FAIL' else 'FAIL'
+        passed += verdict == 'pass'
+        print(f'round {n} {verdict}, {time.monotonic() - start:.0f} s:', ', '.join(sorted(row)), flush=True)
+        if verdict == 'FAIL' or passed == need:
+            break
+finally:
+    for process in spin:
+        process.kill()
+print('PASSED' if passed == need else 'NOT PASSED', passed)
+sys.exit(passed != need)
+```
 
 ## Exit criteria
 
-- The five `host-hil-vdev` parts and `host-integration` pass 10 times in a row with 14 busy processes beside them. A watchdog disarm after a command gap of at least 1 s is the host's delay: it is listed in the PR
+- The six `host-hil-vdev` parts and `host-integration` pass 10 times in a row with 14 busy processes beside them. A watchdog disarm after a command gap of at least 1 s is the host's delay: it is listed in the PR
   with its gap and the round repeated. Every other failure counts (D-81).
 - vdev, armed and halted for 300 ms, stays armed. An injected stall disarms in the time that the core sets.
 - The HIL suite on vdev takes no longer than in step 1.
