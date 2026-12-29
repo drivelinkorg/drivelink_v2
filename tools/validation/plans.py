@@ -124,6 +124,16 @@ def plan_fw_package(jobs):
     return steps
 
 
+def plan_fw_bench(jobs):
+    """Build the generic bench image as tools/bench_fw.py does, at zero warnings, then run its check of the
+    settings and the one of the paths."""
+    sys.path.insert(0, str(config.ROOT / 'tools'))
+    import bench_fw
+    return [*idf_build(config.FW_S3, *bench_fw.idf_options('bench', 'generic'))(jobs),
+            config.Step('bench image settings', [config.python(), 'tools/bench_fw.py', '_check-config', 'bench', 'generic']),
+            build_folder_check(f'{config.FW_S3}/{bench_fw.build_dir("bench", "generic")}/drivelink_v2.bin')]
+
+
 def unit_test_env():
     """Hardware-free tests use their own inventory and temporary Git repos."""
     env = dict(os.environ, DRIVELINK_WORKSPACE_CONFIG=str(config.ROOT / workspace.TEMPLATE))
@@ -448,38 +458,55 @@ def plan_host_linux(jobs):
     ]
 
 
+def no_gui_build(jobs, probe, *targets):
+    """(steps, build folder, inside): the superbuild without the GUI, configured and built, on Windows in WSL.
+    `probe` is from linux_probe; `targets` limits what is built. inside(title, *command) makes a test step
+    that runs where the build did."""
+    superbuild = config.ROOT / HOST_SUPERBUILD
+    if probe is None:
+        env, source = toolchains.ccache_env(), []
+        build = str(superbuild / 'build/linux-no-gui')
+    else:
+        # As host-linux: the WSL build directory is on the Linux filesystem.
+        wsl, env, home, wt_cache, wsl_ccache = probe
+        env = toolchains.wsl_cache_env(env, home, basedir=wt_cache, ccache=wsl_ccache)
+        build = f'{wt_cache}/agent'
+        source = ['-S', f'{wt_cache}/src/{HOST_SUPERBUILD}', '-B', build]
+
+    def inside(title, *command, kind='test', folder=config.ROOT):
+        if probe is None:
+            return config.Step(title, list(command), folder, env, kind=kind)
+        return config.Step(title, [*wsl, '--cd', str(folder), '--exec', *command], env=env, kind=kind)
+    steps = [
+        inside('configure', 'cmake', '--preset', 'linux-no-gui', *source, *deps_option(env), kind='build', folder=superbuild),
+        inside('build', 'cmake', '--build', build, '--parallel', jobs, *(['--target', *targets] if targets else []),
+               kind='build', folder=superbuild),
+    ]
+    return steps, build, inside
+
+
 def plan_agent(jobs):
     """drivelink-agent: the GUI-less superbuild, then the tests labelled `agent`."""
-    probe = toolchains.linux_probe('agent')
-    superbuild = config.ROOT / 'host/superbuild'
-    test = ['ctest', '--output-on-failure', '-L', 'agent', '--no-tests=error']
-    if probe is None:
-        env = toolchains.ccache_env()
-        build = superbuild / 'build/linux-no-gui'
-        configure = ['cmake', '--preset', 'linux-no-gui']
-        deps = env.get('DRIVELINK_DEPS_CACHE')
-        if deps:
-            configure.append(f'-DFETCHCONTENT_BASE_DIR={deps}')
-        return [
-            config.Step('configure', configure, superbuild, env, kind='build'),
-            config.Step('build', ['cmake', '--build', str(build), '--parallel', jobs], superbuild, env, kind='build'),
-            config.Step('test', [*test[:1], '--test-dir', str(build), *test[1:]], superbuild, env, kind='test'),
-        ]
-    # As host-linux: the WSL build directory is on the Linux filesystem.
-    wsl, env, home, wt_cache, wsl_ccache = probe
-    env = toolchains.wsl_cache_env(env, home, basedir=wt_cache, ccache=wsl_ccache)
-    src = f'{wt_cache}/src'
-    build = f'{wt_cache}/agent'
-    deps = env['DRIVELINK_DEPS_CACHE']
+    steps, build, inside = no_gui_build(jobs, toolchains.linux_probe('agent'))
+    return [*steps, inside('test', 'ctest', '--test-dir', build, '--output-on-failure', '-L', 'agent', '--no-tests=error')]
 
-    def inside(title, *command, kind='test'):
-        return config.Step(title, [*wsl, '--cd', str(superbuild), '--exec', *command], env=env, kind=kind)
-    return [
-        inside('configure', 'cmake', '--preset', 'linux-no-gui', '-S', f'{src}/host/superbuild',
-               '-B', build, f'-DFETCHCONTENT_BASE_DIR={deps}', kind='build'),
-        inside('build', 'cmake', '--build', build, '--parallel', jobs, kind='build'),
-        inside('test', *test[:1], '--test-dir', build, *test[1:], kind='test'),
-    ]
+
+def plan_qemu_s3(jobs):
+    """The CLI, then the smoke tests in QEMU on the images of fw-s3-package and fw-s3-bench (tools/qemu_s3.py)."""
+    if config.WINDOWS:
+        probe, python = toolchains.linux_probe('agent'), 'python3'
+        inside, env = [*probe[0], '--cd', str(config.ROOT), '--exec'], probe[1]
+    else:
+        # Not linux_probe: CI runs this in ESP-IDF's container, which brings its own CMake.
+        toolchains.need('cmake', 'ninja', 'g++')
+        probe, python = None, config.python()
+        inside, env = [], None
+    system = subprocess.run([*inside, python, 'tools/qemu_s3.py', '--check'], cwd=config.ROOT, env=env,
+                            capture_output=True, text=True, errors='replace')
+    if system.returncode:
+        raise config.Unavailable(('in WSL: ' if config.WINDOWS else '') + (system.stderr or system.stdout).strip())
+    steps, build, inside = no_gui_build(jobs, probe, 'drivelink-cli')
+    return [*steps, inside('smoke tests in QEMU', python, 'tools/qemu_s3.py', '--cli', f'{build}/cli/drivelink-cli')]
 
 
 def sanitizer_steps(jobs, profile, builds, programs=(), tests=''):

@@ -22,6 +22,7 @@ class CiImagesTest(unittest.TestCase):
         'apt-install': 'ros:',
         'firmware': 'espressif/idf:',
         'firmware-package': 'espressif/idf:',
+        'qemu-s3': 'espressif/idf:',
     }
     STOCK_RUNNER_JOBS = {'guide-preview', 'release', 'apt-publish', 'guide-deploy'}
 
