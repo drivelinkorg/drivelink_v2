@@ -622,6 +622,15 @@ class RunTests(FolderTest):
         self.assertIn('unknown group nightly', client.of('error')[0]['text'])
         self.assertEqual((client.lines[-1]['event'], client.lines[-1]['code']), ('end', 3))
 
+    def test_an_unexpected_error_is_an_event_with_a_traceback_on_stderr(self):
+        client = Client()
+        with patch.object(hil, 'run_selected', side_effect=AttributeError('no such thing')), \
+                redirect_stderr(io.StringIO()) as shown:
+            self.assertEqual(self.start(client), (3, None))
+        self.assertEqual([(event['event'], event.get('text'), event.get('code')) for event in client.lines],
+                         [('error', 'AttributeError: no such thing', None), ('end', None, 3)])
+        self.assertIn('Traceback', shown.getvalue())
+
     def test_only_a_terminal_or_the_extension_may_start_attended_cases(self):
         def run(*options, terminal=False):
             argv = ['run', 's3', 'core', '--attended', '--inventory', str(EXAMPLE), '--lock-path', str(self.folder / 'l'), *options]

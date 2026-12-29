@@ -258,14 +258,26 @@ class HilTest(unittest.TestCase):
         confirmed(bench_file(self.run, 'fixture'))
         self.execute_untouched(self.new_run('measured', cases=real_cases()), refused='qualified fixture coverage failure')
 
-    def test_qualified_fixture_delegates_fixture_lock_after_bench_lock(self):
+    def execute_wired(self, pytest):
+        """Execute a wired run on a confirmed fake bench. Returns the run, its fakes and the error it ended with."""
         confirmed(bench_file(self.run, 'fixture'), by='agent')
-        fix_lock = self.run / 'real-fixture.lock'
         run = self.new_run('measured', cases=[c for c in real_cases() if c['checklist'] == ['C2B-PICO']])
         (self.run / 'cli.exe').touch()
 
         def fake_build(mode, logfile, image=None):
             return hil.bench_fw.AppImage(self.run / f'{mode}.bin', 'a' * 64, 'v', 'drivelink_v2')
+
+        with fake_bench(self.run, 'COM88', {'elf_sha256': 'a' * 64, 'running_slot': 0}, build=fake_build,
+                        image=lambda path: fake_build('normal', None), pytest=pytest) as fakes, \
+                BenchLock(self.args.lock_path) as lock:
+            try:
+                run.execute(lock)
+            except BenchLockError as exc:
+                return run, fakes, exc
+        return run, fakes, None
+
+    def test_qualified_fixture_delegates_fixture_lock_after_bench_lock(self):
+        fix_lock = self.run / 'real-fixture.lock'
 
         def fake_pytest(argv, logfile, **kwargs):
             self.assertEqual(kwargs['env'][hil.FIXTURE_LOCK_ENV], str(fix_lock.resolve()))
@@ -279,11 +291,9 @@ class HilTest(unittest.TestCase):
             write_json(dest / 'deferred.json', {'deferred': []})
             return 0
 
-        with patch.dict(os.environ, {hil.FIXTURE_LOCK_ENV: str(fix_lock)}), \
-                fake_bench(self.run, 'COM88', {'elf_sha256': 'a' * 64, 'running_slot': 0}, build=fake_build,
-                                image=lambda path: fake_build('normal', None), pytest=fake_pytest) as fakes, \
-                BenchLock(self.args.lock_path) as lock:
-            run.execute(lock)
+        with patch.dict(os.environ, {hil.FIXTURE_LOCK_ENV: str(fix_lock)}):
+            run, fakes, error = self.execute_wired(fake_pytest)
+        self.assertIsNone(error)
         self.assertEqual(run.report['boards']['fixture'], {'board_id': '4bda4c051b115dbb', 'port': 'COM88'})
         self.assertEqual(run.report['bench']['confirmation'], hil.read_json(self.run / 'confirmation.json'))
         self.assertEqual(run.report['bench']['confirmation']['by'], 'agent')
@@ -292,6 +302,15 @@ class HilTest(unittest.TestCase):
         self.assertFalse(fix_lock.exists())
         # The run and its recovery use a CLI copy that a later host build cannot replace.
         self.assertTrue((self.run / 'host-cli' / 'cli.exe').is_file())
+
+    def test_a_busy_fixture_leaves_no_recovery_record(self):
+        fix_lock, pytest = self.run / 'real-fixture.lock', Mock()
+        with patch.dict(os.environ, {hil.FIXTURE_LOCK_ENV: str(fix_lock)}), BenchLock(fix_lock):
+            _, fakes, error = self.execute_wired(pytest)
+        self.assertEqual(error.path, fix_lock)
+        pytest.assert_not_called()
+        fakes.restore.assert_not_called()
+        hil.require_recovered(self.args.lock_path)  # the next run may start
 
     def test_a_busy_bench_or_a_pending_recovery_is_an_error_before_the_board_is_opened(self):
         cases = [case('test_core.py::test_a')]
