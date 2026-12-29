@@ -42,6 +42,9 @@ public:
     void setDrops(std::string_view action, unsigned n);
     /// Lose everything both ways.
     void setStalled(bool stalled);
+    /// Whether to lose the one Boot event of the device's next boot. No scenario, and in no count.
+    /// Call it while no Link sends.
+    void setBootEventLost(bool lost);
     Counts counts() const;
 
     /// Bytes from the client. Appends to `out` what the device gets. An incomplete frame is held.
@@ -76,6 +79,7 @@ private:
     mutable std::mutex m_mutex;
     std::array<Drop, KindCount> m_drops = kDrops;
     bool m_stalled = false;
+    bool m_boot_event_lost = false;
     Counts m_counts;
     uint64_t m_saves_answered = 0;
     drivelink::protocol::Scanner m_scanner{drivelink::protocol::kMaxPayload};

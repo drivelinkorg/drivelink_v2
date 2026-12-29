@@ -33,4 +33,9 @@ struct TaskState {
     bool notified = false;
 };
 
+/// The state of the StoppableTask that runs the calling thread; null on any other thread.
+TaskState *currentTask();
+/// Wait up to `timeout_ms` for a notification of `task` and consume it. False: there was none.
+bool takeNotification(TaskState &task, uint32_t timeout_ms);
+
 } // namespace rtos_util::detail

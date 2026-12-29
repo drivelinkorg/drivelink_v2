@@ -198,6 +198,8 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
   every query. A fault planted in each of these fails a test. No firmware source changes.
 - **Notes from earlier phases:** SIM4a: vdev's reporter is `host/vdev/src/reporter.*`. It runs on vdev's main thread, sends through the device's `Link`,
   and `Server::startLink()` registers its query handler. `slow` doesn't hold diagnostic queries.
+- **Part 2** (the user's PC, `/bench-run`, no board): the native tests on Windows, the new program 100 times under load (D-77).
+- **Plan:** [phase-sim4b.md](phase-sim4b.md)
 
 ## SIM5 — A clock that waits
 
@@ -210,6 +212,9 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
   the time that the core sets. The HIL suite on vdev takes no longer than before.
 - **Notes from earlier phases:** SIM4a: the native `Queue::receive()` with a timeout of 0 sleeps for up to a timer tick on MinGW, so a pass of
   `core_cfg` there can take 15 ms when no command waits. `slow` in `host/vdev/src/config_task.cpp` measures real time, and `core_cfg` runs at normal priority on Windows.
+  SIM4b: vdev runs the device's diagnostics reporter, which waits in `ulTaskNotifyTake()` for `diag.poll_ms`, and `diag::setDisarmHandler()` can wait in
+  `vTaskDelay()`. Both are timed waits in `rtos_util/backend/native/freertos/`, over the native `rtos_util`, so the clock has to cover them. The reporter also compares
+  `diag::platform::nowUs()`, vdev's boot clock, for its retry after 100 ms and the counter period.
   SIM7: these HIL cases that stand for a bench case run at `VDEV_LOOP_HZ` (10 Hz) on vdev instead of the board's rate: `test_motor_real_no_motor`,
   `test_motor_pool`, `test_h723_shared_timer`, `test_aux_bus_bench` and `test_model_parity`. So do vdev's own cases of the motor, servo, aux and IMU.
 
@@ -265,6 +270,8 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
   these areas has an entry or its reason. The user has seen the list of what stays unproven.
 - **Notes from earlier phases:** SIM6: `cover` counts behaviors (D-52). The cases of these areas are in `tools/faults/cases.yaml`, most without behaviors yet: break them down first.
   SIM4a: the first entries of the area `safety` are the faults in `core_link.cpp` (PR-4 and PR-5).
+  SIM4b: FC-CORE-05 to FC-CORE-19 are faults in the diagnostics reporter, `diag.cpp` and the counters of link errors. Their `covers` is empty, because the hardware cases that read
+  diagnostics have no behaviors in `cases.yaml` yet: fill it in when they are broken down.
 
 ## SIM10 — The new bench rule
 
