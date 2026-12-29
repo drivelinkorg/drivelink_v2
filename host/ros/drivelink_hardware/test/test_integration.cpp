@@ -1033,30 +1033,64 @@ void expectPositionStep(Rm &r, const std::string &wheel)
         << wheel << " position " << state(r, wheel + "/position") << " did not reach " << target;
 }
 
-// The speeds in rad/s that a duty of 0.3 may settle at, open loop.
+// What a duty of 0.3 gives, open loop, in rad/s: the mean over 500 ms from the moment the
+// velocity passes `from` lies between `low` and `high`.
 struct DutySpeed
 {
-    double low, high;
+    double from, low, high;
 };
-// actuator.mock: gain 10 x duty 0.3 = 3 rad/s, less the deadband's share.
-constexpr DutySpeed kMockDutySpeed{2.4, 3.2};
+// actuator.mock: gain 10 x duty 0.3 = 3 rad/s, less the deadband's share. The mean includes the rise.
+constexpr DutySpeed kMockDutySpeed{1.0, 2.4, 3.2};
 // The simulated aux's motor: 2 rev/s at full duty (host/vdev/README.md) x 0.3 = 3.77 rad/s.
-// The first runs measured 3.58 to 3.67 rad/s here on both layouts.
-constexpr DutySpeed kAuxDutySpeed{3.2, 4.2};
+// 40 measurements on both layouts read 3.51 to 3.72 rad/s.
+constexpr DutySpeed kAuxDutySpeed{3.2, 3.2, 4.2};
 
 // A wheel claimed for duty runs open loop.
 void expectDutyTurns(Harness &h, Rm &r, const std::string &wheel, const std::string &controller, DutySpeed speed)
 {
     EXPECT_EQ(h.enumParam(controller, "mode"), "open_loop");
     ASSERT_TRUE(r.command(wheel + "/duty", 0.3));
-    // The mean starts near the settled speed, so the start of the turn doesn't pull it down.
-    ASSERT_TRUE(waitFor([&] { return state(r, wheel + "/velocity") > speed.low; }, 3s))
-        << wheel << " did not come up to speed: " << state(r, wheel + "/velocity");
+    ASSERT_TRUE(waitFor([&] { return state(r, wheel + "/velocity") > speed.from; }, 3s))
+        << wheel << " did not turn: " << state(r, wheel + "/velocity") << " rad/s";
     const double mean = meanOver(r, wheel + "/velocity", 500ms);
     std::cout << "[  stats   ] " << wheel << " at duty 0.3: " << mean << " rad/s" << std::endl;
     EXPECT_GT(mean, speed.low) << wheel;
     EXPECT_LT(mean, speed.high) << wheel;
     EXPECT_FALSE(r.failed()) << r.failure();
+}
+
+// A zero command stops a turning wheel while the device stays armed.
+void expectStop(Harness &h, Rm &r, const std::string &wheel, const std::string &interface)
+{
+    ASSERT_TRUE(r.command(wheel + "/" + interface, 0.0));
+    EXPECT_TRUE(waitFor([&] { return std::abs(meanOver(r, wheel + "/velocity", 100ms)) < 0.2; }, 2s))
+        << wheel << " still turns at " << state(r, wheel + "/velocity") << " rad/s after a " << interface << " of 0";
+    EXPECT_EQ(h.waitArm(true).arm_state, 1) << "the device disarmed";
+    EXPECT_FALSE(r.failed()) << r.failure();
+}
+
+// The left wheel was switched from velocity to position while it turned, and has no position
+// command: it brakes and holds, with no jump back to an older position.
+void expectHoldAfterSwitch(Rm &r)
+{
+    const double at_switch = state(r, "left_wheel/position");
+    double highest = at_switch, lowest = at_switch;
+    std::vector<double> tail;
+    const auto start = Clock::now();
+    while (since(start) < 1s)
+    {
+        const double p = state(r, "left_wheel/position");
+        highest = std::max(highest, p);
+        lowest = std::min(lowest, p);
+        if (since(start) > 700ms) { tail.push_back(p); }
+        std::this_thread::sleep_for(5ms);
+    }
+    EXPECT_GT(lowest, at_switch - 0.3) << "the wheel headed back to an older position: lowest " << lowest
+                                       << ", at the switch " << at_switch;
+    EXPECT_LT(highest, at_switch + 1.0) << "the wheel lurched " << highest - at_switch << " rad past the switch position";
+    ASSERT_FALSE(tail.empty());
+    EXPECT_LT(*std::max_element(tail.begin(), tail.end()) - *std::min_element(tail.begin(), tail.end()), 0.1)
+        << "the position had not settled after 0.7 s";
 }
 
 // Left claimed for velocity and right for position, from standstill and with no command
@@ -1066,7 +1100,13 @@ void expectUnsetCommandsHold(Harness &h, Rm &r)
     const double right_position = state(r, "right_wheel/position");
     ASSERT_TRUE(r.switchTo({kLeftVel, kRightPos}, {}));
     ASSERT_TRUE(h.waitArm(true).arm_state == 1);
-    ASSERT_TRUE(r.waitCycles(100)) << "the loop stopped";
+    double fastest = 0;
+    for (int i = 0; i < 100; ++i)
+    {
+        ASSERT_TRUE(r.waitCycles(1)) << "the loop stopped";
+        fastest = std::max(fastest, std::abs(state(r, "left_wheel/velocity")));
+    }
+    EXPECT_LT(fastest, 0.1) << "the left wheel moved";
     EXPECT_FALSE(r.failed()) << "the component failed with unset commands: " << r.failure();
     EXPECT_EQ(h.waitArm(true).arm_state, 1) << "the device disarmed";
     EXPECT_NEAR(meanOver(r, "left_wheel/velocity", 300ms), 0.0, 0.2);
@@ -1074,8 +1114,9 @@ void expectUnsetCommandsHold(Harness &h, Rm &r)
 }
 
 // Both wheels claimed for velocity: the left one changes to position in one switch while
-// armed, and the right one keeps running.
-void expectModeChangeWhileArmed(Harness &h, Rm &r)
+// armed, and the right one keeps running. With `hold`, the left one first holds for a
+// second without a position command.
+void expectModeChangeWhileArmed(Harness &h, Rm &r, bool hold = false)
 {
     ASSERT_TRUE(r.command(kRightVel, 2.0));
     ASSERT_TRUE(r.command(kLeftVel, 1.0));
@@ -1083,8 +1124,9 @@ void expectModeChangeWhileArmed(Harness &h, Rm &r)
 
     const size_t disarms = h.disarmReasons().size();
     ASSERT_TRUE(r.switchTo({kLeftPos}, {kLeftVel})) << "the mode switch was refused";
+    if (hold) { ASSERT_NO_FATAL_FAILURE(expectHoldAfterSwitch(r)); }
     EXPECT_TRUE(h.waitArm(true).arm_state == 1) << "the switch disarmed the device";
-    EXPECT_EQ(h.disarmReasons().size(), disarms) << "the device was disarmed for a moment";
+    EXPECT_EQ(h.disarmReasons().size(), disarms) << "the status stream showed a disarm";
     EXPECT_EQ(h.enumParam("left", "mode"), "position");
     EXPECT_EQ(h.enumParam("right", "mode"), "velocity");
     EXPECT_FALSE(r.failed()) << r.failure();
@@ -1286,7 +1328,7 @@ TEST_P(IntegrationAux, CutLinkFailsTheComponentAndRecovers)
     ASSERT_TRUE(h->diagnostic("aux0", "LinkDown").active) << "the link came back by itself";
     EXPECT_FALSE(r.switchTo({kLeftVel, kRightVel}, {})) << "a claim was accepted without a link to the aux";
     EXPECT_NE(h->waitArm(false).arm_state, 1) << "the refused claim armed the device";
-    EXPECT_EQ(h->disarmReasons().size(), 1U) << "the refused claim armed the device for a moment";
+    EXPECT_EQ(h->disarmReasons().size(), 1U) << "the status stream showed another armed device";
     expectStillActive(r, "a refused claim");
 
     h->setParam("aux_bus", "loss_permille", 0);
@@ -1311,6 +1353,7 @@ TEST_P(IntegrationAux, EveryCommandDrivesTheAuxPlant)
     ASSERT_NO_FATAL_FAILURE(claim({kLeftDuty, kRightDuty}));
     ASSERT_NO_FATAL_FAILURE(expectDutyTurns(*h, r, "left_wheel", "left", kAuxDutySpeed));
     ASSERT_NO_FATAL_FAILURE(expectDutyTurns(*h, r, "right_wheel", "right", kAuxDutySpeed));
+    for (const char *wheel : {"left_wheel", "right_wheel"}) { ASSERT_NO_FATAL_FAILURE(expectStop(*h, r, wheel, "duty")); }
     ASSERT_NO_FATAL_FAILURE(releaseLast({kLeftDuty, kRightDuty}));
 
     for (const char *velocity : {"left_wheel/velocity", "right_wheel/velocity"})
@@ -1321,8 +1364,15 @@ TEST_P(IntegrationAux, EveryCommandDrivesTheAuxPlant)
     ASSERT_NO_FATAL_FAILURE(releaseLast({kLeftVel, kRightPos}));
 
     ASSERT_NO_FATAL_FAILURE(claim({kLeftVel, kRightVel}));
-    ASSERT_NO_FATAL_FAILURE(expectModeChangeWhileArmed(*h, r));
-    expectGuiTakeFails(*h, r);
+    ASSERT_NO_FATAL_FAILURE(expectWheelsTrack(r));
+    for (const char *wheel : {"left_wheel", "right_wheel"}) { ASSERT_NO_FATAL_FAILURE(expectStop(*h, r, wheel, "velocity")); }
+    ASSERT_NO_FATAL_FAILURE(expectModeChangeWhileArmed(*h, r, true));
+    ASSERT_NO_FATAL_FAILURE(expectGuiTakeFails(*h, r));
+
+    // Nothing arms again by itself, also once the lease is free.
+    drivelink::agentLeaseRelease(h->gui());
+    std::this_thread::sleep_for(1s);
+    EXPECT_EQ(h->armStatus().arm_state, 0) << "the device armed again";
 }
 
 INSTANTIATE_TEST_SUITE_P(AuxWheelLayouts, IntegrationAux,
@@ -1486,24 +1536,7 @@ TEST_F(Integration, NoJumpAfterVelocityToPositionSwitch)
     // the CLI trace: 0.81 rad) and settles there; a jump to the ARM-time position, or a
     // command left over from the velocity mode, would show as a move back or a larger lurch.
     ASSERT_TRUE(r.switchTo({kLeftPos}, {kLeftVel})) << "the mode switch was refused";
-    const double at_switch = state(r, "left_wheel/position");
-    double highest = at_switch, lowest = at_switch;
-    std::vector<double> tail;
-    const auto start = Clock::now();
-    while (since(start) < 1s)
-    {
-        const double p = state(r, "left_wheel/position");
-        highest = std::max(highest, p);
-        lowest = std::min(lowest, p);
-        if (since(start) > 700ms) { tail.push_back(p); }
-        std::this_thread::sleep_for(5ms);
-    }
-    EXPECT_GT(lowest, at_switch - 0.3) << "the wheel headed back towards the ARM-time position (" << armed_at
-                                       << "): lowest " << lowest << ", at the switch " << at_switch;
-    EXPECT_LT(highest, at_switch + 1.0) << "the wheel lurched " << highest - at_switch << " rad past the switch position";
-    ASSERT_FALSE(tail.empty());
-    EXPECT_LT(*std::max_element(tail.begin(), tail.end()) - *std::min_element(tail.begin(), tail.end()), 0.1)
-        << "the position had not settled after 0.7 s";
+    ASSERT_NO_FATAL_FAILURE(expectHoldAfterSwitch(r));
     EXPECT_FALSE(r.failed()) << r.failure();
     EXPECT_EQ(h->enumParam("left", "mode"), "position");
 }
