@@ -516,3 +516,15 @@ target_include_directories(stm32_usart_driver_tests SYSTEM PRIVATE third_party/d
 target_link_libraries(stm32_usart_driver_tests PRIVATE drivelink_stm32_usart_math)
 drivelink_warnings(stm32_usart_driver_tests)
 add_test(NAME stm32_usart_driver_tests COMMAND stm32_usart_driver_tests)
+
+# The device's diagnostics backend (diag's shared FreeRTOS code) on the native Link, over the FreeRTOS
+# names of rtos_util's native backend. A program of its own: native_tests records diagnostics instead.
+add_executable(diag_reporter_tests
+    tests/test_native_freertos.cpp
+)
+set_source_files_properties(tests/test_native_freertos.cpp PROPERTIES COMPILE_DEFINITIONS DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN)
+target_include_directories(diag_reporter_tests SYSTEM PRIVATE third_party/doctest)
+target_link_libraries(diag_reporter_tests PRIVATE drivelink_rtos_util_freertos)
+drivelink_warnings(diag_reporter_tests)
+add_test(NAME diag_reporter_tests COMMAND diag_reporter_tests)
+set_tests_properties(diag_reporter_tests PROPERTIES TIMEOUT 120)

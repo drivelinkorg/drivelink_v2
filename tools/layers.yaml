@@ -28,7 +28,11 @@ folders:
   firmware/components/velocity_estimator: {layer: 1}
   firmware/components/imu_fusion: {layer: 1}
   firmware/components/fw_update: {layer: 1}
-  firmware/components/rtos_util: {layer: 2}
+  firmware/components/rtos_util:
+    layer: 2
+    # The names of the kernel's headers over the native backend (simulation/D-34).
+    include: [backend/native/freertos/include]
+    sdk_headers: [backend/native/freertos/include/freertos/*]
   firmware/components/os_base: {layer: 2}
   firmware/components/core_os: {layer: 2}
   firmware/components/link: {layer: 3}
