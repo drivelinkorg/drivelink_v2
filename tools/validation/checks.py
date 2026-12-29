@@ -36,6 +36,7 @@ HOST_COMMON_INPUTS = (
 FW_PROJECT_INPUTS = (
     config.FW_S3, 'firmware/components', 'firmware/platforms/esp_idf', 'protocol', 'hwcaps',
     'cmake', 'tools/stamp_app_descriptor.py', 'tools/s3_images.py', 'VERSION',
+    'aux_controller/common/include',  # the claim table of mod_aux_link
     *IMU_FUSION_INPUTS, *VALIDATE_INPUTS,
 )
 FW_APP_INPUTS = (*FW_PROJECT_INPUTS, f':(exclude){config.FW_S3}/notices')

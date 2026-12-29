@@ -127,9 +127,10 @@ never renumber or reuse it. Removing a whole type lists its id and name in
         with its reason to `BENCH_EXCLUSIONS`.
 
       Add a dedicated HIL test under `host/test/hil/` when behavior needs more
-      than descriptor conformance. Map any new firmware component directory,
-      and any new smoke script under `host/test/`, in `AFFECTED_RULES` inside
-      `tools/hil.py`.
+      than descriptor conformance.
+- [ ] Give the component's folder and its drivers a place in
+      [the code areas](../tools/hilrun/README.md#code-areas), with the cases that check it.
+      A test fails for a firmware file without one. New smoke scripts need no line.
 - [ ] On a bare board, an instance can be added, configured, saved and
       reloaded, and a missing device fails cleanly (`InitFailed`, ARM refused).
 - [ ] Checks that need the real hardware get a script with a mock mode and,

@@ -907,9 +907,11 @@ Verify the selected board's identity, ports and unloaded wiring before starting.
   campaign, `run s3 core --only test_conformance` the descriptor-driven module
   conformance. `--ids FILE` takes single cases: `list` prints their IDs.
 - **`--changed [BASE]`** selects the cases that the changes in `BASE...HEAD` need
-  (default `origin/main`, plus uncommitted changes with `--worktree`). When
-  no hardware test needs them, it prints the reason and exits 0 without a
-  run folder or log row. A git error exits 3, so name the groups instead.
+  (default `origin/main`, plus uncommitted changes with `--worktree`). [One table](../tools/hilrun/README.md#code-areas)
+  names the cases for each area of the code, and a changed test file selects the cases that use it. Shared host and
+  harness code selects a short set on both mains. The report names the areas with their files, checks that are run
+  by hand, and changed files that no case covers. When no hardware test needs the changes, it prints the reason and
+  exits 0 without a run folder or log row. A git error exits 3, so name the groups instead.
 - **Wired cases** need `--confirm-pins` ([wired runs](bench.md#wired-runs)), and cases that need
   a person `--attended`.
 - **`--json` and `--events`** are for other programs: the

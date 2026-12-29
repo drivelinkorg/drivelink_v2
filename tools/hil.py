@@ -751,26 +751,27 @@ def say(message):
     print(message, flush=True)
 
 
-def select(args, kinds, tell=say):
+def select(args, kinds, tell=say, reports=None):
     """Yield (Selection, cases, what to put into the report) for each board that has something to run.
 
-    `tell` gets what a person should know: notes of the rules, and why a board has nothing.
+    `tell` gets what a person should know: what --changed found, and why a board has nothing. With `reports`,
+    a dict, what --changed found goes there by target instead.
     """
     cases = functools.cache(collected_cases)
     ids = read_ids(args.ids, list(ADAPTERS) if args.target == ALL else kinds, cases(None)) if args.ids else {}
     for kind in kinds:
         asked = dict(ids=None, failed=args.failed, changed=None)
         if args.changed is not None:
-            changed = select_changed(args.changed, worktree=args.worktree, kind=kind)
+            changed = select_changed(args.changed, cases(None), worktree=args.worktree, kind=kind)
             selection, asked['changed'] = changed.selection, changed.to_dict()
-            for note in changed.notes:
-                tell(f'NOTE {note}')
+            if reports is None:
+                for line in changed.lines():
+                    tell(line)
+            else:
+                reports[adapter(kind).target] = changed
             if selection is None:
-                tell(f'{adapter(kind).target}: nothing to run, {changed.reason}')
                 continue
-            if args.only:
-                both = f'({selection.only}) and ({args.only})' if selection.only else args.only
-                selection = replace(selection, only=both)
+            selection = replace(selection, only=args.only)
         elif args.ids:
             selection = Selection(kind, only=args.only, ids=ids[kind])
             asked['ids'] = sorted(f'{node}@{image}' for node, image in ids[kind])
@@ -810,10 +811,8 @@ def list_cmd(args):
         targets.append(listing.target_entry(kind, cases, kept, commits, pairs))
 
     if filtered(args):
-        for selection, cases, asked in select(args, kinds, notes.append):
+        for selection, cases, _ in select(args, kinds, notes.append, changed):
             add(selection.kind, cases, selection.pick(cases))
-            if asked['changed']:
-                changed[targets[-1]['target']] = asked['changed']
     else:
         cases = collected_cases()
         for kind in kinds:
@@ -821,12 +820,13 @@ def list_cmd(args):
     other = [] if filtered(args) or args.target not in (None, ALL) else listing.other_checks()
     if args.json:
         print(json.dumps(dict(version=listing.VERSION, head=output(['git', 'rev-parse', 'HEAD']), targets=targets,
-                              changed=changed, other=other, notes=notes), indent=2))
+                              changed={name: found.to_dict() for name, found in changed.items()}, other=other,
+                              notes=notes), indent=2))
         return 0
     for note in notes:
         print(note)
-    for name, found in changed.items():
-        print('\n'.join([f"{name}: {found['reason']}", *(f'  {path}' for path in found['matched'])]))
+    for found in changed.values():
+        print('\n'.join(found.lines()))
     for entry in targets:
         print('\n'.join(listing.case_lines(entry) if filtered(args) else [*listing.group_lines(entry), '']))
     if other:
