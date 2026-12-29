@@ -46,7 +46,7 @@ the periodic tasks and timers that start hold it (simulation/D-35), so a pause o
 - **Limit.** Device time stops at the earliest next deadline of a holder. While that body runs, time
   goes on by a quarter of its period at the most, so a pause in its middle isn't a long tick, which a bus's
   [loop budget](../mod_bus/README.md#loop-budget) would count as overload. A holder that stops has no limit.
-- **After a pause** time catches up 20 ms at the most and drops the rest, so device time can fall behind the PC's for good.
+- **After a pause** time catches up 20 ms at the most, in one jump, and drops the rest, so device time can fall behind the PC's for good.
 - **A timed wait in a body** lets time go on until the wait ends. The periods that go by count, as on a device.
 - **A body that spins on the clock** (5000 reads in a row of a time that it holds itself) is released until it ends
   (simulation/D-80). An injected stall does that, and the monitor has to see it.

@@ -20,6 +20,21 @@ def percentile(values, fraction=.95):
     return ordered[min(len(ordered)-1, int((len(ordered)-1)*fraction))]
 
 
+def usable(samples, info):
+    """The samples to judge. vdev's time catches up in jumps after a delay of the PC (host/vdev/README.md), and one inside a
+    ping makes the device take longer than the whole round trip: the host refuses such a sample, which has no RTT."""
+    return [s for s in samples if s['rtt_us'] is not None] if is_vdev(info) else samples
+
+
+def ping(cli, info, tries=5):
+    """One accepted time sample; vdev may need another try."""
+    for _ in range(tries):
+        if samples := usable(cli('time-ping')['samples'], info):
+            break
+    assert samples and samples[0]['accepted'], samples
+    return samples[0]
+
+
 def run(args, cli=None):
     cli = cli if cli is not None else Device(args.cli, args.endpoint)
     info, _ = preflight(cli)  # fail before mutation on dirty/configured/armed devices
@@ -36,7 +51,7 @@ def run(args, cli=None):
         data = envelope['data']
         Path(args.report).parent.mkdir(parents=True, exist_ok=True)
         Path(args.report).write_text(json.dumps(data, indent=2)+'\n')
-        samples = data['samples']
+        samples = usable(data['samples'], info)
         assert len(samples) >= 3 and all(s['accepted'] for s in samples), 'invalid/insufficient samples'
         assert len(samples)/(len(samples)+data['timeouts']) >= .95, data['timeouts']
         for s in samples:

@@ -37,7 +37,8 @@ class ClockRule {
 public:
     /// How far device time catches up after it was held. Wake-ups are always a little late, and a 1 kHz
     /// loop would run slow without it. The rest of a pause is dropped: caught up, it would use up the
-    /// command watchdog's time before the host could send anything.
+    /// command watchdog's time before the host could send anything. It catches up in one jump: Windows
+    /// wakes a 1 kHz loop almost 1 ms late, and time that ran a quarter faster kept 60 % of the pace.
     static constexpr int64_t kCatchUpUs = 20'000;
     /// A body that runs lets time go on by this part of its period.
     static constexpr uint32_t kBodyShare = 4;
