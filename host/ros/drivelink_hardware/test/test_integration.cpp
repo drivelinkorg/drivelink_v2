@@ -1049,8 +1049,11 @@ void expectDutyTurns(Harness &h, Rm &r, const std::string &wheel, const std::str
 {
     EXPECT_EQ(h.enumParam(controller, "mode"), "open_loop");
     ASSERT_TRUE(r.command(wheel + "/duty", 0.3));
-    ASSERT_TRUE(waitFor([&] { return state(r, wheel + "/velocity") > 1.0; }, 3s)) << "the wheel did not turn";
+    // The mean starts near the settled speed, so the start of the turn doesn't pull it down.
+    ASSERT_TRUE(waitFor([&] { return state(r, wheel + "/velocity") > speed.low; }, 3s))
+        << wheel << " did not come up to speed: " << state(r, wheel + "/velocity");
     const double mean = meanOver(r, wheel + "/velocity", 500ms);
+    std::cout << "[  stats   ] " << wheel << " at duty 0.3: " << mean << " rad/s" << std::endl;
     EXPECT_GT(mean, speed.low) << wheel;
     EXPECT_LT(mean, speed.high) << wheel;
     EXPECT_FALSE(r.failed()) << r.failure();
