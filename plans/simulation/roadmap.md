@@ -203,13 +203,14 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
 
 - **Scope:** the rule of [design §9](design.md#a-clock-that-waits) (D-35) in the native backends, on in vdev and off for tests that step by
   hand; injected stalls outside the rule; the vdev and HIL tests go from 10 Hz to the rates of the boards where they stand for a bench case.
-- **Depends on:** SIM4a.
+- **Depends on:** SIM4a, SIM7 (D-82).
 - **Gate:** affected CI jobs.
-- **Acceptance:** the four HIL parts on vdev and `host-integration` pass 10 times in a row under the load of the
-  [audit](audit-simulation.md#this-pc). A test halts vdev's process for 300 ms while it is armed: it stays armed. An injected loop stall still disarms in
+- **Acceptance:** the HIL parts on vdev and `host-integration` pass 10 times in a row under the load of the
+  [audit](audit-simulation.md#this-pc), delays of the host aside (D-81). A test halts vdev's process for 300 ms while it is armed: it stays armed. An injected loop stall still disarms in
   the time that the core sets. The HIL suite on vdev takes no longer than before.
 - **Notes from earlier phases:** SIM4a: the native `Queue::receive()` with a timeout of 0 sleeps for up to a timer tick on MinGW, so a pass of
   `core_cfg` there can take 15 ms when no command waits. `slow` in `host/vdev/src/config_task.cpp` measures real time, and `core_cfg` runs at normal priority on Windows.
+- **Plan:** [phase-sim5.md](phase-sim5.md)
 
 ## SIM6 — Fault catalog
 

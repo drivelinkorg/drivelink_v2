@@ -236,13 +236,15 @@ is sockets, options, scenarios and the restart after a reboot.
 D-35, SIM5. Today a pause of the PC of over 100 ms looks to the core like missed ticks, and the monitor disarms.
 
 - **Rule.** Device time follows the PC's time, but never passes the next deadline of a periodic task or timer before
-  that body has run. When the PC is late, device time is late too, and the overrun counters stay at 0.
+  that body has started, nor the one after it before the body has ended. When the PC is late, device time is late too, and the overrun counters stay at 0.
 - **Where.** The native backends of `os_base`, `core_os` and `rtos_util`: `nowUs()`, periodic tasks and timers, timed waits. A
-  test that injects a stall (`loop-stall`, BenchStall) takes its task out of the rule for that time, so the monitor still sees it.
+  body that busy-waits for the held clock, as an injected stall does (`loop-stall`, BenchStall), is taken out of the rule until it ends, so the monitor still sees it (D-80).
+- **Holding.** The loops, the safety monitor and vdev's motor plant hold the time. The command task and the link's threads only use it: a SAVE or `slow` takes longer than a period.
+- **After a pause** a small delay is caught up, so that a 1 kHz loop keeps its rate, and the rest is dropped. Else the command watchdog would run out before the host's next command.
 - **Not covered.** The host's processes keep the PC's time. A CLI that starts late can still miss the 1 s command
   watchdog, but less often, since vdev's time slows with the PC's load only when vdev itself is late.
 - **Native tests** keep their manual stepping. vdev's clock can drift against the PC by the pauses, so clock tests
-  allow for that or turn the rule off.
+  allow for that or turn the rule off (`--pc-clock`).
 
 | Alternative | Why not |
 |---|---|

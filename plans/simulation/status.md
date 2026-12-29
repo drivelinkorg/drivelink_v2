@@ -21,17 +21,17 @@ and importance ratings (1–10) of the agent workflow.
 | SIM1d | Audit report, findings settled with the user | SIM1a, SIM1b, SIM1c | 6 | 10 | merged | [#547](https://github.com/drivelinkorg/drivelink_v2/pull/547) |
 | SIM2 | Implementation plan | SIM1d | 6 | 10 | merged | [#549](https://github.com/drivelinkorg/drivelink_v2/pull/549) |
 | SIM3 | Dependable tests, refused scenarios, vdev options and debug entries | SIM2 | 3 | 6 | merged | [#554](https://github.com/drivelinkorg/drivelink_v2/pull/554) |
-| SIM4a | The device's `Link` and `CoreLink` in vdev, faults on frames | SIM3 | 8 | 9 | in progress | |
+| SIM4a | The device's `Link` and `CoreLink` in vdev, faults on frames | SIM3 | 8 | 9 | merged | [#564](https://github.com/drivelinkorg/drivelink_v2/pull/564) |
 | SIM4b | The device's diagnostics reporter in vdev and native tests | SIM4a | 6 | 7 | planned | |
-| SIM5 | A clock that waits for the loops | SIM4a | 8 | 8 | planned | |
+| SIM5 | A clock that waits for the loops | SIM4a, SIM7 | 8 | 8 | in progress | |
 | SIM6 | Fault catalog, its tool and CI jobs | SIM2 | 6 | 9 | merged | [#553](https://github.com/drivelinkorg/drivelink_v2/pull/553) |
 | SIM7 | Motor, encoder and SPI types in vdev, models for both boards | SIM3 | 6 | 7 | planned | |
 | SIM8 | The S3 image in QEMU as a CI job | SIM2 | 5 | 6 | merged | [#552](https://github.com/drivelinkorg/drivelink_v2/pull/552) |
 | SIM9 | Proofs for core services, IMU, wire library and catalog | SIM4b, SIM5, SIM6 | 6 | 9 | planned | |
 | SIM10 | New bench rule, reminder, first full bench run on `main` | SIM9, hw_tests:T10a | 5 | 10 | planned | |
 | SIM11 | Proofs for the other portable code | SIM7, SIM10 | 6 | 8 | planned | |
-| SIM12a | An aux layout in the agent and ROS tests | SIM2 | 4 | 6 | in progress | |
+| SIM12a | An aux layout in the agent and ROS tests | SIM2 | 4 | 6 | merged | [#567](https://github.com/drivelinkorg/drivelink_v2/pull/567) |
 | SIM12b | Late, malformed and cut frames, the aux's link task on the PC, proofs for the aux code | SIM11, hw_tests:T10b | 7 | 7 | planned | |
-| SIM13 | Hardware rules in the STM32 register models | SIM6 | 6 | 5 | in progress | |
+| SIM13 | Hardware rules in the STM32 register models | SIM6 | 6 | 5 | merged | [#568](https://github.com/drivelinkorg/drivelink_v2/pull/568) |
 | SIM14 | Renode for the H723's loader, go or no-go | SIM13 | 8 | 5 | planned | |
 | SIM15 | Count again after 30 firmware PRs | SIM11 | 4 | 7 | planned | |
