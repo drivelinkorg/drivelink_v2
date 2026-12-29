@@ -10,9 +10,9 @@ from unittest.mock import patch
 import aux_bus_bench as bench
 from bench import h723_pins, load_inventory
 from bench.boards import adapter
+from bench.documented import with_bare_roles
 from bench.inventory import FIXTURE_ROLE_PINS
-from bench.tests.fakes import (BenchCli, bench_text, harness_moved, held_locks, private_bench, private_locks,
-                               with_bare_roles)
+from bench.tests.fakes import BenchCli, bench_text, harness_moved, held_locks, private_bench, private_locks
 
 
 S3 = {'board': adapter('esp32s3'), 'pins': bench.S3_PINS}

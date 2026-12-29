@@ -24,12 +24,15 @@ catalogs:
     - feedback.mock
     - fusion.mock
     - controller.cascade_pid
-    - actuator.servo_pwm
-    - bus.sim
-    - bus.i2c
+    - actuator.pwm_dir
+    - feedback.quadrature
     - imu.i2c
-    - link.aux
+    - actuator.servo_pwm
     - actuator.aux_pwm_dir
     - feedback.aux_quadrature
     - actuator.aux_servo_pwm
     - controller.aux_cascade_pid
+    - bus.spi
+    - bus.i2c
+    - link.aux
+    - bus.sim

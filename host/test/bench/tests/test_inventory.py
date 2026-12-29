@@ -7,8 +7,9 @@ import unittest
 from unittest import mock
 
 from bench import h723_pins
+from bench.documented import with_bare_roles
 from bench.inventory import FIXTURE_ROLE_PINS, RESERVED_GPIOS, PortSpec, list_boards, load_inventory, read_bench
-from bench.tests.fakes import EXAMPLE, bench_text, with_bare_roles
+from bench.tests.fakes import EXAMPLE, bench_text
 
 ROOT = Path(__file__).resolve().parents[4]
 

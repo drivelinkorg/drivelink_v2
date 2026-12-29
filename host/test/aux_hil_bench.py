@@ -15,10 +15,10 @@ import sys
 from threading import Event
 import time
 
-from aux_bus_bench import (I2C, S3_PINS, SPI, assignments, h723_inventory_arg, refuse_wired_pins, run as bare_board,
+from aux_bus_bench import (I2C, S3_PINS, SPI, h723_inventory_arg, refuse_wired_pins, run as bare_board,
                            s3_inventory)
 from aux_smoke import (AUX_PID, BLOCKS_ARM, CYCLIC, ENCODER, LINK, LINK_DOWN, LINK_LOST, MOTOR,
-                       PID, SERVO, wiring)
+                       PID, SERVO, assignments, wiring)
 from aux_update_smoke import (AUX_UPDATE_ACTIVE, AUX_UPDATE_IMAGE, HELD_IN_RESET, cut_update, progress,
                               resume_update)
 from bench import (Device, capture, h723_pins, is_vdev, main_board_lock, read_json, run_json,

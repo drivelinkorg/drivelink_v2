@@ -455,6 +455,7 @@ def test_loop_selection_and_value_codec() -> None:
     assert conf.choose_persisted_bits(unit, enums=[], aux_pin_iter=None, companion_ref=None, unit=units[11]) == 2
 
 
+PINS = (1, 2, 4, 5, 6, 7, 8, 9)
 TEST_POLICY = {
     ('actuator.mock', 'ping'): conf.Run(),
     ('controller.cascade_pid', 'reset_integrators'): conf.Run(conf.DISARMED_REFUSAL),
@@ -515,35 +516,84 @@ def _i2c_imu_catalog():
     return types, items, enums
 
 
-def test_vdev_i2c_imu_gets_bus_pins_and_the_staged_models_address() -> None:
+def _imu_actions(items):
+    """Give `items` the two calibration actions, each of one model. Returns their ids."""
+    items[0x30] += [_item(n, name, conf.TYPE_BOOL, kind=conf.KIND_ACTION, flags=0)
+                    for n, name in ((770, 'calibration_apply'), (774, 'calibrate_gyro_bias'))]
+    return 770, 774
+
+
+def _refuse_foreign(dev, apply, calibrate):
+    """Answer as imu.i2c: each model runs its own calibration action only."""
+    def hook(command):
+        if command[0] == 'action':
+            model = next(values[102] for (type_id, _), values in dev._saved_values.items() if type_id == 0x30)
+            foreign, detail = (apply, conf.DETAIL_WRONG_MODEL) if model else (calibrate, conf.DETAIL_UNKNOWN_REF)
+            dev.action_outcomes = {(0x30, foreign): (5, {'result': conf.RESULT_INVALID_ARGUMENT, 'detail': detail})}
+    dev.hook = hook
+
+
+def test_the_imu_runs_once_for_each_sensor_with_its_own_calibration() -> None:
+    types, items, enums = _i2c_imu_catalog()
+    actions = _imu_actions(items)
+    dev = FakeDevice(types, items, enums, is_vdev=True)
+    _refuse_foreign(dev, *actions)
+    summary = conf.run_conformance_suite(dev, target='vdev', mode='all', pins=PINS)
+    rows = {row['variant']: row for row in summary['tested'] if row['name'] == 'imu.i2c'}
+    assert {name: row['actions_executed'] for name, row in rows.items()} == {
+        'mpu6050': ['calibration_apply(refused:1/75)', 'calibrate_gyro_bias(ok)'],
+        'bno055': ['calibration_apply(ok)', 'calibrate_gyro_bias(refused:1/1)']}
+    assert {command[2] for command in dev.calls if command[0] == 'add' and command[1] == 0x30} == {
+        'conf_48_mpu6050', 'conf_48_bno055'}
+    conf.check_accounting(summary)
+
+
+def test_a_sensor_that_runs_the_other_ones_calibration_fails() -> None:
+    types, items, enums = _i2c_imu_catalog()
+    _imu_actions(items)
+    with pytest.raises(AssertionError, match='mpu6050.*calibration_apply'):
+        conf.run_conformance_suite(FakeDevice(types, items, enums, is_vdev=True), target='vdev', mode='all', pins=PINS)
+
+
+def test_vdev_i2c_imu_gets_bus_pins_and_the_models_address() -> None:
     dev = FakeDevice(*_i2c_imu_catalog(), is_vdev=True)
     staged = _record_sets(dev)
-    summary = conf.run_conformance_suite(dev, target='vdev', mode='all', action_policy={})
+    summary = conf.run_conformance_suite(dev, target='vdev', mode='all', pins=PINS, action_policy={})
     assert {row['name'] for row in summary['tested']} == {'imu.i2c', 'bus.i2c'}
-    imu_row = next(row for row in summary['tested'] if row['name'] == 'imu.i2c')
-    assert len(imu_row['companions']) == 1
-    # The companion bus.i2c takes its two required pins from the end of the
-    # synthetic GPIOs, and unit 0 with them (a set pin needs its unit); its
-    # optional boot0 stays unset.
-    bus_values = {expr.split(':', 2)[2] for expr in staged if expr.startswith('49:')}
-    assert {'1=0', '2=9', '3=8'} <= bus_values
-    assert '4=7' not in bus_values
-    # imu.i2c stages model mpu6050 and that model's address.
-    assert any(expr.startswith('48:') and expr.endswith(':102=1') for expr in staged)
-    assert any(expr.startswith('48:') and expr.endswith(':3=104') for expr in staged)
+    imu_rows = [row for row in summary['tested'] if row['name'] == 'imu.i2c']
+    assert [len(row['companions']) for row in imu_rows] == [1, 1]
+    # The companion bus.i2c takes its two required pins, and unit 0 with them (a set pin
+    # needs its unit); its optional boot0 stays unset.
+    companions = [expr.split(':', 2)[2] for expr in staged if expr.startswith('49:1:')]
+    assert set(companions) == {'1=0', '2=1', '3=2'}
+    # imu.i2c stages each model with its address.
+    values = [{expr.split(':', 2)[2] for expr in staged if expr.startswith(f'48:{instance}:')} for instance in (0, 1)]
+    assert {'102=1', '3=104'} <= values[0]
+    assert {'102=0', '3=40'} <= values[1]
     conf.check_accounting(summary, {'vdev': frozenset()})
+
+
+def test_a_companion_on_the_h723_gets_pins_that_one_unit_serves() -> None:
+    types, items, _enums = _i2c_imu_catalog()
+    by_id = {t['type']: t for t in types if t['type'] not in (0, 5)}
+    pins = [h723_pins.code(name) for name in ('PA0', 'PB10', 'PC4', 'PB11')]
+    plan = conf.plan_type(by_id[0x30], loops=[{'id': 1, 'realtime': False, 'flags': 0, 'rate_hz': 100}],
+                          types_by_id=by_id, items_by_type=items, target='vdev', counter=[0], board=adapter('h723'),
+                          pins=pins)
+    assert [c.gpio_pins for c in plan.companions] == [{2: h723_pins.code('PB11'), 3: h723_pins.code('PB10')}]
+    assert [c.units for c in plan.companions] == [{1: 2}]
 
 
 def test_companions_get_no_pins_on_hardware_targets() -> None:
     types, items, _enums = _i2c_imu_catalog()
     by_id = {t['type']: t for t in types if t['type'] not in (0, 5)}
     plan = conf.plan_type(by_id[0x30], loops=[{'id': 1, 'realtime': False, 'flags': 0, 'rate_hz': 100}],
-                          types_by_id=by_id, items_by_type=items, target='bench', counter=[0])
+                          types_by_id=by_id, items_by_type=items, target='bench', counter=[0], board=adapter())
     assert [c.gpio_pins for c in plan.companions] == [{}]
     assert [c.units for c in plan.companions] == [{}]
     plan = conf.plan_type(by_id[0x30], loops=[{'id': 1, 'realtime': False, 'flags': 0, 'rate_hz': 100}],
-                          types_by_id=by_id, items_by_type=items, target='vdev', counter=[0])
-    assert [c.gpio_pins for c in plan.companions] == [{2: 9, 3: 8}]
+                          types_by_id=by_id, items_by_type=items, target='vdev', counter=[0], board=adapter(), pins=PINS)
+    assert [c.gpio_pins for c in plan.companions] == [{2: 1, 3: 2}]
 
 
 def test_vdev_conformance_covers_all_types_chunks_batches_and_recursive_companions() -> None:
@@ -551,7 +601,7 @@ def test_vdev_conformance_covers_all_types_chunks_batches_and_recursive_companio
     dev = FakeDevice(types, items, enums, is_vdev=True)
     dev.action_outcomes[(0x20, 768)] = (5, {'result': conf.RESULT_NOT_ARMED, 'detail': conf.DETAIL_WRONG_STATE})
 
-    summary = conf.run_conformance_suite(dev, target='vdev', mode='all', action_policy=TEST_POLICY)
+    summary = conf.run_conformance_suite(dev, target='vdev', mode='all', pins=PINS, action_policy=TEST_POLICY)
     tested_names = {row['name']: row for row in summary['tested']}
 
     assert summary['excluded'] == {}

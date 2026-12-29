@@ -55,14 +55,6 @@ def harness_moved(path):
     assert not confirm.refresh(read_bench(path)), 'the ended confirmation came back'
 
 
-def with_bare_roles(text):
-    """The bench file `text` with the H723's bare roles of the example declared, on unconnected pins."""
-    start = text.index('# [boards.h723.harness.roles]')
-    commented = text[start:text.index('\n\n', start)]
-    declared = '\n'.join(line[2:] for line in commented.splitlines())
-    pins = re.findall(r'= ("P\w+")', declared)
-    return text.replace(commented, declared).replace('unconnected = []', f'unconnected = [{", ".join(pins)}]', 1)
-
 
 def held_locks(directory):
     return {path.name for path in Path(directory).glob('*.lock')}

@@ -169,6 +169,8 @@ def module_unit(type_name, pins) -> int:
 def module_pins(type_name, params, free):
     """Pins of `free`, by parameter, that one unit serves: the first set found in the order of `free`, and
     the pins left over for the other `params`. None when no set of them fits."""
+    if type_name not in MODULE_UNITS:
+        return dict(zip(params, free, strict=False))  # any pin
     _, needed = MODULE_UNITS[type_name]
     for chosen in permutations(free, len(needed)):
         pins = dict(zip(needed, chosen, strict=True))

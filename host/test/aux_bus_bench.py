@@ -1,4 +1,4 @@
-"""Bare-board smoke for the aux masters, with no aux connected, on an ESP32-S3 or H723 main."""
+"""Bare-board smoke for the aux masters, with no aux connected, on an ESP32-S3 or H723 main, or on vdev as one."""
 
 import argparse
 from contextlib import contextmanager
@@ -6,11 +6,12 @@ import json
 from pathlib import Path
 import sys
 
-from aux_smoke import BLOCKS_ARM, LINK, LINK_DOWN, SERVO, diag_active, wiring
+from aux_smoke import BLOCKS_ARM, LINK, LINK_DOWN, SERVO, assignments, diag_active, wiring
 from bench import Device, confirm, inventory_path, is_serial, is_vdev, main_board_lock, read_bench, wait_until
 from bench.boards import adapter
 from bench.cli import CdcDevice
 from bench import layout as saved
+from motor_smoke import VDEV_LOOP_HZ
 
 
 SPI, I2C = 0x40, 0x41
@@ -39,11 +40,6 @@ def layouts_for(board, pins):
 def devices(layout):
     type_id, name = layout[:2]
     return ((type_id, f'ab_{name}_bus'), (LINK, f'ab_{name}_node'), (SERVO, f'ab_{name}_servo'))
-
-
-def assignments(cli, type_id, instance, **params):
-    ids = {item['name']: item['id'] for item in cli('items', type_id)}
-    return [f'{type_id}:{instance}:{ids[name]}={value}' for name, value in params.items()]
 
 
 def configure(cli, layout, loop):
@@ -120,7 +116,8 @@ def run(cli, report, recovery_file, *, board, pins, observe_stacks=None):
     """`board`: the adapter of the main. `pins`: its pin numbers by role (see `layouts_for`)."""
     layouts = layouts_for(board, pins)
     info, snapshot = saved.preflight(cli)
-    assert not is_vdev(info), 'requires device firmware'
+    if is_vdev(info):
+        layouts = tuple(layout[:3] + (VDEV_LOOP_HZ,) + layout[4:] for layout in layouts)
     assert cli('status')['arm_state'] == 0, 'requires an initially disarmed board'
     types = {item['type']: item['name'] for item in cli('types')}
     required = [(SPI, 'bus.spi'), (I2C, 'bus.i2c'), (LINK, 'link.aux'), (SERVO, 'actuator.aux_servo_pwm')]

@@ -11,9 +11,9 @@ import time
 
 import pytest
 
-from bench import h723_pins, preflight, preserve_layout
+from bench import h723_pins, is_vdev, preflight, preserve_layout
 from motor_smoke import (DETAIL_INVALID_UNIT, DETAIL_UNIT_BUSY, MOTOR_RESTORED, PWM_DIR, PWM_DIR_UNIT, QUAD,
-                         QUAD_UNIT, RESULT_INVALID_ARGUMENT, Groups, set_rates)
+                         QUAD_UNIT, RESULT_INVALID_ARGUMENT, VDEV_LOOP_HZ, Groups, set_rates)
 
 SERVO = 0x23
 SERVO_UNIT, SERVO_DISARM_MODE, HOLD_PARK = 14, 10, 1
@@ -27,11 +27,11 @@ def servo_pulse_us(position):
     return PARK_US + position / (math.pi / 2) * 500.0
 
 
-@pytest.mark.hil(group='outputs', needs=('bare', 'shared-timers'), targets=('bench',),
+@pytest.mark.hil(group='outputs', needs=('bare', 'shared-timers'), targets=('vdev', 'bench'), every_vdev=True,
                  drives=('pwm', 'dir', 'pwm_b', 'dir_b', 'servo', 'enc_a', 'enc_b',
                          'pwm_freq', 'pwm_busy', 'pwm_reserved'),
                  checklist=('HIL-H723-SHARED',))
-def test_h723_shared_timer(device, bench, evidence):
+def test_h723_shared_timer(device, bench, evidence, bare):
     """Two PWM+DIR outputs on one timer, a servo on an advanced timer (MOE, multi_controller/D-158) and an
     encoder start together; both outputs report forced while disarmed and released when
     armed, and forced again at DISARM. These are the modules' own signals: that one
@@ -55,6 +55,7 @@ def test_h723_shared_timer(device, bench, evidence):
     assert 5 in {t for t, _ in h723_pins.timers(pin['pwm_reserved'], reserved=True)}, 'pwm_reserved must reach TIM5'
 
     info, snapshot = preflight(device)
+    rate = VDEV_LOOP_HZ if is_vdev(info) else LOOP_RATE
     snapshot.temporary = [(PWM_DIR, 'shared_a'), (PWM_DIR, 'shared_b'), (SERVO, 'servo_tim'),
                           (QUAD, 'enc_tim'), (PWM_DIR, 'probe')]
     trace = []
@@ -78,7 +79,7 @@ def test_h723_shared_timer(device, bench, evidence):
             refusals[name] = (refused.get('result'), refused.get('detail'))
             assert refusals[name] == (RESULT_INVALID_ARGUMENT, detail), (name, refused)
         device('remove', PWM_DIR, probe)
-        set_rates(device, info, LOOP_RATE)
+        set_rates(device, info, rate)
         device.reboot()
         states = {(x['type'], x['instance']): x['state'] for x in device('instances')}
         started = [(PWM_DIR, a), (PWM_DIR, b), (SERVO, servo), (QUAD, enc)]
@@ -87,7 +88,7 @@ def test_h723_shared_timer(device, bench, evidence):
         # Samples: a applied, a forced, b applied, b forced, servo pulse, servo active, count.
         io = Groups(device, [f'{SERVO}:{servo}:512'],
                     [f'{PWM_DIR}:{a}:256', f'{PWM_DIR}:{a}:257', f'{PWM_DIR}:{b}:256', f'{PWM_DIR}:{b}:257',
-                     f'{SERVO}:{servo}:258', f'{SERVO}:{servo}:259', f'{QUAD}:{enc}:258'], LOOP_RATE, trace)
+                     f'{SERVO}:{servo}:258', f'{SERVO}:{servo}:259', f'{QUAD}:{enc}:258'], rate, trace)
 
         def wait(predicate, what, command=None, timeout=3.0):
             deadline = time.monotonic() + timeout

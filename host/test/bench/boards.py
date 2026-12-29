@@ -98,6 +98,10 @@ class Board:
     stack_baseline: str  # in host/test/hil/
     stack_images: tuple[str, ...]
     conformance_target: str  # the row of `_conformance.EXPECTED_UNREGISTERED`
+    vdev_board: str  # vdev's `--board` with the profile of this main
+    # The UART link that vdev runs this profile on, if the main's own link is USB: vdev takes the end of a TCP
+    # connection for a pulled cable and disarms (simulation/D-60), and each CLI call is a connection.
+    vdev_uart_pins: tuple[int, ...] = ()
     fixture_capabilities = FixtureCapability(0)  # beside those that every measured run needs
     # The logical slot is only a generation bit: an install that the loader finished alone may have moved it.
     logical_slot = False
@@ -212,6 +216,7 @@ class Esp32S3(Board):
     stack_baseline = 'stack_baseline.json'
     stack_images = ('normal', 'bench')
     conformance_target = 'bench'
+    vdev_board = 'esp32s3_devkit'
     checks_identity = False  # its device ID, the MAC address, is enough
     # The ring is in PSRAM. Without PSRAM the firmware falls back to 32 KB of internal RAM.
     min_capture_bytes = 32 * 1024 + 1
@@ -284,6 +289,8 @@ class WeActH723(Board):
     stack_baseline = 'stack_baseline_h723.json'
     stack_images = ('normal', 'bench')
     conformance_target = 'h723'
+    vdev_board = 'weact_mini_stm32h723'
+    vdev_uart_pins = (h723_pins.code('PD8'), h723_pins.code('PD9'))
     fixture_capabilities = FixtureCapability.H723_RESET | FixtureCapability.H723_SIGNALS
     logical_slot = True
     keeps_port = False
@@ -313,6 +320,8 @@ class WeActH723(Board):
         return h723_pins.module_pins(type_name, params, free)
 
     def module_units(self, type_name, pins):
+        if type_name not in h723_pins.MODULE_UNITS:  # the unit of an aux, which its own board numbers
+            return {}
         return {'unit': h723_pins.module_unit(type_name, pins), 'ledc_timer': 0xFF}  # no LEDC: unset
 
     def device(self, cli, board, port=None, **kwargs):

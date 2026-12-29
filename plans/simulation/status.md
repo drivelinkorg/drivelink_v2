@@ -25,7 +25,7 @@ and importance ratings (1–10) of the agent workflow.
 | SIM4b | The device's diagnostics reporter in vdev and native tests | SIM4a | 6 | 7 | planned | |
 | SIM5 | A clock that waits for the loops | SIM4a | 8 | 8 | planned | |
 | SIM6 | Fault catalog, its tool and CI jobs | SIM2 | 6 | 9 | merged | [#553](https://github.com/drivelinkorg/drivelink_v2/pull/553) |
-| SIM7 | Motor, encoder and SPI types in vdev, models for both boards | SIM3 | 6 | 7 | planned | |
+| SIM7 | Motor, encoder and SPI types in vdev, models for both boards | SIM3 | 7 | 7 | in progress | |
 | SIM8 | The S3 image in QEMU as a CI job | SIM2 | 5 | 6 | merged | [#552](https://github.com/drivelinkorg/drivelink_v2/pull/552) |
 | SIM9 | Proofs for core services, IMU, wire library and catalog | SIM4b, SIM5, SIM6 | 6 | 9 | planned | |
 | SIM10 | New bench rule, reminder, first full bench run on `main` | SIM9, hw_tests:T10a | 5 | 10 | planned | |

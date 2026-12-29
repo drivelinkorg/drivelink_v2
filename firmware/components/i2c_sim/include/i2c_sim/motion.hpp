@@ -1,10 +1,12 @@
 #pragma once
 
 // One deterministic motion for the simulated sensors (imu_i2c/D-40): a
-// constant yaw rate about +z, gravity on +z, no noise. The models read it
-// at their own time.
+// constant yaw rate about +z and gravity on +z. The models read it at their
+// own time, and add the errors that `noise` gives their samples (off by default).
 #include <array>
 #include <cstdint>
+
+#include "i2c_sim/noise.hpp"
 
 namespace i2c_sim {
 
@@ -22,6 +24,8 @@ public:
     std::array<float, 3> gyro() const { return {0.F, 0.F, m_rate}; }
     /// The specific force at rest, m/s²: +1 g on z.
     std::array<float, 3> accel() const { return {0.F, 0.F, kGravity}; }
+
+    ImuNoise noise;
 
 private:
     float m_rate = kDefaultRate;

@@ -1776,7 +1776,7 @@ The tests built with GCC's sanitizers, each night on `main` at 03:17 UTC
 |---|---|---|
 | `san-native` | Every test of `native` and `aux-native` | Memory errors, leaks and undefined behaviour |
 | `san-host` | Every host and agent test but the GUI's, with the vdevs, CLIs and probes they start | The same |
-| `san-thread` | `host-unit`, `host-vdev-unit` and `host-concurrency` | Data races |
+| `san-thread` | `host-unit`, `host-vdev-unit`, `host-vdev-models` and `host-concurrency` | Data races |
 
 ```sh
 python tools/validate.py --only san-native   # needs WSL on Windows
@@ -1874,7 +1874,7 @@ python tools/validate.py --only faults-all    # the whole catalog, as each night
 
 | CTest | Covers |
 |---|---|
-| `host-hil-vdev-aux`, `-motor`, `-signals`, `-core` (`host/test/hil/`) | The HIL suite against vdev, in four parts that run beside each other; `-core` holds every file that no other part names (`host/test/CMakeLists.txt`). `test_identity.py` covers CLI Unicode and byte limits, SAVE, reboot, REVERT, the immutable device id, and an armed rename with a mock actuator through `async_probe` |
+| `host-hil-vdev-aux`, `-motor`, `-signals`, `-core`, `-h723` (`host/test/hil/`) | The HIL suite against vdev, in parts that run beside each other; `-core` holds every file that no other part names (`host/test/CMakeLists.txt`), and `-h723` the cases that depend on the board, on vdev as an H723. `test_identity.py` covers CLI Unicode and byte limits, SAVE, reboot, REVERT, the immutable device id, and an armed rename with a mock actuator through `async_probe` |
 | `host-concurrency` | Single and batched typed admission racing close. Transport cancellation runs outside operation-owner locks, to avoid an I/O-join lock cycle. This is stress coverage, not a forced scheduling interleaving. On MinGW, `test_thread_exit.cpp` fills thread storage as libgcc frees it and fails if a service thread's exit reads it |
 | `host-async` | A separate real-vdev consumer of the async API |
 | `host-link` | The link trial and the baud auto-detection of `libdrivelink` (`link_probe`) against vdev: over TCP, and on Linux also over a PTY, where vdev drops the traffic of every other rate and of moved wires, and where a lost first frame or read must cost less than the 1 s command watchdog |
@@ -1894,8 +1894,8 @@ They run beside the unit, model, CLI replay, integration and install tests.
 - **`time_smoke.py`** checks the production mapped-time fields and the held-out
   residual and drift gates. Run it idle and with `--traffic` for the CH343.
 
-`python tools/validate.py --only san-thread` runs `host-unit`, `host-vdev-unit` and `host-concurrency` with
-the [thread sanitizer](#sanitizers-githubworkflowssanitizersyml).
+`python tools/validate.py --only san-thread` runs `host-unit`, `host-vdev-unit`, `host-vdev-models` and
+`host-concurrency` with the [thread sanitizer](#sanitizers-githubworkflowssanitizersyml).
 
 ### Loop-affinity checks
 

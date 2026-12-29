@@ -10,7 +10,8 @@ come from the [bench library](../bench/README.md).
 # Offline harness unit tests (CTest `host-hil-harness-unit`)
 python -m pytest -c host/test/hil/pytest.ini host/test/hil/tests -v
 
-# Against vdev (split over the CTests `host-hil-vdev-aux`, `-motor`, `-signals` and `-core`)
+# Against vdev (split over the CTests `host-hil-vdev-aux`, `-motor`, `-signals` and `-core`; with
+# `--vdev-board h723` the CTest `host-hil-vdev-h723`)
 python -m pytest -c host/test/hil/pytest.ini host/test/hil --ignore=host/test/hil/tests `
   --target vdev --cli <cli> --vdev <vdev> --probe-async <async_probe> --probe-link <link_probe>
 
@@ -34,6 +35,7 @@ python -m pytest -c host/test/hil/pytest.ini host/test/hil --ignore=host/test/hi
 | `--target vdev\|bench` | Select virtual device or physical bench (default `vdev`) |
 | `--cli PATH` | Path to `drivelink-cli` |
 | `--vdev PATH` | Path to `drivelink-vdev` (`vdev` target only) |
+| `--vdev-board esp32s3\|h723` | The main whose profile, adapter and documented pins vdev has ([cases on vdev](#cases-on-vdev)). Default `esp32s3` |
 | `--probe-async PATH`, `--probe-link PATH` | Optional paths to `async_probe` and `link_probe` |
 | `--inventory PATH` | Inventory TOML (default `bench.local.toml`) |
 | `--board NAME` | Main-board inventory entry (defaults to the S3) |
@@ -183,6 +185,7 @@ Every HIL test must carry `@pytest.mark.hil(...)`:
   built. `everything`, `--ids`, `--failed` and `--changed` run it. Never for a safety case.
 - **`generic`.** `True` for an unwired case of the normal image that also runs on the S3's generic image, by
   `everything`, `--generic` and `--changed` (hw_tests/D-82).
+- **`every_vdev`.** `True` for a vdev case that also runs on vdev as the other mains ([cases on vdev](#cases-on-vdev)).
 - **`needs`.** Equipment tags of the inventory (`bare`, `fixture` …) and
   capabilities of the main board (`CAPABILITIES` in
   [`bench.boards`](../bench/README.md#board-adapters)). Any other name fails
@@ -199,6 +202,24 @@ Every HIL test must carry `@pytest.mark.hil(...)`:
   `--image`, `drives` roles or [wiring confirmation](../../../docs/bench.md#wiring-confirmation) is absent is
   recorded as **deferred** in the terminal `HIL deferred tests` summary and
   `deferred.json`, rather than silently skipped.
+
+## Cases on vdev
+
+A case for both targets has one body. On vdev only the loop rate (`VDEV_LOOP_HZ`, 10 Hz), the endpoint and what is
+plugged in differ (simulation/D-64).
+
+- **Board.** `--vdev-board` gives `bench.board` the adapter of that main, so `needs` chooses the cases as on the bench.
+  Without the option every vdev case runs as the S3; as another main only those marked `every_vdev`: the ones whose
+  behavior depends on the board.
+- **Pins and pools** are those of the [documented harness](../bench/README.md) (`bench.documented`).
+- **`bare`** unplugs the simulated motors and SPI auxes for a case that expects a bare board, and does nothing on the bench.
+- **`scenario`** sends a [scenario action](../../vdev/README.md#scenario-controls) to the suite's vdev.
+- **The H723's vdev** runs on its UART link. Over its USB link it would disarm when a CLI call ends, since a closed
+  connection is a pulled cable there (simulation/D-60).
+
+`test_model_parity.py` holds the models against the boards (simulation/D-68): the SPI clock, the longest glitch filter and the
+error of an absent sensor, with the same expected values on vdev and on the bare boards. The values follow from the
+drivers' rules. Where a board disagrees, the board is right: correct the model and the case.
 
 ## Coverage ledger
 
@@ -239,10 +260,9 @@ each type the suite:
 
 Two tests share it:
 
-- `test_conformance_pinless` covers every registered type on `vdev` and all
-  non-excluded pinless types on `bench`. On `vdev` a companion's required GPIOs
-  (the `bus.i2c` behind `imu.i2c`) take synthetic GPIOs from the end of
-  `VDEV_SYNTHETIC_GPIOS`.
+- `test_conformance_pinless` covers every registered type on `vdev`, as either main, and all
+  non-excluded pinless types on `bench`. On `vdev` a type and its companions take pins and units
+  as the GPIO test below does.
 - `test_conformance_gpio` covers local GPIO types on `bench`, drawing pins from
   `harness.unconnected` under the `pool` guard. The board adapter picks the pins and
   units of each type: on the H723 a timer or bus unit serves only some pins. The case
@@ -254,7 +274,7 @@ The tables in `_conformance.py`:
 |---|---|
 | `BENCH_EXCLUSIONS` | Types skipped on a bare bench (`imu.i2c`, `link.aux` and `*.aux_*`), with reasons |
 | `EXPECTED_UNREGISTERED` | Types each target doesn't register. `check_accounting()` fails on any other `UnknownType`, and on any hostable type the summary doesn't account for exactly once |
-| `STAGED_OVERRIDES` | Staged values that must match another staged choice: `imu.i2c` stages model `mpu6050`, so its address is 0x68, where vdev hosts an MPU6050 |
+| `VARIANTS` | Types that run more than once, with other staged values: `imu.i2c` as `mpu6050` at 0x68 and as `bno055` at 0x28, where vdev has them. Each names the action of the other model and the refusal it must get |
 | `ACTION_POLICY` | Every 0-arg action without a blob: `Run` (Ok plus the listed refusals) or `Skip` with a reason. An unclassified action fails before any change |
 
 Every instance a run may add is planned before the recovery record is written,
