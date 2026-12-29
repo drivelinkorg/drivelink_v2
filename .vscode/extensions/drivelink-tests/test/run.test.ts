@@ -92,8 +92,8 @@ test('the recorded run, whole', async () => {
     ['started', SMOKE], ['passed', SMOKE, 3], ['started', CAPTURE], ['started', LED], ['passed', LED, 1.5],
     ['started', CAPTURE], ['passed', CAPTURE, 3], ['started', STALL], ['passed', STALL, 3],
   ]);
-  assert.deepEqual(fake.sent, [{ answer: 1, choice: 'start' }, { answer: 2, choice: 'yes' }]);
-  assert.match(fake.view.text(ENCODER), /^Not run: missing equipment: fixture; wired: verify/);
+  assert.deepEqual(fake.sent, [{ answer: 1, choice: 'confirm' }, { answer: 2, choice: 'start' }, { answer: 3, choice: 'yes' }]);
+  assert.match(fake.view.text(ENCODER), /^Not run: harness 'fixture' is not confirmed/);
   assert.match(fake.view.text(CAPTURE), /fail, 3 s: AssertionError.* \(host\/test\/hil\/test_capture\.py:41\)/s);
   assert.match(fake.view.text(CAPTURE), /Passed in the rerun\. It failed first: AssertionError: lost 3 samples/);
   assert.match(fake.view.text(), /Building normal \(normal on r8-xip\)\n/);
@@ -202,6 +202,19 @@ test('"skip" before a long run skips its cases', async () => {
   fake.skipped(SMOKE, CAPTURE);
 });
 
+test('closing the question about the wiring means "skip", and explains no missing result', async () => {
+  const fake = new Fake(SMOKE, ENCODER);
+  fake.view.answer = async () => undefined;
+  fake.event('question', { id: 1, kind: 'wiring', text: 'Is it wired?', choices: ['confirm', 'skip'], case: null, harness: null });
+  await setImmediate();
+  assert.deepEqual(fake.sent, [{ answer: 1, choice: 'skip' }]);
+  fake.event('question-closed', { id: 1, choice: 'skip', by: 'vscode' });
+  fake.event('plan', { cases: [{ id: SMOKE, wired: false, attended: false, reasons: [] },
+    { id: ENCODER, wired: true, attended: false, reasons: ['not confirmed'] }] }).end();
+  assert.deepEqual(fake.last(ENCODER), ['skipped', ENCODER]);
+  assert.equal(fake.last(SMOKE)?.[0], 'errored');
+});
+
 test('closing the dialog of an attended question stops the run, also when it cannot be shown', async () => {
   for (const answer of [async () => undefined, () => Promise.reject(new Error('no dialogs here'))]) {
     const fake = new Fake(LED).plan(LED);
@@ -296,21 +309,6 @@ test('an answer that the runner refused is no reason of a missing result', () =>
 
 test('a planned case that was not asked for gets a result too', () => {
   assert.equal(new Fake(SMOKE).plan(SMOKE, STALL).result(SMOKE, 'pass').boardEnd().end().last(STALL)?.[0], 'errored');
-});
-
-test('a wired case that the yes did not count stops the run before it starts', () => {
-  const plan = (reasons: string[], confirmed?: string[]) => {
-    const fake = new Fake();
-    const run = new Run([ENCODER, PINS], fake.view, fake, confirmed && new Set(confirmed));
-    run.line(JSON.stringify({ v: 1, event: 'plan', cases: [
-      { id: SMOKE, wired: false, attended: false, reasons: [] }, { id: ENCODER, wired: true, attended: false, reasons: [] },
-      { id: PINS, wired: true, attended: false, reasons }] }));
-    return [fake.sent, fake.view.of('alert').map((call) => String(call[1]).endsWith(PINS))];
-  };
-  assert.deepEqual(plan([], [ENCODER]), [[{ stop: true }], [true]]);
-  assert.deepEqual(plan([], [ENCODER, PINS]), [[], []]);
-  assert.deepEqual(plan(['missing equipment: fixture'], [ENCODER]), [[], []]);
-  assert.deepEqual(plan([]), [[], []]); // without a yes the runner alone decides
 });
 
 test('an error of the runner goes to the cases of its board that have no result', () => {

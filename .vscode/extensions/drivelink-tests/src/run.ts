@@ -1,7 +1,7 @@
 // The state of one run: what its events and its end mean for the panel. The panel itself is behind `View`.
 
 import { ContractError, parseEvent, targetOf } from './contract.ts';
-import type { CaseResultEvent, PlanEvent, QuestionEvent, RunEvent } from './contract.ts';
+import type { CaseResultEvent, QuestionEvent, RunEvent } from './contract.ts';
 import { duration } from './tree.ts';
 
 export interface Failure {
@@ -67,13 +67,11 @@ export class Run {
   private lost: string | undefined;
   /** An error that no board's end has explained yet. */
   private lastError: string | undefined;
-  private readonly confirmed: ReadonlySet<string> | undefined;
 
-  /** `ids`: the cases that were asked for. `confirmed`: the wired ones among them that the user's yes covers, if there was one. */
-  constructor(ids: Iterable<string>, view: View, client: Client, confirmed?: ReadonlySet<string>) {
+  /** `ids`: the cases that were asked for. */
+  constructor(ids: Iterable<string>, view: View, client: Client) {
     this.view = view;
     this.client = client;
-    this.confirmed = confirmed;
     for (const id of ids) {
       this.waiting.set(id, undefined);
     }
@@ -131,13 +129,12 @@ export class Run {
             this.view.enqueued(id);
           }
         }
-        this.checkConfirmed(event);
         break;
       case 'question':
         void this.ask(event);
         break;
       case 'question-closed':
-        this.cut ||= event.choice === 'skip' && this.question?.kind !== 'attended';
+        this.cut ||= event.choice === 'skip' && this.question?.kind === 'long-run'; // after another "skip" the run goes on
         this.question = undefined;
         break;
       case 'case-start':
@@ -174,16 +171,6 @@ export class Run {
       case 'end':
         this.endCode = event.code;
         break;
-    }
-  }
-
-  /** The user's yes is for the cases that its dialog counted. The list may have changed since. */
-  private checkConfirmed(event: PlanEvent): void {
-    const others = event.cases.filter(({ id, wired, reasons }) => wired && reasons.length === 0 && this.confirmed?.has(id) === false);
-    if (others.length > 0) {
-      this.view.alert('The run is being stopped: it has cases that drive pins, and the question about the wiring did not count '
-        + `them. Run it again. ${others.map(({ id }) => id).join(', ')}`, false);
-      this.stop();
     }
   }
 

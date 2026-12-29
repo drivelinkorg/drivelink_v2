@@ -50,8 +50,9 @@ to configure the build. A missing or broken vdev setup affects only its group.
 - **The tree** is board, group, case. The cases on the S3's generic image have a node of their own, so a group holds what
   `hil.py run s3 GROUP` runs (hw_tests/D-93). A case that says "only in everything" is left out of its group's run. Its
   board, Run All and a click on the case itself run it.
-- **Wired cases** ask first, in each run, whether the wiring is verified. "Run without them" starts the rest, and the runner
-  reports them as not run.
+- **Wired cases** need the user's [confirmation of the harness](../../../docs/bench.md#wiring-confirmation), which holds for
+  12 hours. Without one the runner asks at the start of the run, and the dialog shows every line of the harness. "skip", or
+  closing it, starts the rest, and the runner reports the wired cases as not run.
 - **An attended case** starts only when it is the one thing you run, and after a dialog. In any larger selection the runner
   reports it as "needs a person". VS Code doesn't say whether you clicked on a case or on something that holds it.
 - **One run at a time.**
@@ -66,9 +67,9 @@ to configure the build. A missing or broken vdev setup affects only its group.
   Another version is refused with a message, and a run is stopped.
 - **No path here kills the runner.** A stop is the stop line or a closed stdin, since a killed runner can't restore the
   board.
-- **`--confirm-pins` and `--attended`** are passed only after the user's click in a dialog of that run. Closing a dialog starts
-  nothing. The yes for wired cases covers those that its dialog counted: the panel reads the list again before it asks, a
-  button's run names its cases too, and a run whose plan has another wired case is stopped.
+- **`--attended`** is passed only after the user's click in a dialog of that run. Closing that dialog starts nothing.
+- **The wiring** is the runner's question, of the kind `wiring`. The panel shows it and passes the click on. It never confirms
+  by itself: closing the dialog means "skip" (hw_tests/D-90).
 - **No dependency at run time.** The entry point and the two controllers are the only modules that import `vscode`.
   Only TypeScript that Node can strip: no `enum`, no parameter properties, imports with `.ts`.
 
@@ -82,7 +83,7 @@ to configure the build. A missing or broken vdev setup affects only its group.
 | `tools/panel_tests.py` | Software test collection, execution, and results |
 | `src/contract.ts` | The list and the events: types, versions, parsing |
 | `src/tree.ts` | The nodes of the tree |
-| `src/start.ts` | The cases of a click, the questions before a run, the command lines |
+| `src/start.ts` | The cases of a click, the command lines |
 | `src/dialogs.ts` | The words and buttons of the dialogs |
 | `src/run.ts` | What each event and each end of a run mean for the panel |
 | `src/child.ts`, `src/ids.ts` | The runner's process, and its file of case IDs |
