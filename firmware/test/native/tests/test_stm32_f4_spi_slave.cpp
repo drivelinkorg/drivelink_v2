@@ -520,7 +520,7 @@ TEST_CASE("spi slave: DMA and SPI errors are counted, the frame dropped, the nex
     CHECK(fx.slave.takeFrame(frame));
 }
 
-TEST_CASE("spi slave: the rise clears SPE before the streams are off, against RM0383's order (simulation/D-70)")
+TEST_CASE("spi slave: the rise clears SPE before the streams are off, against RM0383's order (simulation/D-73)")
 {
     Fixture fx;
     fx.reply(0x11, 16);

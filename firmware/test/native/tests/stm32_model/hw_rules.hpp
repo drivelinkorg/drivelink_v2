@@ -14,7 +14,7 @@ struct Rule {
     const char *id;
     const char *section; ///< of ST's manual
     const char *text;
-    bool on = true; ///< off: a breach is noted, but fails nothing (simulation/D-70)
+    bool on = true; ///< off: a breach is noted, but fails nothing (simulation/D-73)
 };
 
 struct Breach {

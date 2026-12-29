@@ -34,7 +34,7 @@ The master's NSS edges drive everything. NSS is also an EXTI input on both edges
   still running) the frame is lost and counted `not_armed`.
 - **NSS rises:**
   1. SPE off, both streams off, the received length from the RX stream's NDTR
-     (RM0383 §9.3.17 asks for the streams first; simulation/D-70);
+     (RM0383 §9.3.17 asks for the streams first; simulation/D-73);
   2. the SPI reset through RCC (nothing carries over: no half byte, flag or
      queued byte) and both streams' flags cleared;
   3. the finished RX buffer handed to the task;

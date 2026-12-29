@@ -11,7 +11,7 @@ inline constexpr Rule kClock{"rcc.clock", "RM0468 §8.5.10",
 inline constexpr Rule kSpiConfig{"spi.config-while-on", "RM0468 §55.11.1, §55.11.3, §55.11.4",
                                  "CFG2, and CFG1 but for RXDMAEN and TXDMAEN, are write protected while SPE=1."};
 inline constexpr Rule kSpiTsize{"spi.tsize-while-on", "RM0468 §55.11.2", "TSIZE changes only with the SPI disabled."};
-// The driver breaks these two. They go on with the change that fixes it (simulation/D-70).
+// The driver breaks these two. They go on with the change that fixes it (simulation/D-73).
 inline constexpr Rule kSpiDmaStart{
     "spi.dma-start-order", "RM0468 §55.4.14",
     "A start with DMA goes in the order RXDMAEN, the RX and TX streams, TXDMAEN, SPE.", false};

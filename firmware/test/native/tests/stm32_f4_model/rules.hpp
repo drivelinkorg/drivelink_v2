@@ -9,7 +9,7 @@ inline constexpr Rule kClock{"rcc.clock", "RM0383 §2.1", "A peripheral's clock 
 
 inline constexpr Rule kSpiConfig{"spi.config-while-on", "RM0383 §20.3.1, §20.5.1",
                                  "CPOL, CPHA, DFF and CRCEN change only with SPE=0."};
-// The slave breaks this one. It goes on with the change that fixes it (simulation/D-70).
+// The slave breaks this one. It goes on with the change that fixes it (simulation/D-73).
 inline constexpr Rule kSpiDmaClose{"spi.dma-close-order", "RM0383 §9.3.17",
                                    "A DMA stream is switched off, and its EN reads 0, before its peripheral is disabled.",
                                    false};

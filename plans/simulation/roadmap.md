@@ -295,6 +295,7 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
 - **Gate:** affected CI jobs, the ROS job included.
 - **Acceptance:** each check of the two old cases has its counterpart, listed in the PR. A fault planted in the report of a lost link fails both tests.
 - **Notes:** hw_tests T12 removes the script's two cases after this phase.
+- **Plan:** [phase-sim12a.md](phase-sim12a.md). Both tests had an aux layout already; the plan adds what was missing on it (D-69).
 
 ### SIM12b
 
@@ -314,7 +315,7 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
 - **Depends on:** SIM6.
 - **Gate:** affected CI jobs.
 - **Plan:** [phase-sim13.md](phase-sim13.md).
-- **Acceptance:** PR-1 to PR-3 fail as catalog entries, PR-2 with a fault that breaks the manual's rule (D-71). Each rule names its section in the manual. The three joining files are compiled and run in a test.
+- **Acceptance:** PR-1 to PR-3 fail as catalog entries, PR-2 with a fault that breaks the manual's rule (D-74). Each rule names its section in the manual. The three joining files are compiled and run in a test.
 - **Notes:** code_duplication/D-58 keeps the four I2C masters apart; the shims may share rules, not the drivers.
 
 ## SIM14 — Renode, go or no-go

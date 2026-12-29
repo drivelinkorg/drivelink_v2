@@ -48,7 +48,7 @@ unit.
    slot's mode) and TSIZE.
 2. RX stream, RXDMAEN, TX stream, TXDMAEN, EOTIE. RM0468 §55.4.14 asks for
    RXDMAEN before the RX stream, and for the streams to stop before SPE at a
-   close. The driver does neither yet (simulation/D-70).
+   close. The driver does neither yet (simulation/D-73).
 3. CS low, the start timestamp, one SCK period of setup, SPE, CSTART.
 4. At EOT: interrupts off before SPE is cleared (ES0491 §2.21.3), the RX stream
    drained, one SCK period of hold (§2.21.5), then SPE off and CS high. The unit

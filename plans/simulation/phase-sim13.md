@@ -1,7 +1,7 @@
 # SIM13 — Hardware rules for the STM32 drivers
 
 [Roadmap](roadmap.md#sim13--hardware-rules-for-the-stm32-drivers) · Design [§9](design.md#9-architecture), [§10](design.md#10-fault-catalog) ·
-Decisions D-37, D-69 to D-71 · [Fault probes of the audit](audit-simulation.md#fault-probes).
+Decisions D-37, D-72 to D-74 · [Fault probes of the audit](audit-simulation.md#fault-probes).
 
 The register models of the STM32 driver tests learn the hardware's rules of order and waiting. A driver that breaks one fails
 its test. The files that join tested drivers to the modules are compiled and run. No firmware source changes, and no board takes part.
@@ -25,9 +25,9 @@ RM0468 Rev 3, RM0383 Rev 4, ES0491 Rev 9 and ES0287 Rev 6, from st.com on 2026-1
 **Two findings:**
 
 - **PR-2 may be harmless.** The probe removed three reads of CR1, but the read of `CR1 | PE` stays between PE=0 and PE=1, which is all that
-  §52.4.6 asks for. The catalog gets a fault that leaves no read there (D-71).
+  §52.4.6 asks for. The catalog gets a fault that leaves no read there (D-74).
 - **The H723 SPI driver breaks both orders of §55.4.14.** It enables the RX stream before RXDMAEN, and after a DMA error it clears SPE before it stops the
-  streams. Its bench runs passed. The two rules stay off until a separate change has fixed the driver and checked it on the bench (D-70).
+  streams. Its bench runs passed. The two rules stay off until a separate change has fixed the driver and checked it on the bench (D-73).
 
 ## Steps
 

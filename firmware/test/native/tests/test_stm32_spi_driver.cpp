@@ -464,7 +464,7 @@ TEST_CASE("stm32 spi: a DMA transfer error fails the slot and the queue goes on"
     CHECK(spi.poll(1).error == kOk);
 }
 
-TEST_CASE("stm32 spi: the driver's DMA start and error close aren't in RM0468's order yet (simulation/D-70)")
+TEST_CASE("stm32 spi: the driver's DMA start and error close aren't in RM0468's order yet (simulation/D-73)")
 {
     TwoSlots bus;
     int32_t error = -1;

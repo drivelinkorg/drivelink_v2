@@ -1,7 +1,7 @@
 # STM32 register models with hardware rules
 
 The native tests run the STM32 drivers on registers in host memory. These models act as the chip would on a register
-access and hold a driver to the reference manual's rules of order and waiting (simulation/D-37, simulation/D-69).
+access and hold a driver to the reference manual's rules of order and waiting (simulation/D-37, simulation/D-72).
 Breaking a rule fails the test case.
 
 | Folder | Holds |
@@ -44,7 +44,7 @@ In `rules.hpp` of each chip, each with its section. `test_stm32_h7_rules.cpp`, `
 | `tim.encoder-setup`: ARR before the start; on the H723's TIM1 and TIM8 no prescaler | §43.3.22, §44.3.15 | §12.3.16, §13.3.12 |
 | `usart.config-while-on`: frame, FIFO mode, baud rate and prescaler change only with UE=0 | §53.8.1 to §53.8.5, §53.8.14 | |
 
-**Off** means that the driver breaks the rule today. A breach is noted but fails nothing (simulation/D-70), and one case in the
+**Off** means that the driver breaks the rule today. A breach is noted but fails nothing (simulation/D-73), and one case in the
 driver's test expects it. Whoever fixes the driver turns the rule on and drops that case:
 
 - The H723 SPI master turns the RX stream on before RXDMAEN, and clears SPE before it stops the streams.

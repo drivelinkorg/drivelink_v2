@@ -135,7 +135,7 @@ timer model's counter never moves. That these three faults would fail on a board
 the comments and reference manual notes in the drivers.
 
 **Correction (SIM13):** PR-2 may be harmless. RM0468 §52.4.6 asks for one check of PE between clearing and setting it, and the probe
-left the read of `CR1 | PE` there. The catalog plants a fault without any read instead (D-71).
+left the read of `CR1 | PE` there. The catalog plants a fault without any read instead (D-74).
 
 ### Clocks, scheduling and seeds
 
