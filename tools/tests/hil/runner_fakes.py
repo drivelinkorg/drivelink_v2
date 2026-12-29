@@ -33,8 +33,9 @@ def run_args(folder, inventory, **options):
 
 def case(node, *, group='core', image='normal', needs=('bare',), boards=('esp32s3',), **fields):
     """A case as `pytest --hil-collect` writes it."""
-    return {**dict(nodeid=node, group=group, attended=False, full_only=False, generic=False, needs=list(needs), capabilities=[], image=image, drives=[],
-                   checklist=[], targets=['bench'], pool=None, skipped=False, boards=list(boards)), **fields}
+    return {**dict(nodeid=node, group=group, attended=False, full_only=False, generic=False,
+                   needs=list(needs), capabilities=[], image=image, drives=[],
+                   checklist=[], targets=['bench'], pool=None, skipped=False, line=10, boards=list(boards)), **fields}
 
 
 @functools.cache

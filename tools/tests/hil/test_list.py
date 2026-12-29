@@ -1,9 +1,15 @@
-"""`hil.py list` and the last passes in `status`, from made-up reports and without a board, a lock or an inventory."""
+"""`hil.py list` and the last passes in `status`, from made-up reports and without a board, a lock or an inventory.
+
+`list.json` holds one whole `list --json`, for the tests of the VS Code extension (hw_tests T7).
+`python3 tools/tests/hil/test_list.py --write` records it again.
+"""
 import argparse
 from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
 import os
+from pathlib import Path
+import sys
 import unittest
 from unittest.mock import patch
 
@@ -14,10 +20,12 @@ from bench.boards import adapter
 from bench.groups import GROUPS
 from bench.lock import LOCK_ENV
 from hilrun import history, listing
+import test_events as stream
 
 S3, H723 = 'esp32s3', 'h723'
 A, B, W = 'test_a.py::test_a', 'test_b.py::test_b', 'test_w.py::test_w'
 OLD, NEW, GONE = '1' * 40, '2' * 40, '3' * 40
+RECORDED = Path(__file__).with_name('list.json')
 
 
 class ListTests(FolderTest):
@@ -146,8 +154,32 @@ class ListTests(FolderTest):
         found = json.loads(self.hil('list', 'h723', 'link', '--json')[1])
         self.assertEqual((found['targets'], found['notes']), ([], ['h723: no case matches this selection']))
 
+    def test_the_whole_list_is_as_recorded(self):
+        self.assertEqual(self.record(), RECORDED.read_text(encoding='utf-8'),
+                         f'record it again with {Path(__file__).name} --write, and bump VERSION if a reader would break')
+
+    def record(self):
+        """The list of the cases that `events.jsonl` runs, and one more that never ran. The smoke is on both boards."""
+        pins = 'test_pins.py::test_pins[pwm-1]'
+        cases = [{**found, 'line': 10 * number, 'generic': found['nodeid'] in (stream.A, stream.B),
+                  'boards': [S3, H723] if found['nodeid'] == stream.A else found['boards']}
+                 for number, found in enumerate(stream.CASES, 1)]
+        self.keep('2026-12-20', OLD, *((node, 'normal', 'pass', seconds) for node, seconds in (
+            (stream.A, 3), (stream.B, 240), (stream.W, 5), (stream.P, 5))))
+        self.keep('2026-12-22', GONE, (stream.C, 'bench', 'pass', 20))
+        self.keep('2026-12-23', NEW, (stream.A, 'normal', 'pass', 3), kind=H723)
+        self.keep('2026-12-24', NEW, (stream.B, 'normal', 'fail', 7), dirty=True)
+        outside = [dict(name='A check outside', path='tools/x.py', command='python tools/x.py', needs='a person')]
+        with patch.object(hil, 'output', return_value=NEW), patch.object(listing, 'other_checks', return_value=outside):
+            code, out = self.hil('list', '--json', cases=[*cases, case(pins, group='outputs', boards=(H723,), line=60)])
+        self.assertEqual(code, 0, out)
+        return out
+
     def test_the_real_cases_can_be_listed_and_named(self):
         found = json.loads(self.hil('list', '--json', cases=real_cases())[1])
+        for entry in (entry for target in found['targets'] for entry in target['cases']):
+            self.assertTrue((hil.ROOT / entry['file']).is_file(), entry)
+            self.assertGreater(entry['line'], 0)
         ids = [entry['id'] for target in found['targets'] for entry in target['cases']]
         self.assertEqual(len(ids), len(set(ids)))
         path = self.folder / 'ids'
@@ -194,5 +226,14 @@ class ListTests(FolderTest):
         self.assertNotIn('z-aux', json.loads(shown.getvalue())['latest'])
 
 
+def write():
+    test = ListTests('test_the_whole_list_is_as_recorded')
+    test.setUp()
+    try:
+        RECORDED.write_text(test.record(), encoding='utf-8', newline='\n')
+    finally:
+        test.doCleanups()
+
+
 if __name__ == '__main__':
-    unittest.main()
+    write() if sys.argv[1:] == ['--write'] else unittest.main()

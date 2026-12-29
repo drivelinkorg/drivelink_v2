@@ -15,7 +15,8 @@ for the local file is docs/workspace.example.toml.
   --for host    the host toolchain: Qt's MinGW kit and the WSL distro on
                 Windows, the Linux packages elsewhere
   --for bench   bench.local.toml parses, its ports are connected, and the
-                bench lock path is usable
+                bench lock path is usable. Shows whether VS Code is new
+                enough for the test panel, which never fails
   --for guide   Node.js 22, PyYAML, the guide's npm dependencies and the
                 Chromium that renders its Mermaid diagrams (with its Linux
                 libraries)
@@ -69,7 +70,7 @@ sys.path.insert(0, str(TOOLS))
 import bench_port
 import github_rest
 import jtag
-from validation import config, containers, toolchains, workspace
+from validation import config, containers, plans, toolchains, workspace
 
 GOALS = ('setup', 'quick', 'fw', 'host', 'bench', 'debug', 'guide', 'cloud', 'all')
 PACKAGES = (('pytest', 'pytest'), ('serial', 'pyserial'), ('yaml', 'PyYAML'))
@@ -430,6 +431,22 @@ def bench_lines(path=None, strict=True):
     return [*lines, *locks]
 
 
+def vscode_line():
+    """Whether VS Code is new enough for the test panel's extension. It never fails: the runner works without it."""
+    what = 'VS Code (hardware tests in its Testing panel)'
+    extension = config.ROOT / plans.VSCODE_EXTENSION
+    engine = json.loads((extension / 'package.json').read_text(encoding='utf-8'))['engines']['vscode'].lstrip('^')
+    setup = f'setup: {plans.VSCODE_EXTENSION}/README.md'
+    code = shutil.which('code')
+    done = run([code, '--version']) if code else None
+    version = done.stdout.split('\n')[0].strip() if done is not None and done.returncode == 0 else ''
+    if not re.fullmatch(r'\d+\.\d+\.\d+', version):
+        return Line(what, 'info', f'no version from `code` on PATH; the panel needs {engine} or later; {setup}')
+    if version_key(Path(version)) < version_key(Path(engine)):
+        return Line(what, 'info', f'{version} is too old, the panel needs {engine} or later; {setup}')
+    return Line(what, 'ok', f'{version}; {setup}')
+
+
 def lock_line(what, locate, variable):
     try:
         path = locate()
@@ -617,6 +634,7 @@ def goal_lines(goal, settings):
         if windows:
             lines.append(tool_line('wsl.usbipd', settings, optional=True))
         lines += bench_lines(strict=goal == 'bench')
+        lines.append(vscode_line())
     if goal in ('guide', 'all'):
         lines += guide_lines(strict=goal == 'guide')
     if goal == 'cloud':

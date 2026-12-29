@@ -51,6 +51,15 @@ def test_every_group_has_cases_and_the_wired_cases_have_their_own(cases):
     assert not [case['nodeid'] for case in cases if case['attended']]
 
 
+def test_the_line_of_a_case_is_where_it_begins(cases):
+    for case in cases:
+        path, _, name = case['nodeid'].partition('::')
+        lines = (HIL_DIR / path).read_text(encoding='utf-8').splitlines()[case['line'] - 1:]
+        assert lines[0].lstrip().startswith(('@', 'def ')), case['nodeid']  # its first decorator, if it has one
+        if path != 'test_uart_comm.py':  # which makes its cases in a loop
+            assert next(line for line in lines if line.startswith('def ')).startswith(f"def {name.partition('[')[0]}(")
+
+
 def test_a_new_main_gets_every_shared_case(cases):
     bench = [case for case in cases if 'bench' in case['targets']]
     shared = {case['nodeid'] for case in bench if not case['capabilities']}

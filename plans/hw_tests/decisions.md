@@ -87,6 +87,9 @@ row and marks the old one "superseded by D-n". Findings (`HWT-nn`) are in
 | D-82 | 2026-12-29 | Run time | **The generic S3 image runs** the hardware smoke, core layout, identity, stacks, clock, OTA and capture cases. Capture joins the list of D-33, because its ring is in PSRAM. OTA gets an image pair of its own there. No fixture case runs on it. |
 | D-83 | 2026-12-29 | OTA | **The H723 runs the OTA campaign too,** with its normal image and image B, in the group `update`. A run that is cut off during it is brought back as on the S3 (D-67). |
 | D-84 | 2026-12-29 | Main parity | **On a main with one core the motor stall case proves less:** a stall of 500 ms, then Fault with LoopStalled, zero duty, ACK_FAULT and re-ARM. That the monitor disarmed and not the loop can't be shown there, because the stalled loop blocks the task that sends STATUS, and a stall over 1 s ends in a watchdog reset. Two-core boards keep the full proof. |
+| D-91 | 2026-12-29 | VS Code | **The extension host loads `.ts` files,** shown with VS Code 1.151.1 (Node 24.22.3) and ES modules. The setup script compiles nothing, and the extension needs VS Code 1.151 or later. Completes D-41. |
+| D-92 | 2026-12-29 | VS Code | **CI also runs the extension in a real VS Code** of a pinned version, without a screen and against a fake runner, beside the types and the Node tests. The new check is `vscode`. Completes D-41. |
+| D-93 | 2026-12-29 | VS Code | **What the panel shows is what the runner runs.** The cases on the S3's `generic` image have a node of their own, so a group in the panel holds the same cases as `hil.py run s3 GROUP`. That includes the full-only cases of T8: a group leaves them out, a board and a picked case run them. The profile "Run long" comes with the second of T7 and T8 to merge. |
 
 ## What these replace
 

@@ -12,7 +12,8 @@ from .history import Case
 from .selection import FULL_ONLY_REASON, GENERIC, by_groups, case_id, images_of, is_wired
 
 VERSION = 2  # of the JSON
-OTHER_CHECKS = config.ROOT / 'host' / 'test' / 'hil' / 'other_checks.toml'
+HIL = config.ROOT / 'host' / 'test' / 'hil'
+OTHER_CHECKS = HIL / 'other_checks.toml'
 EVERYTHING_TEXT = 'Every group with its full-only cases, and the cases marked generic on that image too'
 NEVER = Case()
 
@@ -55,6 +56,7 @@ def case_entry(kind, case, image, kept, commits):
     return dict(id=case_id(kind, case['nodeid'], image), node=case['nodeid'], image=image, group=case['group'],
                 wired=is_wired(case), attended=case['attended'], full_only=case['full_only'],
                 generic=GENERIC in images_of(case, kind), checklist=list(case['checklist']),
+                file=(HIL / case['nodeid'].partition('::')[0]).relative_to(config.ROOT).as_posix(), line=case['line'],
                 typical_s=found.typical_s, last=_result(found.last, commits), last_pass=_result(found.last_pass, commits))
 
 

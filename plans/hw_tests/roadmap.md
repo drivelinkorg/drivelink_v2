@@ -169,15 +169,17 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
 
 ## T7 — VS Code extension
 
-- **Scope:** the extension of design §10: tree, run, run long, changed, failed, everything,
+- **Scope:** the extension of design §10: tree, run, changed, failed, everything,
   stop, live results with the failing line, dialogs for wiring, long runs and attended steps,
-  status and recover. First step: prove that a real extension host loads `.ts` files (D-41).
-  Setup text in `docs/development.md`; a `doctor.py` hint. A CI check for types and tests.
+  status and recover. "Run long" needs `--long` from T8 (D-93). Setup text in
+  `docs/development.md`; a `doctor.py` hint. A CI check for types and tests, which also runs the
+  extension in a real VS Code (D-92).
 - **Depends on:** T6.
 - **Gate:** its tests pass against recorded event streams, `ci:full` for the new check. By hand:
   a single case, a group and a stopped run on one board, and the 5 minute question.
 - **Bench:** one main, nothing wired. **User:** accept the extension once and try it.
 - **Coverage:** a test compares the tree with `list --json`.
+- **Plan:** [phase-t7.md](phase-t7.md)
 - **Notes from earlier phases:**
   - T6: the event format, the answers and the stop are in `host/test/hil/README.md`. A recorded stream
     of a whole run with both kinds of question is `tools/tests/hil/events.jsonl`; a test keeps it current.
@@ -189,7 +191,8 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
 - **Scope:**
   - The remaining shared cases on the H723: `core`, `buses`, command sources, GPIO
     conformance, mock motor, capture, test generator (D-22).
-  - Clock cases of 75 s idle and 75 s traffic on both, `--long` for 180 s (D-32).
+  - Clock cases of 75 s idle and 75 s traffic on both, `--long` for 180 s (D-32). Of T7 and T8, the PR that
+    merges second adds the profile "Run long" to the VS Code extension (D-93).
   - The generic image with its own set (D-33); the UART app by selection (D-34); the duplicate
     placement case only on vdev (HWT-29).
   - `h723_conformance.py` goes.

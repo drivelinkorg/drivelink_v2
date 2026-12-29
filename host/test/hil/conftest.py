@@ -393,7 +393,8 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
             raise pytest.UsageError(f'{item.nodeid}: only an unwired bench case of the normal image can be generic=True')
         metadata = dict(nodeid=item.nodeid, group=group, **flags, needs=needs, capabilities=capabilities,
                         image=image, drives=drives, checklist=checklist, targets=targets, pool=pool,
-                        skipped=item.get_closest_marker('skip') is not None)
+                        skipped=item.get_closest_marker('skip') is not None,
+                        line=item.location[1] + 1)  # its first line, with its decorators
         metadata['boards'] = tuple(kind for kind, board in ADAPTERS.items()
                                    if 'bench' in targets and exclusion(board, metadata, ledger) is None)
         for kind in metadata['boards']:

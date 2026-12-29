@@ -323,6 +323,13 @@ Compiler errors go to the Problems panel. Open the repository root as the folder
 - A new task also goes into the table above; `tools` checks it
   (`tools/tests/test_dev.py`).
 
+### Hardware tests in the Testing panel
+
+The hardware tests are no tasks. A workspace extension in `.vscode/extensions/drivelink-tests/` shows them in VS Code's
+Testing panel and starts them through `tools/hil.py`, with buttons for changed, failed and all cases, the bench status and
+the recovery. VS Code asks once whether to install it. [Its README](../.vscode/extensions/drivelink-tests/README.md)
+has the setup, the use and how to change it. The check is `vscode`.
+
 ## Build and preview the user guide
 
 The user guide under `guide/` is built with Astro 7 and Starlight. It needs
@@ -454,7 +461,8 @@ with one goal.
   `all` only informs about those.
 - `cloud` checks a [Claude cloud session](cloud.md).
 - `--json` reports each result and its fix.
-- `--for bench` expects a connected bench. `--probe` explicitly checks whether
+- `--for bench` expects a connected bench. It also shows whether VS Code is new enough for the
+  [test panel](#hardware-tests-in-the-testing-panel), which never fails it. `--probe` explicitly checks whether
   the configured probe USB serial enumerates. The Arm probe configuration is
   optional until that debug setup is in use. VS Code's S3 JTAG task uses the
   separate IDF environment.
@@ -488,6 +496,7 @@ board or opens a serial port. How the code is laid out:
 | `gen` | `--check` of every generator (protocol, vendor manifest, `hwcaps`, handbook references, `version.py`, GUI theme, third-party notices of the GUI, the four firmwares and the CLI and agent packages), `protocol.py`, and the rules that read the whole tree (`tools/tests/repo/code`): decision IDs, the guide marker, QML packages, partition tables | The Python that runs the script |
 | `tools` | The tests of the scripts, generators and this validator, through [`tools/unit_tests.py`](#generated-files). Selected by `tools/`, `.github/` and the other files those tests read | As `gen` |
 | `hil-unit` | Offline bench library, HIL pytest harness and runner tests | Python with pytest |
+| `vscode` | The [test panel's extension](#hardware-tests-in-the-testing-panel): its types, its tests in Node, and one in a real VS Code against a fake runner. Selected by a change to it or to the runner's recorded list and events | Node 22 and `npm --prefix .vscode/extensions/drivelink-tests ci`; it downloads VS Code itself, into `build/vscode-test/`. Without a screen also `xvfb-run` |
 | `docs` | [Agent docs](#the-docs-check): links, symlinks, READMEs, index, decision IDs, Windows device names | Python with PyYAML |
 | `dup` | The duplication tool's tests (`tools/tests/dup`, with a real-jscpd integration test), then the [duplication gate](#duplication-gate-toolsduppy). Selected by a change to any file jscpd scans | jscpd 5.4.4 (`dup.jscpd`): `pip install -r tools/requirements-dev.txt` on Windows, `tools/setup_linux.sh dup` on Linux; Python with PyYAML |
 | `lint` | [Lint](#lint-toolslintpy) of the Python, the shell scripts and the workflows, and suppressions without a rule or a reason. Selected by a change to any source file, script or workflow | ruff, shellcheck, actionlint and zizmor (`lint.*`) at the versions of `tools/requirements-lint.txt`: `pip install -r` that file on Windows, `tools/setup_linux.sh lint` on Linux |
@@ -916,6 +925,7 @@ Verify the selected board's identity, ports and unloaded wiring before starting.
 - **`--long`** runs each clock case for 180 s instead of 75 s (hw_tests/D-32). It keeps the same case selection.
 - **Wired cases** need `--confirm-pins` ([wired runs](bench.md#wired-runs)), and cases that need
   a person `--attended`.
+- **In VS Code** the [Testing panel](#hardware-tests-in-the-testing-panel) shows and starts the same cases.
 - **`--json` and `--events`** are for other programs: the
   [list](../host/test/hil/README.md#what-exists-and-when-it-last-ran) and the
   [event stream](../host/test/hil/README.md#event-stream) with answers and a stop.
@@ -1587,6 +1597,7 @@ list.
 | `tools-linux`, `tools-windows` | `tools` on `ubuntu-latest` and `windows-2025`, with Python 3.12 and PyYAML |
 | `docs` | `docs` on `ubuntu-latest` with Python 3.12 and PyYAML. The `gen` run in `native-tests` checks the whole tree's decision IDs and README rules, so a bare ID in code or a new component without a README fails there |
 | `hil-unit` | `hil-unit` on `ubuntu-latest` with Python 3.12 and pytest |
+| `vscode` | `vscode` on `ubuntu-latest` with Python 3.12, Node 22 and the runner's `xvfb-run`. It caches VS Code by its version; only `main` saves that cache |
 | `dup` | `dup` on `ubuntu-latest` with Python 3.12 and the PyYAML and jscpd pins of `tools/requirements-dev.txt`. Appends `summary.md` to the job summary and uploads the reports as `dup-reports`, also when the gate fails |
 | `lint` | `lint` on `ubuntu-latest` with Python 3.12 and `pip install -r tools/requirements-lint.txt` |
 | `codeql` | `codeql` on `ubuntu-latest` with Python 3.14, after `tools/codeql.py install`. It uploads nothing |
