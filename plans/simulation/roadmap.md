@@ -313,7 +313,8 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
   (`bus_master`, `motor_hw`, `servo_hw`; SF-08); a late poll in the NOR test (HD-10) and an encoder input that settles (HD-11).
 - **Depends on:** SIM6.
 - **Gate:** affected CI jobs.
-- **Acceptance:** PR-1 to PR-3 fail as catalog entries. Each rule names its section in the manual. The three joining files are compiled and run in a test.
+- **Plan:** [phase-sim13.md](phase-sim13.md).
+- **Acceptance:** PR-1 to PR-3 fail as catalog entries, PR-2 with a fault that breaks the manual's rule (D-71). Each rule names its section in the manual. The three joining files are compiled and run in a test.
 - **Notes:** code_duplication/D-58 keeps the four I2C masters apart; the shims may share rules, not the drivers.
 
 ## SIM14 — Renode, go or no-go

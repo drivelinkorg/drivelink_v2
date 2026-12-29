@@ -63,6 +63,9 @@ row and marks the old one "superseded by D-n".
 | D-56 | 2026-12-29 | Use | **vdev also writes its answer to a scenario action to a file** beside the scenario file, where `dev.py scenario` and `imu_smoke.py` read it. So it works for a vdev that a debugger started. Chosen over a copy of vdev's output that `dev.py` keeps. |
 | D-57 | 2026-12-29 | Use | **VS Code debugs vdev, every native test program and the aux tests.** The native entry asks for the program. Debug builds have folders of their own. Chosen over vdev and `native_tests` alone. |
 | D-58 | 2026-12-29 | Process | **SIM3 is built in a cloud session, with a subagent review whose findings are fixed there.** Its Part 2 on the user's Windows PC, without a board, repeats the 200 loaded runs and tries the commands and debug entries. Chosen over counting the Windows runs of PR #548. |
+| D-69 | 2026-12-29 | Models | **The STM32H723 driver tests share one register model, and a broken rule fails the test.** The model acts like the chip where the manual says so and records the breach with the manual's section. Rules cover the H723's SPI, DMA, I2C, TIM and USART and the F411's TIM and two slaves. Chosen over a fourth model beside three, and over a model that only ignores the write. |
+| D-70 | 2026-12-29 | Models | **A manual's rule that a driver breaks today is written into the model but stays off, with the reason, until the driver is fixed in a change of its own with its bench check.** First case: the two orders of RM0468 §55.4.14 in the H723 SPI driver. Chosen over fixing the driver in SIM13 and over accepting the deviation for good. |
+| D-71 | 2026-12-29 | Evidence | **The catalog's fault for PR-2 leaves no read of CR1 between PE=0 and PE=1.** RM0468 §52.4.6 asks for one, and the audit's probe left one, so it wasn't proven to be a fault. Chosen over a model that asks for three reads, stricter than the manual. |
 
 ## What these replace
 
