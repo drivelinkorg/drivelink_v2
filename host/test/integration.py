@@ -83,6 +83,8 @@ def check_scenarios(path):
                                    ('motor-noise 5 x', 'bad arguments'), ('motor-noise 5 1 1', 'bad arguments'),
                                    ('spi-unplug 2', 'bad arguments'), ('spi-unplug 1 0', 'bad arguments'),
                                    ('spi-replug 2 4', 'bad arguments'),
+                                   ('imu-noise', 'bad arguments'), ('imu-noise 10.1', 'bad arguments'),
+                                   ('imu-noise -1', 'bad arguments'), ('imu-noise 1 2 3', 'bad arguments'),
                                    ('aux-outputs', 'bad arguments'), ('aux-outputs 77', 'bad arguments')):
                 try:
                     vdev.scenario(control, next(sequence), action)
@@ -92,7 +94,7 @@ def check_scenarios(path):
                     raise AssertionError(f'vdev confirmed the scenario {action!r}')
 
             for action in ('motor-unplug all', 'motor-replug 0', 'motor-replug all', 'motor-noise 5', 'motor-noise 0 7',
-                           'spi-unplug 2 0', 'spi-replug 2 0'):
+                           'spi-unplug 2 0', 'spi-replug 2 0', 'imu-noise 0.5 7', 'imu-noise 0'):
                 vdev.scenario(control, next(sequence), action)
 
             vdev.scenario(control, next(sequence), 'slow 300')

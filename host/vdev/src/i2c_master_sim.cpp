@@ -56,8 +56,11 @@ struct Sensors {
 
     Sensors()
     {
+        uint32_t noise_id = 0;
         for (auto &unit : units) {
             for (size_t i = 0; i < 2; ++i) {
+                unit.bno055[i].noise_id = noise_id++;
+                unit.mpu6050[i].noise_id = noise_id++;
                 unit.bno055[i].motion = &motion;
                 unit.bno055[i].useClock(sensorClock);
                 unit.mpu6050[i].motion = &motion;
@@ -133,6 +136,14 @@ bool setMotionRate(float rad_s)
 {
     std::lock_guard lock(sensors().mutex);
     sensors().motion.setRate(rad_s, sensorClock());
+    return true;
+}
+
+bool setNoise(float scale, uint16_t seed)
+{
+    if (!(scale >= 0.F && scale <= i2c_sim::ImuNoise::kMaxScale)) { return false; }
+    std::lock_guard lock(sensors().mutex);
+    sensors().motion.noise = {.scale = scale, .seed = seed};
     return true;
 }
 

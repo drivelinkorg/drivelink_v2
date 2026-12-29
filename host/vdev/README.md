@@ -191,7 +191,10 @@ with its own registers (imu_i2c/D-40):
 | Any other | NACKs |
 
 - **Motion.** All of them follow one motion: a constant yaw of 0.1 rad/s about
-  +z, with gravity on +z and no noise. `imu-motion` changes the rate.
+  +z, with gravity on +z. `imu-motion` changes the rate.
+- **Noise.** None by default. `imu-noise` gives every sensor its own noise on gyro and accel, a constant gyro offset
+  and a slow drift of it, from the figures of its datasheet
+  ([i2c_sim](../../firmware/components/i2c_sim/README.md#noise)).
 - **Calibration.** The BNO055's levels read 0 until its offsets are written, as
   `calibration_apply` or a saved calibration at start does, then 3
   (imu_i2c/D-41).
@@ -275,6 +278,7 @@ vdev behaves normally.
 | `loop-stall LOOP MS` | Stall one tick of a running loop for 1..10000 ms (the bench stall, without its wire gate), so its sources age |
 | `stats` | Write `PATH.stats`: received prefix/value command-frame counts, fast DISARM, REBOOT, ACTION RUN, LINK_CONFIRM and PARAM SET request counts, configured command group IDs/loops/widths |
 | `imu-motion RATE` | Set the yaw rate of every simulated IMU to RATE rad/s (0 at rest, at most ±20); the yaw stays continuous |
+| `imu-noise SCALE [SEED]` | Noise, gyro offset and drift of every simulated IMU at SCALE times the figures of its datasheet (0 to 10; 0, the default, is off), the same for the same SEED (default 1) |
 | `i2c-fail UNIT ADDR nack\|timeout N` | Fail the next N (0 to 1000) transfers to ADDR on I2C unit UNIT with a NACK or a timeout; ADDR in decimal or `0x` hex |
 | `i2c-unplug UNIT ADDR`, `i2c-replug UNIT ADDR` | Unplug the sensor at ADDR (every transfer NACKs), or plug it back in: it powers on again, as a fresh sensor |
 | `imu-reset UNIT ADDR` | A spontaneous reset of the sensor at ADDR: an MPU6050 goes back to sleep, a BNO055 back to CONFIG with calibration levels 0 (it answers again 650 ms later) |

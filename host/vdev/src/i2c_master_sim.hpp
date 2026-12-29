@@ -11,6 +11,9 @@ namespace vdev::i2c {
 
 /// `imu-motion RATE`: the yaw rate of every simulated IMU, rad/s.
 bool setMotionRate(float rad_s);
+/// `imu-noise SCALE [SEED]`: the noise and gyro offset of every simulated IMU, 0 (off) to 10 times the
+/// datasheets' figures.
+bool setNoise(float scale, uint16_t seed);
 /// `i2c-fail UNIT ADDR nack|timeout N`: the next N transfers fail.
 bool fail(unsigned unit, unsigned address, bool timeout, unsigned count);
 enum class Sensor {

@@ -646,6 +646,10 @@ struct Server
             float rate=0;
             return ranIf(command>>rate && atEnd(command) && std::isfinite(rate) && std::fabs(rate)<=20.F && vdev::i2c::setMotionRate(rate));
         }
+        if(action=="imu-noise") {
+            float scale=0;unsigned seed=1;
+            return ranIf(command>>scale && lastNumber(command,seed) && vdev::i2c::setNoise(scale,static_cast<uint16_t>(seed)));
+        }
         if(action=="i2c-fail") {
             unsigned unit=0,address=0,count=0;std::string kind;
             return ranIf(number(command,unit) && number(command,address) && command>>kind && (kind=="nack" || kind=="timeout") &&

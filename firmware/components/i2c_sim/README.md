@@ -14,7 +14,8 @@ register models.
 |---|---|
 | [Device](include/i2c_sim/device.hpp) | `i2c_sim::Device`, what a model offers a bus: a register write, a register-select read, a bus sleep, power-on and a spontaneous reset; the bus errors `kNack` (1) and `kTimeout` (2). |
 | [Bus](include/i2c_sim/bus.hpp) | `i2c_sim::Bus`: up to 8 devices by 7-bit address, with [fault hooks](#bus-faults). |
-| [Motion](include/i2c_sim/motion.hpp) | `i2c_sim::Motion` (imu_i2c/D-40): a constant yaw rate about +z (0.1 rad/s by default), gravity (9.80665 m/s²) on +z, no noise. `setRate` keeps the yaw continuous; `yaw(t)` is in [0, 2π). |
+| [Motion](include/i2c_sim/motion.hpp) | `i2c_sim::Motion` (imu_i2c/D-40): a constant yaw rate about +z (0.1 rad/s by default), gravity (9.80665 m/s²) on +z. `setRate` keeps the yaw continuous; `yaw(t)` is in [0, 2π). `noise` sets the sensors' [noise](#noise). |
+| [Noise](include/i2c_sim/noise.hpp) | `i2c_sim::ImuNoise`, the errors of a sensor's samples, and `noiseBits`, random bits that depend only on seed, source and sample number. |
 | [BNO055](include/i2c_sim/bno055.hpp) | `i2c_sim::Bno055`, page 0. |
 | [MPU6050](include/i2c_sim/mpu6050.hpp) | `i2c_sim::Mpu6050`. |
 
@@ -35,6 +36,24 @@ Each model keeps its own time. By default it is simulated: the bus sleeps
 (`Bus::sleep`, `Device::sleep`) add to it, and the MPU6050 also takes
 `setTime`/`advance`. `useClock(clock)` adds a µs clock: a host whose sleeps
 really pass, like vdev, uses a clock and doesn't forward its sleeps.
+
+## Noise
+
+`Motion::noise` (simulation/D-65) adds errors to the samples of every sensor on that motion, `scale` times these
+figures. With `scale` 0, the default, the registers are exactly those of the motion.
+
+| | MPU6050 (PS-MPU-6000A-00 3.2, tables 6.1, 6.2) | BNO055 (BST-BNO055-DS000 1.6, tables 0-2, 3-7) |
+|---|---|---|
+| Gyro noise | 0.005 (°/s)/√Hz, over the bandwidth that DLPF_CFG sets | 0.014 (°/s)/√Hz over 32 Hz |
+| Accel noise | 400 µg/√Hz, over the same | 150 µg/√Hz over 62.5 Hz |
+| Gyro offset | Constant, anywhere within ±20 °/s | Within ±1 °/s |
+| Drift of the offset | ±0.32 °/s for a swing of ±1 K | ±0.015 °/s |
+
+- **Assumed:** the temperature swing of 1 K and its length, 600,000 samples. No datasheet gives them.
+- The errors depend on the seed, the sensor's `noise_id`, the axis and the sample number, not on when or how often the
+  master reads.
+- The BNO055's Euler angles, quaternion, magnetometer and gravity stay exact, and its calibration doesn't take the
+  offset away.
 
 ## BNO055 model
 
