@@ -221,8 +221,9 @@ is sockets, options, scenarios and the restart after a reboot.
   codecs. `slow` holds the task that handles commands, not the wire: only then do commands wait in the device's own queue
   and a DISARM overtakes them there. As on a device, status, events and streams then wait too, and diagnostic queries don't. Today it is
   the other way round, so the tests that use `slow` are checked one by one ([#546](https://github.com/drivelinkorg/drivelink_v2/issues/546)).
-- **Two targets from one build:** `native.cmake` uses the recording diagnostics sink for the native tests and the
-  device's sink for vdev.
+- **Two sinks from one build** (D-78): each native program links the recording diagnostics sink or the device's. vdev takes the
+  device's and clears its state at each boot, since its boots share one process.
+- **Boot event** (D-75): lost over TCP, where it would end the first client's open requests.
 
 | Alternative | Why not |
 |---|---|

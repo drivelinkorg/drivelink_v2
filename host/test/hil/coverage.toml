@@ -23,6 +23,7 @@ HIL-CONFORMANCE-GPIO = { esp32s3 = 1, h723 = 1 }
 HIL-CORE-LAYOUT = { esp32s3 = 1, h723 = 1 }
 HIL-CORE-LINK = { vdev = 4 }
 HIL-CORE-SMOKE = { vdev = 1, esp32s3 = 1, h723 = 1 }
+HIL-DIAG-REPORTER = { vdev = 6 }
 HIL-H723-CDC = { h723 = 1 }
 HIL-H723-ERASED-HOLD = { h723 = 1 }
 HIL-H723-FIXTURE-QUAL = { h723 = 1 }

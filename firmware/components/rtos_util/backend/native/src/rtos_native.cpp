@@ -11,6 +11,18 @@
 namespace rtos_util {
 namespace {
 constexpr int64_t usOf(Tick ticks) { return int64_t{ticks} * 1000; }
+thread_local detail::TaskState *t_current_task = nullptr;
+}
+
+detail::TaskState *detail::currentTask() { return t_current_task; }
+
+bool detail::takeNotification(TaskState &task, uint32_t timeout_ms)
+{
+    std::unique_lock lock(task.mutex);
+    const bool notified =
+        native::waitFor(task.wake, lock, usOf(timeout_ms), [&task] { return task.notified; });
+    task.notified = false;
+    return notified;
 }
 
 Tick ticksNow()
@@ -99,7 +111,10 @@ int32_t StoppableTask::start(const char*, uint32_t stack_bytes, uint32_t, Body b
     m_state.notified = false;
     m_stop_requested.store(false, std::memory_order_release);
     try {
-        m_state.worker = std::thread(std::move(body));
+        m_state.worker = std::thread([state = &m_state, body = std::move(body)] {
+            t_current_task = state;
+            body();
+        });
     } catch (const std::system_error&) {
         return -1;
     }
@@ -135,9 +150,7 @@ void StoppableTask::notify()
 
 void StoppableTask::waitForNotification(Tick timeout)
 {
-    std::unique_lock lock(m_state.mutex);
-    (void)native::waitFor(m_state.wake, lock, usOf(timeout), [this] { return m_state.notified; });
-    m_state.notified = false;
+    (void)detail::takeNotification(m_state, timeout);
 }
 
 bool StoppableTask::sleepFor(Tick ticks)

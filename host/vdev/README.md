@@ -1,7 +1,7 @@
 # drivelink-vdev
 
 A virtual device: the firmware
-[core](../../firmware/components/core/README.md) and its command link on the native
+[core](../../firmware/components/core/README.md), its command link and its diagnostics on the native
 [core_os](../../firmware/components/core_os/README.md) backend, with mock
 modules ([mod_mock](../../firmware/components/mod_mock/README.md)), simulated
 aux controllers, and the real motor, encoder, servo, `bus.spi`, `bus.i2c` and
@@ -109,15 +109,19 @@ units and pins there are, who may share them, how a duty or a clock is rounded, 
   | `src/frame_faults.*` | The scenarios that lose or hold frames, and the counts of `stats` |
   | `src/config_task.*` | The command task: `slow`, the way out at a reboot, and the test trace |
   | `src/core_link_platform_vdev.*` | Identity, bench crash and the ROM loader |
-  | `src/reporter.*` | vdev's own diagnostics reporter, which answers diagnostic queries from vdev's main thread |
+  | `src/diag_platform_vdev.cpp`, `src/diag_platform_config.hpp` | The diagnostics' clock, reset reason, version, error categories and queue sizes |
 
 - **ROM loader.** vdev has none. It accepts `reboot-to-loader`, answers it and ends with exit code 87
   (simulation/D-59). The next start doesn't count that as a crash.
 - **Link settings**, the trial, its timeout and LINK_CONFIRM are stored in the
   state directory like on a device.
 - **Versions.** Core v15, time v1 and diagnostics v4.
-- **Diagnostics** use fixed 254-slot identities and a bounded record queue;
-  control loops never allocate them. CPU load reports 255 (unavailable).
+- **Diagnostics.** The device's own [diag](../../firmware/components/diag/README.md) keeps the slots and the
+  record queue, and its `Reporter` sends the events and answers the queries, with the boards' queue
+  sizes (16 records, 2 queries). Its state is cleared at each boot, because all boots share one process.
+- **Reset reason.** 4 (panic) after a [simulated crash](#persistence-and-crashes), otherwise 0
+  (unknown) (simulation/D-79). A raw error other than 0 has the category fail.
+- **CPU load** reports 255 (unavailable).
 - **Time requests** are answered as on a device; see the
   [time contract](../../docs/protocol/time.md).
 - **Real-time guard** violations in loop, controller and mock ticks are counted
@@ -253,6 +257,11 @@ with its own registers (imu_i2c/D-40):
 - **REBOOT** takes effect once its reply is written, even if the client closes first. If nobody reads the
   reply for about a second, the reboot is cancelled. Otherwise the link and the core are rebuilt, and loops, boot clock and
   diagnostics reset. Commands that wait behind REBOOT are lost, as on a device.
+- **Boot event.** A client on a PTY that stays over a reboot gets it. Over TCP, and on a PTY when vdev itself
+  starts, vdev loses it (simulation/D-75): a client takes a Boot event for a reboot and gives up its open requests.
+  The H723 on USB does send it to the first client after a boot, whose open requests then fail.
+- **Diagnostic events** wait while no client is there. After one connects they can take 100 ms and a poll
+  (`diag.poll_ms`) to arrive, as on a device.
 - **REBOOT over TCP** then disconnects gracefully: vdev sends FIN, discards
   further input (frames pipelined behind REBOOT are lost, as on a device) and
   closes when the client closes or after one second. A new client can connect

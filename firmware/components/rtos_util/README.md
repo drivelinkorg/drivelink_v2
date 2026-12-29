@@ -32,6 +32,18 @@ Owns one task with a cooperative stop and a real join, so a task is never delete
 
 [`poolMutex<Pool>()`](../../platforms/esp_idf/rtos_util/include/pool_mutex.hpp) is the ESP-IDF HALs' pool mutex (MCPWM in [motor_hal](../../platforms/esp_idf/motor_hal/README.md), LEDC in [servo_hal](../../platforms/esp_idf/servo_hal/README.md), PCNT in [rotary_encoder_hal](../../platforms/esp_idf/rotary_encoder_hal/README.md)): one mutex per pool type, made on first use by a function-local static, so two first allocations can't race.
 
+## FreeRTOS names in the native build
+
+[`backend/native/freertos/`](backend/native/freertos/) gives native programs the few FreeRTOS calls that [diag](../diag/README.md)'s shared backend makes, over the native backend (simulation/D-34). It is a library of its own, `drivelink_rtos_util_freertos`, for the programs that build that backend.
+
+| Call | Native behavior |
+|---|---|
+| `xQueueCreateStatic`, `xQueueSend`, `xQueuePeek`, `xQueueReceive` | A FIFO on the caller's storage. Only a timeout of 0; another one asserts |
+| `ulTaskNotifyTake` | Waits in device time for the notification of the `StoppableTask` that runs the calling thread, and asserts elsewhere. One notification can be pending, so it returns 0 or 1 |
+| `vTaskDelay` | Sleeps in device time |
+
+`configTICK_RATE_HZ` is 100, as on every target. A tick is 10 ms here and in `rtos_util`'s native `Tick` 1 ms.
+
 ## Ticks ([`tick_util.hpp`](backend/freertos/include/tick_util.hpp))
 
 `msToTicksCeil(ms)` rounds up, so any `ms > 0` waits at least one tick. `pdMS_TO_TICKS` rounds down, and with the 10 ms tick any value below 10 ms becomes no wait at all.

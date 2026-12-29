@@ -27,7 +27,7 @@ Event prefix: `version u8 | sequence u16 | kind u8 | flags u8`.
 
 `reset_reason` is a portable list in ESP-IDF's `esp_reset_reason_t` numbering.
 The S3 reports `esp_reset_reason()`. The H723 maps its `RCC_RSR` flags
-(multi_controller/D-115). vdev reports 0, or 1 after a simulated crash reset.
+(multi_controller/D-115). vdev reports 0, or 4 after a simulated crash reset (simulation/D-79).
 
 | Value | Reason | H723 |
 |---|---|---|

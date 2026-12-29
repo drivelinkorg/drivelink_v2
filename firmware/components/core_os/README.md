@@ -90,11 +90,9 @@ The allocation and blocking constraints are the
 Natively, [os_base's real-time guard](../os_base/README.md#real-time-guard)
 counts allocations and blocking calls in a tick, and KV operations.
 
-- Vdev installs
-  [bounded diagnostic sinks](../diag/backend/native/include/core_os/native_diag.hpp)
-  before starting tasks and detaches them after joining.
-- Native counters use fixed atomic storage, and the recording sink the native
-  tests use preallocates 4096 reports (kept across `resetRecordedDiag()`), so
+- Each native program links the [diagnostics sink](../diag/README.md#the-core_os-sink) of its choice: vdev the
+  device's, most tests the recording one.
+- The recording sink's counters use fixed atomic storage, and it preallocates 4096 reports (kept across `resetRecordedDiag()`), so
   a record from a real-time tick does not allocate.
 
 ## Storage, reset and image state
