@@ -129,18 +129,19 @@ def run(cli_path, endpoint, loop_rate=1000, bus_of=SimBus):
 
         cli('arm')
         start = io.sample()[0]
-        samples = io.drive([.3, 0, 0, .5], 1.5)
-        assert samples[-1][0] > start + 200, ('the aux encoder follows the aux motor', start, samples[-3:])
-        assert abs(samples[-1][2] - .3) < 1e-4, samples[-1]
         pulse = 1500 + .5 / (math.pi / 2) * 500
-        assert abs(samples[-1][3] - pulse) < 1.5, ('the servo pulse', samples[-1])
+        with io.feed.loop():  # the checks too: a watchdog disarm shows in the last samples
+            samples = io.drive([.3, 0, 0, .5], 1.5)
+            assert samples[-1][0] > start + 200, ('the aux encoder follows the aux motor', start, samples[-3:])
+            assert abs(samples[-1][2] - .3) < 1e-4, samples[-1]
+            assert abs(samples[-1][3] - pulse) < 1.5, ('the servo pulse', samples[-1])
         io.command()
         cli('set', f'{p}:16=1')  # velocity mode
-        velocity = io.drive([0, 2, 0, .5], 4)
-        tail = velocity[-5:]
-        assert tail and abs(sum(s[1] for s in tail) / len(tail) - 2) < .4, (
-            'a velocity loop through the aux', tail, cli('diag-entries'))
-        assert all(s[4] == CYCLIC and not s[7] for s in tail), ('raw motor stays released on a cyclic link', tail)
+        with io.feed.loop():
+            tail = io.drive([0, 2, 0, .5], 4)[-5:]
+            assert tail and abs(sum(s[1] for s in tail) / len(tail) - 2) < .4, (
+                'a velocity loop through the aux', tail, cli('diag-entries'))
+            assert all(s[4] == CYCLIC and not s[7] for s in tail), ('raw motor stays released on a cyclic link', tail)
         print('PASS open loop, velocity loop and servo through the aux', flush=True)
 
         # The aux vanishes while armed.

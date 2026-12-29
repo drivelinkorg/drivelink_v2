@@ -13,8 +13,12 @@ import aux_hil_bench as bench
 from bench import PortSpec
 from bench.cli import CdcDevice
 from bench.lock import BenchLock, BenchLockError, board_lock_path
-from bench.tests.fakes import BenchCli, held_locks, private_locks
-from test_aux_bus_bench import h723_inventory
+from bench.tests.fakes import BenchCli, bench_text, harness_moved, held_locks, private_bench, private_locks
+from test_aux_bus_bench import bench_file
+
+
+def setUpModule():
+    unittest.enterModuleContext(private_bench())
 
 
 class HilCli(BenchCli):
@@ -97,27 +101,24 @@ class EvidenceTest(unittest.TestCase):
 
 
 class H723Inventory(unittest.TestCase):
-    """`--main h723` against the example inventory with the aux harness declared."""
+    """`--main h723` against the example bench file with harness A wired."""
 
     def setUp(self):
         directory = self.enterContext(tempfile.TemporaryDirectory())
-        self.inventory = h723_inventory(directory)
+        self.inventory = bench_file(directory, 'a')
+        text = self.inventory.read_text(encoding='utf-8')  # with the two optional lines, for recover
+        self.inventory.write_text(text.replace('# aux_boot0', 'aux_boot0').replace('# aux_peer_nrst', 'aux_peer_nrst'),
+                                  encoding='utf-8')
+        self.enterContext(patch.dict('os.environ', {'DRIVELINK_BENCH_INVENTORY': str(self.inventory)}))
         self.out = Path(directory) / 'run'
 
     def parse(self, *extra):
         return bench.parse_args(['--cli', 'cli', '--main', 'h723', '--inventory', str(self.inventory),
                                  '--out', str(self.out), *extra])
 
-    def declare_motor_roles(self, **pins):
-        """Uncomment the example's [boards.aux.motor_roles], with any pins replaced."""
+    def leave_out_motor_roles(self):
         text = self.inventory.read_text(encoding='utf-8')
-        start = text.index('# [boards.aux.motor_roles]')
-        commented = text[start:text.index('\n\n', start)]
-        lines = [line[2:].split('#')[0].rstrip() for line in commented.splitlines()]
-        lines = [next((f'{role} = "{pin}"' for role, pin in pins.items() if line.startswith(f'{role} ')), line)
-                 for line in lines if not any(line.startswith(f'{role} ') and pin is None
-                                              for role, pin in pins.items())]
-        self.inventory.write_text(text.replace(commented, '\n'.join(lines)), encoding='utf-8')
+        self.inventory.write_text(text[:text.index('[harness.a.h723.motor_roles]')], encoding='utf-8')
 
     def run_report(self, *extra):
         """main() up to its first device step, for the report it writes."""
@@ -139,10 +140,31 @@ class H723ArgsTest(H723Inventory):
             self.parse(*extra)
 
     def test_bare_case_takes_the_device_id_from_the_inventory(self):
+        self.inventory = bench_file(self.out.parent, 'fixture')
         args = self.parse('--case', 'bare')
         self.assertEqual(args.device_id.upper(), '0123456789ABCDEF01234567')
         self.assertIsNone(args.aux_console)
-        self.assertEqual(args.inventory.harness.aux_roles['aux_nrst'], 0x3A)
+
+    def test_the_bare_case_is_refused_on_the_pins_of_a_wired_harness(self):
+        """Also with `--confirm-bare-board`, on both mains; `--restore` stays (hw_tests/D-53)."""
+        for extra in ((), ('--confirm-bare-board',)):
+            with redirect_stderr(StringIO()) as errors, self.assertRaises(SystemExit):
+                self.parse('--case', 'bare', *extra)
+            self.assertIn("PD10 of h723 on the wired harness 'a'", errors.getvalue())
+            with patch.dict(bench.S3_PINS, aux_sclk=39), \
+                    patch.dict('os.environ', {'DRIVELINK_BENCH_INVENTORY': str(bench_file(self.out.parent, 'fixture'))}), \
+                    redirect_stderr(StringIO()) as errors, self.assertRaises(SystemExit):
+                bench.parse_args(['--cli', 'cli', '--case', 'bare', '--out', str(self.out), *extra])
+            self.assertIn("GPIO39 of main on the wired harness 'fixture'", errors.getvalue())
+            self.inventory = bench_file(self.out.parent, 'a')
+        args = bench.parse_args(['--cli', 'cli', '--main', 'h723', '--inventory', str(self.inventory), '--restore', 'record.json'])
+        self.assertEqual(args.restore, Path('record.json'))
+
+    def test_a_case_with_an_aux_needs_its_harness_wired(self):
+        self.inventory = bench_file(self.out.parent, 'fixture')
+        with redirect_stderr(StringIO()) as errors, self.assertRaises(SystemExit):
+            self.parse('--case', 'steady', '--transport', 'spi')
+        self.assertIn('with wired = true', errors.getvalue())
 
     def test_cases_take_buses_and_the_aux_console_from_the_inventory(self):
         with patch.object(PortSpec, 'resolve', return_value='COM7'):
@@ -169,9 +191,10 @@ class H723ArgsTest(H723Inventory):
     def test_motion_cases_need_the_declared_motor_roles(self):
         settings = self.out.parent / 'motor.json'
         settings.write_text('{}', encoding='utf-8')
+        self.leave_out_motor_roles()
         self.refused('--case', 'closed-loop', '--transport', 'spi')
         self.refused('--case', 'motor', '--transport', 'spi', '--motor-settings', str(settings))
-        self.declare_motor_roles()
+        self.inventory = bench_file(self.out.parent, 'a')
         with patch.object(PortSpec, 'resolve', return_value='COM7'):
             args = self.parse('--case', 'closed-loop', '--transport', 'spi')
             self.assertEqual(args.h723_motor_pins, dict(motor_pwm=0x30, motor_dir=0x31, encoder_a=0x47,
@@ -186,16 +209,7 @@ class H723ArgsTest(H723Inventory):
         self.refused('--case', 'closed-loop', '--transport', 'i2c')
         self.refused('--case', 'motor', '--transport', 'i2c', '--motor-settings', str(settings))
 
-    def test_motor_roles_are_refused_until_valid(self):
-        for pins in (dict(encoder_b=None), dict(motor_pwm='PE10'), dict(motor_dir='PB13'),
-                     dict(encoder_a='PD0'), dict(encoder_b='P9')):
-            with self.subTest(pins=pins):
-                self.inventory = h723_inventory(self.out.parent)
-                self.declare_motor_roles(**pins)
-                self.refused('--case', 'closed-loop', '--transport', 'spi')
-
     def test_motion_reports_record_the_motor_roles_and_closed_pins(self):
-        self.declare_motor_roles()
         with patch.object(PortSpec, 'resolve', return_value='COM7'):
             args = self.parse('--case', 'closed-loop', '--transport', 'spi')
         report = {}
@@ -213,6 +227,18 @@ class H723ArgsTest(H723Inventory):
     def test_s3_defaults_stay(self):
         args = bench.parse_args(['--cli', 'cli', '--case', 'bare', '--out', str(self.out)])
         self.assertEqual((args.main, args.endpoint, args.device_id), ('s3', bench.S3_ENDPOINT, bench.S3_DEVICE_ID))
+
+
+class MovedHarnessTest(unittest.TestCase):
+    def test_a_case_ends_the_confirmation_of_a_harness_that_was_moved(self):
+        """These scripts run harness A without the runner, so they have to look too (hw_tests/D-48)."""
+        with tempfile.TemporaryDirectory() as directory, patch('bench.inventory.find_port', return_value='COM5'):
+            path = Path(directory) / 'bench.toml'
+            path.write_text(bench_text(), encoding='utf-8')
+            for main in ('h723', 's3'):
+                with self.subTest(main=main), harness_moved(path):
+                    bench.parse_args(['--cli', 'cli', '--main', main, '--inventory', str(path), '--transport', 'spi',
+                                      '--case', 'steady', '--out', str(Path(directory) / 'out')])
 
 
 class F411Inventory(H723Inventory):
@@ -239,7 +265,6 @@ class F411AuxTest(F411Inventory):
         self.assertEqual((args.aux_kind, args.aux_console, args.node), ('f411', None, 0))
         self.assertEqual(args.aux_spec.usb_serial, '0123456789ABCDEF89ABCDEF')
         self.assertEqual(args.aux_spec.usb_id, (0x1209, 0x000F))
-        self.assertEqual(self.parse('--case', 'bare').aux_kind, 'f411')
         # On I2C (aux_controller 9d) the F411 answers at 0x30 plus its straps (aux_controller/D-14), never the S3's 0x28/0x29.
         for case in ('steady', 'sda-held', 'i2c-abort', 'peer'):
             with self.subTest(case=case):
@@ -351,7 +376,6 @@ class F411AuxTest(F411Inventory):
         capture.assert_called_once_with('COM5', seconds=1)
 
     def test_prompts_and_reports_name_the_f411_wiring_and_motor_pins(self):
-        self.declare_motor_roles()
         args = self.parse('--case', 'closed-loop', '--transport', 'spi')
         report = {}
         with patch.object(bench, 'checkpoint') as checkpoint:
@@ -638,7 +662,7 @@ class PairTest(PairInventory):
         self.refused('--i2c-hz 400000', '--case', 'pair', '--transport', 'i2c', '--i2c-hz', '100000')
         self.inventory.write_text(self.f411_only, encoding='utf-8')
         self.refused('peer_console and peer_node', '--case', 'pair', '--transport', 'i2c')
-        self.inventory.write_text(h723_inventory(self.out.parent).read_text(encoding='utf-8'), encoding='utf-8')
+        bench_file(self.out.parent, 'a')
         self.refused('needs the F411 aux', '--case', 'pair', '--transport', 'i2c')
 
     def test_pair_wiring_and_report(self):
@@ -1084,9 +1108,11 @@ class LockTest(F411Inventory):
     def test_a_run_holds_the_selected_boards(self):
         steady = ('--case', 'steady', '--transport', 'spi')
         s3 = {'bench.lock', 'bench-aux-peer.lock'}
+        wired = self.inventory.read_text(encoding='utf-8')
         for expected, extra in ((self.H723_F411, (*self.h723, *steady)), ({'bench-h723.lock'}, (*self.h723, '--case', 'bare')),
                                 (s3, steady), ({'bench.lock'}, ('--case', 'bare')),
                                 ({'bench-aux-peer.lock'}, ('--case', 'agent', '--transport', 'spi'))):
+            self.inventory.write_text(bench_text(text=wired) if 'bare' in extra else wired, encoding='utf-8')
             with self.subTest(extra=extra):
                 self.assertEqual(self.run_main(*extra)[0], [expected])
 
@@ -1146,7 +1172,8 @@ class LockTest(F411Inventory):
 
     def test_the_configured_inventory_is_the_default(self):
         with patch.dict('os.environ', {'DRIVELINK_BENCH_INVENTORY': str(self.inventory)}):
-            args = bench.parse_args(['--cli', 'cli', '--main', 'h723', '--case', 'bare', '--out', str(self.out)])
+            args = bench.parse_args(['--cli', 'cli', '--main', 'h723', '--case', 'steady', '--transport', 'spi',
+                                     '--out', str(self.out)])
         self.assertEqual(args.inventory.path, self.inventory)
 
 

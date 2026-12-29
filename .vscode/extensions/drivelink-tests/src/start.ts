@@ -1,4 +1,4 @@
-// What a click starts: its cases, the questions before it, and the command. What may run stays the runner's decision.
+// What a click starts: its cases and the command. What may run stays the runner's decision.
 
 import { targetOf } from './contract.ts';
 import type { Case } from './contract.ts';
@@ -46,48 +46,6 @@ export function selectionOf(boards: Node[]): Selection {
   return { cases: boards.flatMap(casesOf), left: [], attended: undefined };
 }
 
-export interface Dialogs {
-  /** 'verified' and 'without' are the user's click on these buttons; undefined is Cancel or a closed dialog. */
-  wired(text: string): Promise<'verified' | 'without' | undefined>;
-  /** Whether the user clicked on the button that starts it. */
-  attended(found: Case): Promise<boolean>;
-}
-
-/** Options that only a user's yes in a dialog sets. */
-export interface Approved {
-  confirmPins: boolean;
-  attended: boolean;
-}
-
-/** Ask what the selection needs a yes for. Undefined: start nothing. */
-export async function approve(selection: Selection, dialogs: Dialogs): Promise<Approved | undefined> {
-  const approved: Approved = { confirmPins: false, attended: false };
-  if (selection.attended) {
-    if (!await dialogs.attended(selection.attended)) {
-      return undefined;
-    }
-    approved.attended = true;
-  }
-  const wired = selection.cases.filter((found) => found.wired);
-  if (wired.length > 0) {
-    const choice = await dialogs.wired(wiredText(wired));
-    if (choice === undefined) {
-      return undefined;
-    }
-    approved.confirmPins = choice === 'verified';
-  }
-  return approved;
-}
-
-/** The boards with their groups of these cases, one board on each line. */
-export function wiredText(cases: Case[]): string {
-  const boards = Map.groupBy(cases, (found) => targetOf(found.id));
-  return [...boards].map(([target, held]) => {
-    const groups = [...Map.groupBy(held, (found) => found.group)].map(([name, inGroup]) => `${name} (${inGroup.length})`);
-    return `${target}: ${groups.join(', ')}`;
-  }).join('\n');
-}
-
 /** The buttons that let the runner select the cases, with its arguments for that. */
 export const BUTTONS = {
   changed: ['all', '--changed', '--worktree'],
@@ -102,17 +60,13 @@ export function listArguments(button?: Button): string[] {
 }
 
 /**
- * The arguments of `hil.py run`. `idsFile` holds the IDs of `cases`.
- *
- * For a button the runner selects them itself, again. With a yes for wired cases it gets the IDs there too, so that the
- * yes covers no case that the dialog didn't count.
+ * The arguments of `hil.py run`, after the user's yes to a picked attended case. `idsFile` holds the IDs of the cases. For
+ * a button the runner selects them itself, again.
  */
-export function runArguments(cases: Case[], approved: Approved, idsFile: string, button?: Button, long = false): string[] {
+export function runArguments({ cases, attended }: Selection, idsFile: string, button?: Button, long = false): string[] {
   const targets = new Set(cases.map((found) => targetOf(found.id)));
-  const selected = button && !approved.confirmPins ? BUTTONS[button]
-    : [targets.size === 1 ? [...targets].join() : 'all', '--ids', idsFile];
-  return ['run', ...selected, '--events', '--client', 'vscode', ...(approved.confirmPins ? ['--confirm-pins'] : []),
-    ...(approved.attended ? ['--attended'] : []), ...(long ? ['--long'] : [])];
+  const selected = button ? BUTTONS[button] : [targets.size === 1 ? [...targets].join() : 'all', '--ids', idsFile];
+  return ['run', ...selected, '--events', '--client', 'vscode', ...(attended ? ['--attended'] : []), ...(long ? ['--long'] : [])];
 }
 
 export interface Command {

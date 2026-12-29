@@ -10,8 +10,13 @@ import unittest
 from unittest.mock import Mock, patch
 
 import pin_drive_bench as pdb
-from bench.tests.fakes import private_locks
-from test_aux_bus_bench import h723_inventory
+from bench import h723_pins, load_inventory
+from bench.tests.fakes import bench_text, harness_moved, private_bench, private_locks
+from test_aux_bus_bench import bench_file
+
+
+def setUpModule():
+    unittest.enterModuleContext(private_bench())
 
 
 class RegisterDecodeTest(unittest.TestCase):
@@ -156,6 +161,42 @@ class BenchFlowAndSafeguardTest(unittest.TestCase):
             self.assertIn('error', saved)
             self.assertEqual(saved['checks']['drive_not_applied_state'], pdb.DIAG_OCCURRED)
 
+    def test_main_bare_is_refused_on_the_pins_of_a_wired_harness(self):
+        roles = 'unconnected = ["PD14", "PC0", "PA10"]\n[boards.h723.harness.roles]\npwm = "PD14"\ndir = "PC0"\nservo = "PA10"\n'
+        text = bench_text().replace('unconnected = []\n', roles)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'bench.toml'
+            for wired, pins in ((), None), (('fixture',), 'PD14'), (('a',), 'PB8, PB9, PB12, PB13, PB14, PB15, PD10, PD14'):
+                path.write_text(bench_text(*wired, text=text), encoding='utf-8')
+                inventory = load_inventory(path, 'h723')
+                layout = pdb.main_bare_layout('h723', inventory)
+                self.assertEqual(layout['nrst'], h723_pins.code('PD10'))
+                with self.subTest(wired=wired):
+                    if pins is None:
+                        pdb.refuse_wired_pins(layout, inventory)
+                        continue
+                    with self.assertRaisesRegex(SystemExit, f'wired-pin: {pins} of h723'):
+                        pdb.refuse_wired_pins(layout, inventory)
+                    with patch.object(pdb, 'CdcDevice') as device, self.assertRaisesRegex(SystemExit, 'needs its pins free'):
+                        pdb.main(['main-bare', '--board', 'h723', '--skip-regs', '--cli', 'cli', '--inventory', str(path),
+                                  '--out', str(Path(tmp) / 'out'), '--confirm-pins'])
+                    device.assert_not_called()
+
+    def test_a_run_ends_the_confirmation_of_a_harness_that_was_moved(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = bench_file(tmp)
+            with harness_moved(path), patch.object(pdb, 'CdcDevice', side_effect=RuntimeError('stop')), \
+                    self.assertRaisesRegex(RuntimeError, 'stop'):
+                pdb.main(['aux-drive', '--aux', 's3', '--transport', 'spi', '--inventory', str(path), '--cli', 'cli',
+                          '--out', str(Path(tmp) / 'out'), '--confirm-pins'])
+
+    def test_a_case_with_an_aux_needs_its_harness_wired(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(pdb, 'CdcDevice') as device:
+            for wired in ((), ('fixture',)):
+                with self.subTest(wired=wired), self.assertRaisesRegex(SystemExit, 'no wired harness of the H723 has aux_roles'):
+                    pdb.main(['f411-boot', '--transport', 'spi', '--image', 'app.bin', '--cli', 'cli', '--confirm-pins',
+                              '--inventory', str(bench_file(tmp, *wired)), '--out', str(Path(tmp) / 'out')])
+            device.assert_not_called()
     def test_the_s3_layout_drives_only_unconnected_pins(self):
         roles = dict(aux_sclk=12, aux_mosi=11, aux_miso=13, aux_cs0=10, aux_sda=4, aux_scl=5, aux_boot0=14, aux_nrst=15,
                      pwm=39, dir=40, servo=16)
@@ -170,14 +211,15 @@ class BenchFlowAndSafeguardTest(unittest.TestCase):
 
     def test_the_configured_inventory_is_the_default(self):
         with tempfile.TemporaryDirectory() as tmp:
-            path, out = h723_inventory(tmp), str(Path(tmp) / 'out')
+            path, out = bench_file(tmp, 'a'), str(Path(tmp) / 'out')
             for argv in (['main-bare', '--board', 'h723', '--skip-regs'],
                          ['aux-drive', '--aux', 's3', '--transport', 'spi'],
                          ['f411-boot', '--transport', 'spi', '--image', 'app.bin']):
                 # The first device the command opens: its inventory is also the one the recovery hint names.
                 with self.subTest(argv=argv), patch.dict('os.environ', {
                         'DRIVELINK_BENCH_INVENTORY': str(path), **private_locks(tmp)}), \
-                        patch.object(pdb, 'main_bare_layout'), patch.object(pdb, 'CdcDevice', side_effect=RuntimeError('stop')) as device, \
+                        patch.object(pdb, 'main_bare_layout'), patch.object(pdb, 'refuse_wired_pins'), \
+                        patch.object(pdb, 'CdcDevice', side_effect=RuntimeError('stop')) as device, \
                         self.assertRaisesRegex(RuntimeError, 'stop'):
                     pdb.main([*argv, '--cli', 'cli', '--out', out, '--confirm-pins'])
                 self.assertEqual(device.call_args.kwargs['inventory'].path, path)

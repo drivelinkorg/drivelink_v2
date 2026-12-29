@@ -583,8 +583,9 @@ class MockBoard:
             raise CliError((op, *args), found, result, '', 'unexpected CLI result')
         return result
 
-    def _run(self, command, timeout):
+    def _run(self, command, timeout, *, baud=None):
         """`events` right after a REBOOT: a USB port isn't back at the first try."""
+        del baud
         op, count = command
         assert op == 'events' and count <= timeout, command
         self.clock.sleep(self.CALL_S)

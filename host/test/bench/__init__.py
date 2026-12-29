@@ -14,7 +14,7 @@ from .fixture import (BulkEdgeChunk, BulkEdgeFlag, CAPTURE_CYCLES_PER_TICK, Capa
                       find_fixture_port, measure_watchdog_active_window, open_fixture_for_reset,
                       summarize_edges, verify_host_clock)
 from .inventory import (AuxBoard, Equipment, FixtureSpec, Harness, Inventory, KNOWN_TAGS, MainBoard,
-                        PortSpec, inventory_path, load_inventory)
+                        PortSpec, inventory_path, load_inventory, read_bench)
 from .layout import (Snapshot, layout_keys, preflight, preserve_layout, recovery_instruction,
                      require_saved_layout, restore, save_recovery)
 from .lock import (BenchLock, BenchLockError, DEFAULT_LOCK_PATH, FIXTURE_LOCK_ENV, FIXTURE_OWNER_ENV,
@@ -36,7 +36,7 @@ __all__ = [
     'layout_keys', 'load_inventory', 'LockInfo', 'main_board_lock', 'MainBoard', 'MAX_BULK_EDGE_WORDS', 'MAX_CAPTURE_CHANNELS',
     'measure_watchdog_active_window', 'MsgType', 'open_console', 'open_fixture_for_reset', 'parse', 'PortSpec',
     'preflight', 'preserve_layout', 'PROTO_VERSION', 'PwmQualMeasurement', 'QuadGlitchResult',
-    'QuadQualMeasurement', 'QuadStartResult', 'QuadStatusResult', 'QuadStopResult', 'read_json', 'read_lock',
+    'QuadQualMeasurement', 'QuadStartResult', 'QuadStatusResult', 'QuadStopResult', 'read_bench', 'read_json', 'read_lock',
     'recovery_instruction', 'require_bench_access', 'require_fixture_access', 'require_free',
     'require_saved_layout', 'ResetAction', 'ResetTargetResult', 'resource_lock_path', 'restore',
     'retryable_rejection', 'run_json', 'save_recovery', 'SelfQualResult', 'Snapshot', 'STACK_MIN', 'Status',

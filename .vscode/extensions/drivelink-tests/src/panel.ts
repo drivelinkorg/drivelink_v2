@@ -5,13 +5,13 @@ import * as vscode from 'vscode';
 import { Child, output } from './child.ts';
 import { parseList } from './contract.ts';
 import type { List, QuestionEvent } from './contract.ts';
-import { questionDialog, RECOVER, RECOVER_DIALOG, startDialogs } from './dialogs.ts';
+import { attendedDialog, questionDialog, RECOVER, RECOVER_DIALOG, START } from './dialogs.ts';
 import type { Ask, Dialog } from './dialogs.ts';
 import { idsFile } from './ids.ts';
 import type { IdsFile } from './ids.ts';
 import { Run, STOPPING } from './run.ts';
 import type { Failure, View } from './run.ts';
-import { approve, command, listArguments, runArguments, select, selectionOf } from './start.ts';
+import { command, listArguments, runArguments, select, selectionOf } from './start.ts';
 import type { Button, Selection } from './start.ts';
 import { tree } from './tree.ts';
 import type { Node } from './tree.ts';
@@ -141,11 +141,7 @@ export class Panel implements vscode.Disposable {
       if (this.boards.length === 0) {
         await this.load();
       }
-      let selection = this.selected(request);
-      if (selection?.cases.some((found) => found.wired)) { // a yes must count the wired cases of now, not of the last reading
-        await this.load();
-        selection = this.selected(request);
-      }
+      const selection = this.selected(request);
       if (selection) {
         await this.run(request, selection);
       } else {
@@ -205,8 +201,7 @@ export class Panel implements vscode.Disposable {
     if (selection.cases.length + selection.left.length === 0) {
       return;
     }
-    const approved = await approve(selection, startDialogs(this.ask));
-    if (!approved) {
+    if (selection.attended && await this.ask(attendedDialog(selection.attended)) !== START) {
       return;
     }
     let run: Run | undefined;
@@ -239,11 +234,10 @@ export class Panel implements vscode.Disposable {
       await file.remove();
       return;
     }
-    const args = runArguments(selection.cases, approved, file.path, from?.button, request.profile === this.longProfile);
+    const args = runArguments(selection, file.path, from?.button, request.profile === this.longProfile);
     const child = new Child(command(args), this.folder.uri.fsPath, (line) => run?.line(line));
     this.child = child;
-    const wired = selection.cases.filter((found) => found.wired).map((found) => found.id);
-    run = new Run(ids, shown, child, approved.confirmPins ? new Set(wired) : undefined);
+    run = new Run(ids, shown, child);
     const done = child.ended.then(async (ending) => {
       try {
         run.finish(ending);

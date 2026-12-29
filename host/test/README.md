@@ -111,7 +111,8 @@ evidence.
 | `pin_drive_bench.py` | Hardware pin-drive register checks (ST-Link SWD on H723/F411 and USB-JTAG on ESP32-S3), compensation-cell checks, and F411 bootloader updates; drives pins and needs `--confirm-pins` |
 
 `python tools/hil.py run TARGET GROUP...` runs the [hardware tests](hil/README.md) of a bench board,
-and `list` shows them.
+and `list` shows them. Those that use a harness need the user's `confirm NAME`
+([wiring confirmation](../../docs/bench.md#wiring-confirmation)); the scripts above keep their own questions.
 
 ## ROS checks
 
