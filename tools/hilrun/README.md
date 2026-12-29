@@ -15,6 +15,7 @@ package would hide `hil.py`.
 | `events` | What a run tells its client, the client's answers, and the stop |
 | `child` | A child process that is followed, answered, stopped, and killed if it must be |
 | `session` | One pytest session as events, and as the results of its cases |
+| `wiring` | `confirm`, and the wiring question of a run |
 
 ## Code areas
 
@@ -39,7 +40,7 @@ the case that each main runs with every change of its firmware.
 - **A new firmware file** in no area fails `test_hil_areas.py` (the `gen` check). Until it has one, it selects
   every unwired case of its main. Add it to the area whose cases would show that it broke.
 - **A new area** names the cheapest cases that would fail with its code. Code that only a wired case shows
-  names that case too: the run reports it as not run without `--confirm-pins`.
+  names that case too: the run reports it as not run without a [wiring confirmation](../../docs/bench.md#wiring-confirmation).
 - **A new or renamed ID** goes into each area whose code it checks. `test_areas.py` fails for an ID that no area
   reaches or that no case has.
 - **Check that a case really runs the code** on that main. Pinless conformance, for one, creates only the mocks and

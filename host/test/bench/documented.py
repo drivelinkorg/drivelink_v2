@@ -30,7 +30,8 @@ def with_bare_roles(text):
 def documented_inventory(kind) -> Inventory:
     """The example's main board of `kind`, bare: every bare role is declared, and every pin that is in all pools of the
     board, but for those of vdev's link, is unconnected."""
-    text = _declared(with_bare_roles(EXAMPLE.read_text(encoding='utf-8')), '\n[harness.roles]')
+    text = _declared(with_bare_roles(EXAMPLE.read_text(encoding='utf-8')), '\n[boards.main.harness.roles]')
+    text = re.sub(r'^wired = true$', 'wired = false', text, flags=re.MULTILINE)
     with tempfile.TemporaryDirectory(prefix='drivelink-example-') as folder:
         path = Path(folder) / EXAMPLE.name
         path.write_text(text, encoding='utf-8')
@@ -40,4 +41,5 @@ def documented_inventory(kind) -> Inventory:
     common = [pin for pin in pools[0] if all(pin in pool for pool in pools) and pin not in board.vdev_uart_pins]
     free = dict.fromkeys([*inventory.harness.roles.values(), *common])
     return replace(inventory, path=EXAMPLE, aux=None, fixture=None, equipment=Equipment(tags=('bare',)),
-                   harness=replace(inventory.harness, unconnected=tuple(free)))
+                   harness=replace(inventory.harness, unconnected=tuple(free), fixture_roles={}, aux_roles={},
+                                   motor_roles={}, name=None, wired_pins=frozenset()))

@@ -1,6 +1,11 @@
 # Local bench hardware inventory template.
 # Copy to `bench.local.toml` at the repository root (gitignored) and fill in
 # the USB serial numbers and board ID for your desk.
+#
+# Each board has its loose pins and its equipment in its own entry. What is wired between
+# boards stands in [harness.<name>] at the end: every harness stays in the file, and
+# `wired` says which one is fitted. To change the wiring, set `wired` of the old harness to
+# false and of the new one to true, then confirm it: python tools/hil.py confirm NAME.
 
 [bench]
 name = "desk-1"
@@ -8,15 +13,47 @@ name = "desk-1"
 [boards.main]
 kind = "esp32s3"
 flash = "esptool"
-# Optional on every board, the aux and [fixture]: what the board can't report itself
-# (wiring, supplies, leftovers). `hil.py status --all` prints it; update it after a
-# bench session. It is not part of the inventory hash.
+# Optional on every board, the aux, [fixture] and each harness: what they can't report
+# themselves (wiring, supplies, leftovers). `hil.py status --all` prints a board's; update it
+# after a bench session. Notes are not part of any hash.
 # note = "bare, no jumpers"
 # 12-hex device_id reported by `drivelink-cli info`; preflight refuses another board.
 device_id = "02444c010203"
 # USB serial numbers resolve ports dynamically via pyserial; `port = "COM3"` may
 # also be supplied when an adapter has no unique USB serial string.
 protocol = { usb_serial = "5A7B000001", role = "main" }
+
+[boards.main.harness]
+# GPIOs that nothing but a harness below uses. The pins of the wired harness are taken out of
+# this list, so it stays as it is when a harness is fitted or removed. Cases drive only what
+# is left.
+unconnected = [1, 2, 6, 7, 16, 39, 40, 41, 42, 47]
+
+[boards.main.harness.roles]
+# The pins of the bare cases, by role. A case whose role is absent, not in unconnected, or on a
+# pin of the wired harness isn't run.
+pwm = 6
+dir = 7
+servo = 47
+# The encoder pins of the motor case, on loose pins that are also in unconnected.
+# enc_a = 41
+# enc_b = 42
+# The bus cases without an aux or a sensor, each on a loose pin that is also in unconnected.
+# aux_sclk = 12
+# aux_mosi = 11
+# aux_miso = 13
+# aux_cs0 = 10
+# aux_sda = 4
+# aux_scl = 5
+# aux_boot0 = 14
+# aux_nrst = 15
+
+[boards.main.equipment]
+# Known tags: bare, imu, motor, servo. "fixture" and "aux-pair" follow from the wired harness.
+tags = ["bare"]
+# Must remain false for unattended runs; true requires --allow-powered on a TTY.
+driver_supply = false
+motor = false
 
 [boards.h723]
 kind = "h723"
@@ -26,24 +63,22 @@ device_id = "0123456789ABCDEF01234567"
 protocol = { usb_serial = "0123456789ABCDEF01234567" }
 
 [boards.h723.harness]
-# Populate only with checked, physically unconnected WeAct header pins.
-# Use STM32 pin names such as "PA0".
+# Checked, loose WeAct header pins, by their STM32 names such as "PA0". As above, the pins of
+# a harness may stay in the list.
 unconnected = []
 
-# The bare cases drive these roles; each pin must be in unconnected. pwm and
-# pwm_b share a timer, servo is on an advanced timer, enc_a/enc_b are CH1/CH2 of
-# an encoder timer, and the pwm_* probes are refused at SET (another frequency on
-# the shared timer, the encoder's timer, TIM5), so they are never driven. When
-# wiring the M10b fixture harness, move bare `servo` from PE9 to PA10 (TIM1 CH3)
-# so PE9/PA9 remain free for 16-bit encoder capture. The aux_* roles are the bus
-# cases without an aux or a sensor, clear of the aux harness below: SPI4 on the
-# TFT header, which must be empty, and I2C2.
+# The bare cases drive these roles; each pin must be in unconnected. pwm and pwm_b
+# share a timer, servo is on an advanced timer, enc_a/enc_b are CH1/CH2 of an encoder
+# timer, and the pwm_* probes are refused at SET (another frequency on the shared timer,
+# the encoder's timer, TIM5), so they are never driven. The measured cases need dir_b too.
+# The aux_* roles are the bus cases without an aux or a sensor: SPI4 on the TFT header,
+# which must be empty, and I2C2. All these pins are clear of both harnesses below.
 # [boards.h723.harness.roles]
 # pwm = "PB0"           # TIM3 CH3
 # dir = "PC0"
 # pwm_b = "PB1"         # TIM3 CH4
 # dir_b = "PC1"
-# servo = "PA10"        # TIM1 CH3 (use PE9 when M10b harness is unwired)
+# servo = "PA10"        # TIM1 CH3
 # enc_a = "PA0"         # TIM2 CH1
 # enc_b = "PA1"         # TIM2 CH2
 # pwm_freq = "PB5"      # TIM3 CH2
@@ -58,38 +93,7 @@ unconnected = []
 # aux_nrst = "PC5"
 # aux_boot0 = "PC3"
 
-# M10b measured fixture harness (Fixture Protocol v4, 330 ohm series resistors):
-# keep these six pins out of unconnected and bare [boards.h723.harness.roles].
-# The shared-timer case also requires the bare dir_b role on an unconnected pin.
-# Confirm each approved run with tools/hil.py run h723 measured --confirm-pins.
-# [boards.h723.harness.fixture_roles]
-# pwm = "PD14"          # TIM4 CH3 -> Pico GP4 (cap 4)
-# dir = "PC2"           # GPIO     -> Pico GP5 (cap 5)
-# pwm_b = "PD15"        # TIM4 CH4 -> Pico GP27 (cap 7)
-# servo = "PA3"         # TIM15 CH2 (MOE) -> Pico GP11 (cap 6)
-# enc_a = "PE9"         # TIM1 CH1 (16-bit) <- Pico GP14 (quad A)
-# enc_b = "PA9"         # TIM1 CH2 (16-bit) <- Pico GP15 (quad B)
-
-# M11 aux harness (multi_controller/D-166, docs/bench.md "With the S3 aux"): the S3
-# aux on SPI2 and I2C1, with its EN on PD10. Declare these only once the harness is
-# wired and checked; the pins stay out of unconnected, roles and fixture_roles, and
-# need the boards.aux table below. PB8/PB9 are the camera header (no camera fitted)
-# with 2 kohm pull-ups to 3V3. aux_hil_bench.py --main h723 reads them. The last two
-# are optional, only for its case recover (docs/bench.md "F411 recovery case").
-# [boards.h723.harness.aux_roles]
-# aux_sclk = "PB13"     # SPI2 SCK  -> aux GPIO12
-# aux_mosi = "PB15"     # SPI2 MOSI -> aux GPIO11
-# aux_miso = "PB14"     # SPI2 MISO <- aux GPIO13
-# aux_cs0 = "PB12"      # GPIO CS0  -> aux GPIO10
-# aux_sda = "PB9"       # I2C1 SDA <-> aux GPIO4
-# aux_scl = "PB8"       # I2C1 SCL  -> aux GPIO5
-# aux_nrst = "PD10"     # open-drain -> aux EN
-# aux_boot0 = "PD5"     # the buses' BOOT0 output, wired to nothing
-# aux_peer_nrst = "PE15" # open-drain -> S3 aux EN, with the F411 on PD10
-
 [boards.h723.equipment]
-# Add "fixture" (tags = ["bare", "fixture"]) together with [boards.h723.fixture]
-# below once the M9c wiring is in place (docs/bench.md "H723 recovery through the fixture").
 tags = ["bare"]
 driver_supply = false
 motor = false
@@ -104,14 +108,6 @@ motor = false
 # tx = "PD8"            # -> S3 header GPIO43 (CH343 RXD)
 # rx = "PD9"            # <- S3 header GPIO44 (CH343 TXD)
 # hold_main_en = true   # the fixture holds boards.main's EN low throughout
-
-# M9c: the fixture's GP22 drives the WeAct NRST open-drain (RESET_TARGET target 2)
-# and GP26 reads the LED (PE3) through 330 ohm; NRST has a 4.7-10 kohm pull-up to
-# the WeAct 3V3. Needs the [fixture] identity below. Without this table the H723
-# recovery cases report deferred.
-# [boards.h723.fixture]
-# reset_target = 2
-# led = 26
 
 # The WeAct Black Pill F411 aux (phase 9a, its link in 9c; docs/bench.md "STM32F411 aux Black Pill").
 # The console's first line prints its UID (device_id and the CDC USB serial) and its
@@ -139,66 +135,68 @@ console = { usb_serial = "5A7B000002", role = "aux-console" }
 # peer_node = 0x28
 images = ["aux-spi", "aux-i2c"]
 
-# The aux's motor and encoder pins on the M11 harness (aux_controller/D-10, docs/bench.md
-# "Motor roles"): H723 pins wired to the aux's motor and encoder
-# GPIOs so its closed channels can be checked. The H723 never drives them. Declare them
-# only once wired and checked, on pins in no other table; aux_hil_bench.py --main h723
-# refuses closed-loop and motor until all four are declared.
-# [boards.aux.motor_roles]
-# motor_pwm = "PD0"     # <- aux GPIO1 motor PWM
-# motor_dir = "PD1"     # <- aux GPIO2 motor DIR
-# encoder_a = "PE7"     # <- aux GPIO6 encoder A
-# encoder_b = "PE8"     # <- aux GPIO7 encoder B
-
-[harness]
-# Harness pinout revision (design §12.5), or "none" for a bare board.
-revision = "v1"
-# GPIOs confirmed physically unconnected. A3 only drives pins from this list.
-unconnected = [1, 2, 16, 39, 40, 41, 42, 47]
-
-[harness.roles]
-# Role -> DriveLink GPIO mapping. A3 defers a test when a required role
-# is absent or its GPIO is outside unconnected. Only record actual loose pins.
-pwm = 39
-dir = 40
-servo = 16
-# The encoder pins of the motor case, on loose pins that are also in unconnected.
-# enc_a = 41
-# enc_b = 42
-# The bus cases without an aux or a sensor, each on a loose pin that is also in
-# unconnected.
-# aux_sclk = 12
-# aux_mosi = 11
-# aux_miso = 13
-# aux_cs0 = 10
-# aux_sda = 4
-# aux_scl = 5
-# aux_boot0 = 14
-# aux_nrst = 15
-
-# Keep bare roles on physically unconnected GPIOs. When Harness v1 is wired and
-# qualified, keep those five pins out of both unconnected and harness.roles,
-# declare them under [harness.fixture_roles], add "fixture" to equipment.tags,
-# and give the bare smoke tests separate unconnected pins (for example pwm=6,
-# dir=7, leaving >= 14 eligible pins in motor_smoke.POOL_PINS).
-# [harness.fixture_roles]
-# pwm = 39
-# dir = 40
-# servo = 16
-# enc_a = 17
-# enc_b = 18
-
-[equipment]
-# Known tags: bare, aux-pair, fixture, imu, motor, servo
-tags = ["bare", "aux-pair"]
-# Must remain false for unattended runs; true requires --allow-powered on a TTY.
-driver_supply = false
-motor = false
-
 [fixture]
 usb_serial = "4BDA4C051B115DBB"
 board_id = "4bda4c051b115dbb"
 picoboot_serial = "4BDA4C051B115DBB"
 
-[fixture.reset_targets]
-main = 0
+# The harnesses. Names are lower case letters, digits and "-". Two wired ones can't share a
+# main, an aux board or the fixture. Each board of a harness has a table with its lines:
+#   fixture_roles  signals to and from the Pico; only these two maps are known
+#   reset_target   the Pico's reset line to the board, led the Pico pin that reads the H723's
+#                  LED (PE3); the H723's recovery cases need both
+#   aux_roles, motor_roles  an aux on the H723
+
+# Both mains on the fixture (Fixture Protocol v4, 330 ohm in each line). GP22 drives the WeAct
+# NRST open-drain; NRST has a 4.7-10 kohm pull-up to the WeAct 3V3.
+[harness.fixture]
+wired = true
+# note = "checked with a meter"
+
+[harness.fixture.main]
+reset_target = 0        # GP18 -> EN
+fixture_roles = { pwm = 39, dir = 40, servo = 16, enc_a = 17, enc_b = 18 }
+
+[harness.fixture.h723]
+reset_target = 2        # GP22 -> NRST
+led = 26                # GP26 <- PE3
+
+[harness.fixture.h723.fixture_roles]
+pwm = "PD14"            # TIM4 CH3 -> Pico GP4 (cap 4)
+dir = "PC2"             # GPIO     -> Pico GP5 (cap 5)
+pwm_b = "PD15"          # TIM4 CH4 -> Pico GP27 (cap 7)
+servo = "PA3"           # TIM15 CH2 (MOE) -> Pico GP11 (cap 6)
+enc_a = "PE9"           # TIM1 CH1 (16-bit) <- Pico GP14 (quad A)
+enc_b = "PA9"           # TIM1 CH2 (16-bit) <- Pico GP15 (quad B)
+
+# Harness A (hw_tests design §7): the aux that [boards.aux] names on the H723's SPI2 and I2C1
+# (multi_controller/D-166, docs/bench.md "H723 main with an aux"), and the fixture. PB8/PB9 are
+# the camera header (no camera fitted) with 2 kohm pull-ups to 3V3. The pins on the aux's side
+# are in docs/bench.md, "With the S3 aux" and "With the F411 aux on SPI".
+[harness.a]
+wired = false
+
+[harness.a.h723]
+reset_target = 2
+led = 26
+fixture_roles = { pwm = "PD14", dir = "PC2", pwm_b = "PD15", servo = "PA3", enc_a = "PE9", enc_b = "PA9" }
+
+[harness.a.h723.aux_roles]
+aux_sclk = "PB13"       # SPI2 SCK  -> aux GPIO12
+aux_mosi = "PB15"       # SPI2 MOSI -> aux GPIO11
+aux_miso = "PB14"       # SPI2 MISO <- aux GPIO13
+aux_cs0 = "PB12"        # GPIO CS0  -> aux GPIO10
+aux_sda = "PB9"         # I2C1 SDA <-> aux GPIO4
+aux_scl = "PB8"         # I2C1 SCL  -> aux GPIO5
+aux_nrst = "PD10"       # open-drain -> aux EN
+# Optional, only for the case recover of aux_hil_bench.py (docs/bench.md "F411 recovery case").
+# aux_boot0 = "PD5"     # the buses' BOOT0 output, wired to nothing
+# aux_peer_nrst = "PE15" # open-drain -> S3 aux EN, with the F411 on PD10
+
+# The aux's motor and encoder pins (aux_controller/D-10, docs/bench.md "Motor roles"), so its
+# closed channels can be checked. The H723 never drives them. All four or none.
+[harness.a.h723.motor_roles]
+motor_pwm = "PD0"       # <- aux GPIO1 motor PWM
+motor_dir = "PD1"       # <- aux GPIO2 motor DIR
+encoder_a = "PE7"       # <- aux GPIO6 encoder A
+encoder_b = "PE8"       # <- aux GPIO7 encoder B

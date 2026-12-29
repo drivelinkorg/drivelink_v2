@@ -1,9 +1,8 @@
 """Stands in for tools/hil.py in the test's workspace. It replays the recordings and touches no board.
 
 Each start is a line in calls.jsonl. A run by ID of `test_capture` stays in that case until a stop or a closed stdin. Then
-it takes RESTORE_S and leaves its end in calls.jsonl too. A run of `test_encoder` alone with --confirm-pins fails, and
-leaves its board changed. A run of several cases with --confirm-pins plans all of them as wired ones, as if they had been
-edited since the list, and waits for the stop. The list says that only everything runs `test_stall`.
+it takes RESTORE_S and leaves its end in calls.jsonl too. A run with `test_encoder`, the wired case, asks about the wiring.
+After a yes, that case fails and leaves its board changed. The list says that only everything runs `test_stall`.
 """
 import json
 from pathlib import Path
@@ -67,22 +66,26 @@ def run():
     path = option('--ids')
     ids = path and Path(path).read_text(encoding='utf-8').splitlines()
     log(ids=ids)
-    if ids == [BROKEN] and '--confirm-pins' in sys.argv:
-        return fail()
-    if '--confirm-pins' in sys.argv:
-        emit(dict(v=1, event='plan', cases=[dict(id=case, wired=True, attended=False, reasons=[]) for case in ids]))
-        log(answer=json.loads(sys.stdin.readline()))
-        emit(dict(v=1, event='end', code=2))
-        return 2
+    wiring = None  # the ID of that question
     for line in (FOLDER / 'events.jsonl').read_text(encoding='utf-8').splitlines():
         event = json.loads(line)
+        if event.get('kind') == 'wiring':
+            wiring = event['id']
+        if ids and BROKEN not in ids and wiring == event.get('id') and event['event'].startswith('question'):
+            continue
         if ids and event['event'] == 'plan':
             event['cases'] = [case for case in event['cases'] if case['id'] in ids]
         if ids and event.get('case') and event['case'] not in ids:
             continue
         emit(event)
         if event['event'] == 'question':
-            log(answer=json.loads(sys.stdin.readline()))
+            answer = json.loads(sys.stdin.readline())
+            log(answer=answer)
+            if answer.get('choice') == 'confirm':
+                return fail()
+        if ids == [BROKEN] and event['event'] == 'plan':
+            emit(dict(v=1, event='end', code=2))
+            return 2
         if ids and event['event'] == 'case-start' and event['case'] == HELD:
             return hold(ids)
     return 0

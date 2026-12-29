@@ -977,8 +977,9 @@ Verify the selected board's identity, ports and unloaded wiring before starting.
   by hand, and changed files that no case covers. When no hardware test needs the changes, it prints the reason and
   exits 0 without a run folder or log row. A git error exits 3, so name the groups instead.
 - **`--long`** runs each clock case for 180 s instead of 75 s (hw_tests/D-32). It keeps the same case selection.
-- **Wired cases** need `--confirm-pins` ([wired runs](bench.md#wired-runs)), and cases that need
-  a person `--attended`.
+- **Wired cases** need the user's confirmation of the harness, which holds for 12 hours: `confirm` lists the
+  harnesses, `confirm NAME` asks ([wiring confirmation](bench.md#wiring-confirmation)). Cases that need
+  a person need `--attended`.
 - **In VS Code** the [Testing panel](#hardware-tests-in-the-testing-panel) shows and starts the same cases.
 - **`--json` and `--events`** are for other programs: the
   [list](../host/test/hil/README.md#what-exists-and-when-it-last-ran) and the
