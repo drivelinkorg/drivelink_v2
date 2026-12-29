@@ -66,6 +66,9 @@ row and marks the old one "superseded by D-n".
 | D-59 | 2026-12-29 | Architecture | **vdev accepts `reboot-to-loader` and exits with a code of its own,** as `--allow-crash` does for a crash. The device's `CoreLink` always offers a ROM loader, and a board in it is gone until something restarts it. Chosen over an ordinary reboot and over a refusal that vdev gives in the device's place. |
 | D-60 | 2026-12-29 | Architecture | **vdev disarms at once when it loses a TCP client while its running link is USB,** and reports `core.UsbLinkLost`, as the H723's `main.cpp` does (multi_controller/D-114). Built in SIM4a. Chosen over naming the gap as a limit. |
 | D-61 | 2026-12-29 | Evidence | **The proofs for PR-4 and PR-5 are a vdev-only case of the HIL suite and entries of the fault catalog,** so CI repeats them. Chosen over checks in `host/test/integration.py` with the faults planted once by hand. |
+| D-69 | 2026-12-29 | Scope | **The ROS tests run every command of the old `ros` case on both aux layouts, and a link cut while armed.** The agent test cuts the link while disarmed, as the old `agent` case did. Fills in D-32. Chosen over the cut alone, which would leave position, duty, hold, mode switch and takeover on mock motors, and over `ros_command_check.py --mock` in CI, which waits longer. |
+| D-70 | 2026-12-29 | Evidence | **SIM12a proves its tests with a temporary workflow in its PR,** as SIM8 did (D-50): ten clean runs and four planted faults, for the report of a lost link, its end after recovery, the disarm and the visible label. They don't enter the catalog, whose tool runs neither the agent nor the ROS tests (D-51). Chosen over a Part 2 on the user's PC and over the lost link alone. |
+| D-71 | 2026-12-29 | Process | **SIM12a is built in a cloud session, with a subagent review whose findings are fixed there.** It has no Part 2. |
 
 ## What these replace
 
