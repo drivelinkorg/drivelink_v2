@@ -181,6 +181,58 @@ TEST_CASE("device clock: a body that waits for the time that it holds is release
     }
 }
 
+TEST_CASE("device clock: a body that hangs is released, a halted process isn't taken for one")
+{
+    ClockRule rule;
+    ClockHolder loop, monitor;
+    rule.start(loop, 0, 1'000, true);
+    rule.start(monitor, 0, 10'000, true);
+    CHECK(rule.begin(loop, 1'000) == 1);
+    int64_t pc = 2'000;
+    bool held = false;
+    const auto look = [&](int64_t step) {
+        pc += step;
+        (void)rule.waitUs(pc, monitor.nextUs(), held);
+        return rule.now(pc);
+    };
+    SUBCASE("after a while of looks")
+    {
+        pc = 20'000;
+        while (pc < ClockRule::kHungUs - 5'000) { REQUIRE(look(1'000) == 1'250); }
+        while (pc < ClockRule::kHungUs + 40'000 && look(1'000) == 1'250) {}
+        CHECK(rule.now(pc) == 10'000); // the monitor's turn
+        CHECK(rule.begin(monitor, pc) == 1);
+        rule.end(monitor, pc);
+        CHECK(rule.now(pc) > 10'000);
+        const int64_t now = rule.now(pc);
+        rule.end(loop, pc);
+        CHECK(rule.now(pc + 5'000) == now); // it holds again, at its missed deadline
+        CHECK(rule.begin(loop, pc + 5'000) > 1);
+    }
+    SUBCASE("many waiters don't make it sooner")
+    {
+        pc = 20'000;
+        while (pc < ClockRule::kHungUs - 5'000) {
+            for (int n = 0; n < 8; ++n) { REQUIRE(look(0) == 1'250); }
+            REQUIRE(look(1'000) == 1'250);
+        }
+    }
+    SUBCASE("a pause without looks counts as one")
+    {
+        for (int64_t n = 0; n < ClockRule::kHungUs / ClockRule::kLookCountsUs - 1; ++n) { REQUIRE(look(10'000'000) == 1'250); }
+    }
+    SUBCASE("each body counts for itself")
+    {
+        for (int n = 0; n < 5; ++n) {
+            for (int64_t ms = 0; ms < 1'000; ++ms) { (void)look(1'000); }
+            CHECK(rule.now(pc) < loop.nextUs());
+            rule.end(loop, pc);
+            while (rule.begin(monitor, pc) == 1U) { rule.end(monitor, pc); }
+            REQUIRE(rule.begin(loop, pc) == 1);
+        }
+    }
+}
+
 TEST_CASE("device clock: a holder that stops or changes its period")
 {
     ClockRule rule;
@@ -247,6 +299,9 @@ struct Loop {
     std::atomic<bool> pause{false}, paused{false}, spin{false};
     std::atomic<int64_t> spin_us{0};
     std::atomic<uint32_t> ticks{0}, missed{0};
+    std::atomic<uint32_t> *watcher = nullptr; ///< a count, and by how much it rose while the body spun
+    std::atomic<uint32_t> watched{0};
+    std::atomic<bool> spun{false};
     core_os::PeriodicTask task;
 
     core_os::Err start()
@@ -261,7 +316,10 @@ struct Loop {
             }
             if (self.spin.exchange(false)) {
                 const auto until = core_os::nowUs() + self.spin_us;
+                const uint32_t before = self.watcher != nullptr ? self.watcher->load() : 0U;
                 while (core_os::nowUs() < until) {}
+                if (self.watcher != nullptr) { self.watched = *self.watcher - before; }
+                self.spun = true;
             }
         }, this);
     }
@@ -307,16 +365,33 @@ TEST_CASE("device clock: a stalled loop doesn't stop the timer that watches it")
     core_os::PeriodicTimer monitor;
     REQUIRE(monitor.start("monitor", 5'000, [](void *ctx) { ++*static_cast<std::atomic<uint32_t> *>(ctx); },
                           &looks) == core_os::kOk);
+    loop.watcher = &looks;
     REQUIRE(loop.start() == core_os::kOk);
     REQUIRE(real_clock::waitUntil([&] { return loop.ticks > 5U; }));
     loop.spin_us = 100'000;
     loop.spin = true;
-    REQUIRE(real_clock::waitUntil([&] { return !loop.spin; })); // the stall has begun
-    const uint32_t ticks = loop.ticks, before = looks;
-    REQUIRE(real_clock::waitUntil([&] { return looks >= before + 10U || loop.ticks > ticks; }));
-    CHECK(loop.ticks == ticks); // the monitor looked ten times while the loop stood
-    REQUIRE(real_clock::waitUntil([&] { return loop.ticks > ticks + 1U; }));
-    CHECK(loop.missed >= 40);
+    REQUIRE(real_clock::waitUntil([&] { return loop.spun.load(); }));
+    CHECK(loop.watched >= 10U); // the monitor looked while the loop stood
+    REQUIRE(real_clock::waitUntil([&] { return loop.missed >= 40U; }));
+    loop.task.stop();
+    monitor.stop();
+}
+
+TEST_CASE("device clock: a loop that hangs doesn't stop the time for good")
+{
+    const ClockWaits waits;
+    Loop loop;
+    std::atomic<uint32_t> looks{0};
+    core_os::PeriodicTimer monitor;
+    REQUIRE(monitor.start("monitor", 5'000, [](void *ctx) { ++*static_cast<std::atomic<uint32_t> *>(ctx); },
+                          &looks) == core_os::kOk);
+    REQUIRE(loop.start() == core_os::kOk);
+    loop.pause = true;
+    REQUIRE(real_clock::waitUntil([&] { return loop.paused.load(); }));
+    const uint32_t before = looks;
+    REQUIRE(real_clock::waitUntil([&] { return looks >= before + 10U; })); // its body still runs
+    loop.pause = false;
+    REQUIRE(real_clock::waitUntil([&] { return loop.missed > 0U; }));
     loop.task.stop();
     monitor.stop();
 }

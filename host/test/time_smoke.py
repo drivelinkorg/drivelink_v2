@@ -22,11 +22,16 @@ def percentile(values, fraction=.95):
 
 def usable(samples, info):
     """The samples to judge. vdev's time catches up in jumps after a delay of the PC (host/vdev/README.md), and one inside a
-    ping makes the device take longer than the whole round trip: the host refuses such a sample, which has no RTT."""
-    return [s for s in samples if s['rtt_us'] is not None] if is_vdev(info) else samples
+    ping makes the device take longer than the whole round trip: the host refuses such a sample, which has no RTT.
+    Only a few may have one, and a sample whose device time runs backwards stays in."""
+    if not is_vdev(info):
+        return samples
+    kept = [s for s in samples if s['rtt_us'] is not None or s['esp_tx_us'] - s['esp_rx_us'] <= s['host_rx_us'] - s['host_tx_us']]
+    assert len(samples) == 1 or len(kept) >= .8 * len(samples), ('too many jumps of the clock inside pings', samples)
+    return kept
 
 
-def ping(cli, info, tries=5):
+def ping(cli, info, tries=3):
     """One accepted time sample; vdev may need another try."""
     for _ in range(tries):
         if samples := usable(cli('time-ping')['samples'], info):

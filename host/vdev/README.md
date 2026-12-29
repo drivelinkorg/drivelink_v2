@@ -226,10 +226,10 @@ with its own registers (imu_i2c/D-40):
   transfer with an abort on the S3 and with a timeout and a unit reset on the H723. The latter is an
   assumption: the driver reports an abort if the unit sees a lost arbitration instead. A simulated
   timeout returns at once.
-- `bus_master::sleepMs` sleeps for real, and the sensors run on a monotonic
-  process clock (the core's boot clock restarts at REBOOT). The BNO055 driver's
-  400 ms start wait and its mode switches (19 ms into CONFIG, 7 ms out) take
-  real time: each BNO055 instance adds about half a second to a boot.
+- `bus_master::sleepMs` and the sensors run on vdev's [device time](#desktop-timing), which goes on across a
+  REBOOT (the core's boot clock restarts there). The BNO055 driver's
+  400 ms start wait and its mode switches (19 ms into CONFIG, 7 ms out)
+  pass in it: each BNO055 instance adds about half a second to a boot.
 
 ## Transport
 
@@ -395,7 +395,10 @@ and the [host OTA campaign](../README.md#bare-board-regression).
   A shorter one is caught up in a jump. On a busy PC about one time ping in a hundred has such a jump inside, so
   the device seems to take longer than the whole round trip and the host's clock model refuses the sample.
 - **What still counts as late.** `loop-stall`, BenchStall and a loop's own waits. The command watchdog runs in
-  vdev's time, so a host program that is late while vdev runs on time still lets it expire.
+  vdev's time, so a host program that is late while vdev runs on time still lets it expire. A loop that hangs
+  without reading the clock stops vdev's time for 3 s; then it goes on, and the monitor disarms.
+- **What doesn't.** A tick that only computes for long: its run time reads as a quarter of its period at the most, so
+  `LoopOverBudget` needs a tick that waits or stalls.
 - **On the PC's time:** the sockets, `slow` and the test trace's durations. `--pc-clock` puts all of vdev there.
 - **Test rates.** The HIL cases run at the rates of the boards. Deterministic native tests cover exact timing.
 

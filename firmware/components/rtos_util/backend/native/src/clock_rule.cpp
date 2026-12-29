@@ -11,6 +11,7 @@ int64_t ClockRule::limitUs(const ClockHolder &holder)
 
 void ClockRule::runFrom(ClockHolder &holder, int64_t held_us)
 {
+    holder.m_hung_us = 0;
     holder.m_body_us = held_us + std::max(1U, holder.m_period_us / kBodyShare);
     if (holder.m_next_us > held_us) { holder.m_body_us = std::min(holder.m_body_us, holder.m_next_us); }
 }
@@ -55,7 +56,22 @@ int64_t ClockRule::waitUs(int64_t pc_us, int64_t deadline_us, bool &held)
     if (now(pc_us) >= deadline_us) { return 0; }
     const int64_t left = deadline_us - free(pc_us);
     held = left <= 0;
+    if (held) { lookAtBodies(pc_us); }
     return held ? kLookAgainUs : left;
+}
+
+void ClockRule::lookAtBodies(int64_t pc_us)
+{
+    const int64_t step = std::clamp<int64_t>(pc_us - m_look_us, 0, kLookCountsUs);
+    m_look_us = std::max(m_look_us, pc_us);
+    bool released = false;
+    for (ClockHolder *h = m_first; h != nullptr; h = h->m_following) {
+        if (!h->m_in_body || h->m_released || limitUs(*h) > m_last_us) { continue; }
+        h->m_hung_us += step;
+        h->m_released = h->m_hung_us >= kHungUs;
+        released |= h->m_released;
+    }
+    if (released) { dropLag(pc_us, m_last_us); }
 }
 
 void ClockRule::start(ClockHolder &holder, int64_t pc_us, uint32_t period_us, bool holds)

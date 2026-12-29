@@ -21,6 +21,7 @@ private:
     int64_t m_body_us = 0; ///< as far as time goes while the body runs
     int64_t m_wait_us = 0; ///< the end of a timed wait inside the body; 0: none
     int64_t m_read_us = 0; ///< the held time that the body read last
+    int64_t m_hung_us = 0; ///< how long the body has held the time, as the waiters saw it
     uint32_t m_period_us = 0;
     uint32_t m_reads = 0; ///< how often in a row
     bool m_added = false;
@@ -44,6 +45,11 @@ public:
     static constexpr uint32_t kBodyShare = 4;
     /// So many reads in a row of a time that the reading body itself holds: it waits for the clock.
     static constexpr uint32_t kSpinReads = 5'000;
+    /// A body that holds the time for so long hangs, and is released as well, so the monitor can see it
+    /// (simulation/D-85). It is far longer than a busy PC keeps one thread waiting while the others run.
+    static constexpr int64_t kHungUs = 3'000'000;
+    /// What one look of a waiter adds to that at the most: a halted process has no looks, so its pause doesn't count.
+    static constexpr int64_t kLookCountsUs = 20'000;
 
     /// `body`: the holder whose body calls, or null. One that waits for the held time in a loop, as an
     /// injected stall does, is released until it ends (simulation/D-80).
@@ -51,6 +57,7 @@ public:
 
     /// How long to wait, in PC time, until device time can reach `deadline_us`. 0: it has. `held`: a
     /// holder is what it waits for, so the time isn't known and the answer is a time to look again.
+    /// These looks also find a body that hangs.
     int64_t waitUs(int64_t pc_us, int64_t deadline_us, bool &held);
     static constexpr int64_t kLookAgainUs = 1'000;
 
@@ -75,12 +82,15 @@ private:
     int64_t limitUs() const; ///< the earliest of all
     /// `holder`'s body runs from `held_us` on.
     static void runFrom(ClockHolder &holder, int64_t held_us);
+    /// A look at held time: count it for the bodies that hold it, and release one that hangs.
+    void lookAtBodies(int64_t pc_us);
     /// After a limit moved: drop what `held_us` is behind by more than kCatchUpUs.
     void dropLag(int64_t pc_us, int64_t held_us);
 
     ClockHolder *m_first = nullptr;
     int64_t m_behind_us = 0; ///< the PC's time minus device time
     int64_t m_last_us = INT64_MIN;
+    int64_t m_look_us = 0; ///< the PC's time of the last look at held time
 };
 
 } // namespace rtos_util::native

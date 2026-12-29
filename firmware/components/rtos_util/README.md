@@ -50,6 +50,11 @@ the periodic tasks and timers that start hold it (simulation/D-35), so a pause o
 - **A timed wait in a body** lets time go on until the wait ends. The periods that go by count, as on a device.
 - **A body that spins on the clock** (5000 reads in a row of a time that it holds itself) is released until it ends
   (simulation/D-80). An injected stall does that, and the monitor has to see it.
+- **A body that hangs** without reading the clock (an endless loop, a lock whose owner sleeps in device time) stops
+  time for all. The threads that wait for held time count how long, and release it after 3 s (simulation/D-85). A look
+  counts 20 ms at the most, so a halted process isn't taken for a hang.
+- **A body's run time** reads as a quarter of its period at the most, unless it waits, spins or hangs. A tick that
+  only computes for too long is therefore never over its budget here.
 - **A task wrapped by `wrapPeriodicTask()`** and a one-shot timer hold nothing, and wait in device time.
 
 The rule itself is [`clock_rule.hpp`](backend/native/include/rtos_native/clock_rule.hpp), without threads. A thread that waits for a
