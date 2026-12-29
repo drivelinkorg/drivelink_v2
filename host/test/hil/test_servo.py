@@ -10,7 +10,7 @@ from motor_smoke import VDEV_LOOP_HZ
 import servo_smoke
 
 
-@pytest.mark.hil(needs=('bare',), image='normal', targets=('vdev',), checklist=('HIL-SERVO-VDEV',))
+@pytest.mark.hil(group='outputs', needs=('bare',), image='normal', targets=('vdev',), checklist=('HIL-SERVO-VDEV',))
 def test_servo_vdev(bench, vdev, evidence):
     args = argparse.Namespace(
         cli=bench.cli_path,
@@ -32,6 +32,7 @@ def test_servo_vdev(bench, vdev, evidence):
 
 
 @pytest.mark.hil(
+    group='outputs',
     needs=('bare',),
     image='normal',
     drives=('servo',),
@@ -60,7 +61,7 @@ def test_servo_real_no_servo(bench, evidence):
     servo_smoke.run(bench.cli_path, endpoint, args)
 
 
-@pytest.mark.hil(needs=('bare', 'ledc-pool'), image='normal', targets=('bench',),
+@pytest.mark.hil(group='outputs', needs=('bare', 'ledc-pool'), image='normal', targets=('bench',),
                  pool=(9, 'ledc'), checklist=('S5-1-POOL',))
 def test_servo_pool(device, bench):
     args = argparse.Namespace(loop_rate=1000, modules='real')

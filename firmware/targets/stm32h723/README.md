@@ -421,7 +421,7 @@ python tools/validate.py --only fw-h723-package
 python tools/bench_fw.py h723 --app-only --erase --startup-test crash
 
 # The fixture-driven recovery cases (WeAct NRST on Pico GP22, PE3 read on GP26)
-python tools/hil.py run --board h723 --suite recovery
+python tools/hil.py run h723 recovery --confirm-pins
 ```
 
 - `--app-only --via-port` and the H723 HIL runner update the app over OTA when
@@ -434,6 +434,6 @@ python tools/hil.py run --board h723 --suite recovery
   BenchCrash and BenchStall) and `variant` (the normal app with "+b" in its
   version, image B of the recovery cases). Each has its own build directory, and
   the normal one refuses a bench mode. The runner builds and checks them all:
-  `crash` in `--suite bare-bench`, the others in `--suite recovery`.
+  `crash` in `tools/hil.py run h723 safety`, the others in the group `recovery`.
 
 Bench procedure: [STM32H723 bare-board checks](../../../docs/bench.md#stm32h723-bare-board-checks).

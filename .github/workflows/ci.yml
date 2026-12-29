@@ -1324,8 +1324,8 @@ jobs:
     name: ${{ github.event.action == 'labeled' && !startsWith(github.event.label.name, 'ci:') && 'No CI for this label' || github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'ci:affected') && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 'Draft checks' || github.event_name == 'pull_request' && github.event.pull_request.base.ref != 'main' && 'Checks passed, base is not main' || 'CI passed' }}
     needs: [changes, images-build, images, host-windows-tests, host-windows-package, host-linux-tests, agent,
             ros, linux-package, linux-install, ros-deb, apt-repo, apt-install, firmware, aux-s3,
-            firmware-package, fw-h723, fixture, guide-preview, hil-unit, dup, lint, codeql, layers,
-            clang-tidy, clang-tidy-host, clang-tidy-ros, native-tests, tools-linux, tools-windows, docs]
+            firmware-package, fw-h723, fixture, guide-preview, hil-unit, vscode, dup, lint, codeql, layers,
+            clang-tidy, clang-tidy-host, clang-tidy-ros, faults, native-tests, tools-linux, tools-windows, docs]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -1365,11 +1365,11 @@ jobs:
   # Release with the firmware, the Windows installer and the Linux .deb.
   release:
     name: GitHub Release
-    if: always() && !failure() && !cancelled() && needs.host-windows-tests.result == 'success' && needs.host-windows-package.result == 'success' && needs.host-linux-tests.result == 'success' && needs.agent.result == 'success' && needs.ros.result == 'success' && needs.linux-package.result == 'success' && needs.linux-install.result == 'success' && needs.ros-deb.result == 'success' && needs.apt-repo.result == 'success' && needs.apt-install.result == 'success' && needs.firmware.result == 'success' && needs.aux-s3.result == 'success' && needs.firmware-package.result == 'success' && needs.fw-h723.result == 'success' && needs.fixture.result == 'success' && needs.guide-preview.result == 'success' && needs.hil-unit.result == 'success' && needs.dup.result == 'success' && needs.lint.result == 'success' && needs.codeql.result == 'success' && needs.layers.result == 'success' && needs.clang-tidy.result == 'success' && needs.clang-tidy-host.result == 'success' && needs.clang-tidy-ros.result == 'success' && needs.native-tests.result == 'success' && needs.tools-linux.result == 'success' && needs.tools-windows.result == 'success' && needs.docs.result == 'success' && startsWith(github.ref, 'refs/tags/v')
+    if: always() && !failure() && !cancelled() && needs.host-windows-tests.result == 'success' && needs.host-windows-package.result == 'success' && needs.host-linux-tests.result == 'success' && needs.agent.result == 'success' && needs.ros.result == 'success' && needs.linux-package.result == 'success' && needs.linux-install.result == 'success' && needs.ros-deb.result == 'success' && needs.apt-repo.result == 'success' && needs.apt-install.result == 'success' && needs.firmware.result == 'success' && needs.aux-s3.result == 'success' && needs.firmware-package.result == 'success' && needs.fw-h723.result == 'success' && needs.fixture.result == 'success' && needs.guide-preview.result == 'success' && needs.hil-unit.result == 'success' && needs.vscode.result == 'success' && needs.dup.result == 'success' && needs.lint.result == 'success' && needs.codeql.result == 'success' && needs.layers.result == 'success' && needs.clang-tidy.result == 'success' && needs.clang-tidy-host.result == 'success' && needs.clang-tidy-ros.result == 'success' && needs.faults.result == 'success' && needs.native-tests.result == 'success' && needs.tools-linux.result == 'success' && needs.tools-windows.result == 'success' && needs.docs.result == 'success' && startsWith(github.ref, 'refs/tags/v')
     needs: [host-windows-tests, host-windows-package, host-linux-tests, agent, ros, linux-package,
             linux-install, ros-deb, apt-repo, apt-install, firmware, aux-s3, firmware-package, fw-h723,
-            fixture, guide-preview, hil-unit, dup, lint, codeql, layers, clang-tidy, clang-tidy-host,
-            clang-tidy-ros, native-tests, tools-linux, tools-windows, docs]
+            fixture, guide-preview, hil-unit, vscode, dup, lint, codeql, layers, clang-tidy, clang-tidy-host,
+            clang-tidy-ros, faults, native-tests, tools-linux, tools-windows, docs]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -1547,6 +1547,45 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install pytest==9.0.3
       - run: python tools/validate.py --only hil-unit
+
+  # The extension of the test panel, also in a real VS Code without a screen (hw_tests/D-92). The runner there is a fake.
+  vscode:
+    name: VS Code extension
+    needs: [changes]
+    if: fromJSON(needs.changes.outputs.run).jobs['vscode']
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: npm --prefix .vscode/extensions/drivelink-tests ci
+      - name: Read the version of VS Code
+        id: version
+        run: |
+          set -eu
+          echo "vscode=$(jq -er .config.vscode .vscode/extensions/drivelink-tests/package.json)" >> "$GITHUB_OUTPUT"
+      - name: Restore VS Code
+        id: download
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/vscode-test
+          key: vscode-linux-x64-${{ steps.version.outputs.vscode }}
+      - run: python tools/validate.py --only vscode
+      - name: Save VS Code
+        if: steps.download.outputs.cache-hit != 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/vscode-test
+          key: vscode-linux-x64-${{ steps.version.outputs.vscode }}
 
   # The tests of the scripts and generators, on both systems they run on.
   tools-linux:
@@ -1776,6 +1815,73 @@ jobs:
           python-version: '3.14'   # unpacks CodeQL's .zst archives
       - run: python tools/codeql.py install
       - run: python tools/validate.py --only codeql
+
+  # It reads the caches of native-tests and host-linux-tests and saves none (simulation/D-54).
+  faults:
+    name: Planted faults
+    needs: [changes, images]
+    if: always() && !failure() && !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.run).jobs['faults']
+    runs-on: ubuntu-latest
+    container: ${{ needs.changes.outputs.image-host }}  # zizmor: ignore[unpinned-images] our own image or Ubuntu's; the changes job picks its tag
+    timeout-minutes: 20
+    steps:
+      - name: Bootstrap git for the checkout
+        if: ${{ !startsWith(needs.changes.outputs.image-host, 'ghcr.io/') }}
+        run: command -v git >/dev/null || (apt-get update && apt-get install -y --no-install-recommends git ca-certificates)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2   # the commit a PR or push starts from
+      - name: Verify or install host packages
+        run: |
+          if [ "${{ startsWith(needs.changes.outputs.image-host, 'ghcr.io/') }}" = true ]; then
+            sh tools/setup_linux.sh --check host
+          else
+            sh tools/setup_linux.sh host
+          fi
+      - name: Compiler cache
+        uses: ./.github/actions/ccache
+        with:
+          job: native-tests
+          os: ubuntu-26.04
+          arch: amd64
+          toolchain: base-native
+          toolchain-file: tools/setup_linux.sh
+          max-size: 400M
+      - name: Restore FetchContent cache
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/drivelink-deps
+          key: deps-ubuntu-26.04-amd64-${{ needs.changes.outputs.deps_key }}
+      - name: Plant the faults that the change touches
+        shell: bash
+        env:
+          DRIVELINK_FAULTS_BASE: HEAD^1   # a PR's merge commit: the branch it goes into
+          DRIVELINK_DEPS_CACHE: ${{ !startsWith(github.ref, 'refs/tags/v') && format('{0}/drivelink-deps', runner.temp) || '' }}
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          python3 tools/validate.py --only faults
+      - name: Compiler cache stats
+        if: ${{ always() && !startsWith(github.ref, 'refs/tags/v') }}
+        shell: bash
+        run: |
+          if [ -n "${DRIVELINK_CCACHE_BIN:-}" ] && [ -x "$DRIVELINK_CCACHE_BIN" ]; then
+            "$DRIVELINK_CCACHE_BIN" -c
+            stats=$("$DRIVELINK_CCACHE_BIN" -s)
+            printf '%s\n' "$stats"
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              {
+                echo "### Compiler cache (\`ccache -s\`)"
+                echo
+                echo '```'
+                printf '%s\n' "$stats"
+                echo '```'
+                echo
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
 
   native-tests:
     name: Native unit tests

@@ -11,6 +11,7 @@ import tokenize
 import pytest
 
 from bench.boards import ADAPTERS, Board, exclusion
+from bench.groups import GROUPS
 from bench.ledger import load_ledger, problems
 
 HIL_DIR = Path(__file__).resolve().parents[1]
@@ -39,6 +40,22 @@ def cases(tmp_path_factory):
 def test_the_ledger_matches_the_cases(cases):
     found = problems(load_ledger(), cases, ADAPTERS)
     assert not found, '\n'.join([*found, 'python tools/hil.py ledger --write updates the counts'])
+
+
+def test_every_group_has_cases_and_the_wired_cases_have_their_own(cases):
+    assert {case['group'] for case in cases} == set(GROUPS)
+    assert {case['group'] for case in cases if 'fixture' in case['needs']} == {'measured', 'recovery'}
+    assert all('fixture' in case['needs'] for case in cases if case['group'] in ('measured', 'recovery'))
+    assert not [case['nodeid'] for case in cases if case['attended']]
+
+
+def test_the_line_of_a_case_is_where_it_begins(cases):
+    for case in cases:
+        path, _, name = case['nodeid'].partition('::')
+        lines = (HIL_DIR / path).read_text(encoding='utf-8').splitlines()[case['line'] - 1:]
+        assert lines[0].lstrip().startswith(('@', 'def ')), case['nodeid']  # its first decorator, if it has one
+        if path != 'test_uart_comm.py':  # which makes its cases in a loop
+            assert next(line for line in lines if line.startswith('def ')).startswith(f"def {name.partition('[')[0]}(")
 
 
 def test_a_new_main_gets_every_shared_case(cases):
@@ -79,7 +96,7 @@ def test_a_marker_the_boards_cannot_meet_fails_collection(tmp_path, needs, messa
     from hil.tests.test_harness_unit import _run_pytest, _write_temp_suite
 
     suite, _ = _write_temp_suite(
-        tmp_path, f"import pytest\n@pytest.mark.hil(needs={needs}, targets=('bench',))\ndef test_bad():\n    pass\n")
+        tmp_path, f"import pytest\n@pytest.mark.hil(group='core', needs={needs}, targets=('bench',))\ndef test_bad():\n    pass\n")
     result = _run_pytest(suite, '--collect-only')
     assert result.returncode != 0
     assert message in result.stdout + result.stderr, (result.stdout, result.stderr)

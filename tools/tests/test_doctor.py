@@ -36,7 +36,7 @@ def validation_tools_by_goal():
     """{goal: the names of its lines} on a Linux PC, with fake lines for jscpd and the lint tools."""
     with mock.patch.object(doctor, 'jscpd_line', return_value=doctor.Line('jscpd', 'ok')), \
             mock.patch.object(doctor, 'lint_lines', return_value=[doctor.Line('ruff', 'ok')]), \
-            mock.patch.object(doctor, 'run', return_value=mock.Mock(returncode=0)), \
+            mock.patch.object(doctor, 'run', return_value=mock.Mock(returncode=0, stdout='')), \
             mock.patch.object(config, 'WINDOWS', False), mock.patch.object(doctor, 'cloud_lines', return_value=[]), \
             mock.patch.object(doctor.shutil, 'which', side_effect=lambda name, **_kwargs: f'/usr/bin/{name}'):
         return {goal: [item.name for item in doctor.goal_lines(goal, {})] for goal in ('setup', 'quick', 'cloud', 'bench')}
@@ -64,7 +64,7 @@ class OnLinux(unittest.TestCase):
 class LinuxGoalsTest(OnLinux):
 
     def names(self, goal):
-        with mock.patch.object(doctor, 'run', return_value=mock.Mock(returncode=0)), \
+        with mock.patch.object(doctor, 'run', return_value=mock.Mock(returncode=0, stdout='')), \
                 mock.patch.object(doctor.shutil, 'which', side_effect=lambda name, **_kwargs: f'/usr/bin/{name}'):
             return [line.name for line in doctor.goal_lines(goal, {})]
 
@@ -482,6 +482,29 @@ class SymlinkTest(unittest.TestCase):
             (Path(root) / 'AGENTS.md').write_text('x')
             line = doctor.symlinks_line(Path(root))
         self.assertTrue(line.fix.startswith('turn on Developer Mode'))
+
+
+class VscodeLineTest(unittest.TestCase):
+    @staticmethod
+    def line(version, code='/usr/bin/code'):
+        done = None if version is None else mock.Mock(returncode=0, stdout=f'{version}\n5333c1dd\nx64\n')
+        with mock.patch.object(doctor.shutil, 'which', return_value=code), mock.patch.object(doctor, 'run', return_value=done):
+            return doctor.vscode_line()
+
+    def test_it_compares_the_version_with_the_extensions_engine_and_never_fails(self):
+        for version, state, detail in (('1.151.0', 'ok', '1.151.0; setup: '), ('1.160.2', 'ok', '1.160.2; '),
+                                       ('1.99.3', 'info', '1.99.3 is too old, the panel needs 1.151.0 or later'),
+                                       ('Usage: code', 'info', 'no version from'), (None, 'info', 'no version from')):
+            with self.subTest(version):
+                line = self.line(version)
+                self.assertEqual((line.state, line.failed), (state, False))
+                self.assertIn(detail, line.detail)
+        self.assertEqual(self.line('1.151.0', code=None).state, 'info')
+        readme = self.line(None).detail.partition('setup: ')[2]
+        self.assertTrue((config.ROOT / readme).is_file())
+
+    def test_the_bench_goal_shows_it(self):
+        self.assertIn('VS Code (hardware tests in its Testing panel)', validation_tools_by_goal()['bench'])
 
 
 class BenchGoalTest(unittest.TestCase):

@@ -435,7 +435,8 @@ class AffectedTest(unittest.TestCase):
 
     def test_the_shared_warnings_select_every_check_that_compiles_cpp(self):
         selected, _, _ = self.change('cmake/DriveLinkWarnings.cmake')
-        self.assertEqual([name for name in EVERYTHING if name not in selected], ['hil-unit', 'dup', 'codeql', 'docs', 'guide'])
+        self.assertEqual([name for name in EVERYTHING if name not in selected],
+                         ['hil-unit', 'vscode', 'dup', 'codeql', 'docs', 'guide', 'faults'])   # faults: only what an entry names
 
     def test_what_the_compiler_policy_covers_selects_the_tool_tests(self):
         for name in ('host/gui/CMakeLists.txt', 'firmware/components/native.cmake', 'fixture/common/CMakeLists.txt',
@@ -471,12 +472,12 @@ class AffectedTest(unittest.TestCase):
     def test_protocol_selects_everything_but_the_guide(self):
         selected_checks, _, _ = self.change('protocol/frame.h')
         self.assertEqual(selected_checks,
-                         [name for name in EVERYTHING if name not in ('tools', 'codeql', 'docs', 'guide', 'fixture')])
+                         [name for name in EVERYTHING if name not in ('tools', 'vscode', 'codeql', 'docs', 'guide', 'fixture', 'faults')])
 
     def test_protocol_definitions_also_select_the_guide(self):
         selected_checks, _, _ = self.change('protocol/defs/core.yaml')
         # The definitions are YAML, which the duplication gate doesn't scan.
-        self.assertEqual(selected_checks, [name for name in EVERYTHING if name not in ('fixture', 'dup', 'codeql', 'docs')])
+        self.assertEqual(selected_checks, [name for name in EVERYTHING if name not in ('fixture', 'vscode', 'dup', 'codeql', 'docs', 'faults')])
 
     def test_gui_selects_the_host_builds_and_packages_only(self):
         selected_checks, jobs, _ = self.change('host/gui/main.cpp')
@@ -552,9 +553,9 @@ class AffectedTest(unittest.TestCase):
         # ci_gate/D-6. A draft job's needs run on a draft too, so none of them is left out.
         everything = ci_affected.ci_jobs(EVERYTHING, pr=True, draft=True)
         self.assertEqual(running(everything), {
-            'native-tests', 'docs', 'dup', 'lint', 'codeql', 'layers', 'hil-unit', 'tools-linux', 'tools-windows', 'host-linux-tests', 'agent',
+            'native-tests', 'docs', 'dup', 'lint', 'codeql', 'layers', 'hil-unit', 'vscode', 'tools-linux', 'tools-windows', 'host-linux-tests', 'agent',
             'firmware', 'firmware-package', 'aux-s3', 'fw-h723', 'fixture', 'clang-tidy',
-            'clang-tidy-host', 'clang-tidy-ros'})
+            'clang-tidy-host', 'clang-tidy-ros', 'faults'})
         for job, spec in ci_affected.CI_JOBS.items():
             if spec.draft:
                 with self.subTest(job):
@@ -754,7 +755,7 @@ class CiJobsTest(unittest.TestCase):
     PROFILED_IMAGE_JOBS = {
         'native-tests', 'apt-repo', 'host-linux-tests', 'agent',
         'linux-package', 'ros', 'ros-deb', 'fw-h723', 'fixture', 'clang-tidy',
-        'clang-tidy-host', 'clang-tidy-ros',
+        'clang-tidy-host', 'clang-tidy-ros', 'faults',
     }
 
     @classmethod

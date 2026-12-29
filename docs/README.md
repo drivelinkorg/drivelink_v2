@@ -285,6 +285,8 @@ over all of them.
   how each group runs.
 - [host/test/bench/README.md](../host/test/bench/README.md): the bench
   library.
+- [.vscode/extensions/drivelink-tests/README.md](../.vscode/extensions/drivelink-tests/README.md):
+  the hardware tests in VS Code's Testing panel.
 - [host/test/hil/README.md](../host/test/hil/README.md): the HIL pytest
   harness.
 
@@ -297,6 +299,8 @@ over all of them.
 ## Tools and packaging
 
 - [tools/dup/README.md](../tools/dup/README.md): the duplication gate.
+- [tools/faults/README.md](../tools/faults/README.md): the fault catalog, planted
+  faults that software tests must notice.
 - [tools/feedback/README.md](../tools/feedback/README.md): reporting problems
   outside the task, and the GitHub REST module.
 - [tools/gen/README.md](../tools/gen/README.md): the protocol generator.
@@ -304,6 +308,8 @@ over all of them.
   code.
 - [tools/handbook/README.md](../tools/handbook/README.md): settings and
   platform generation and source ownership.
+- [tools/hilrun/README.md](../tools/hilrun/README.md): the parts of the hardware
+  test runner, `tools/hil.py`.
 - [tools/hwcaps/README.md](../tools/hwcaps/README.md): the hardware
   capability generator.
 - [tools/tests/repo/README.md](../tools/tests/repo/README.md): the tests of what

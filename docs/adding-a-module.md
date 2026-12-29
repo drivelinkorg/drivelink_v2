@@ -116,7 +116,7 @@ never renumber or reuse it. Removing a whole type lists its id and name in
       CI builds the firmware and runs the rest.
 - [ ] Verify descriptor-driven conformance (`host/test/hil/test_conformance.py`)
       covers the new module on `vdev` (`host-hil-vdev-core` in `host-win`/`host-linux`)
-      and on the bench (`python tools/hil.py run --suite bare --only test_conformance`).
+      and on the bench (`python tools/hil.py run s3 core --only test_conformance`).
       In `host/test/hil/_conformance.py`:
       - Register the type in the vdev, or list it in `EXPECTED_UNREGISTERED` for
         that target with a reason. An unlisted unregistered type fails the run.
@@ -127,9 +127,10 @@ never renumber or reuse it. Removing a whole type lists its id and name in
         with its reason to `BENCH_EXCLUSIONS`.
 
       Add a dedicated HIL test under `host/test/hil/` when behavior needs more
-      than descriptor conformance. Map any new firmware component directory,
-      and any new smoke script under `host/test/`, in `AFFECTED_RULES` inside
-      `tools/hil.py`.
+      than descriptor conformance.
+- [ ] Give the component's folder and its drivers a place in
+      [the code areas](../tools/hilrun/README.md#code-areas), with the cases that check it.
+      A test fails for a firmware file without one. New smoke scripts need no line.
 - [ ] On a bare board, an instance can be added, configured, saved and
       reloaded, and a missing device fails cleanly (`InitFailed`, ARM refused).
 - [ ] Checks that need the real hardware get a script with a mock mode and,
