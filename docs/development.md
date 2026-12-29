@@ -374,7 +374,8 @@ need the C/C++ extension and no board, and build their program first (simulation
 The hardware tests are no tasks. A workspace extension in `.vscode/extensions/drivelink-tests/` shows them in VS Code's
 Testing panel and starts them through `tools/hil.py`, with buttons for changed, failed and all cases, the bench status and
 the recovery. VS Code asks once whether to install it. [Its README](../.vscode/extensions/drivelink-tests/README.md)
-has the setup, the use and how to change it. The check is `vscode`.
+has the setup, the use and how to change it. The extension also runs individual software cases from the tools,
+offline HIL and vdev HIL suites. The vdev group uses the configured host build. The check is `vscode`.
 
 ## Build and preview the user guide
 
