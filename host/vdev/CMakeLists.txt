@@ -10,6 +10,10 @@ if(NOT TARGET drivelink_aux_bootloader)
     add_subdirectory(${COMPONENTS}/fw_update fw_update)
     add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/../../aux_controller/bootloader aux_bootloader)
 endif()
+if(NOT TARGET drivelink_link)
+    add_subdirectory(${COMPONENTS}/rtos_util rtos_util)
+    add_subdirectory(${COMPONENTS}/link link)
+endif()
 
 # Host tests use the same native firmware core and allocator wrappers as vdev.
 add_library(drivelink_native_core INTERFACE)
@@ -55,9 +59,18 @@ target_link_libraries(drivelink_vdev_models PUBLIC drivelink_native_core driveli
     drivelink_mod_aux_link drivelink_bus_sim drivelink_mod_bus drivelink_bus_master drivelink_i2c_sim
     PRIVATE drivelink_stm32_tim_math drivelink_stm32_spi_math drivelink_stm32_i2c_timing)
 
-add_executable(drivelink-vdev src/main.cpp)
+add_executable(drivelink-vdev
+    src/main.cpp
+    src/frame_faults.cpp
+    src/link_port.cpp
+    src/config_task.cpp
+    src/reporter.cpp
+    src/core_link_platform_vdev.cpp
+    ${COMPONENTS}/core/backend/freertos/src/core_link.cpp)
+target_include_directories(drivelink-vdev PRIVATE ${COMPONENTS}/core/backend/freertos/include)
 drivelink_warnings(drivelink-vdev)
-target_link_libraries(drivelink-vdev PRIVATE drivelink_vdev_models drivelink_asio drivelink)
+# drivelink_link comes first: libdrivelink has another drivelink/link.hpp.
+target_link_libraries(drivelink-vdev PRIVATE drivelink_link drivelink_rtos_util drivelink_vdev_models drivelink_asio drivelink)
 if(WIN32)
   target_link_libraries(drivelink-vdev PRIVATE winmm)
 endif()

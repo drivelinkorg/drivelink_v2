@@ -116,6 +116,13 @@ class Vdev:
             self._process = self._endpoint = None
         return process.returncode
 
+    def wait_exit(self, timeout=10):
+        """Wait until vdev ends by itself. Returns its exit code; stop() or restart() still follows."""
+        code = self._process.wait(timeout=timeout)
+        for reader in self._readers:
+            reader.join(timeout=2)
+        return code
+
     def restart(self, *extra):
         """Replace the process and its launch flags, reusing its state directory."""
         assert self.state is not None, 'enter the vdev context before restarting'

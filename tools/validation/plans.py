@@ -559,8 +559,8 @@ def plan_san_host(jobs):
 
 def plan_san_thread(jobs):
     return sanitizer_steps(jobs, 'agent', [('thread', HOST_SUPERBUILD, 'thread')],
-                           programs=('host_tests', 'host_concurrency_tests', 'vdev_model_tests'),
-                           tests='^(host-unit|host-concurrency|host-vdev-models)$')
+                           programs=('host_tests', 'host_concurrency_tests', 'vdev_tests', 'vdev_model_tests'),
+                           tests='^(host-unit|host-concurrency|host-vdev-unit|host-vdev-models)$')
 
 
 def plan_deb(jobs):

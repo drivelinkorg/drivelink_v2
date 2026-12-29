@@ -102,7 +102,7 @@ class RunnerLink:
         self._interrupted = False
         self._in_case = False
         self._shields = 0
-        self._answers = queue.Queue()
+        self._answers = queue.SimpleQueue()
         self._questions = 0
 
     def start(self, descriptor=None):
@@ -176,9 +176,17 @@ class RunnerLink:
         self.emit('question', id=number, node=node, text=text, choices=list(choices))
         try:
             while True:
-                answer = self._answers.get()
-                if answer is None:
-                    self._answers.put(None)  # for a question that a cleanup asks after this
+                # Shield the wait: a signal raising inside queue.get can leave its lock unlocked (RuntimeError),
+                # and the timeout lets a direct SIGINT without a stdin sentinel still end the wait.
+                with self.shielded():
+                    if self.stopping:
+                        answer = None
+                    else:
+                        try:
+                            answer = self._answers.get(timeout=.1)
+                        except queue.Empty:
+                            continue
+                if answer is None or self.stopping:
                     self._interrupt()
                     raise KeyboardInterrupt('the run was stopped')
                 if answer.get('answer') == number:

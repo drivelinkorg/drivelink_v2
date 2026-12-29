@@ -78,5 +78,15 @@ means no BOOT0 line.
 
 ## Tests
 
-The drivers underneath run natively on register models. This layer itself builds
-in `fw-h723` and runs on the bench.
+`firmware/test/native/tests/test_stm32_joining.cpp` runs this layer with the
+drivers underneath on the [H723 register model](../../../test/native/tests/stm32_model/README.md)
+and the real pin table:
+
+- each pin's alternate function, and the refused pins and units;
+- I2C transfers with the device's own timing, the failure kinds and the counts;
+- a stuck SDA freed by clocking, and lines that stay low;
+- SPI exchanges, DMA errors, the DMA buffers of two masters, a third refused, and
+  a close whose transfer never ends;
+- BOOT0.
+
+It also builds in `fw-h723` and runs on the bench.

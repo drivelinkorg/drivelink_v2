@@ -1663,8 +1663,10 @@ def scenario_P_pending_setting(ctx):
 def scenario_S_aux_layout(ctx):
     # An aux layout through an agent of its own (aux controller Phase 5b): vdev's
     # bus.sim and link.aux and an aux type, added, saved and rebooted through the
-    # agent; the link reaches cyclic and the aux type runs on it.
-    vdev, vdev_url = start_vdev('vdev-aux', ctx['vdev'], ctx['tmp'] / 'aux')
+    # agent; the link reaches cyclic and the aux type runs on it. Then the link is cut
+    # while disarmed: the agent's client sees LinkDown, and its end once the link is back.
+    device_id = '02444c000003'
+    vdev, vdev_url = start_vdev('vdev-aux', ctx['vdev'], ctx['tmp'] / 'aux', device_id=device_id)
     agent = Proc('agent-aux', [ctx['agent_exe'], '--port', '0', '--token', TOKEN, '--device', f'aux={vdev_url}',
                                '--retry-ms', '300', '--no-advertise'])
     bus_sim, link, servo, cascade = 0x42, 0x48, 0x26, 0x27
@@ -1691,6 +1693,7 @@ def scenario_S_aux_layout(ctx):
         expect(names.get(bus_sim) == 'bus.sim' and names.get(link) == 'link.aux'
                and names.get(servo) == 'actuator.aux_servo_pwm'
                and names.get(cascade) == 'controller.aux_cascade_pid', 'aux types by name', names=names)
+        codes = {c['name']: c['code'] for c in run('codes') if c['source'] == link}
         bus = run('add', bus_sim, 'aux_bus', 0)['instance']
         node = run('add', link, 'aux0', 0)['instance']
         arm = run('add', servo, 'aux_servo', 0)['instance']
@@ -1703,25 +1706,46 @@ def scenario_S_aux_layout(ctx):
             *(f'{prefix}:{items[name]}={value}' for name, value in pins.items()))
         run('save')
         run('reboot')
+
+        def node_diag(name):
+            """The node's entry of a link.aux code, or None before its first occurrence."""
+            return next((entry for entry in run('diag-entries')
+                         if (entry['source'], entry['code'], entry['instance']) == (link, codes[name], node)), None)
+
+        def link_down():
+            entry = node_diag('LinkDown')
+            expect(entry is not None, 'the node has raised LinkDown')
+            return bool(entry['state'] & 2)
+
         # The node raises LinkDown at start and clears it once the link is
         # cyclic. (Its state is a signal: a group would end with each CLI
         # client.)
-        def cyclic():
-            for entry in run('diag-entries'):
-                if entry['source'] == link and entry['code'] == 2 and entry['instance'] == node:
-                    return not entry['state'] & 2
-            return False
-        wait_for(cyclic, 'a cyclic link (LinkDown cleared)')
-        states = {(r['type'], r['instance']): r['state'] for r in run('instances')}
-        expect(all(states.get(key) == 0 for key in ((servo, arm), (link, node), (cascade, pid))),
-               'the aux instances run', states=states)
+        wait_for(lambda: not link_down(), 'a cyclic link (LinkDown cleared)')
+        expect(run('info')['device_id'] == device_id, 'the agent reports the device by its id')
+        states = {(r['type'], r['instance']): (r['label'], r['state']) for r in run('instances')}
+        expect(all(states.get(key) == (label, 0) for key, label in (
+            ((bus_sim, bus), 'aux_bus'), ((link, node), 'aux0'), ((servo, arm), 'aux_servo'), ((cascade, pid), 'aux_pid'))),
+               'the aux instances run under their labels', states=states)
         ready = f'{prefix}:{items["params_ready"]}'
         run('set', f'{prefix}:{items["vel.kp"]}=0.25')
         wait_for(lambda: run('action', ready)['values'][0] == 1, 'the latest gain acknowledgement')
+
+        # A cut link: bus.sim drops every exchange while the simulated aux runs on.
+        loss = f'{bus_sim}:{bus}:' + str({item['name']: item['id'] for item in run('items', bus_sim)}['loss_permille'])
+        expect(run('status')['arm_state'] == ARM_DISARMED, 'disarmed before the cut')
+        run('set', f'{loss}=1000')
+        wait_for(link_down, 'LinkDown while the link is cut')
+        expect(run('action', ready)['values'][0] == 0, 'no gain acknowledgement counts while the link is cut')
+        run('set', f'{loss}=0')
+        wait_for(lambda: not link_down(), 'LinkDown to clear once the link is back')
+        wait_for(lambda: run('action', ready)['values'][0] == 1, 'the gain acknowledgement after the cut')
+        expect(node_diag('AuxReset') is None, 'the aux ran through the cut', entry=node_diag('AuxReset'))
+        expect(run('status')['arm_state'] == ARM_DISARMED, 'disarmed at the end')
     finally:
         agent.kill()
         vdev.stop()
-    return 'aux servo and closed-loop motor saved and rebooted through the agent, with live gains acknowledged'
+    return ('aux servo and closed-loop motor saved and rebooted through the agent, with live gains acknowledged; '
+            'a cut link reported and recovered without an aux reset')
 
 
 def scenario_Q_group_limits(ctx):

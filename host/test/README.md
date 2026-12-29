@@ -32,7 +32,8 @@ runs them as the gate does.
 
 | CTest | Program | Covers |
 |---|---|---|
-| `host-unit` | `host_tests` (doctest: `test_*.cpp` except `test_async.cpp` and `test_thread_exit.cpp`) | libdrivelink's client, time, tuning, OTA, aux update, model, ports, link, agent wire and discovery code; configuration files, planning, the allocation solver and the CLI's plan report |
+| `host-unit` | `host_tests` (doctest: `test_*.cpp` except `test_async.cpp`, `test_thread_exit.cpp` and `test_vdev_link.cpp`) | libdrivelink's client, time, tuning, OTA, aux update, model, ports, link, agent wire and discovery code; configuration files, planning, the allocation solver and the CLI's plan report |
+| `host-vdev-unit` | `vdev_tests` (`test_vdev_link.cpp`) | What stands between vdev's socket and the device's own link: the frames that a scenario loses, and the buffers under the real `Link`. `san-thread` runs it too |
 | `host-concurrency` | `host_concurrency_tests` (`test_async.cpp`, on MinGW also `test_thread_exit.cpp`), run alone | The async client under stress, and on MinGW that a service thread leaves no `thread_local` object to destroy. The nightly check `san-thread` runs it with the [thread sanitizer](../../docs/development.md#sanitizers-githubworkflowssanitizersyml) |
 | `host-vdev-models` | `vdev_model_tests` (doctest: `test_vdev_models.cpp`, `test_vdev_spi.cpp`) | [vdev](../vdev/README.md)'s peripheral models with the firmware's own adapters: each rule of `model_rules.hpp` on its board, the motor plant, the simulated SPI aux and the IMU. The nightly check `san-thread` runs it with the thread sanitizer |
 | `host-cli-replay` | `cli_replay.py` | The CLI's output and parsing against a scripted peer, `disarm` against one that never answers GET_INFO, and the refusal of one with another core version (both on Linux also over a PTY) |
@@ -66,7 +67,7 @@ runs them as the gate does.
 - **Helpers.** `ota_fixture.py` builds the non-executable OTA and aux images for vdev;
   never flash them. `ota_cli_failure.py` and `testgen_cli_failure.py` put a
   frame proxy in front of vdev to lose replies (`frame_proxy.py` reads the
-  frames). C++ tests share the scripted TCP peer (`peer.hpp`) and the model
+  frames). `raw_connection.py` sends vdev single frames that the CLI cannot send. C++ tests share the scripted TCP peer (`peer.hpp`) and the model
   type builders (`model_types.hpp`).
 - **Generated.** `tools/handbook/catalog.py` writes
   `handbook_module_types.json`, the module types `integration.py` expects vdev

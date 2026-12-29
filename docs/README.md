@@ -237,6 +237,8 @@ over all of them.
 - [usart/README.md](../firmware/platforms/stm32/usart/README.md): the
   USART driver.
 - [usb/README.md](../firmware/platforms/stm32/usb/README.md): USB and CDC.
+- [stm32_model/README.md](../firmware/test/native/tests/stm32_model/README.md):
+  the register models of the native STM32 tests and their hardware rules.
 - [firmware/targets/stm32h723/README.md](../firmware/targets/stm32h723/README.md):
   the STM32H723 target.
 
