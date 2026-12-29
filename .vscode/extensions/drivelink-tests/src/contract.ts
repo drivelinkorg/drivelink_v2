@@ -63,6 +63,15 @@ export interface PlanEvent {
   cases: PlannedCase[];
 }
 
+/** What a dialog shows of a harness before the user confirms its wiring (hw_tests/D-90). */
+export interface Harness {
+  harness: string;
+  lines: { board: string; pin: string; role: string; to: string }[];
+  /** The harnesses whose confirmation a yes takes back. */
+  withdraws: string[];
+  hours: number;
+}
+
 export interface QuestionEvent {
   event: 'question';
   id: number;
@@ -70,6 +79,8 @@ export interface QuestionEvent {
   text: string;
   choices: string[];
   case: string | null;
+  /** Of the kind `wiring` only. */
+  harness: Harness | null;
 }
 
 export interface QuestionClosedEvent {

@@ -141,11 +141,13 @@ class BoardsTest(unittest.TestCase):
         self.assertEqual(adapter('h723').crash_args(), ['--panic-cause', '0x10000', '--watchdog-names-task'])
 
     def test_the_fixture_resets_an_h723_for_a_restore_only_when_allowed(self):
-        board, flash = adapter('h723'), Mock()
+        board, flash, may_pulse = adapter('h723'), Mock(), Mock()
         with patch('bench.boards.h723_reach_dfu', return_value=True) as reach:
             for mutated, reset, pulsed in ((False, True, False), (True, False, False), (True, True, True)):
-                self.assertEqual(board.reach_for_restore(flash, Mock(), Mock(), 'log', mutated=mutated, reset=reset),
-                                 pulsed)
+                self.assertEqual(board.reach_for_restore(flash, Mock(), Mock(), 'log', mutated=mutated, reset=reset,
+                                                         may_pulse=may_pulse), pulsed)
                 self.assertEqual(flash.allow_existing_dfu, mutated)
             reach.assert_called_once()
-        self.assertFalse(Board().reach_for_restore(flash, Mock(), Mock(), 'log', mutated=True, reset=True))
+            self.assertIs(reach.call_args.args[3], may_pulse)
+        self.assertFalse(Board().reach_for_restore(flash, Mock(), Mock(), 'log', mutated=True, reset=True, may_pulse=may_pulse))
+        may_pulse.assert_not_called()  # `h723_reach_dfu` asks, just before a pulse

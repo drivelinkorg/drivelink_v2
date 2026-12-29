@@ -40,12 +40,16 @@ Hard rules). The code and the
 
 ## 2. Run
 
-- Run the steps in order. Hold the board's lock. Ask before each run on a wired
-  harness, each rewiring and each reset line toggled outside an approved run.
+- Run the steps in order. Hold the board's lock. Ask before a run on a wired harness that isn't
+  confirmed, each rewiring and each reset line toggled outside an approved run.
   Flashing and unwired runs need no question. Never write option bytes
   ([approvals](../../../docs/bench.md#approvals)).
-- `python tools/hil.py list` shows the groups and cases of a runner step, and which are wired. Pass
-  `--confirm-pins` only after the user's yes. You can't start attended cases: give the user the
+- `python tools/hil.py list` shows the groups and cases of a runner step, and which are wired.
+  `python tools/hil.py confirm` shows which harness is confirmed and until when
+  ([wiring confirmation](../../../docs/bench.md#wiring-confirmation)). If it isn't, show the user its lines
+  (`confirm NAME --json`) in chat and ask; store a yes with `confirm NAME --by-agent`. Never pass
+  `--client vscode`. A bench script with a wiring flag of its own needs a yes for each run.
+- You can't start attended cases: give the user the
   command with `--attended` for a terminal of their own.
 - Keep each run's evidence under the bench state folder and note its path.
 - A step that fails: find the cause before rerunning. A fix goes in a

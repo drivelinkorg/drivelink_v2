@@ -2,6 +2,7 @@
 from argparse import Namespace
 from contextlib import contextmanager
 import functools
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -10,23 +11,40 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import hil
-from bench import Snapshot, boards
+from bench import Snapshot, boards, confirm
+from bench.inventory import read_bench
+from bench.tests.fakes import bench_text, private_locks
 
 
 class FolderTest(unittest.TestCase):
-    """A test with a folder of its own, for the lock and the run folders."""
+    """A test with a folder of its own, for the locks, the wiring confirmations and the run folders."""
 
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.folder = Path(temp.name).resolve()
+        private = patch.dict(os.environ, private_locks(self.folder))
+        private.start()
+        self.addCleanup(private.stop)
+
+
+def bench_file(folder, *wired, text=None):
+    """The example bench file, or `text`, with these harnesses wired."""
+    path = folder / 'bench.toml'
+    path.write_text(bench_text(*wired, text=text), encoding='utf-8')
+    return path
+
+
+def confirmed(path, name='fixture', by='terminal'):
+    """Store a yes to this harness of the bench file, in the lock folder of the test."""
+    return confirm.confirm(path, name, by, confirm.question(read_bench(path), name)['digest'])
 
 
 def run_args(folder, inventory, **options):
     """The options of `hil.py run s3 everything` with its lock and run folders in `folder`."""
     return Namespace(**{**dict(
         command='run', target='s3', groups=['everything'], ids=None, failed=False, changed=None, worktree=False, only=None,
-        generic=False, confirm_pins=False, inventory=inventory, lock_path=folder / 'bench.lock', cli=None,
+        generic=False, inventory=inventory, lock_path=folder / 'bench.lock', cli=None,
         probe_async=None, probe_link=None, stack_baseline=hil.HIL / 'stack_baseline.json', attended=False, events=False, client=None,
         long=False), **options})
 

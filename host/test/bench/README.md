@@ -16,6 +16,7 @@ The Python package `bench`, shared by the smoke and bench scripts in
 | `wait` | `wait_until` returns the first truthy value from a predicate; an expired poll raises with the supplied label. `sustained` and `wait_watchdog` build on it |
 | `feed` | `CommandFeed` tracks the time between the commands of a test's loop. If the board disarms after more than the watchdog's 1 s without a command, a failure in the loop becomes `Disarmed`, with the disarm reason, that time and the first error. Another failure keeps its own error, with a disarm as a note |
 | `vdev` | `Vdev` starts an isolated process and returns its TCP or PTY endpoint after READY. `restart` uses the same state directory with the supplied launch flags. Leaving the context stops the child and releases any state directory it created |
+| `documented` | `documented_inventory(kind)`: the board of the [template](../../../docs/bench.example.toml) as a bare one with every role in place, also the commented ones. The HIL suite takes vdev's pins and pools from it |
 | `scenario` | Sends an action to a running vdev through its scenario file ([Scenarios](#scenarios)) |
 | `layout` | Snapshot, layout guard and recovery ([Layout guard](#layout-guard)) |
 | `ota_return` | `bring_back` returns a board that an OTA campaign left partway to its confirmed baseline and slot, for `ota_smoke.py` after a failure and for the runner's restore. It refuses an image or slot that isn't of the campaign |
@@ -26,6 +27,8 @@ The Python package `bench`, shared by the smoke and bench scripts in
 | `stacks` | `parse` keeps each task's minimum free bytes across all stack marks. `require_free` requires more than 1,024 bytes by default and identifies missing or low tasks. `require_baseline` compares with a stored baseline |
 | `evidence` | `write_json` writes UTF-8 to a temporary file beside the destination and replaces the destination on success. `read_json` reads the complete report |
 | `inventory`, `lock` | Which board and harness a run may use, and exclusive access to it ([Inventory and locks](#inventory-and-locks)) |
+| `confirm` | The stored wiring confirmations: `question` gives what a dialog shows, `confirm` stores the user's yes, `refresh` returns those that hold now and ends the others, `still_confirmed` is the check during a run |
+| `wiring` | The other end of each line of a harness: the fixture's pin or the aux's |
 | `fixture` | Fixture client ([Fixture](#fixture)) |
 | `measured_fixture` | Measured case fixture profile and raw connections for the board adapters |
 | `h723_led` | Pure decoder for an H723 LED trace: heartbeat (120 ms per second), N-blink hold codes, install (400/100 ms), rollback (100/400 ms) and DFU arming (50/50 ms), each with its start on the fixture clock. `decode_groups` reads the self-test's reports of digit groups, `find` returns the first segment of a kind and `summary` prints a trace for evidence |
@@ -91,6 +94,7 @@ know about a main board (hw_tests/D-21). In a case it is `bench.board`.
 | `device()` | The CLI on the board: `Device` on the S3's UART, `CdcDevice` on the H723's USB port |
 | `images`, `recovery_images`, `pools` | The runner's images and their builds; the images that only the H723's recovery cases flash; the pins a pool case may draw from |
 | `module_pins()`, `module_units()`, `refused_gpio` | Which pins and units serve a module type, for the pin and bus cases and the GPIO conformance; a pin that SET refuses |
+| `vdev_board`, `vdev_uart_pins` | vdev's `--board` for this main, and the pins of its UART link if the HIL suite runs vdev on that |
 | `lock_env`, `stack_baseline`, `stack_images`, `conformance_target`, `fixture_capabilities` | Names and data of the board |
 | `fixture_profile`, `fixture_client()`, `fixture_servo_units()` | Capture channels, encoder drives and limits, and the raw connection and timer parameters for measured cases |
 | `build()`, `build_ota_candidate()`, `flash()`, `artifacts()`, `check_artifacts()`, `reach_for_restore()` | The runner's part: images into the run folder, the writer, the files that a recovery needs, and reaching a board that doesn't answer |
@@ -136,15 +140,18 @@ Before a run that drives pins, follow the [approvals](../../../docs/bench.md#app
 
 ## Inventory and locks
 
-`load_inventory(path, board)` validates the main-board identity, flash method,
-port, harness (`roles` and optional `fixture_roles`) and equipment. See the
-[template](../../../docs/bench.example.toml). Without a path it reads `inventory_path()`:
+`load_inventory(path, board)` gives the bench as one main has it: its identity, flash method, port, pins and
+equipment. `read_bench(path)` is the whole file with every harness. See the
+[template](../../../docs/bench.example.toml). Without a path they read `inventory_path()`:
 the configured inventory, else `bench.local.toml` at the repository root.
 
-- **Hash.** Its SHA-256 covers only the selected board's effective inventory:
-  the S3 with the shared tables, or the WeAct with `[bench]` and its own entry.
-- **S3** is the default without `board`, including for old `[boards.main]`
-  inventories.
+- **Pins.** `[boards.<main>.harness]` holds the loose pins, `[harness.<name>.<main>]` the lines of one harness.
+  `Inventory.harness` has the loose pins without those of the wired harness, and that harness's lines and name. So
+  `unattended_pin_reasons`, `pool_reasons` and `wired_pin_reasons` refuse a wired pin (hw_tests/D-53, hw_tests/D-87).
+- **Tags** `fixture` and `aux-pair` follow from the wired harness.
+- **Hash.** Its SHA-256 covers `[bench]`, the board's entry, the wired harness that holds the board with the entries of
+  its other boards, and `[fixture]` if that harness uses it. Notes stay out.
+- **S3** is the default without `board`.
 - **WeAct H723** has its own bare equipment flags, and a USB serial matching its
   complete device UID.
 - **`f411`** (the Black Pill aux) is the same as the WeAct, with its own USB ID,
@@ -152,7 +159,12 @@ the configured inventory, else `bench.local.toml` at the repository root.
   it.
 
 `list_boards(path)` returns every board of the inventory, the aux and the fixture
-included, with its kind, port and `note`. Notes stay out of the hash.
+included, with its kind, port and `note`.
+
+**Wiring confirmations** (`confirm`, [rules](../../../docs/bench.md#wiring-confirmation)) are files beside the shared
+`bench.lock`, one for each harness. Their digest covers the harness's lines, the identity, loose pins and equipment of
+its boards and the fixture's identity. `refresh` is the only reader that decides whether one holds, and it ends the
+others for good; `held_by` does that for one main. Every change of the files is under one guard.
 
 `board_lock_path` resolves a board's lock across worktrees, independent of the
 inventory label. It refuses an override that names another board's lock or
@@ -205,8 +217,7 @@ test cleanup. It attempts both outstanding stops and drops DTR on a stop
 failure to invoke the fixture's session teardown.
 
 **Physical resets.** Use `open_fixture_for_reset(inventory, board)` and the
-declared reset target (`main`, `aux`, or `h723` from
-`[boards.<h723>.fixture]`).
+reset target that the wired harness declares (`main`, or `h723`).
 
 - The context holds the target's board lock (`bench.lock`, or `bench-h723.lock`
   for the WeAct) before `fixture.lock` and verifies the Pico identity.

@@ -13,6 +13,7 @@ import h723_uart_bench as bench
 import ota_fixture
 import ota_smoke
 from bench.lock import OWNER_ENV
+from bench.tests.fakes import bench_text, harness_moved, private_locks
 
 
 INVENTORY = '''
@@ -199,7 +200,8 @@ class H723UartBenchTest(unittest.TestCase):
             # The lock path comes from git; a CI checkout may have no worktree list to read.
             with mock.patch('bench.BenchLock', lock), mock.patch('bench.open_fixture_for_reset', fixture_for_reset), \
                     mock.patch('bench.lock.board_lock_path', lambda kind: Path(directory) / f'{kind}.lock'), \
-                    mock.patch.object(bench, 'load_inventory', lambda *_a, **_k: inventory), \
+                    mock.patch.object(bench, 'read_bench', return_value=mock.Mock(inventory=lambda *_a: inventory)), \
+                    mock.patch.object(bench, 'refresh'), \
                     mock.patch.object(bench, 'to_uart', lambda _b: events.append(('to_uart',))), \
                     mock.patch.object(bench, 'park', parked), \
                     mock.patch.object(bench, 's3_after_release', lambda *_a: events.append(('s3',)) or 's3'), \
@@ -219,6 +221,14 @@ class H723UartBenchTest(unittest.TestCase):
                 self.assertEqual(verdict, 0)
                 self.assertEqual(events, [('reset', 'HOLD_RESET'), ('park',), ('reset', 'RELEASE'), ('s3',),
                                           ('released',)])
+
+    def test_a_run_ends_the_confirmation_of_a_harness_that_was_moved(self):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.dict('os.environ', private_locks(directory)):
+            path = Path(directory) / 'bench.toml'
+            path.write_text(bench_text() + INVENTORY[INVENTORY.index('[boards.h723.uart_link]'):], encoding='utf-8')
+            with harness_moved(path), mock.patch('bench.BenchLock', side_effect=RuntimeError('stop')), \
+                    self.assertRaisesRegex(RuntimeError, 'stop'):
+                bench.main(['--inventory', str(path), '--confirm-pins', '--steps', 'b8', '--out', directory])
 
     def test_the_configured_inventory_is_the_default(self):
         with tempfile.TemporaryDirectory() as directory:

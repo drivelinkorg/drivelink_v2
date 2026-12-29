@@ -13,6 +13,7 @@ from bench.fixture import Capability, FixtureError, open_fixture_for_reset
 from bench.lock import (FIXTURE_LOCK_ENV, FIXTURE_OWNER_ENV, LOCK_ENV, OWNER_ENV, BenchLock, BenchLockError,
                         LockInfo, _pid_alive, board_lock_path, fixture_lock_path, read_lock, recovery_path, require_bench_access,
                         require_fixture_access, require_fixture_reset_locks, resource_lock_path)
+from bench.tests.fakes import private_locks
 
 
 class BenchLockTest(unittest.TestCase):
@@ -225,6 +226,14 @@ class BenchLockTest(unittest.TestCase):
                 require_fixture_access()
             os.environ[FIXTURE_OWNER_ENV] = 'fix-tok'
             self.assertEqual(require_fixture_access(), other)
+
+    def test_the_tests_keep_every_lock_away_from_the_bench(self):
+        """They also run on the bench PC, beside a real run (`private_locks`)."""
+        folder = self.lock_path.parent.resolve()
+        with mock.patch.dict(os.environ, private_locks(folder)):
+            for resource in ('bench', 'h723', 'f411', 'aux-peer', 'fixture'):
+                with self.subTest(resource=resource):
+                    self.assertEqual(resource_lock_path(resource).parent, folder)
 
 
 if __name__ == '__main__':

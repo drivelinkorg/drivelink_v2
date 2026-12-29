@@ -9,8 +9,10 @@ from motor_smoke import VDEV_LOOP_HZ
 import servo_smoke
 
 
-@pytest.mark.hil(group='outputs', needs=('bare',), image='normal', targets=('vdev',), checklist=('HIL-SERVO-VDEV',))
+@pytest.mark.hil(group='outputs', needs=('bare',), image='normal', targets=('vdev',), checklist=('HIL-SERVO-VDEV',),
+                 every_vdev=True)
 def test_servo_vdev(bench, vdev, evidence):
+    pwm_pin = bench.inventory.pin_for('servo')
     args = argparse.Namespace(
         cli=bench.cli_path,
         endpoint=vdev.endpoint,
@@ -18,14 +20,13 @@ def test_servo_vdev(bench, vdev, evidence):
         modules='vdev',
         no_servo=False,
         confirm_first_run=False,
-        pwm_pin=4,
-        unit=0,
-        ledc_timer=0,
+        pwm_pin=pwm_pin,
+        **bench.board.module_units('actuator.servo_pwm', {'pwm_pin': pwm_pin}),
         pwm_freq=50,
         min_us=1000,
         max_us=2000,
         loop_rate=VDEV_LOOP_HZ,
-        pool_check=True,
+        pool_check='ledc-pool' in bench.board.capabilities,
         report=str(evidence.path('servo_vdev.json')),
         stack_wait=0.0,
     )

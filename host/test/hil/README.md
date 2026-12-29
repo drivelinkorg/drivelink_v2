@@ -10,7 +10,8 @@ come from the [bench library](../bench/README.md).
 # Offline harness unit tests (CTest `host-hil-harness-unit`)
 python -m pytest -c host/test/hil/pytest.ini host/test/hil/tests -v
 
-# Against vdev (split over the CTests `host-hil-vdev-aux`, `-motor`, `-signals` and `-core`)
+# Against vdev (split over the CTests `host-hil-vdev-aux`, `-motor`, `-signals` and `-core`; with
+# `--vdev-board h723` the CTest `host-hil-vdev-h723`)
 python -m pytest -c host/test/hil/pytest.ini host/test/hil --ignore=host/test/hil/tests `
   --target vdev --cli <cli> --vdev <vdev> --probe-async <async_probe> --probe-link <link_probe>
 
@@ -34,19 +35,19 @@ python -m pytest -c host/test/hil/pytest.ini host/test/hil --ignore=host/test/hi
 | `--target vdev\|bench` | Select virtual device or physical bench (default `vdev`) |
 | `--cli PATH` | Path to `drivelink-cli` |
 | `--vdev PATH` | Path to `drivelink-vdev` (`vdev` target only) |
+| `--vdev-board esp32s3\|h723` | The main whose profile, adapter and documented pins vdev has ([cases on vdev](#cases-on-vdev)). Default `esp32s3` |
 | `--probe-async PATH`, `--probe-link PATH` | Optional paths to `async_probe` and `link_probe` |
 | `--inventory PATH` | Inventory TOML (default `bench.local.toml`) |
 | `--board NAME` | Main-board inventory entry (defaults to the S3) |
 | `--image normal\|bench\|hil-app\|aux-spi\|aux-i2c` | Active image on the main board (default `normal`) |
 | `--firmware NAME` | ESP32-S3 image the active firmware was built on, recorded in the evidence |
 | `--evidence DIR` | Directory for test evidence, `deferred.json` and `session.json` |
-| `--confirm-pins` | The pins and the wiring were verified for this run: start the cases that drive pins or use a harness |
 | `--allow-powered` | Permit `driver_supply = true` or `motor = true` (interactive TTY only) |
 | `--lock-path PATH` | Absolute override of the selected board's lock, also read from `DRIVELINK_BENCH_LOCK` (S3) or `DRIVELINK_H723_BENCH_LOCK` (H723). A path that names another board's lock or `fixture.lock` is refused |
 | `--ota-baseline PATH`, `--ota-candidate PATH` | The running normal image and the second image of the OTA case, which defers without them. The runner builds and passes both |
 | `--h723-images DIR` | The H723 recovery images (`normal.bin`, one `.bin` for each of the adapter's `recovery_images`, and `memory_map.json`); the recovery cases defer without it |
 
-The runner's private options for its lock and image require its live lock and
+The runner's private options for its lock, image and wiring confirmation (`--confirmation`) require its live lock and
 its private owner token. `--runner-events` and `--attended` are the runner's too: it follows the
 session and passes a person's answers through them. Without them, attended cases are deferred.
 
@@ -98,7 +99,7 @@ Every object has `v` (1, changed when a reader would break), `event` and `time` 
 | Event | Fields |
 |---|---|
 | `plan` | `boards` (`target`, `kind`, `name`, `port`); `cases` (`id`, `group`, `wired`, `attended`, `reasons` why it won't run, `expected_s` or null); `expected_s` of the whole run, and `untimed`, the cases without a known time |
-| `question` | `id`, `kind` (`long-run`, `attended`), `text`, `choices`, `case` or null |
+| `question` | `id`, `kind` (`wiring`, `long-run`, `attended`), `text`, `choices`, `case` or null, `harness` or null |
 | `question-closed` | `id`, `choice` and `by`; both null when the run stopped first |
 | `phase` | `target`, `phase` (`preflight`, `build`, `flash`, `test`, `rerun`, `restore`), `image` or null, `text` |
 | `case-start` | `case`, `attempt` (2 for the rerun of a failure) |
@@ -111,11 +112,11 @@ A case ID is `TARGET NODE@IMAGE`. The start of a stream, shortened:
 
 ```json
 {"v": 1, "event": "plan", "time": "2027-01-15T08:00:00.000+00:00", "boards": [{"target": "s3", "kind": "esp32s3", "name": "main", "port": "COM3"}], "cases": [{"id": "s3 test_capture.py::test_capture@normal", "group": "core", "wired": false, "attended": false, "reasons": [], "expected_s": 240}], "expected_s": 302, "untimed": 0}
-{"v": 1, "event": "question", "time": "2027-01-15T08:00:01.000+00:00", "id": 1, "kind": "long-run", "text": "This run takes about 5 min. Start it?", "choices": ["start", "skip"], "case": null}
+{"v": 1, "event": "question", "time": "2027-01-15T08:00:01.000+00:00", "id": 1, "kind": "long-run", "text": "This run takes about 5 min. Start it?", "choices": ["start", "skip"], "case": null, "harness": null}
 ```
 
 [events.jsonl](../../../tools/tests/hil/events.jsonl) is the recorded stream of a whole run against a fake
-bench, with both kinds of question, a rerun and a case that didn't run. A test keeps it current.
+bench, with each kind of question, a rerun and a case that didn't run. A test keeps it current.
 
 **Answers and the stop** go to stdin, one JSON object for each line:
 
@@ -125,7 +126,7 @@ bench, with both kinds of question, a rerun and a case that didn't run. A test k
 ```
 
 - **A closed stdin is a stop,** so a client that dies ends its run. Without `--events`, stdin is read only for
-  the questions of attended cases.
+  the questions.
 - **A line that is neither** gives an `error` event and changes nothing. So does an answer to a question that
   isn't open, or that isn't one of its choices.
 - **A client that stops reading** holds nothing up: the run goes on, and a stop still works.
@@ -137,6 +138,12 @@ bench, with both kinds of question, a rerun and a case that didn't run. A test k
   counts neither as a run nor as a failure.
 - **A crash, a time limit or Ctrl+C** closes the running case (`error`, or `stopped` after Ctrl+C) and an open
   question too.
+- **`wiring`** comes before the plan, once for each harness whose wired cases would start and which isn't
+  [confirmed](../../../docs/bench.md#wiring-confirmation). Only a terminal and `--client vscode` get it. `confirm` stores the
+  user's yes for 12 hours, `skip` starts the other cases. `harness` holds what a dialog shows: `harness` (its name),
+  `boards`, `fixture` (whether it uses it), `lines` (`board`, `pin`, `role`, `to`), `withdraws` (the harnesses whose
+  confirmation a yes takes back), `hours` and `digest`. `hil.py confirm [NAME] --json` gives the same as `question`, with the
+  state of each harness, and stores nothing.
 - **`long-run`** comes before an unwired run that is expected to take more than five minutes (hw_tests/D-39). A
   case without a known time counts for ten seconds.
 
@@ -178,6 +185,7 @@ Every HIL test must carry `@pytest.mark.hil(...)`:
   built. `everything`, `--ids`, `--failed` and `--changed` run it. Never for a safety case.
 - **`generic`.** `True` for an unwired case of the normal image that also runs on the S3's generic image, by
   `everything`, `--generic` and `--changed` (hw_tests/D-82).
+- **`every_vdev`.** `True` for a vdev case that also runs on vdev as the other mains ([cases on vdev](#cases-on-vdev)).
 - **`needs`.** Equipment tags of the inventory (`bare`, `fixture` …) and
   capabilities of the main board (`CAPABILITIES` in
   [`bench.boards`](../bench/README.md#board-adapters)). Any other name fails
@@ -188,10 +196,30 @@ Every HIL test must carry `@pytest.mark.hil(...)`:
 - **`pool`.** Pool-only cases declare `pool=(required_count, pool_name)`, with a
   pool of the board adapter. They take their pins from its intersection with
   `harness.unconnected`.
+- **Pins.** Cases drive only pins that the inventory declares unconnected and that no wired harness
+  uses, through the runner and in direct pytest. It needs no option.
 - **Deferred.** On `--target bench`, a test whose equipment `needs`, active
-  `--image`, harness `drives` roles or `--confirm-pins` approval is absent is
+  `--image`, `drives` roles or [wiring confirmation](../../../docs/bench.md#wiring-confirmation) is absent is
   recorded as **deferred** in the terminal `HIL deferred tests` summary and
   `deferred.json`, rather than silently skipped.
+
+## Cases on vdev
+
+A case for both targets has one body. On vdev only the loop rate (`VDEV_LOOP_HZ`, 10 Hz), the endpoint and what is
+plugged in differ (simulation/D-64).
+
+- **Board.** `--vdev-board` gives `bench.board` the adapter of that main, so `needs` chooses the cases as on the bench.
+  Without the option every vdev case runs as the S3; as another main only those marked `every_vdev`: the ones whose
+  behavior depends on the board.
+- **Pins and pools** are those of the [documented harness](../bench/README.md) (`bench.documented`).
+- **`bare`** unplugs the simulated motors and SPI auxes for a case that expects a bare board, and does nothing on the bench.
+- **`scenario`** sends a [scenario action](../../vdev/README.md#scenario-controls) to the suite's vdev.
+- **The H723's vdev** runs on its UART link. Over its USB link it would disarm when a CLI call ends, since a closed
+  connection is a pulled cable there (simulation/D-60).
+
+`test_model_parity.py` holds the models against the boards (simulation/D-68): the SPI clock, the longest glitch filter and the
+error of an absent sensor, with the same expected values on vdev and on the bare boards. The values follow from the
+drivers' rules. Where a board disagrees, the board is right: correct the model and the case.
 
 ## Coverage ledger
 
@@ -232,10 +260,9 @@ each type the suite:
 
 Two tests share it:
 
-- `test_conformance_pinless` covers every registered type on `vdev` and all
-  non-excluded pinless types on `bench`. On `vdev` a companion's required GPIOs
-  (the `bus.i2c` behind `imu.i2c`) take synthetic GPIOs from the end of
-  `VDEV_SYNTHETIC_GPIOS`.
+- `test_conformance_pinless` covers every registered type on `vdev`, as either main, and all
+  non-excluded pinless types on `bench`. On `vdev` a type and its companions take pins and units
+  as the GPIO test below does.
 - `test_conformance_gpio` covers local GPIO types on `bench`, drawing pins from
   `harness.unconnected` under the `pool` guard. The board adapter picks the pins and
   units of each type: on the H723 a timer or bus unit serves only some pins. The case
@@ -247,7 +274,7 @@ The tables in `_conformance.py`:
 |---|---|
 | `BENCH_EXCLUSIONS` | Types skipped on a bare bench (`imu.i2c`, `link.aux` and `*.aux_*`), with reasons |
 | `EXPECTED_UNREGISTERED` | Types each target doesn't register. `check_accounting()` fails on any other `UnknownType`, and on any hostable type the summary doesn't account for exactly once |
-| `STAGED_OVERRIDES` | Staged values that must match another staged choice: `imu.i2c` stages model `mpu6050`, so its address is 0x68, where vdev hosts an MPU6050 |
+| `VARIANTS` | Types that run more than once, with other staged values: `imu.i2c` as `mpu6050` at 0x68 and as `bno055` at 0x28, where vdev has them. Each names the action of the other model and the refusal it must get |
 | `ACTION_POLICY` | Every 0-arg action without a blob: `Run` (Ok plus the listed refusals) or `Skip` with a reason. An unclassified action fails before any change |
 
 Every instance a run may add is planned before the recovery record is written,
@@ -268,7 +295,7 @@ so a killed run can be restored from that record.
   applies `BENCH_EXCLUSIONS`, and the GPIO conformance runs on the declared
   unconnected pins. The bare pin, servo, bus and IMU cases are the S3's, on the roles in
   `[boards.<h723>.harness.roles]`. `test_h723_pins.py` adds outputs that share a timer.
-- **Recovery cases.** `run h723 recovery --confirm-pins` runs `test_h723_recovery.py`: the
+- **Recovery cases.** `run h723 recovery` runs `test_h723_recovery.py`: the
   fixture resets the WeAct through its NRST and reads the loader LED to check
   installs and rollbacks interrupted by a reset, the erased-app and
   startup-fault holds, the double NRST into ROM DFU, and the watchdog and
@@ -280,15 +307,13 @@ so a killed run can be restored from that record.
 
 ## Measured cases
 
-An inventory enables the measured checks when it declares `fixture` in
-`equipment.tags` with `[fixture]` and qualified `harness.fixture_roles`, or for
-the WeAct `[boards.<h723>.fixture]` and
-`[boards.<h723>.harness.fixture_roles]`.
+An inventory enables the measured checks of a main when a wired harness gives it `fixture_roles` (and the WeAct
+`reset_target` and `led`), beside a `[fixture]` with its board identity. The tag `fixture` follows from that.
 
 | Board | Test file | Run with |
 |---|---|---|
-| S3 | `test_fixture.py` (nine checks) | `tools/hil.py run s3 measured --confirm-pins`, or direct `pytest --target bench --confirm-pins` |
-| H723 | `test_fixture.py` and the shared-timer case in `test_h723_fixture.py` (nine checks) | `tools/hil.py run h723 measured --confirm-pins`, or direct pytest |
+| S3 | `test_fixture.py` (nine checks) | `tools/hil.py run s3 measured`, or direct `pytest --target bench` |
+| H723 | `test_fixture.py` and the shared-timer case in `test_h723_fixture.py` (nine checks) | `tools/hil.py run h723 measured`, or direct pytest |
 
 The board adapter supplies the pins, timers, Pico channel map, protocol link
 and per-board limits. `_fixture_checks.py` performs the measurements.
@@ -316,8 +341,8 @@ Rules:
 - H723 inventories need the documented signal map
   ([bench instructions](../../../docs/bench.md)) and an unconnected bare
   `dir_b`.
-- Every wired case needs `--confirm-pins` for each approved run, through the runner and in direct
-  pytest. An agent asks the user first ([wired runs](../../../docs/bench.md#wired-runs)). Without it,
-  and on inventories without `fixture`, these cases are reported as not run.
+- Every wired case needs a valid [wiring confirmation](../../../docs/bench.md#wiring-confirmation) of its harness, through
+  the runner and in direct pytest. Without it, and on inventories without `fixture`, these cases are
+  reported as not run.
 - A change to the shared fixture code selects `measured` on both mains, and `recovery` on the H723,
   whose cases run in a pytest session of their own.

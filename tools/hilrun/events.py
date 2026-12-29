@@ -21,7 +21,7 @@ from bench.runner import read_lines, take_stdin
 from .listing import duration
 
 VERSION = 1  # of the events
-LONG_RUN = 'long-run'  # the kinds of questions
+LONG_RUN = 'long-run'  # the kinds of questions, with `wiring.KIND`
 ATTENDED = 'attended'
 POLL_S = .2
 CLOSE_S = 10  # for a client to read the last events
@@ -77,10 +77,14 @@ class Events:
         if self.stopped:
             raise Stopped(self.stopped)
 
-    def ask(self, kind, text, choices, *, case=None, alive=lambda: True):
-        """Return (choice, who chose it). (None, None) if the run stops first, or `alive()` turns false."""
+    def ask(self, kind, text, choices, *, case=None, harness=None, alive=lambda: True):
+        """Return (choice, who chose it). (None, None) if the run stops first, or `alive()` turns false.
+
+        `harness` is what a dialog shows of the wiring that the question is about.
+        """
         with self._changed:
-            question = dict(id=len(self.questions) + 1, kind=kind, text=text, choices=list(choices), case=case)
+            question = dict(id=len(self.questions) + 1, kind=kind, text=text, choices=list(choices), case=case,
+                            harness=harness)
             record = dict(question, asked=_now(), answered=None, choice=None, by=None)
             self.questions.append(record)
             if self.stream is None:

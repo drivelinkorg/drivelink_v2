@@ -34,7 +34,9 @@ group and running the bench steps in Part 2 on the bench PC with `/bench-run`.
   harnesses installed and both boards unloaded, with the driver supply off.
 - B1–B2. Run the old S3 and H723 `measured` suites separately. Confirm the
   wiring immediately before each run and preserve the reports and ELF hashes.
-  Use baseline commit `38a0eb31` and the PR head in the same bench worktree.
+  Use baseline commit `aecd8329` (T9a and SIM7, with the old suites) and the PR head
+  in the same bench worktree with the T9a inventory. Both revisions use stored
+  wiring confirmations. Ask for each measured run as agreed for Part 2.
   Set one `DRIVELINK_VERSION_FULL` value for both revisions so their builds
   can retain the same binaries. Use the same host CLI and verify the hashes
   in each report even when the build folders were reused.

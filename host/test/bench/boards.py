@@ -109,6 +109,10 @@ class Board:
     stack_images: tuple[str, ...]
     conformance_target: str  # the row of `_conformance.EXPECTED_UNREGISTERED`
     fixture_profile: FixtureProfile
+    vdev_board: str  # vdev's `--board` with the profile of this main
+    # The UART link that vdev runs this profile on, if the main's own link is USB: vdev takes the end of a TCP
+    # connection for a pulled cable and disarms (simulation/D-60), and each CLI call is a connection.
+    vdev_uart_pins: tuple[int, ...] = ()
     fixture_capabilities = FixtureCapability(0)  # beside those that every measured run needs
     # The logical slot is only a generation bit: an install that the loader finished alone may have moved it.
     logical_slot = False
@@ -200,8 +204,11 @@ class Board:
         """
         raise NotImplementedError
 
-    def reach_for_restore(self, flash, inventory, lock, logfile, *, mutated, reset):
-        """Prepare a board that may not answer for a restore. Returns whether the fixture reset it."""
+    def reach_for_restore(self, flash, inventory, lock, logfile, *, mutated, reset, may_pulse):
+        """Prepare a board that may not answer for a restore. Returns whether the fixture reset it.
+
+        `reset`: whether the fixture may be used at all. `may_pulse()` is asked just before a pulse on a wired line.
+        """
         return False
 
 
@@ -235,6 +242,7 @@ class Esp32S3(Board):
     stack_baseline = 'stack_baseline.json'
     stack_images = ('normal', 'bench')
     conformance_target = 'bench'
+    vdev_board = 'esp32s3_devkit'
     checks_identity = False  # its device ID, the MAC address, is enough
     # The ring is in PSRAM. Without PSRAM the firmware falls back to 32 KB of internal RAM.
     min_capture_bytes = 32 * 1024 + 1
@@ -313,6 +321,8 @@ class WeActH723(Board):
     stack_baseline = 'stack_baseline_h723.json'
     stack_images = ('normal', 'bench')
     conformance_target = 'h723'
+    vdev_board = 'weact_mini_stm32h723'
+    vdev_uart_pins = (h723_pins.code('PD8'), h723_pins.code('PD9'))
     fixture_capabilities = FixtureCapability.H723_RESET | FixtureCapability.H723_SIGNALS
     fixture_profile = FixtureProfile(
         pwm_chan=H723_CAP_PWM, dir_chan=H723_CAP_DIR, servo_chan=H723_CAP_SERVO,
@@ -350,6 +360,8 @@ class WeActH723(Board):
         return h723_pins.module_pins(type_name, params, free)
 
     def module_units(self, type_name, pins):
+        if type_name not in h723_pins.MODULE_UNITS:  # the unit of an aux, which its own board numbers
+            return {}
         return {'unit': h723_pins.module_unit(type_name, pins), 'ledc_timer': 0xFF}  # no LEDC: unset
 
     def fixture_client(self, inventory, _port):
@@ -419,9 +431,9 @@ class WeActH723(Board):
         dfu = bench_fw.H723Flash(board, device, logfile, lock, mmap, digests)
         return h723_ota.H723OtaFlash(dfu, board, device, logfile, lock, mmap, digests)
 
-    def reach_for_restore(self, flash, inventory, lock, logfile, *, mutated, reset):
+    def reach_for_restore(self, flash, inventory, lock, logfile, *, mutated, reset, may_pulse):
         flash.allow_existing_dfu = mutated
-        return bool(mutated and reset and h723_reach_dfu(inventory, lock, logfile))
+        return bool(mutated and reset and h723_reach_dfu(inventory, lock, logfile, may_pulse))
 
 
 ADAPTERS: dict[str, Board] = {board.kind: board for board in (Esp32S3(), WeActH723())}
@@ -445,7 +457,7 @@ def exclusion(board, case, ledger):
     return None if case['image'] in board.images else f'{board.kind} has no image {case["image"]!r}'
 
 
-def h723_reach_dfu(inventory, lock, log_path, *, open_fixture=None, programmer=None, sleep=time.sleep,
+def h723_reach_dfu(inventory, lock, log_path, may_pulse, *, open_fixture=None, programmer=None, sleep=time.sleep,
                    hold_wait_s=None):
     """Bring an H723 that holds in the loader into ROM DFU with the fixture's double NRST (multi_controller/D-150).
 
@@ -453,7 +465,8 @@ def h723_reach_dfu(inventory, lock, log_path, *, open_fixture=None, programmer=N
     present, and the fixture's LED trace shows a loader blink code within `hold_wait_s` (an erased app,
     the 3-fault or 3-hang hold, an image the loader refused). A board still installing, rolling back or
     restarting a fault image shows no hold and is left alone: a double NRST would only resume or restart
-    it, and on an unconfirmed image it starts a rollback. Returns whether it pulsed.
+    it, and on an unconfirmed image it starts a rollback. `may_pulse()` is asked last, just before the first
+    pulse: whether the wiring is confirmed (hw_tests/D-52). Returns whether it pulsed.
     """
     import bench_fw
 
@@ -488,6 +501,9 @@ def h723_reach_dfu(inventory, lock, log_path, *, open_fixture=None, programmer=N
                       'back or starting?): not sending the fixture double NRST.')
                 return False
             target = fixture.reset_target_for('h723')
+            if not may_pulse():
+                print('The H723 holds in its loader. Not sending the fixture double NRST: the wiring is not confirmed.')
+                return False
             client.timed_reset_pulse(target)
             sleep(h723_recovery.DOUBLE_GAP_S)  # inside the loader's 0.5 s window
             client.timed_reset_pulse(target)

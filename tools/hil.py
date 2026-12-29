@@ -33,9 +33,10 @@ sys.path.insert(0, str(HOST_TEST))
 
 from bench import Snapshot, load_inventory, read_json, restore, save_recovery, wait_until, write_json
 from bench.boards import ADAPTERS, DEFAULT_KIND, adapter, file_sha
+from bench.confirm import still_confirmed
 from bench.console import capture
 from bench.groups import EVERYTHING, GROUPS
-from bench.inventory import list_boards
+from bench.inventory import list_boards, read_bench
 from bench.ledger import LEDGER, load_ledger, parity, problems, update
 from bench.lock import (FIXTURE_LOCK_ENV, FIXTURE_OWNER_ENV, OWNER_ENV, BenchLock, BenchLockError,
                         bench_lock_path, board_lock_path, fixture_lock_path, read_lock, recovery_path,
@@ -44,7 +45,7 @@ from bench.ota_return import REBOOT_TIMEOUT_S, bring_back, is_home
 from bench.runner import wait_for_child
 from bench.safety import check_identity, checked_board, snapshot_board, verify_snapshot
 from bench.uart_hil import open_ready
-from hilrun import child, history, listing
+from hilrun import child, history, listing, wiring
 from hilrun.changed import select_changed
 from hilrun.child import GRACE_S
 from hilrun.events import LONG_RUN, Events, Stopped, event_stream
@@ -52,6 +53,7 @@ from hilrun.selection import (ALL, GENERIC, OTA_CASES, Selection, by_groups, cas
                               read_ids, target_kind)
 from hilrun.session import Session
 
+CONFIRMATION = 'confirmation.json'  # the run's copy of the wiring confirmation, for its pytest sessions
 EXIT = {'pass': 0, 'pass-after-rerun': 0, 'fail': 1, 'pending': 2, 'deferred': 2, 'stopped': 2, 'error': 3}
 WORST = (0, 2, 1, 3)  # exit codes, the worst last: a run of two boards ends with the worst one
 INTERRUPTED = 'interrupted'  # the error of a run that Ctrl+C ended
@@ -319,9 +321,12 @@ def board_unchanged(device, snapshot, slot, original_sha, kind=DEFAULT_KIND):
 class Run:
     """One run of one board: what `selection` picks from the collected `cases`."""
 
-    def __init__(self, args, directory, report, selection, cases=(), events=None):
+    def __init__(self, args, directory, report, selection, cases=(), events=None, held=None):
         self.args, self.directory, self.report = args, directory, report
         self.events = events or Events()
+        self.held = held or wiring.RunWiring()
+        self.confirmation = None  # of the harness, as this run began with it
+        self.wired = frozenset()  # the wired cases that it starts
         self.selection, self.cases = selection, cases
         self.inventory = self.device = self.lock = self.fixture_lock = self.snapshot = self.flash = None
         self.images = {}
@@ -366,7 +371,7 @@ class Run:
         board = inventory.main
         require_recovered(lock.path, self.kind)
         self.report['bench'] = dict(name=inventory.name, inventory_sha=inventory.sha256,
-                                    harness=inventory.harness.revision, tags=inventory.equipment.tags)
+                                    harness=inventory.harness.name, tags=inventory.equipment.tags, confirmation=None)
         owner = lock.info.to_dict()
         owner.pop('token')
         stale = lock.stale_takeover
@@ -378,6 +383,10 @@ class Run:
         reasons = inventory.unattended_pin_reasons(())
         if reasons:
             raise RuntimeError('; '.join(reasons))
+        self.confirmation = self.held.current(inventory)
+        if self.confirmation:
+            self.report['bench']['confirmation'] = self.confirmation.to_dict()
+            write_json(self.directory / CONFIRMATION, self.confirmation.to_dict())
         rows = self.report['tests']
         write_json(self.directory / 'collection.json', self.cases)
         cases = self.selection.pick(self.cases)
@@ -386,7 +395,7 @@ class Run:
                                              port=ports['main'], images=[])
         for case, image in cases:
             rows.append(test_row(case, image, not_run_reasons(
-                case, image, inventory, ports, confirm_pins=args.confirm_pins, attended=args.attended,
+                case, image, inventory, ports, confirmed=self.confirmation is not None, attended=args.attended,
                 full=self.selection.full)))
         if self.board.missing_port_note and not ports['main']:
             self.report['run']['note'] = self.board.missing_port_note
@@ -396,6 +405,7 @@ class Run:
             case for (case, _), row in zip(cases, rows, strict=True)
             if is_wired(case) and row['verdict'] == 'pending'
         ]
+        self.wired = frozenset(case['nodeid'] for case in pending_fixture)
         if pending_fixture:
             needs_signals = any(not self.board.is_recovery(case['nodeid'])
                                 for case in pending_fixture)
@@ -541,8 +551,15 @@ class Run:
                 raise RuntimeError(f'{mode}: unexpected active firmware or OTA slot')
             verify_snapshot(self.device, self.snapshot)
 
+    def confirmed_still(self):
+        return self.confirmation is not None and still_confirmed(self.confirmation, self.inventory.path)
+
     def run_group(self, mode, rows, name, *, rerun=False):
         self.phase('rerun' if rerun else 'test', f'{name}: {len(rows)} selected', mode)
+        wired = any(row['id'] in self.wired for row in rows)
+        if wired and not self.confirmed_still():
+            raise RuntimeError(f'{name}: the confirmation of harness {self.confirmation.harness!r} was taken back, or its '
+                               'wiring changed, after this run began')
         batch = self.directory / name
         batch.mkdir()
         # `generic` runs normal-image cases: pytest sees the normal image, built on generic.
@@ -561,8 +578,8 @@ class Run:
         recovery_group = any(self.board.is_recovery(row['id']) for row in rows)
         if recovery_group:
             argv += ['--h723-images', str(self.directory)]
-        if self.args.confirm_pins:
-            argv.append('--confirm-pins')
+        if wired:
+            argv += ['--confirmation', str(self.directory / CONFIRMATION)]
         if self.args.attended:
             argv.append('--attended')
         if self.args.long:
@@ -632,14 +649,15 @@ class Run:
                        disarmed=False, bench_refused=False)
         try:
             self.phase('restore', 'Restoring normal firmware and verifying the saved board state', 'normal')
-            # Only a run that holds the fixture for recovery cases may pulse NRST.
             pair = recorded_pair(self.recovery, self.directory, self.board)
             wait_for_ota_boot(self.device, self.board, pair)
+            # Only a run that holds the fixture for recovery cases may pulse NRST, while its harness is still confirmed.
             reset = (self.fixture_lock is not None
                      and any(self.board.is_recovery(row['id']) and row['verdict'] != 'deferred'
                              for row in self.report['tests']))
             if self.board.reach_for_restore(self.flash, self.inventory, self.lock, self.directory / 'flash.log',
-                                            mutated=self.recovery.get('mutated', True), reset=reset):
+                                            mutated=self.recovery.get('mutated', True), reset=reset,
+                                            may_pulse=self.confirmed_still):
                 self.note(RESET_NOTE)
             restore_board(self.device, self.flash, self.slot, self.images['normal'], self.snapshot, restore,
                           recovery_root=self.directory, kind=self.kind, pair=pair)
@@ -922,7 +940,11 @@ def person_present(args):
     The name of a client proves nothing. It keeps an agent or a script from starting such a run by accident.
     """
     if args.events:
-        return args.client == 'vscode'
+        return args.client == wiring.VSCODE
+    return at_terminal()
+
+
+def at_terminal():
     return is_terminal(sys.stdin) and is_terminal(sys.stdout)
 
 
@@ -947,8 +969,14 @@ def run_selected(args, events):
     if not chosen:
         # No run folder, no report, no hardware-log row.
         return EXIT['pass'] if kinds and (args.failed or args.changed is not None) else EXIT['deferred']
-    plan = make_plan(args, chosen)
     parallel_clock = getattr(args, 'parallel_clock', False)
+    held = wiring.RunWiring()
+    if not parallel_clock:
+        ask_wiring(args, chosen, held, events)
+    if events.stopped:
+        events.note('Nothing was started.')
+        return EXIT['stopped']
+    plan = make_plan(args, chosen, held)
     if parallel_clock:
         ports = {board['port'] for board in plan['boards']}
         picked = [pair for selection, cases, _ in chosen for pair in selection.pick(cases)]
@@ -962,21 +990,21 @@ def run_selected(args, events):
         events.note('Nothing was started.')
         return EXIT['stopped']
     if parallel_clock:
-        return run_parallel_clock(args, chosen, events)
+        return run_parallel_clock(args, chosen, events, held)
     codes = []
     for selection, cases, asked in chosen:
         if events.stopped:
             events.note(f'{adapter(selection.kind).target}: not started, {events.stopped}')
             codes.append(EXIT['stopped'])
             break
-        report = run_board(args, selection, cases, asked, events)
+        report = run_board(args, selection, cases, asked, events, held)
         codes.append(EXIT[report['verdict']])
         if INTERRUPTED in report['errors']:
             break  # Ctrl+C ends the whole run, not only this board's part
     return max(codes, key=WORST.index)
 
 
-def run_parallel_clock(args, chosen, events):
+def run_parallel_clock(args, chosen, events, held):
     """Trial the clock cases under each main's existing lock and restore guard."""
     if events.stopped:
         return EXIT['stopped']
@@ -984,7 +1012,7 @@ def run_parallel_clock(args, chosen, events):
     with ThreadPoolExecutor(max_workers=2) as pool:
         try:
             for selection, cases, asked in chosen:
-                runs.append(pool.submit(run_board, args, selection, cases, asked, events))
+                runs.append(pool.submit(run_board, args, selection, cases, asked, events, held))
             wait(runs)
         except KeyboardInterrupt:
             # Signal the workers, then collect their reports so a restore error wins over "stopped".
@@ -994,7 +1022,23 @@ def run_parallel_clock(args, chosen, events):
     return max(codes, key=WORST.index)
 
 
-def make_plan(args, chosen):
+def ask_wiring(args, chosen, held, events):
+    """Ask whoever started the run to confirm each harness whose wired cases would start (hw_tests/D-40). An agent and a
+    script aren't asked: their runs start the rest."""
+    if not person_present(args):
+        return
+    for selection, cases, _ in chosen:
+        inventory = inventory_of(selection.kind, args.inventory)
+        ports = available_ports(inventory)
+        if (any(is_wired(case) and not not_run_reasons(case, image, inventory, ports, confirmed=True, attended=args.attended,
+                                                       full=selection.full)
+                for case, image in selection.pick(cases)) and held.current(inventory) is None):
+            held.ask(inventory, events, wiring.VSCODE if args.events else 'terminal')
+        if events.stopped:
+            return
+
+
+def make_plan(args, chosen, held):
     """What a run is about to do, for its client. Looks up the ports, and opens none."""
     boards, rows, seconds, untimed = [], [], 0, 0
     for selection, cases, _ in chosen:
@@ -1002,9 +1046,10 @@ def make_plan(args, chosen):
         inventory = inventory_of(kind, args.inventory)
         ports = available_ports(inventory)
         kept, start = history.load(kept_runs(kind, args.lock_path), kind), []
+        confirmed = held.current(inventory) is not None
         for case, image in selection.pick(cases):
-            reasons = not_run_reasons(case, image, inventory, ports, confirm_pins=args.confirm_pins,
-                                      attended=args.attended, full=selection.full)
+            reasons = not_run_reasons(case, image, inventory, ports, confirmed=confirmed, attended=args.attended,
+                                      full=selection.full)
             rows.append(dict(id=case_id(kind, case['nodeid'], image), group=case['group'], wired=is_wired(case),
                              attended=case['attended'], reasons=reasons,
                              expected_s=kept.get((case['nodeid'], image), listing.NEVER).typical_s))
@@ -1027,25 +1072,25 @@ def start_long_run(args, plan, events):
     return choice == 'start'
 
 
-def run_board(args, selection, cases, asked, events):
+def run_board(args, selection, cases, asked, events, held):
     """Run one board under its lock and return the report."""
     lock = BenchLock(board_lock_path(selection.kind, args.lock_path))
     if getattr(args, 'parallel_clock', False):
         asked = {**asked, 'parallel_clock': True}
     asked = dict(target=adapter(selection.kind).target, board_kind=selection.kind, groups=list(args.groups),
-                 filters=dict(only=args.only, generic=args.generic, long=args.long, **asked), confirm_pins=args.confirm_pins,
-                 attended=args.attended, client=args.client)
+                 filters=dict(only=args.only, generic=args.generic, long=args.long, **asked), attended=args.attended,
+                 client=args.client)
     with ExitStack() as stack:
         try:
             stack.enter_context(lock)
         except (BenchLockError, OSError) as exc:
-            return run_with_report(args, asked, selection, cases, lock, events, lock_error=exc)
-        return run_with_report(args, asked, selection, cases, lock, events)
+            return run_with_report(args, asked, selection, cases, lock, events, held, lock_error=exc)
+        return run_with_report(args, asked, selection, cases, lock, events, held)
 
 
-def run_with_report(args, asked, selection, cases, lock, events, *, lock_error=None):
+def run_with_report(args, asked, selection, cases, lock, events, held, *, lock_error=None):
     directory, report = begin_report(asked, lock.path.parent)
-    runner = Run(args, directory, report, selection, cases, events)
+    runner = Run(args, directory, report, selection, cases, events, held)
     write_json(directory / 'report.json', report)
     try:
         if lock_error is not None:
@@ -1149,7 +1194,8 @@ def recover_board(kind, lock_path):
         flash = board.flash(inventory.main, cli, port, directory, record, flash_log, lock)
         pair = recorded_pair(record, directory, board)
         wait_for_ota_boot(cli, board, pair)
-        if board.reach_for_restore(flash, inventory, lock, flash_log, mutated=record.get('mutated', True), reset=True):
+        if board.reach_for_restore(flash, inventory, lock, flash_log, mutated=record.get('mutated', True), reset=True,
+                                   may_pulse=lambda: wiring.may_reset(inventory, at_terminal())):
             print(RESET_NOTE)
         if (normal.elf_sha != record['normal_sha'] or snapshot.device_id != record['device_id']
                 or snapshot.device_id != inventory.main.device_id):
@@ -1339,6 +1385,8 @@ def status_all(args):
         lines += [f'last passed, {name}: {text}' for name, text in passes.items()]
         for line in [*lines, *([f'note: {entry.note}'] if entry.note else [])]:
             print(f'  {line}')
+    for state in wiring.states(read_bench(args.inventory)):
+        print(f'harness {wiring.state_line(state)}' + (f"\n  note: {state['note']}" if state['note'] else ''))
     return 0
 
 
@@ -1362,7 +1410,8 @@ def status(args):
         print(json.dumps(state, indent=2))
         return 2
     ports = available_ports(inventory)
-    state.update(bench=inventory.name, inventory_sha=inventory.sha256, ports=ports)
+    state.update(bench=inventory.name, inventory_sha=inventory.sha256, ports=ports,
+                 harnesses=wiring.states(read_bench(inventory.path)))
     try:
         with lock:
             require_recovered(lock.path, kind)
@@ -1377,6 +1426,10 @@ def status(args):
         state['probe'] = str(exc)
     print(json.dumps(state, indent=2))
     return 0
+
+
+def confirm_cmd(args):
+    return wiring.confirm_cmd(args, at_terminal())
 
 
 def ledger_cmd(args):
@@ -1395,7 +1448,7 @@ def ledger_cmd(args):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest='command', required=True)
-    for name in ('run', 'list', 'status', 'lock', 'unlock', 'recover', 'review', 'log', 'reruns', 'ledger'):
+    for name in ('run', 'list', 'confirm', 'status', 'lock', 'unlock', 'recover', 'review', 'log', 'reruns', 'ledger'):
         command = sub.add_parser(name)
         if name in ('review', 'log'):
             command.add_argument('run')
@@ -1413,7 +1466,15 @@ def main(argv=None):
                                                                              'every board with a pending recovery)')
         elif name in ('status', 'lock', 'unlock', 'reruns'):
             command.add_argument('target', nargs='?', metavar='TARGET', help='s3 (default), h723 or a main of the inventory')
-        if name in ('run', 'list', 'status', 'lock', 'unlock', 'recover', 'reruns'):
+        elif name == 'confirm':
+            command.add_argument('name', nargs='?', metavar='NAME',
+                                 help='a harness of the bench file (default: list each harness and its state)')
+            command.add_argument('--by-agent', action='store_true', help='store the yes that the user gave an agent in chat')
+            command.add_argument('--client', choices=(wiring.VSCODE,), help='store the yes of a dialog of the VS Code extension')
+            command.add_argument('--withdraw', action='store_true',
+                                 help='take the confirmation back, also while a run uses it')
+            command.add_argument('--json', action='store_true', help='print what a dialog shows; stores nothing')
+        if name in ('run', 'list', 'confirm', 'status', 'lock', 'unlock', 'recover', 'reruns'):
             command.add_argument('--inventory', type=Path, help='inventory override (default: configured bench)')
         if name in ('run', 'status'):
             command.add_argument('--cli', type=Path)
@@ -1422,7 +1483,7 @@ def main(argv=None):
                                  help='every board: the firmware, layout and arm state it reports, and its inventory note')
         if name == 'reruns':
             command.add_argument('--all', action='store_true', help='also the cases that never failed')
-        if name != 'ledger':
+        if name not in ('confirm', 'ledger'):
             command.add_argument('--lock-path', type=Path, help='absolute shared lock; run folders sit beside it')
         if name in ('run', 'list'):
             command.add_argument('--ids', type=Path, metavar='FILE',
@@ -1440,8 +1501,6 @@ def main(argv=None):
         if name == 'run':
             command.add_argument('--parallel-clock', action='store_true',
                                  help='trial normal clock cases on both mains at once (run all clock only)')
-            command.add_argument('--confirm-pins', action='store_true',
-                                 help='the wiring was verified for this run: start the wired cases too')
             command.add_argument('--long', action='store_true',
                                  help='run each clock case for 180 s, not 75 s; it selects no other cases')
             command.add_argument('--attended', action='store_true',
@@ -1465,6 +1524,8 @@ def main(argv=None):
         parser.error("--lock-path is one board's lock; name the TARGET")
     if args.command in ('run', 'list'):
         check_selection(parser, args)
+    if args.command == 'confirm':
+        check_confirm(parser, args)
     try:
         if args.command in ('lock', 'unlock'):
             kind = selected_kind(args)
@@ -1473,8 +1534,8 @@ def main(argv=None):
             print(json.dumps(dict(path=str(path), owner=owner.to_dict() if owner else None,
                                   recovery_pending=recovery_path(path, kind).exists()), indent=2))
             return 0
-        return {'run': run, 'list': list_cmd, 'status': status, 'review': review, 'log': log, 'recover': recover,
-                'reruns': reruns_cmd, 'ledger': ledger_cmd}[args.command](args)
+        return {'run': run, 'list': list_cmd, 'confirm': confirm_cmd, 'status': status, 'review': review, 'log': log,
+                'recover': recover, 'reruns': reruns_cmd, 'ledger': ledger_cmd}[args.command](args)
     except ERRORS as exc:
         print(f'ERROR {exc}', file=sys.stderr)
         return 3
@@ -1488,7 +1549,7 @@ def check_selection(parser, args):
                                           ('--failed', args.failed)) if value]
     if args.command == 'run' and args.parallel_clock and (
             args.target != ALL or args.groups != ['clock'] or named or args.only or args.generic or args.long
-            or args.confirm_pins or args.attended or args.lock_path
+            or args.attended or args.lock_path
     ):
         parser.error('--parallel-clock requires run all clock, normal images and the configured board locks')
     if len(named) > 1:
@@ -1501,6 +1562,15 @@ def check_selection(parser, args):
         parser.error('--worktree requires --changed')
     if args.generic and named:
         parser.error(f'{named[0]} decides itself what runs on {GENERIC}')
+
+
+def check_confirm(parser, args):
+    ways = [option for option, value in (('--by-agent', args.by_agent), ('--client', args.client),
+                                         ('--withdraw', args.withdraw), ('--json', args.json)) if value]
+    if len(ways) > 1:
+        parser.error(f'{" and ".join(ways)} exclude each other')
+    if ways and ways != ['--json'] and not args.name:
+        parser.error(f'{ways[0]} needs the NAME of a harness')
 
 
 if __name__ == '__main__':

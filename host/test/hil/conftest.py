@@ -34,9 +34,11 @@ from bench import (
 )
 
 from bench.boards import ADAPTERS, CAPABILITIES, DEFAULT_KIND, Board, adapter, exclusion
+from bench.confirm import Confirmation, check_copy, held_by, not_confirmed
+from bench.documented import documented_inventory
 from bench.fixture import Capability, ClockReading, FixtureClient, FixtureHello
 from bench.groups import GROUPS
-from bench.inventory import KNOWN_TAGS
+from bench.inventory import HARNESS_TAGS, KNOWN_TAGS
 from bench.ledger import load_ledger
 from bench.lock import (
     BenchLockError as _FixtureLockError,
@@ -48,6 +50,7 @@ from bench.lock import (
     require_recovered,
 )
 from bench.runner import RunnerLink
+from bench.scenario import send
 from bench.safety import check_identity, checked_board, verify_snapshot
 from validation import workspace
 
@@ -59,7 +62,8 @@ VALID_FIRMWARE = ('generic', 'r8-xip', 'r2-xip')
 ATTENDED_REASON = 'needs a person: start it with tools/hil.py run --attended'
 VDEV_KEY = pytest.StashKey[Vdev]()  # on the module whose `vdev` fixture runs
 # full_only: not in a run of named groups (hw_tests/D-81). generic: also on the generic image (hw_tests/D-82).
-_HIL_FLAGS = ('attended', 'full_only', 'generic')
+# every_vdev: on vdev with every main's profile, not only with the default one (simulation/D-64).
+_HIL_FLAGS = ('attended', 'full_only', 'generic', 'every_vdev')
 _HIL_KWARGS = frozenset({'group', 'needs', 'image', 'drives', 'checklist', 'targets', 'pool', *_HIL_FLAGS})
 
 
@@ -70,7 +74,7 @@ class BenchContext:
     vdev_path: str | None
     probe_async: str | None
     probe_link: str | None
-    inventory: Inventory | None
+    inventory: Inventory  # on vdev the documented harness, with nothing wired
     protocol_port: str | None
     aux_console_port: str | None
     fixture_port: str | None
@@ -78,13 +82,12 @@ class BenchContext:
     evidence_root: Path
     ota_baseline: str | None
     ota_candidate: str | None
-    confirm_pins: bool
     allow_powered: bool
 
     @property
-    def board(self) -> Board | None:
-        """The adapter of the main board; None on vdev."""
-        return adapter(self.inventory.main.kind) if self.inventory else None
+    def board(self) -> Board:
+        """The adapter of the main board; on vdev that of the main whose profile it runs."""
+        return adapter(self.inventory.main.kind)
 
     def pool(self, name: str) -> tuple[int, ...]:
         """The pins of a pool of the board that the inventory declares unconnected."""
@@ -197,6 +200,9 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     group.addoption('--target', choices=VALID_TARGETS, default='vdev', help='Test target: vdev or bench')
     group.addoption('--cli', default=None, help='Path to drivelink-cli binary')
     group.addoption('--vdev', default=None, help='Path to drivelink-vdev binary (vdev target only)')
+    group.addoption('--vdev-board', choices=tuple(ADAPTERS), default=DEFAULT_KIND,
+                    help='The main whose profile vdev runs (default %(default)s). Another than the default runs only '
+                         'the cases marked every_vdev')
     group.addoption('--probe-async', default=None, help='Optional path to async_probe binary')
     group.addoption('--probe-link', default=None, help='Optional path to link_probe binary')
     group.addoption('--inventory', default=None, help='Path to bench.local.toml (bench target)')
@@ -210,11 +216,9 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     group.addoption('--firmware', choices=VALID_FIRMWARE, default=None,
                     help='ESP32-S3 image the active firmware was built on (recorded in the evidence)')
     group.addoption('--evidence', default=None, help='Directory to store test evidence and deferred.json')
-    group.addoption(
-        '--confirm-pins',
-        action='store_true',
-        help='The pins and the wiring were verified for this run (hw_tests/D-70)',
-    )
+    group.addoption('--confirmation', default=None, metavar='FILE',
+                    help='From hil.py: the wiring confirmation that its run began with. Without the runner the stored one '
+                         'counts (tools/hil.py confirm)')
     group.addoption(
         '--allow-powered',
         action='store_true',
@@ -241,6 +245,8 @@ def pytest_addoption(parser: pytest.Parser) -> None:
 def pytest_configure(config: pytest.Config) -> None:
     config._hil_deferred = []
     config._hil_inventory = None
+    config._hil_confirmation = None  # of the wired harness that holds the board
+    config._hil_wired = False  # whether a wired case starts
     config._hil_stale_takeover = None
     config._hil_results = {}
     config._hil_guard_errors = {}
@@ -249,6 +255,8 @@ def pytest_configure(config: pytest.Config) -> None:
 
     if config.getoption('--allow-powered') and not sys.stdin.isatty():
         raise pytest.UsageError('--allow-powered requires an interactive terminal')
+    if config.getoption('--confirmation') and not config.getoption('--lock-held'):
+        raise pytest.UsageError('--confirmation is an option of tools/hil.py; confirm the harness with it instead')
 
     if config.getoption('--target') == 'bench':
         inv_opt = config.getoption('--inventory')
@@ -265,6 +273,10 @@ def pytest_configure(config: pytest.Config) -> None:
                 'inventory declares driver_supply=true or motor=true; pass --allow-powered at an interactive terminal'
             )
         config._hil_inventory = inventory
+        try:
+            stored = held_by(inventory)  # under the runner too: a change of the wiring ends it for good
+        except (ValueError, OSError) as exc:
+            raise pytest.UsageError(str(exc)) from exc
         try:
             adapter(inventory.main.kind)
         except ValueError as exc:
@@ -288,8 +300,14 @@ def pytest_configure(config: pytest.Config) -> None:
                         or record['device_id'] != inventory.main.device_id
                         or Path(record['run']) / 'snapshot.json' != Path(config.getoption('--run-snapshot'))):
                     raise ValueError('runner recovery record does not match this session')
+                if config.getoption('--confirmation'):
+                    confirmation = Confirmation.from_dict(read_json(config.getoption('--confirmation')))
+                    check_copy(confirmation, inventory)
+                    config._hil_confirmation = confirmation
             except (ValueError, OSError, RuntimeError, KeyError) as exc:
                 raise pytest.UsageError(str(exc)) from exc
+        else:
+            config._hil_confirmation = stored
 
     if config.getoption('--runner-events'):
         config._hil_link = RunnerLink(config.getoption('--runner-events')).start()
@@ -341,7 +359,6 @@ def pytest_runtest_protocol(item):
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     target = config.getoption('--target')
     active_image = config.getoption('--image')
-    confirm_pins = config.getoption('--confirm-pins')
     inventory: Inventory | None = config._hil_inventory
     ledger = load_ledger()
 
@@ -391,6 +408,8 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
                                     'expected (number of pins, pool name)')
         if flags['generic'] and (image != 'normal' or 'fixture' in needs or 'bench' not in targets):
             raise pytest.UsageError(f'{item.nodeid}: only an unwired bench case of the normal image can be generic=True')
+        if flags['every_vdev'] and 'vdev' not in targets:
+            raise pytest.UsageError(f'{item.nodeid}: only a vdev case can be every_vdev=True')
         metadata = dict(nodeid=item.nodeid, group=group, **flags, needs=needs, capabilities=capabilities,
                         image=image, drives=drives, checklist=checklist, targets=targets, pool=pool,
                         skipped=item.get_closest_marker('skip') is not None,
@@ -410,6 +429,16 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
             item.add_marker(pytest.mark.skip(reason=f'target={target} (only for {", ".join(targets)})'))
             continue
 
+        if target == 'vdev':
+            board = adapter(config.getoption('--vdev-board'))
+            lacking = board.lacks(capabilities)
+            if lacking:
+                item.add_marker(pytest.mark.skip(reason=f'{board.kind} has no ' + ', '.join(lacking)))
+                continue
+            if board.kind != DEFAULT_KIND and not flags['every_vdev']:
+                item.add_marker(pytest.mark.skip(reason=f'vdev runs it as {DEFAULT_KIND} only (every_vdev)'))
+                continue
+
         reasons: list[str] = []
         if attended and not (config._hil_link and config.getoption('--attended')):
             reasons.append(ATTENDED_REASON)
@@ -424,19 +453,13 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
                 reasons.append('missing-tag: ' + ', '.join(missing_tags))
             if image != active_image:
                 reasons.append(f'image: requires {image}, active {active_image}')
-            if 'fixture' in needs and not missing_tags and not confirm_pins:
-                reasons.append('pin-approval-required: pass --confirm-pins after verifying wired fixture')
+            wired = not HARNESS_TAGS.isdisjoint(needs)
+            if wired and not missing_tags and config._hil_confirmation is None:
+                reasons.append(not_confirmed(inventory.harness.name))
             if drives or pool:
-                if config._hil_owner:
-                    reasons.extend(inventory.unattended_pin_reasons(drives))
-                else:
-                    missing_roles = inventory.missing_drive_roles(drives)
-                    if missing_roles:
-                        reasons.append('missing-harness-role: ' + ', '.join(missing_roles))
-                    if not confirm_pins:
-                        reasons.append('pin-approval-required: pass --confirm-pins after verifying bare board')
-                if pool and len(inventory.pool_pins(board.pools[pool[1]])) < pool[0]:
-                    reasons.append(f'needs {pool[0]} eligible unconnected GPIOs for pool check')
+                reasons.extend(inventory.unattended_pin_reasons(drives))
+                if pool:
+                    reasons.extend(inventory.pool_reasons(board.pools[pool[1]], pool[0]))
         if reasons:
             config._hil_deferred.append(
                 {
@@ -449,6 +472,8 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
                 }
             )
             item.add_marker(pytest.mark.skip(reason='DEFERRED: ' + '; '.join(reasons)))
+        elif target == 'bench' and wired:
+            config._hil_wired = True
 
 
 def pytest_collection_finish(session):
@@ -549,7 +574,7 @@ def bench(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFacto
     evidence_root.mkdir(parents=True, exist_ok=True)
 
     options = {name: config.getoption(f'--{name.replace("_", "-")}') for name in (
-        'probe_async', 'probe_link', 'image', 'ota_baseline', 'ota_candidate', 'confirm_pins', 'allow_powered')}
+        'probe_async', 'probe_link', 'image', 'ota_baseline', 'ota_candidate', 'allow_powered')}
     options.update(cli_path=cli_path, evidence_root=evidence_root)
 
     if target == 'vdev':
@@ -559,7 +584,7 @@ def bench(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFacto
         yield BenchContext(
             target='vdev',
             vdev_path=vdev_path,
-            inventory=None,
+            inventory=documented_inventory(config.getoption('--vdev-board')),
             protocol_port=None,
             aux_console_port=None,
             fixture_port=None,
@@ -580,6 +605,8 @@ def bench(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFacto
     try:
         if lock is not None:
             require_recovered(lock.path, inventory.main.kind)
+            if config._hil_wired and held_by(inventory) is None:
+                pytest.exit(not_confirmed(inventory.harness.name), returncode=3)  # it ended while this waited to start
         protocol_port = inventory.main.protocol.resolve()
 
         def optional_port(spec):
@@ -617,13 +644,52 @@ def bench(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFacto
 
 
 @pytest.fixture(scope='module')
-def vdev(request: pytest.FixtureRequest, bench: BenchContext):
+def vdev_control(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The scenario file of the module's vdev."""
+    return tmp_path_factory.mktemp('scenario') / 'scenario'
+
+
+@pytest.fixture(scope='module')
+def vdev(request: pytest.FixtureRequest, bench: BenchContext, vdev_control: Path):
     if bench.target != 'vdev':
         pytest.skip('vdev fixture is only available for --target vdev')
     assert bench.vdev_path is not None
-    with Vdev(bench.vdev_path) as process:
+    with Vdev(bench.vdev_path, '--board', bench.board.vdev_board, '--scenario-file', vdev_control) as process:
         request.node.stash[VDEV_KEY] = process
+        if bench.board.vdev_uart_pins:
+            run_on_uart(Device(bench.cli_path, process.endpoint))
         yield process
+
+
+def run_on_uart(cli: Device) -> None:
+    """Move a board to its UART link, on the default pins, for good."""
+    cli('set', '0:0:51=uart')
+    cli.reboot(save=True)
+    cli('link-confirm')
+
+
+@pytest.fixture
+def scenario(vdev: Vdev, vdev_control: Path):
+    """Sends an action to the module's vdev and waits until it ran (host/vdev/README.md, Scenario controls)."""
+    return lambda action: send(vdev_control, action)
+
+
+@pytest.fixture
+def bare(request: pytest.FixtureRequest, bench: BenchContext):
+    """A main with nothing attached: takes vdev's motors and SPI auxes away for the case. A bench board is bare
+    by its inventory."""
+    if bench.target != 'vdev':
+        yield
+        return
+    act = request.getfixturevalue('scenario')
+    parts = ('motor', 'spi')
+    for part in parts:
+        act(f'{part}-unplug all')
+    try:
+        yield
+    finally:
+        for part in parts:
+            act(f'{part}-replug all')
 
 
 def bench_device(ctx: BenchContext) -> Device:
@@ -677,7 +743,7 @@ def device(request: pytest.FixtureRequest, bench: BenchContext) -> Device:
         dev.connect()
         return dev
 
-    assert bench.protocol_port is not None and bench.inventory is not None
+    assert bench.protocol_port is not None
     dev = bench_device(bench)
     info = dev.connect()
     check_identity(info, bench.inventory.main.device_id, bench.inventory.main.kind)
@@ -723,11 +789,13 @@ def aux_console(bench: BenchContext, evidence: EvidenceRecorder) -> ConsoleHelpe
 
 @pytest.fixture(scope='session')
 def fixture(request: pytest.FixtureRequest, bench: BenchContext) -> FixtureSession:
-    if bench.target != 'bench' or bench.inventory is None:
+    if bench.target != 'bench':
         pytest.skip('fixture is only available for --target bench')
     reasons = bench.inventory.fixture_qualification_reasons()
     if not bench.inventory.has_tag('fixture'):
         reasons.insert(0, 'missing equipment tag: fixture')
+    elif request.config._hil_confirmation is None:
+        reasons.insert(0, not_confirmed(bench.inventory.harness.name))
     if reasons:
         pytest.fail('; '.join(reasons))
     if not bench.fixture_port:

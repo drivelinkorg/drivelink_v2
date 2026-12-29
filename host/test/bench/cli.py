@@ -72,15 +72,16 @@ class Device:
         """The arguments that name this board to a bench script's --restore."""
         return ['--endpoint', self.endpoint]
 
-    def argv(self, *command, json_mode=True):
+    def argv(self, *command, json_mode=True, baud=None):
+        rate = self.baud if baud is None else baud
         short = is_serial(self.endpoint) and command and command[0] in LOOP_COMMANDS
         return [str(self.cli_path), '--endpoint', self.endpoint,
-                *(['--baud', str(self.baud)] if self.baud else []),
+                *(['--baud', str(rate)] if rate else []),
                 *(['--timeout-ms', str(LOOP_REQUEST_TIMEOUT_MS)] if short else []),
                 *(['--json'] if json_mode else []), *map(str, command)]
 
-    def _run(self, command, timeout):
-        argv = self.argv(*command)
+    def _run(self, command, timeout, *, baud=None):
+        argv = self.argv(*command, baud=baud)
         began = time.monotonic()
         try:
             result = subprocess.run(argv, capture_output=True, encoding='utf-8', env=self.env,
@@ -223,12 +224,12 @@ class CdcDevice(Device):
         return ['--main', 'h723', '--inventory', str(self.inventory.path.resolve()),
                 '--board', self.inventory.main.name]
 
-    def _run(self, command, timeout):
+    def _run(self, command, timeout, *, baud=None):
         try:
             self.endpoint = as_endpoint(self.port_spec.resolve())
         except PortUnavailable as error:
             raise CliError(command, 3, None, '', str(error)) from error
-        return super()._run(command, timeout)
+        return super()._run(command, timeout, baud=baud)
 
 
 def run_json(cli_path, endpoint, *command, timeout, baud=None):
