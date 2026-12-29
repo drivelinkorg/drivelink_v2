@@ -128,6 +128,8 @@ master on its bus. It covers:
 - a write-only transfer, and BERR/ARLO/OVR counted and recovered;
 - a reply committed between exchanges, RX overflow and overrun;
 - the 20 ms release (not at 19 ms, not with bytes moving, SCL held, mid-read);
-- another target's traffic.
+- another target's traffic;
+- RM0383's [rules](../../../test/native/tests/stm32_model/README.md) for the clock, the filter
+  and timing registers, and reads of SR2. A breach fails any case.
 
 The buffer ownership's own tests are in `test_stm32_slave_buffers.cpp`.

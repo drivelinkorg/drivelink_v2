@@ -32,6 +32,6 @@ and importance ratings (1–10) of the agent workflow.
 | SIM11 | Proofs for the other portable code | SIM7, SIM10 | 6 | 8 | planned | |
 | SIM12a | An aux layout in the agent and ROS tests | SIM2 | 4 | 6 | in progress | |
 | SIM12b | Late, malformed and cut frames, the aux's link task on the PC, proofs for the aux code | SIM11, hw_tests:T10b | 7 | 7 | planned | |
-| SIM13 | Hardware rules in the STM32 register models | SIM6 | 6 | 5 | planned | |
+| SIM13 | Hardware rules in the STM32 register models | SIM6 | 6 | 5 | in progress | |
 | SIM14 | Renode for the H723's loader, go or no-go | SIM13 | 8 | 5 | planned | |
 | SIM15 | Count again after 30 firmware PRs | SIM11 | 4 | 7 | planned | |

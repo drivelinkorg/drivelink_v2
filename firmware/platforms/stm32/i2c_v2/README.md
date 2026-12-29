@@ -86,8 +86,9 @@ In `firmware/test/native/tests/`:
 - `test_stm32_i2c_timing.cpp`: 100 and 400 kHz from 120 MHz (and the aux range
   from other kernel clocks) against tLOW, tHIGH, tSU;DAT and the SDADEL window,
   and the refused cases.
-- `test_stm32_i2c_driver.cpp`: the driver on a register shim
-  (`stm32_i2c_shim`) with a byte-level bus and slave model that raises the ISR
+- `test_stm32_i2c_driver.cpp`: the driver on the
+  [H723 register model](../../../test/native/tests/stm32_model/README.md), which holds it to
+  RM0468's rules, with a byte-level bus and slave model that raises the ISR
   flags and checks each is served. It covers the number of waits for a timeout
   and for a stray wake-up, a transfer that completes as its wait times out,
   1-, 54- and 276-byte reads, writes
