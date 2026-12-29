@@ -7,7 +7,7 @@ from unittest import mock
 
 from bench import h723_pins
 from bench.inventory import HARNESS_V1_SIGNAL_PINS, RESERVED_GPIOS, PortSpec, list_boards, load_inventory
-from bench.tests.fakes import with_bare_roles
+from bench.documented import with_bare_roles
 
 ROOT = Path(__file__).resolve().parents[4]
 EXAMPLE_TOML = ROOT / 'docs' / 'bench.example.toml'

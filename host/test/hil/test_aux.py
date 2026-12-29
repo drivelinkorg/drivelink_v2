@@ -5,6 +5,7 @@ import pytest
 
 import aux_bus_bench
 import aux_smoke
+import aux_spi_smoke
 import aux_update_smoke
 
 
@@ -16,6 +17,14 @@ def test_aux_vdev(bench, vdev):
 @pytest.mark.hil(group='aux', needs=('bare',), image='normal', targets=('vdev',), checklist=('HIL-AUX-LOOP-VDEV',))
 def test_aux_closed_loop_vdev(bench, vdev):
     aux_smoke.run_closed_loop(bench.cli_path, vdev.endpoint)
+
+
+@pytest.mark.hil(group='aux', needs=('bare',), image='normal', targets=('vdev',), checklist=('HIL-AUX-SPI-VDEV',),
+                 every_vdev=True)
+def test_aux_spi_vdev(bench, vdev, scenario):
+    """An aux motor on the real bus.spi reaches its target velocity. The aux going away disarms and blocks ARM,
+    until it is back."""
+    aux_spi_smoke.run(bench.cli_path, vdev.endpoint, bench.board, bench.inventory.harness.roles, scenario)
 
 
 @pytest.mark.hil(group='aux', needs=('bare',), image='normal', targets=('vdev',), checklist=('HIL-AUX-UPDATE-VDEV',))
@@ -37,10 +46,11 @@ def test_aux_update_vdev(bench, vdev):
         'aux_boot0',
         'aux_nrst',
     ),
-    targets=('bench',),
+    targets=('vdev', 'bench'),
+    every_vdev=True,
     checklist=('HIL-AUX-BARE',),
 )
-def test_aux_bus_bench(device, bench, evidence, request):
+def test_aux_bus_bench(device, bench, evidence, request, bare):
     roles = request.node.get_closest_marker('hil').kwargs['drives']
     aux_bus_bench.run(
         device,

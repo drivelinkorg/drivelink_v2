@@ -506,8 +506,16 @@ struct Server
             return ranIf(valid && vdev::models::setEncoderNoise(counts,static_cast<uint16_t>(seed)));
         }
         if(action=="spi-unplug" || action=="spi-replug") {
+            const bool plugged=action=="spi-replug";
+            std::string first;
+            if(!(command>>first)) {return Outcome::Refused;}
+            if(first=="all") {
+                if(!atEnd(command)) {return Outcome::Refused;}
+                vdev::spi::plugEveryAux(plugged);return Outcome::Ran;
+            }
+            std::istringstream digits(first);
             unsigned unit=0,slot=0;
-            return ranIf(number(command,unit) && number(command,slot) && atEnd(command) && vdev::spi::plugAux(unit,slot,action=="spi-replug"));
+            return ranIf(number(digits,unit) && number(command,slot) && atEnd(command) && vdev::spi::plugAux(unit,slot,plugged));
         }
         if(action!="motor-unplug" && action!="motor-replug") {return Outcome::Unknown;}
         std::string which;

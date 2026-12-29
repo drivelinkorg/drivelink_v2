@@ -17,6 +17,8 @@ inline constexpr uint8_t kSlots = 4;
 /// afresh. Works before a layout has the bus, and is kept across a reboot. False for a unit or slot that the
 /// board doesn't have.
 bool plugAux(unsigned unit, unsigned slot, bool plugged);
+/// `spi-unplug all`, `spi-replug all`: every aux of the board.
+void plugEveryAux(bool plugged);
 
 /// As mod_bus::sim's simChannel() and setSimEncoder(), for the aux on a chip select. Not from a loop.
 bool simChannel(uint8_t unit, uint8_t slot, uint8_t channel, mod_bus::sim::SimChannelState &state);

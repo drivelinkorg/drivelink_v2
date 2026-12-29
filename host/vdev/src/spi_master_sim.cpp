@@ -125,6 +125,13 @@ bool plugAux(unsigned unit, unsigned slot, bool plugged)
     return true;
 }
 
+void plugEveryAux(bool plugged)
+{
+    for (unsigned unit = 0; unit < kMaxUnits; ++unit) {
+        for (unsigned slot = 0; slot < kSlots; ++slot) { (void)plugAux(unit, slot, plugged); }
+    }
+}
+
 bool simChannel(uint8_t unit, uint8_t slot, uint8_t channel, mod_bus::sim::SimChannelState &state)
 {
     const std::lock_guard lock(g_mutex);

@@ -298,7 +298,7 @@ vdev behaves normally.
 | `i2c-hold UNIT on\|off` | Hold SDA low on unit UNIT: every transfer fails and the master reads SDA low; `bus.i2c`'s line clearing (nine clocks) frees it, as `off` does |
 | `motor-unplug K\|all`, `motor-replug K\|all` | Detach the K-th motor (from 0) on the main's own pins from its encoder, or attach it again. Works before a layout has the motor, and holds across REBOOT |
 | `motor-noise COUNTS [SEED]` | Put every encoder reading of the plant off by up to COUNTS (0 to 1000; 0 for exact counts), at random but the same for the same SEED (default 1) |
-| `spi-unplug UNIT SLOT`, `spi-replug UNIT SLOT` | Take the aux on chip select SLOT (0 to 3) of SPI unit UNIT away, or bring a fresh one. Works before a layout has the bus, and holds across REBOOT |
+| `spi-unplug UNIT SLOT\|all`, `spi-replug UNIT SLOT\|all` | Take the aux on chip select SLOT (0 to 3) of SPI unit UNIT away, or bring a fresh one; `all` in place of both numbers takes every one. Works before a layout has the bus, and holds across REBOOT |
 | `aux-outputs NODE` | Write the PWM magnitude and driver enable of each of the first two open simulated aux channels to `PATH.stats`, one channel per line |
 
 The `stats` counters let GUI tests prove they sent no input value frames and did
