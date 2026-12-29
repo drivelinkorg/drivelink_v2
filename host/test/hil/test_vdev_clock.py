@@ -11,10 +11,10 @@ from bench.scenario import send
 from motor_smoke import MOCK_MOTOR_LAYOUT, add_mock_motor, loop0_overruns
 
 ARMED, FAULT = 1, 2
-LOOP_STALLED = 4
-HALT_S = .3  # a 1 kHz loop may miss 8 ms
+WATCHDOG, LOOP_STALLED = 2, 4
 STALL_MS = 2000
 WATCHDOG_MS = 1500
+HALTS_S = (.3, WATCHDOG_MS / 1000 + .5)  # a 1 kHz loop may miss 8 ms
 
 
 @pytest.fixture
@@ -43,7 +43,7 @@ def start(bench, tmp_path):
 def test_halt_is_no_stall(start):
     """Neither the loops' monitor nor the command watchdog sees the PC pause an armed vdev."""
     process, cli, _ = start()
-    for halt_s in (HALT_S, WATCHDOG_MS / 1000 + .5):
+    for halt_s in HALTS_S:
         cli('arm')
         before = cli('status')
         process.pause(halt_s)
@@ -55,20 +55,16 @@ def test_halt_is_no_stall(start):
 
 @pytest.mark.hil(group='core', needs=('bare',), image='normal', targets=('vdev',), checklist=('HIL-VDEV-CLOCK',))
 def test_halt_disarms_on_the_pc_clock(start):
-    """The same halt with --pc-clock, so the case above can fail. The loop may tick before the monitor looks:
-    then it takes another halt."""
+    """The same halts with --pc-clock, so the case above can fail: the loop misses periods and the command watchdog
+    runs out. Whether the monitor sees a stall depends on which thread the PC runs first."""
     process, cli, _ = start('--pc-clock')
-
-    def halted():
-        cli('arm')
-        process.pause(HALT_S)
-        status = cli('status')
-        if status['arm_state'] == FAULT:
-            return status
-        cli('disarm')
-        return None
-
-    assert wait_until(halted, 'a halt to disarm', timeout=30)['last_disarm_reason'] == LOOP_STALLED
+    before = loop0_overruns(cli('status'))
+    process.pause(HALTS_S[0])  # disarmed: a stall that the monitor sees would latch a fault
+    assert loop0_overruns(cli('status')) > before
+    cli('arm')
+    process.pause(HALTS_S[1])
+    status = wait_until(lambda: (status := cli('status'))['arm_state'] != ARMED and status, 'the halt to disarm')
+    assert status['last_disarm_reason'] in (WATCHDOG, LOOP_STALLED), status
 
 
 @pytest.mark.parametrize('stall', ('scenario', 'bench'))
