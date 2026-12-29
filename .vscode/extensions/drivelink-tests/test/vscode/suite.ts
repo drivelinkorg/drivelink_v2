@@ -7,9 +7,8 @@ import { setTimeout } from 'node:timers/promises';
 
 import * as vscode from 'vscode';
 
-import type { List } from '../../src/contract.ts';
 import type { Dialog } from '../../src/dialogs.ts';
-import { START, VERIFIED, WITHOUT } from '../../src/dialogs.ts';
+import { START } from '../../src/dialogs.ts';
 import type { Panel } from '../../src/panel.ts';
 import type { SoftwarePanel } from '../../src/software.ts';
 import { tree } from '../../src/tree.ts';
@@ -161,17 +160,14 @@ export async function run(): Promise<void> {
     assert.deepEqual(calls('argv').at(-1), ['list', '--json']);
     assert.deepEqual(calls('argv').at(-2), ['run', 's3', '--ids', 'ids.txt', '--events', '--client', 'vscode']);
     assert.deepEqual(calls('ids').at(-1), [SMOKE]);
-    assert.deepEqual(calls('answer').at(-1), { answer: 1, choice: 'start' });
+    assert.deepEqual(calls('answer').at(-1), { answer: 2, choice: 'start' });
   });
 
   await step('a dialog that is closed starts nothing', async () => {
     const before = calls('ids').length;
-    answers = [undefined, undefined, undefined];
-    await click(['s3', 's3 core', ENCODER]);
+    answers = [undefined];
     await click(['s3', 's3 core', LED]);
-    await vscode.commands.executeCommand('drivelink-tests.runEverything');
-    assert.deepEqual([dialogs.at(-3)?.choices, dialogs.at(-2)?.choices, dialogs.at(-1)?.choices],
-      [[VERIFIED, WITHOUT], [START], [VERIFIED, WITHOUT]]);
+    assert.deepEqual(dialogs.at(-1)?.choices, [START]);
     assert.deepEqual([calls('ids').length, runs.length], [before, 1]);
   });
 
@@ -185,38 +181,24 @@ export async function run(): Promise<void> {
     assert.deepEqual(calls('argv').at(-2), ['run', 's3', '--ids', 'ids.txt', '--events', '--client', 'vscode', '--long']);
   });
 
-  await step('the question about the wiring counts the cases of now, not those of the last list', async () => {
-    const whole = readFileSync(tools('list.json'), 'utf8');
-    const changed = JSON.parse(whole) as List;
-    changed.targets[0]?.cases.filter(({ id }) => id === SMOKE).forEach((found) => {
-      found.wired = true;
-    });
-    writeFileSync(tools('list.json'), JSON.stringify(changed));
+  await step('closing the question about the wiring leaves the wired case out', async () => {
     answers = [undefined];
-    await click(['s3', 's3 core']);
-    assert.match(dialogs.at(-1)?.detail ?? '', /^s3: core \(2\)\n/);
-    writeFileSync(tools('list.json'), whole);
-    await vscode.commands.executeCommand('testing.refreshTests');
-    await until('the old list', () => item('s3 core', SMOKE)?.tags.length === 0);
-  });
-
-  await step('a wired case that the yes did not count stops the run', async () => {
-    answers = [VERIFIED];
-    await click(['s3', 's3 core']);
+    await click(['s3', 's3 core', ENCODER]);
     await until('the end', idle);
-    assert.match(dialogs.at(-1)?.detail ?? '', /^s3: core \(1\)\n/);
-    assert.match(told.at(-1)?.[1] ?? '', /did not count them/);
-    assert.deepEqual(calls('answer').at(-1), { stop: true });
-    assert.ok(states(runs.at(-1)).slice(-3).every(([name]) => name === 'skipped'));
+    assert.match(dialogs.at(-1)?.text ?? '', /^Is the harness "fixture" wired like this/);
+    assert.match(dialogs.at(-1)?.detail ?? '', /^main GPIO39 → fixture GP6 \(pwm\)\n/);
+    assert.deepEqual(calls('answer').at(-1), { answer: 1, choice: 'skip' });
+    assert.deepEqual(states(runs.at(-1)), [['skipped', ENCODER]]);
   });
 
   await step('a failure is shown at its line, and a board that is still changed offers Recover', async () => {
-    answers = [VERIFIED, undefined];
+    answers = ['confirm', undefined];
     press = 'Recover';
     await click(['s3', 's3 core', ENCODER]);
     await until('the dialog of Recover', () => answers.length === 0);
     press = undefined;
-    assert.deepEqual(calls('argv').at(-2), ['run', 's3', '--ids', 'ids.txt', '--events', '--client', 'vscode', '--confirm-pins']);
+    assert.deepEqual(calls('argv').at(-2), ['run', 's3', '--ids', 'ids.txt', '--events', '--client', 'vscode']);
+    assert.deepEqual(calls('answer').at(-1), { answer: 1, choice: 'confirm' });
     const [name, id, message, duration] = states(runs.at(-1)).at(-1) as [string, string, vscode.TestMessage, number];
     assert.deepEqual([name, id, message.message, duration], ['failed', ENCODER, 'assert 3 == 0', 1500]);
     assert.ok(message.location);
@@ -247,7 +229,7 @@ export async function run(): Promise<void> {
   });
 
   await step('a button runs what the runner selects', async () => {
-    answers = ['start', 'yes'];
+    answers = ['skip', 'start', 'yes'];
     await vscode.commands.executeCommand('drivelink-tests.runFailed');
     await until('the end', idle);
     assert.deepEqual(calls('argv').at(-2), ['run', 'all', '--failed', '--events', '--client', 'vscode']);

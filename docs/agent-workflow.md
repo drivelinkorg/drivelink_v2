@@ -48,7 +48,7 @@ These hold in every skill.
   says in the question. A decision that changes the design goes into the
   initiative's `design.md` and `decisions.md` (next free D-n) in the same PR.
 - **Ask first** before changing the wire protocol or a safety rule, and
-  before a run on a wired harness, wiring one or toggling reset lines on a
+  before a run on a wired harness that the user hasn't confirmed, wiring one or toggling reset lines on a
   board ([approvals](bench.md#approvals)). If the design turns out wrong
   or incomplete, stop and ask.
 - **Read each `CLAUDE.md`** along the path of every file before editing it.

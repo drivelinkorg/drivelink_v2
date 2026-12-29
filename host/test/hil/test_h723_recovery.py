@@ -1,6 +1,6 @@
 """H723 recovery cases (M9c, multi_controller/D-153): the fixture's NRST and LED read on the unloaded, pinless WeAct.
 
-`hil.py run h723 recovery --confirm-pins` builds the images (A and the adapter's `recovery_images`), holds
+`hil.py run h723 recovery` builds the images (A and the adapter's `recovery_images`), holds
 `bench-h723.lock` then `fixture.lock`, and passes `--h723-images`. Every case starts and ends on A,
 confirmed, in the slot the run started in, with the saved layout; the conftest checks that between
 cases. The case logic lives in `bench.h723_recovery`.

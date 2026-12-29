@@ -1673,6 +1673,24 @@ groups:
     category: independent-implementation
     reason: "The STM32 I2C bus and the native tests' recording fake implement one bus_master interface (imu_i2c/D-39), which fixes the signature and the optional counts; the bus clears the counts and transfers, the fake returns scripted ones."
   - kind: renamed
+    tokens: 56
+    files:
+      - firmware/platforms/stm32/bus_master/src/spi.cpp
+      - host/vdev/src/spi_master_sim.cpp
+    keys:
+      - "73757f9a48b9e382"
+    category: independent-implementation
+    reason: "vdev's model of the same interface: it follows the driver's checks in their order, and does the transfers itself"
+  - kind: renamed
+    tokens: 71
+    files:
+      - firmware/platforms/stm32/bus_master/src/spi.cpp
+      - host/vdev/src/spi_master_sim.cpp
+    keys:
+      - "d80a3c03776192b0"
+    category: independent-implementation
+    reason: "vdev's model of the same interface: it follows the driver's checks in their order, and does the transfers itself"
+  - kind: renamed
     tokens: 93
     files:
       - firmware/platforms/stm32/core_os/include/stm32_core_os/crash_report.hpp
@@ -2347,15 +2365,6 @@ groups:
       - "fb9e5a288a7228f8"
     category: coincidental
     reason: "A list of short names for the diagnostic codes that the cases use, one line each."
-  - kind: renamed
-    tokens: 79
-    files:
-      - firmware/test/native/tests/fake_bus_master.cpp
-      - host/vdev/src/i2c_master_sim.cpp
-    keys:
-      - "638cde2d2019811e"
-    category: independent-implementation
-    reason: "Two implementations of the same bus_master I2C interface: the native tests' recording fake and vdev's simulated master (imu_i2c/D-39). The error mapping and the RAII close match because the interface does; each maps its own error codes."
   - kind: renamed
     tokens: 93
     files:
@@ -3142,6 +3151,15 @@ groups:
       - "c87b8a3ed21a006d"
     category: coincidental
     reason: "Two fakes at different layers: FakeTransport implements the link's transport, FakeUsbController models the USB core with packets, SOF and SDIS. Only the queue and hook methods the interface dictates match."
+  - kind: renamed
+    tokens: 60
+    files:
+      - firmware/test/native/tests/test_firmware_link.cpp
+      - host/test/test_vdev_models.cpp
+    keys:
+      - "5624b67387d2f828"
+    category: coincidental
+    reason: "The include lists of test programs"
   - kind: renamed
     tokens: 56
     files:
@@ -6051,19 +6069,10 @@ groups:
   - kind: renamed
     tokens: 50
     files:
-      - host/test/bench/tests/test_inventory.py
-      - host/test/bench/tests/test_inventory.py
-    keys:
-      - "a14db3d61ad833f4"
-    category: test-arrange
-    reason: "Each case writes the bad inventories it is about."
-  - kind: renamed
-    tokens: 50
-    files:
       - host/test/deploy_check.py
       - host/test/h723_uart_bench.py
     keys:
-      - "0167f7fd98289794"
+      - "2c299f534f209526"
     category: coincidental
     reason: "Two import lists."
   - kind: renamed
@@ -6081,7 +6090,7 @@ groups:
       - host/test/hil/test_aux.py
       - host/test/hil/test_aux.py
     keys:
-      - "53574888efaa0fe4"
+      - "79f1ac309215c4dc"
     category: test-arrange
     reason: "Each HIL test declares its own marker and calls its own smoke script."
   - kind: renamed
@@ -6237,6 +6246,24 @@ groups:
       - "fc705c78b0c56615"
     category: test-arrange
     reason: "Each fit is checked on its own capture; the plant and the capture are the case."
+  - kind: renamed
+    tokens: 73
+    files:
+      - host/test/test_vdev_models.cpp
+      - host/test/test_vdev_models.cpp
+    keys:
+      - "21e79a72c05e9c31"
+    category: test-arrange
+    reason: "The same three steps for two of the S3's units, a motor's and an encoder's: each reads as its own rule"
+  - kind: renamed
+    tokens: 53
+    files:
+      - host/vdev/src/motor_hw_sim.cpp
+      - host/vdev/src/servo_hw_sim.cpp
+    keys:
+      - "da8f926a50e9b91e"
+    category: coincidental
+    reason: "Two driver seams of vdev that each choose the board's backend; the arguments differ"
   - kind: renamed
     tokens: 76
     files:

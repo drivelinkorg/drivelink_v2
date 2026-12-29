@@ -1,30 +1,59 @@
-"""Offline CLI models: saved and pending bench layouts, and a board with two OTA slots."""
+"""Offline CLI models: saved and pending bench layouts, and a board with two OTA slots. And bench files."""
+from contextlib import contextmanager
 import hashlib
 from pathlib import Path
 import re
+import tempfile
+from unittest.mock import patch
 
 import aux_bus_bench as bench
-from bench import Snapshot
+from bench import Snapshot, confirm, read_bench
 from bench.cli import CliError
 from bench.layout import SAFE_MODE
-from bench.lock import LOCK_ENV
+from bench.lock import FIXTURE_LOCK_ENV, LOCK_ENV
+
+
+EXAMPLE = Path(__file__).resolve().parents[4] / 'docs' / 'bench.example.toml'
+
+
+def bench_text(*wired, text=None):
+    """The example bench file, or `text`, with exactly these harnesses wired."""
+    text = EXAMPLE.read_text(encoding='utf-8') if text is None else text
+    names = re.findall(r'^\[harness\.([a-z0-9-]+)\]$', text, re.MULTILINE)
+    assert set(wired) <= set(names), (wired, names)
+    for name in names:
+        text, found = re.subn(rf'(\[harness\.{name}\]\nwired = )\w+', rf'\g<1>{str(name in wired).lower()}', text)
+        assert found == 1, name
+    return text
 
 
 def private_locks(directory):
     """The environment that keeps every bench lock in `directory`, whatever the machine config names."""
     root = Path(directory).resolve()
-    return {LOCK_ENV: str(root / 'bench.lock'), **{
+    return {LOCK_ENV: str(root / 'bench.lock'), FIXTURE_LOCK_ENV: str(root / 'fixture.lock'), **{
         f'DRIVELINK_{name}_BENCH_LOCK': str(root / f'bench-{name.lower().replace("_", "-")}.lock')
         for name in ('H723', 'F411', 'AUX_PEER')}}
 
 
-def with_bare_roles(text):
-    """The example inventory with the H723's bare roles declared, on unconnected pins."""
-    start = text.index('# [boards.h723.harness.roles]')
-    commented = text[start:text.index('\n\n', start)]
-    declared = '\n'.join(line[2:] for line in commented.splitlines())
-    pins = re.findall(r'= ("P\w+")', declared)
-    return text.replace(commented, declared).replace('unconnected = []', f'unconnected = [{", ".join(pins)}]', 1)
+@contextmanager
+def private_bench():
+    """Keeps the locks and the wiring confirmations of a whole test module away from the bench's own."""
+    with tempfile.TemporaryDirectory() as directory, patch.dict('os.environ', private_locks(directory)):
+        yield
+
+
+@contextmanager
+def harness_moved(path):
+    """A person confirmed the harness `fixture` in the bench file at `path`, then wired `a` instead. What runs inside must
+    end that confirmation: afterwards the old harness is wired again, and nothing may be confirmed."""
+    write = lambda *wired: path.write_text(bench_text(*wired, text=path.read_text(encoding='utf-8')), encoding='utf-8')
+    write('fixture')
+    confirm.confirm(path, 'fixture', 'terminal', confirm.question(read_bench(path), 'fixture')['digest'])
+    write('a')
+    yield
+    write('fixture')
+    assert not confirm.refresh(read_bench(path)), 'the ended confirmation came back'
+
 
 
 def held_locks(directory):

@@ -128,8 +128,9 @@ public: read the [rules](docs/agent-workflow.md#feedback) before filing.
 - [Approvals](docs/bench.md#approvals). **No question,** while no motor or driver supply is
   connected: flashing any board, ST-Link, and a run on an unloaded bench whose pins the
   inventory declares unconnected, with the lock held and the matching board clean and
-  disarmed. **Ask each time:** a run on a wired harness, also where the runner itself
-  doesn't ask; rewiring; toggling reset or boot lines outside an approved run; a flash
+  disarmed. **Ask in chat:** a run on a wired harness, unless its
+  [wiring confirmation](docs/bench.md#wiring-confirmation) is still valid; store a yes with
+  `hil.py confirm NAME --by-agent`. **Ask each time:** the bench scripts that ask for their own wiring; rewiring; toggling reset or boot lines outside an approved run; a flash
   or SWD with a motor or supply declared; powered runs. **Never** write option bytes.
   If unsure whether something is wired, ask.
 - If the port is missing or the board is unresponsive, stop hardware-dependent work,

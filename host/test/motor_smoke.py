@@ -3,8 +3,8 @@
 --modules mock (default): controller.cascade_pid with actuator.mock and
 feedback.mock, over TCP (vdev) or UART (bare board).
 
---modules real: actuator.pwm_dir and feedback.quadrature on real pins, UART
-only. Two forms:
+--modules real: actuator.pwm_dir and feedback.quadrature on real pins, or on
+vdev's simulated ones (host/vdev/README.md, Models by board). Two forms:
   --no-motor     bare bench board, nothing attached: the modules start on real
                  pins, the hardware force follows arm, disarm and the watchdog,
                  the duty cap holds and the count stays still. --pool-check
@@ -42,7 +42,6 @@ from collections import deque
 import json
 import math
 from pathlib import Path
-import sys
 import time
 
 from bench import Device, is_vdev, preflight, preserve_layout, sustained, wait_until, wait_watchdog
@@ -407,13 +406,8 @@ def setup_real(cli, a, created):
 def run_real(cli_path, endpoint, a, cli=None):
     """`cli`: a connected device instead of one on `endpoint`, for a board whose port changes at a reboot."""
     cli = cli or Device(cli_path, endpoint)
-    # Read-only, before any change: a vdev (TCP or a serial PTY) has no pins
-    # and does not register the hardware types. The type list cannot tell: it
-    # describes every generated type, registered or not.
-    if is_vdev(cli.connect()):
-        sys.exit('motor_smoke.py: error: the device is a vdev, which has no pins and no '
-                 'actuator.pwm_dir/feedback.quadrature; no configuration was changed')
     info, snapshot = preflight(cli, stall_ms=a.stall_ms if a.stall else 0)
+    a.loop_rate = a.loop_rate or (VDEV_LOOP_HZ if is_vdev(info) else 1000)
     snapshot.temporary = list(REAL_MOTOR_LAYOUT)
     created, trace = [], []
     with preserve_layout(cli, info, snapshot, message=MOTOR_RESTORED):
@@ -611,7 +605,7 @@ def main():
     ap.add_argument('--cli', required=True)
     ap.add_argument('--endpoint', default='serial://COM3')
     ap.add_argument('--modules', choices=['mock', 'real'], default='mock')
-    ap.add_argument('--loop-rate', type=int, default=None, help=f'control loop rate (mock 50, or {VDEV_LOOP_HZ} on vdev; real 1000)')
+    ap.add_argument('--loop-rate', type=int, default=None, help=f'control loop rate (mock 50, real 1000, or {VDEV_LOOP_HZ} on vdev)')
     ap.add_argument('--report')
     ap.add_argument('--boots', type=int, default=0,
                     help='mock modules: only repeat the start and the velocity check on this many boots, about 12 s each')
@@ -661,8 +655,6 @@ def main():
             args.stall_ms if args.stall else 0, args.boots)
         return
     # Refuse before any connection or configuration change.
-    if not args.endpoint.startswith('serial://'):
-        ap.error('real modules need the device over serial (a vdev has no pins); no configuration was changed')
     if None in (args.pwm_pin, args.dir_pin, args.enc_a, args.enc_b):
         ap.error('--pwm-pin, --dir-pin, --enc-a and --enc-b are required')
     if not 0 < args.duty_cap <= 1 or not 0 < args.probe_duty <= args.duty_cap:
@@ -672,7 +664,6 @@ def main():
     if not args.no_motor and not args.confirm_first_run:
         ap.error('a motor run needs --confirm-first-run: wheels off the ground, a current-limited supply, '
                  'a low duty cap and a hand on the power switch')
-    args.loop_rate = args.loop_rate or 1000
     run_real(args.cli, args.endpoint, args)
 
 

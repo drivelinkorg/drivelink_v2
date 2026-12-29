@@ -11,7 +11,8 @@ constexpr std::array<uint8_t, kMaxCaptureChannels> kCaptureGpios = {{6U, 7U, 8U,
 
 PinPolicy pinPolicy(uint8_t gpio)
 {
-    if (gpio > 28U || gpio == 23U || gpio == 24U || gpio == 25U ||
+    // GP28 is for the F411's NRST, wired before a reset target uses it (hw_tests/D-89).
+    if (gpio >= 28U || gpio == 23U || gpio == 24U || gpio == 25U ||
         gpio == 12U || gpio == 13U || gpio == 16U || gpio == 17U) {
         return PinPolicy::Reserved;
     }

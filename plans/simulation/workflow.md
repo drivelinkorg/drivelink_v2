@@ -27,7 +27,7 @@ what this initiative adds.
 
 - **SIM0 to SIM2 merge documents only.** An implementation phase starts when the user starts it. Code
   written for a trial or a measurement is never merged (D-7).
-- **No hardware,** except in Part 2 of SIM10 and in the full bench runs that the user starts
+- **No hardware,** except in Part 2 of SIM10, on the bare boards in Part 2 of SIM7 (D-68) and in the full bench runs that the user starts
   ([design §12](design.md#12-full-bench-run-on-main)). Evidence of earlier runs may be read.
 - **No firmware edit is planned.** A phase that finds it needs one asks first. Under D-4 its check is deferred to the
   next full bench run, SIM10's or a later one.
@@ -60,6 +60,7 @@ what this initiative adds.
 ## Bench
 
 Only SIM10, as Part 2: the first full bench run on `main`. Wired runs need the user's yes each time.
+SIM7's Part 2 runs its changed cases on the bare S3 and the bare H723, unwired (D-68).
 SIM6's Part 2 is a trial of its tool on the Windows PC, without a board (D-53).
 SIM8 and SIM4b (D-77) have a Part 2 on the user's PC without a board.
 

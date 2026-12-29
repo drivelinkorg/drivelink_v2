@@ -98,8 +98,8 @@ never renumber or reuse it. Removing a whole type lists its id and name in
       instances of the type share goes in `shared_ram_bytes`.
 - [ ] Export its `core::ModuleType` and add it to `kModuleTypes` in
       [module_catalog](../firmware/components/module_catalog/README.md), the list the
-      ESP32-S3 and the STM32H723 share. A pure type may also be registered by
-      vdev (`host/vdev/src/main.cpp`). Update the applicable lists in the
+      ESP32-S3, the STM32H723 and vdev share. If its hardware is behind a seam,
+      vdev needs a [model](../host/vdev/README.md#models-by-board) for both boards. Update the applicable lists in the
       [target manifest](../tools/handbook/target_types.yaml) and run
       `python tools/handbook/reference.py`. Native and host integration tests
       compare the manifest with the actual registrations.
@@ -115,11 +115,11 @@ never renumber or reuse it. Removing a whole type lists its id and name in
       [`validate.py quick`](development.md#checks-before-a-pr) before the push.
       CI builds the firmware and runs the rest.
 - [ ] Verify descriptor-driven conformance (`host/test/hil/test_conformance.py`)
-      covers the new module on `vdev` (`host-hil-vdev-core` in `host-win`/`host-linux`)
+      covers the new module on `vdev` (`host-hil-vdev-core` and `-h723` in `host-win`/`host-linux`)
       and on the bench (`python tools/hil.py run s3 core --only test_conformance`).
       In `host/test/hil/_conformance.py`:
-      - Register the type in the vdev, or list it in `EXPECTED_UNREGISTERED` for
-        that target with a reason. An unlisted unregistered type fails the run.
+      - A type that a target doesn't register needs an entry with a reason in
+        `EXPECTED_UNREGISTERED`. An unlisted unregistered type fails the run.
       - Classify every 0-arg action without a blob in `ACTION_POLICY`: `Run`
         with the refusals a disarmed bare board may return, or `Skip` with a
         reason. An unclassified action fails the run.

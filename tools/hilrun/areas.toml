@@ -3,7 +3,7 @@
 #
 # A pattern is a path, a folder with a / at its end, *.suffix, or a path with * inside one name.
 # `cases` are IDs of host/test/hil/coverage.toml, fixture cases included: those stay "not run" without
-# --confirm-pins.
+# a confirmation of their harness (`hil.py confirm`).
 
 # Paths that never need a hardware test: documents, notices, native tests and tests of the scripts.
 ignored = [
@@ -526,7 +526,7 @@ name = "Motor"
 about = "Motor and encoder modules, the cascade, and the S3's encoder driver"
 cases = [
     "HIL-MOTOR-MOCK", "HIL-MOTOR-FUNCTION", "HIL-MOTOR-POOL", "C2B-PWM", "C2B-REVERSAL",
-    "C2B-ENCODER", "M10B-PWM", "M10B-REVERSAL", "M10B-ENCODER",
+    "C2B-ENCODER", "M10B-PWM", "M10B-REVERSAL", "M10B-ENCODER", "HIL-MODEL-PARITY",
 ]
 portable = [
     "firmware/components/mod_motor/",
@@ -550,7 +550,7 @@ about = "Timers, GPIO and the module adapters of the H723"
 cases = [
     "HIL-MOTOR-FUNCTION", "S5-1-FUNCTION", "HIL-CONFORMANCE-GPIO", "HIL-H723-SHARED", "M10B-PWM", "M10B-SERVO",
     "M10B-SHARED-FORCE", "M10B-REVERSAL",
-    "M10B-DISARM", "M10B-WATCHDOG", "M10B-ENCODER",
+    "M10B-DISARM", "M10B-WATCHDOG", "M10B-ENCODER", "HIL-MODEL-PARITY",
 ]
 platform = [
     "firmware/platforms/stm32/tim/",
@@ -561,19 +561,19 @@ platform = [
 [[area]]
 name = "IMU"
 about = "The IMU module and its fusion filter"
-cases = ["HIL-IMU-MISSING"]
+cases = ["HIL-IMU-MISSING", "HIL-MODEL-PARITY"]
 portable = ["firmware/components/mod_imu_i2c/", "firmware/components/imu_fusion/", "vendor/xio_fusion/"]
 
 [[area]]
 name = "Buses of the S3"
 about = "The S3's I2C and SPI master"
-cases = ["HIL-IMU-MISSING", "HIL-AUX-BARE"]
+cases = ["HIL-IMU-MISSING", "HIL-AUX-BARE", "HIL-MODEL-PARITY"]
 platform = ["firmware/platforms/esp_idf/bus_master_idf/"]
 
 [[area]]
 name = "Buses"
 about = "I2C and SPI masters and the bus modules"
-cases = ["HIL-IMU-MISSING", "HIL-AUX-BARE"]
+cases = ["HIL-IMU-MISSING", "HIL-AUX-BARE", "HIL-MODEL-PARITY"]
 portable = ["firmware/components/mod_bus/", "firmware/components/bus_master/"]
 platform = [
     "firmware/components/bus_master/backend/freertos/",
@@ -713,7 +713,9 @@ portable = [
     "host/test/bench/__init__.py",
     "host/test/bench/boards.py",
     "host/test/bench/cli.py",
+    "host/test/bench/confirm.py",
     "host/test/bench/console.py",
+    "host/test/bench/documented.py",
     "host/test/bench/endpoints.py",
     "host/test/bench/evidence.py",
     "host/test/bench/groups.py",
@@ -724,8 +726,10 @@ portable = [
     "host/test/bench/ota_return.py",
     "host/test/bench/runner.py",
     "host/test/bench/safety.py",
+    "host/test/bench/scenario.py",
     "host/test/bench/stacks.py",
     "host/test/bench/uart_hil.py",
     "host/test/bench/vdev.py",
     "host/test/bench/wait.py",
+    "host/test/bench/wiring.py",
 ]

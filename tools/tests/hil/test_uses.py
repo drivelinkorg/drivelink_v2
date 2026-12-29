@@ -6,8 +6,9 @@ from hilrun.uses import Uses, holds, is_test_file
 
 REAL = Uses()
 MOTOR_USERS = {'HIL-MOTOR-MOCK', 'HIL-MOTOR-STALL', 'HIL-MOTOR-FUNCTION', 'HIL-MOTOR-POOL', 'HIL-H723-SHARED',
-               # servo_smoke, capture_smoke and testgen_smoke import it, and aux_smoke for the aux and IMU smokes
-               'S5-1-FUNCTION', 'S5-1-POOL', 'HIL-CAPTURE-MOCK', 'HIL-TESTGEN-MOCK', 'HIL-AUX-BARE', 'HIL-IMU-MISSING'}
+               # servo_smoke, capture_smoke and testgen_smoke import it, and aux_smoke for the aux, IMU and parity cases
+               'S5-1-FUNCTION', 'S5-1-POOL', 'HIL-CAPTURE-MOCK', 'HIL-TESTGEN-MOCK', 'HIL-AUX-BARE', 'HIL-IMU-MISSING',
+               'HIL-MODEL-PARITY'}
 
 
 def users(path):
@@ -21,7 +22,7 @@ class RealTests(unittest.TestCase):
         smokes, raw = 'host/test/', 'firmware/test/uart_comm/'
         safety = {'HIL-SAFETY', 'HIL-SAFETY-BENCH', 'HIL-WATCHDOG'}
         for path, cases in ((smokes + 'motor_smoke.py', MOTOR_USERS), (smokes + 'hardware_smoke.py', {'HIL-CORE-SMOKE'}),
-                            (smokes + 'aux_smoke.py', {'HIL-AUX-BARE', 'HIL-IMU-MISSING'}),
+                            (smokes + 'aux_smoke.py', {'HIL-AUX-BARE', 'HIL-IMU-MISSING', 'HIL-MODEL-PARITY'}),
                             (smokes + 'time_smoke.py', {'HIL-CLOCK'}),
                             (smokes + 'testgen_cli_failure.py', {'HIL-TESTGEN-MOCK'}),
                             (raw + 'smoke_sources_firmware.py', {'HIL-SOURCES'}),

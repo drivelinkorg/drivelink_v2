@@ -77,8 +77,8 @@ contend with DriveLink outputs or drive reset pins high:
 |---|---|---|
 | `GP6, GP7, GP8` (`pwm`, `dir`, `servo`), `GP4, GP5, GP11, GP27` (`h723_pwm/dir/servo/pwm_b`), `GP2, GP3` (`loop_rx0/1`), `GP26` (`h723_led`) | `ReadOnly` | `CAPTURE_*`, `GPIO_READ`, `GPIO_CONFIG(INPUT_*)`. `GPIO_CONFIG(OUTPUT)` / `GPIO_WRITE` always returns `ERR_BAD_ARG`. |
 | `GP18, GP19, GP20, GP21` (`main_en/boot`, `aux_en/boot`), `GP22` (`h723_nrst`) | `ResetOnly` | Open-drain `RESET_TARGET` only. All `GPIO_*`, `CAPTURE_*`, `QUAD_*` ops return `ERR_BAD_ARG`. |
-| `GP9, GP10` (`enc_a/b`), `GP14, GP15` (`h723_enc_a/b`), `GP0, GP1` (`loop_tx0/1`), `GP28` | `ReadWrite` | `GPIO_*` when idle; `GP9/10` and `GP14/15` also serve `QUAD_*`. Conflicting active ownership returns `ERR_BUSY`. |
-| `GP12, 13, 16, 17, 25` & unmapped GPIOs | `Reserved` | None. All `GPIO_*` ops return `ERR_BAD_ARG`. |
+| `GP9, GP10` (`enc_a/b`), `GP14, GP15` (`h723_enc_a/b`), `GP0, GP1` (`loop_tx0/1`) | `ReadWrite` | `GPIO_*` when idle; `GP9/10` and `GP14/15` also serve `QUAD_*`. Conflicting active ownership returns `ERR_BUSY`. |
+| `GP12, 13, 16, 17, 25, 28` & unmapped GPIOs | `Reserved` | None. All `GPIO_*` ops return `ERR_BAD_ARG`. |
 
 **Teardown.** On USB reset, unmount, suspend, CDC DTR drop (`!dtr`), or before
 `REBOOT_TO_BOOTSEL`, firmware runs `safeReleaseAllOutputs()`:
