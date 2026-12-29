@@ -1,34 +1,34 @@
 """Case selection, verdicts, and cancellation for the VS Code software adapter."""
 
-import contextlib
-import io
+from contextlib import redirect_stdout
+from io import StringIO
 import json
 from pathlib import Path
 import subprocess
 import sys
-import tempfile
-import threading
+from tempfile import TemporaryDirectory
+from threading import Event
 import unittest
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import test_panel
+import panel_tests
 from validation import plans
 
 
 class SoftwareTests(unittest.TestCase):
     def setUp(self):
-        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.stopped = threading.Event()
-        self.suite = test_panel.Suite(
+        self.folder = Path(self.enterContext(TemporaryDirectory()))
+        self.stopped = Event()
+        self.suite = panel_tests.Suite(
             'sample', [sys.executable, '-m', 'unittest', 'discover', '-s', '.'], self.folder,
             plans.unit_test_env(), 30,
         )
 
     def collect(self, selected=None):
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            test_panel.forward_suite(self.suite, selected, self.stopped)
+        out = StringIO()
+        with redirect_stdout(out):
+            panel_tests.forward_suite(self.suite, selected, self.stopped)
         return [json.loads(line) for line in out.getvalue().splitlines()]
 
     def test_discovery_and_exact_selection(self):
@@ -71,7 +71,7 @@ class SoftwareTests(unittest.TestCase):
         def stop():
             if (self.folder / 'child-started').is_file():
                 self.stopped.set()
-            return threading.Event.is_set(self.stopped)
+            return Event.is_set(self.stopped)
 
         with mock.patch.object(self.stopped, 'is_set', side_effect=stop):
             self.assertEqual([event['event'] for event in self.collect(['test_example.Example.test_wait'])], ['start'])
@@ -81,6 +81,6 @@ class SoftwareTests(unittest.TestCase):
         self.assertFalse(done.exists())
 
     def test_missing_ctest_build_explains_setup(self):
-        with mock.patch.object(test_panel, 'ROOT', self.folder):
+        with mock.patch.object(panel_tests, 'ROOT', self.folder):
             with self.assertRaisesRegex(ValueError, 'tools/dev.py host build'):
-                list(test_panel.vdev_suites(False))
+                list(panel_tests.vdev_suites(False))

@@ -31,7 +31,7 @@ type RunEvent = Result | { event: 'start'; id: string };
 
 function command(action: 'list' | 'run', source: Source, args: string[] = []) {
   const program = process.platform === 'win32' ? 'python' : 'python3';
-  return { program, args: ['tools/test_panel.py', action, source, ...args] };
+  return { program, args: ['tools/panel_tests.py', action, source, ...args] };
 }
 
 function describe(error: unknown): string {

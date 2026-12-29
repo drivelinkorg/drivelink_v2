@@ -78,7 +78,7 @@ to configure the build. A missing or broken vdev setup affects only its group.
 | `src/extension.ts` | Start and end, the commands |
 | `src/panel.ts` | The Testing panel: items, test runs, dialogs, tasks |
 | `src/software.ts` | The software test controller and its runs |
-| `tools/test_panel.py` | Software test collection, execution, and results |
+| `tools/panel_tests.py` | Software test collection, execution, and results |
 | `src/contract.ts` | The list and the events: types, versions, parsing |
 | `src/tree.ts` | The nodes of the tree |
 | `src/start.ts` | The cases of a click, the questions before a run, the command lines |
