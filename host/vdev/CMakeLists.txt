@@ -16,7 +16,7 @@ if(NOT TARGET drivelink_link)
 endif()
 
 # Host tests use the same native firmware core and allocator wrappers as vdev. Each program also links the
-# diagnostics sink of its choice (simulation/D-78): the recording one in the tests.
+# diagnostics sink of its choice (simulation/D-78): the device's in vdev, the recording one in the tests.
 add_library(drivelink_native_core INTERFACE)
 target_include_directories(drivelink_native_core INTERFACE ${COMPONENTS}/diag/priv_include)
 target_link_options(drivelink_native_core INTERFACE -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc)
@@ -28,8 +28,8 @@ add_executable(drivelink-vdev
     src/frame_faults.cpp
     src/link_port.cpp
     src/config_task.cpp
-    src/reporter.cpp
     src/core_link_platform_vdev.cpp
+    src/diag_platform_vdev.cpp
     ${COMPONENTS}/core/backend/freertos/src/core_link.cpp
     src/servo_hw_sim.cpp
     src/motor_hw_sim.cpp
@@ -40,9 +40,10 @@ add_executable(drivelink-vdev
 target_include_directories(drivelink-vdev PRIVATE
     src ${COMPONENTS}/mod_aux_link/src/native ${COMPONENTS}/core/backend/freertos/include)
 drivelink_warnings(drivelink-vdev)
+target_include_directories(drivelink_diag_device PRIVATE src) # diag_platform_config.hpp
 # drivelink_link comes first: libdrivelink has another drivelink/link.hpp.
 target_link_libraries(drivelink-vdev PRIVATE drivelink_link drivelink_rtos_util drivelink_native_core
-    drivelink_diag_recording drivelink_mod_aux_link drivelink_bus_sim drivelink_mod_bus drivelink_bus_master drivelink_i2c_sim drivelink_asio drivelink)
+    drivelink_diag_device drivelink_mod_aux_link drivelink_bus_sim drivelink_mod_bus drivelink_bus_master drivelink_i2c_sim drivelink_asio drivelink)
 if(WIN32)
   target_link_libraries(drivelink-vdev PRIVATE winmm)
 endif()

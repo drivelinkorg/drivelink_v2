@@ -738,15 +738,6 @@ groups:
     category: coincidental
     reason: "Each UART counter maps to its own diagnostic code and previous value."
   - kind: renamed
-    tokens: 70
-    files:
-      - firmware/components/diag/backend/freertos/src/diag_reporter.cpp
-      - host/vdev/src/reporter.cpp
-    keys:
-      - "3521a967ead5e1ac"
-    category: independent-implementation
-    reason: "The vdev diagnostic reporter models coalescing independently of the FreeRTOS reporter and its TX retry behavior."
-  - kind: renamed
     tokens: 55
     files:
       - firmware/components/diag/include/diag.hpp
@@ -2238,6 +2229,15 @@ groups:
       - "91430c1dd74d77fa"
     category: independent-implementation
     reason: "Each platform names its own CoreLink settings; vdev follows the boards and sets the bench crash at run time, the native tests choose what a test needs."
+  - kind: exact
+    tokens: 64
+    files:
+      - firmware/test/native/diag_platform/diag_platform_config.hpp
+      - host/vdev/src/diag_platform_config.hpp
+    keys:
+      - "82df53167ff73deb"
+    category: independent-implementation
+    reason: "Each platform names its own diagnostics settings, as with core_link_platform_config.hpp; vdev and the native tests both take the boards' sizes today."
   - kind: renamed
     tokens: 62
     files:

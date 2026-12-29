@@ -105,7 +105,7 @@
     {
       "id": "nativeProgram",
       "type": "pickString",
-      "description": "Test program (native_tests has every case but those of the drivers and the pin solver)",
+      "description": "Test program (native_tests has every case but those of the drivers, the diagnostics reporter and the pin solver)",
       "options": ["native_tests",
                   "stm32_timer_service_tests",
                   "stm32_tim_driver_tests",
@@ -119,7 +119,7 @@
                   "stm32_spi_driver_tests",
                   "stm32_joining_tests",
                   "stm32_usart_driver_tests",
-                  "host_allocation_tests"],
+                  "diag_reporter_tests", "host_allocation_tests"],
       "default": "native_tests"
     },
     {
