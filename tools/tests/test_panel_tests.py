@@ -8,6 +8,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from threading import Event
+from types import SimpleNamespace
 import unittest
 from unittest import mock
 
@@ -51,8 +52,36 @@ class SoftwareTests(unittest.TestCase):
     def test_missing_case_cannot_pass(self):
         (self.folder / 'test_example.py').write_text(
             'import unittest\nclass Example(unittest.TestCase):\n    def test_one(self): pass\n', encoding='utf-8')
-        [result] = self.collect(['test_example.Example.test_gone'])
+        [result] = [event for event in self.collect(['test_example.Example.test_gone']) if event['event'] == 'result']
         self.assertEqual((result['id'], result['state']), ('sample|test_example.Example.test_gone', 'errored'))
+
+    def test_fixture_verdicts_override_body_results_and_keep_output(self):
+        (self.folder / 'test_example.py').write_text(
+            'import unittest\n'
+            'class Failure(unittest.TestCase):\n'
+            '    def test_body(self): print("body output")\n'
+            '    @classmethod\n'
+            '    def tearDownClass(cls): raise RuntimeError("fixture failed")\n'
+            'class Skip(unittest.TestCase):\n'
+            '    @classmethod\n'
+            '    def setUpClass(cls): raise unittest.SkipTest("class disabled")\n'
+            '    def test_body(self): pass\n', encoding='utf-8')
+        events = self.collect([f'test_example.{cls}.test_body' for cls in ('Failure', 'Skip')])
+        failure, skip = [event for event in events if event['event'] == 'result']
+        self.assertEqual(failure['state'], 'errored')
+        self.assertIn('fixture failed', failure['message'])
+        self.assertEqual((skip['state'], skip['message']), ('skipped', 'class disabled'))
+        self.assertIn('body output', next(event['text'] for event in events if event['event'] == 'output'))
+
+    def test_pytest_failure_includes_the_vdev_diagnostics_section(self):
+        emitted = []
+        reporter = panel_tests.PytestResults(False, lambda **event: emitted.append(event))
+        reporter.pytest_runtest_logreport(SimpleNamespace(
+            when='call', outcome='failed', longrepr=None, longreprtext='Expected 1', nodeid='test_vdev',
+            sections=[('module vdev stderr', 'transport closed')],
+        ))
+        reporter.pytest_runtest_logfinish('test_vdev')
+        self.assertEqual(emitted[0]['message'], 'Expected 1\n\nmodule vdev stderr\ntransport closed')
 
     def test_cancelling_ends_the_test_and_its_child(self):
         done = self.folder / 'child-ran'
@@ -74,7 +103,8 @@ class SoftwareTests(unittest.TestCase):
             return Event.is_set(self.stopped)
 
         with mock.patch.object(self.stopped, 'is_set', side_effect=stop):
-            self.assertEqual([event['event'] for event in self.collect(['test_example.Example.test_wait'])], ['start'])
+            self.assertEqual([event['event'] for event in self.collect(['test_example.Example.test_wait'])
+                              if event['event'] != 'output'], ['start'])
         # Waiting by spawning an independent process keeps the verdict valid on Windows too.
         subprocess.run([sys.executable, '-c', 'import time; time.sleep(2.1)'], check=True)
         self.assertTrue(self.stopped.is_set())

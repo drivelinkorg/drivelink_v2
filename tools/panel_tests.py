@@ -99,25 +99,22 @@ class UnitResults(unittest.TextTestResult):
     def __init__(self, *args, emit):
         super().__init__(*args)
         self.emit = emit
-        self.failures_by_test = {}
-        self.started = set()
+        self.outcomes = {}
 
     def startTest(self, test):
         super().startTest(test)
-        identifier = test.id()
-        self.started.add(identifier)
-        self.emit(event='start', node=identifier)
+        self.emit(event='start', node=test.id())
 
     def stopTest(self, test):
         identifier = test.id()
-        result = self.failures_by_test.pop(identifier, ('passed', {}))
-        self.emit(event='result', node=identifier, state=result[0], **result[1])
+        state, details = self.outcomes.get(identifier, ('passed', {}))
+        self.emit(event='result', node=identifier, state=state, **details)
         super().stopTest(test)
 
     def record(self, test, state, error):
         frames = reversed(traceback.extract_tb(error[2]))
         place = next((found for frame in frames if (found := location(frame.filename, frame.lineno))), {})
-        self.failures_by_test[test.id()] = (state, {'message': self._exc_info_to_string(error, test), **place})
+        self.outcomes[test.id()] = (state, {'message': self._exc_info_to_string(error, test), **place})
 
     def addFailure(self, test, err):
         super().addFailure(test, err)
@@ -131,20 +128,32 @@ class UnitResults(unittest.TextTestResult):
         super().addSkip(test, reason)
         parent = getattr(test, 'test_case', None)
         case = parent if isinstance(parent, unittest.TestCase) else test
-        self.failures_by_test.setdefault(case.id(), ('skipped', {'message': reason}))
+        self.outcomes.setdefault(case.id(), ('skipped', {'message': reason}))
 
     def addExpectedFailure(self, test, err):
         super().addExpectedFailure(test, err)
-        self.failures_by_test[test.id()] = ('skipped', {'message': 'Expected failure'})
+        self.outcomes[test.id()] = ('skipped', {'message': 'Expected failure'})
 
     def addUnexpectedSuccess(self, test):
         super().addUnexpectedSuccess(test)
-        self.failures_by_test[test.id()] = ('failed', {'message': 'Unexpected success'})
+        self.outcomes[test.id()] = ('failed', {'message': 'Unexpected success'})
 
     def addSubTest(self, test, subtest, err):
         super().addSubTest(test, subtest, err)
         if err is not None:
             self.record(test, 'failed' if issubclass(err[0], test.failureException) else 'errored', err)
+
+    def report(self, cases):
+        """Assign unittest's class and module fixture outcomes to their selected cases."""
+        for test in cases:
+            module = type(test).__module__
+            cls = f'{module}.{type(test).__qualname__}'
+            keys = (f'tearDownModule ({module})', f'tearDownClass ({cls})', f'setUpModule ({module})',
+                    f'setUpClass ({cls})')
+            outcome = next((self.outcomes[key] for key in keys if key in self.outcomes), None)
+            if outcome is not None:
+                state, details = outcome
+                self.emit(event='result', node=test.id(), state=state, **details)
 
 
 def run_unittest(args, selected, emit):
@@ -172,9 +181,7 @@ def run_unittest(args, selected, emit):
     cases = [test for test in tests if test.id() in selected]
     runner = unittest.TextTestRunner(resultclass=lambda *args: UnitResults(*args, emit=emit))
     result = runner.run(unittest.TestSuite(cases))
-    # A setUpClass/setUpModule failure has no per-test result. The parent supplies it from the runner output.
-    if result.failures_by_test or result.started != selected:
-        return 2
+    result.report(cases)
     return 0 if result.wasSuccessful() else 1
 
 
@@ -200,7 +207,9 @@ class PytestResults:
             return
         crash = getattr(report.longrepr, 'reprcrash', None)
         place = location(crash.path, crash.lineno) if crash else {}
-        self.results[report.nodeid] = {'state': state, 'message': report.longreprtext, **place}
+        sections = [f'{title}\n{content}' for title, content in report.sections if content.strip()]
+        message = '\n\n'.join([report.longreprtext, *sections])
+        self.results[report.nodeid] = {'state': state, 'message': message, **place}
 
     def pytest_runtest_logfinish(self, nodeid):
         result = self.results.pop(nodeid, {'state': 'passed'})
@@ -241,31 +250,38 @@ def forward_suite(suite, selected, stopped):
         exchange = Path(temp)
         (exchange / 'selected.json').write_text(json.dumps(selected), encoding='utf-8')
         follower = Follower(exchange / 'events.jsonl')
-        seen = set()
+        results = {}
+        collected = False
 
         def forward():
+            nonlocal collected
             for event in follower.read():
                 node = event.pop('node')
-                if event['event'] != 'start':
-                    seen.add(node)
-                print(json.dumps(dict(event, id=f'{suite.key}|{node}', suite=suite.key)), flush=True)
+                event.update(id=f'{suite.key}|{node}', suite=suite.key)
+                if event['event'] == 'result':
+                    results[node] = event
+                else:
+                    collected |= event['event'] == 'case'
+                    print(json.dumps(event), flush=True)
 
         python, _, protocol, *args = suite.argv
         process = run_process([python, SCRIPT, '_worker', protocol, exchange, *args], suite.cwd, suite.env,
                               suite.timeout, stopped=stopped.is_set, on_wait=forward)
         forward()
-        if stopped.is_set():
-            return
         if selected is None:
-            if process.code != 0 or not seen:
+            if process.code != 0 or not collected:
                 raise ValueError(f'{suite.key}: {process.tail or "no test cases collected"}')
-        elif process.code not in (0, 1) or seen != set(selected):
-            for node in sorted(set(selected) - seen):
-                message = process.tail or 'No test result. Refresh the test list or check for a timeout.'
-                print(json.dumps(dict(event='result', id=f'{suite.key}|{node}', state='errored', message=message)),
-                      flush=True)
-            if seen == set(selected):
-                raise ValueError(f'{suite.key}: {process.tail or "the test process did not end normally"}')
+            return
+        if not stopped.is_set():
+            abnormal = process.code not in (0, 1)
+            message = process.tail or 'No test result. Refresh the test list or check for a timeout.'
+            for node in selected:
+                if node not in results or (abnormal and results[node]['state'] == 'passed'):
+                    results[node] = dict(event='result', id=f'{suite.key}|{node}', state='errored', message=message)
+        for event in results.values():
+            print(json.dumps(event), flush=True)
+        if process.output.strip():
+            print(json.dumps(dict(event='output', text=process.output[-16000:])), flush=True)
 
 
 def main():

@@ -318,6 +318,7 @@ async function checkSoftware(panel: SoftwarePanel): Promise<void> {
     const error = marks.at(-1)?.[2] as vscode.TestMessage;
     assert.equal(error.message, 'bad value');
     assert.equal(error.location?.range.start.line, 9);
+    assert.ok(runs[0]?.calls.some(([state, output]) => state === 'appendOutput' && output === 'software run log\r\n'));
 
     const pending = panel.profile.runHandler(new vscode.TestRunRequest([waiting], [], panel.profile), cancel.token);
     const exists = (name: string): boolean => {

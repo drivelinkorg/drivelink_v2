@@ -26,3 +26,4 @@ else:
         state = 'failed' if case == 'fail' else 'passed'
         print(json.dumps(dict(event='result', id=identifier, state=state, message='bad value',
                               file='tools/panel_tests.py', line=10)), flush=True)
+    print(json.dumps(dict(event='output', text='software run log\n')), flush=True)

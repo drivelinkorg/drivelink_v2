@@ -29,7 +29,7 @@ current worktree and refresh the Testing panel. Rebuild them after changing the 
 
 ```powershell
 python tools/dev.py host build drivelink-cli drivelink-vdev async_probe link_probe
-````
+```
 
 The vdev group uses the Python interpreter and test arguments from the configured host build. If CTest's Python
 lacks pytest, use the Python environment from the [host setup](../../../docs/development.md#toolchain-locations)
@@ -68,7 +68,7 @@ to configure the build. A missing or broken vdev setup affects only its group.
 - **`--confirm-pins` and `--attended`** are passed only after the user's click in a dialog of that run. Closing a dialog starts
   nothing. The yes for wired cases covers those that its dialog counted: the panel reads the list again before it asks, a
   button's run names its cases too, and a run whose plan has another wired case is stopped.
-- **No dependency at run time.** Only `extension.ts` and `panel.ts` import `vscode`, so the rest runs in Node's tests.
+- **No dependency at run time.** The entry point and the two controllers are the only modules that import `vscode`.
   Only TypeScript that Node can strip: no `enum`, no parameter properties, imports with `.ts`.
 
 ## Source map

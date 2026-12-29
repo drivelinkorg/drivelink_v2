@@ -27,7 +27,7 @@ interface Result extends Location {
   message?: string;
 }
 
-type RunEvent = Result | { event: 'start'; id: string };
+type RunEvent = Result | { event: 'start'; id: string } | { event: 'output'; text: string };
 
 function command(action: 'list' | 'run', source: Source, args: string[] = []) {
   const program = process.platform === 'win32' ? 'python' : 'python3';
@@ -188,6 +188,10 @@ export class SoftwarePanel implements vscode.Disposable {
           if (!stopped()) {
             const child = new Child(command('run', source, ['--ids', file.path]), this.folder.fsPath, (line) => {
               const result = JSON.parse(line) as RunEvent;
+              if (result.event === 'output') {
+                run.appendOutput(result.text.replaceAll(/\r?\n/g, '\r\n'));
+                return;
+              }
               const item = items.get(result.id);
               if (!item) {
                 return;
