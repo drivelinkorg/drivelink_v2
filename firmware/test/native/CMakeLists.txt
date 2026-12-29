@@ -214,7 +214,7 @@ add_executable(native_tests ${TEST_SOURCES} ${GEN_FIXTURE_HEADERS}
     ${COMPONENTS_DIR}/core/backend/freertos/src/core_link.cpp
     core_link_platform/core_link_platform_native.cpp)
 target_link_libraries(native_tests PRIVATE
-    drivelink::hwcaps drivelink::aux_test_support drivelink_core drivelink_diag drivelink_mod_mock drivelink_module_catalog
+    drivelink::hwcaps drivelink::aux_test_support drivelink_core drivelink_diag drivelink_diag_recording drivelink_mod_mock drivelink_module_catalog
     drivelink_mod_motor drivelink_mod_servo drivelink_mod_imu_i2c drivelink_mod_aux_link
     drivelink_bus_master drivelink_mod_bus drivelink_bus_sim drivelink_i2c_sim drivelink_link drivelink_rtos_util
     drivelink::aux_bootloader drivelink_fw_update drivelink_stm32_boot drivelink_stm32_nor drivelink_stm32_usb drivelink_stm32_tim_math drivelink_stm32_iwdg_math drivelink_stm32_i2c_timing drivelink_stm32_spi_math drivelink_stm32_slave_buffers drivelink_stm32_usart_math
@@ -520,11 +520,21 @@ add_test(NAME stm32_usart_driver_tests COMMAND stm32_usart_driver_tests)
 # The device's diagnostics backend (diag's shared FreeRTOS code) on the native Link, over the FreeRTOS
 # names of rtos_util's native backend. A program of its own: native_tests records diagnostics instead.
 add_executable(diag_reporter_tests
+    tests/test_main.cpp
+    tests/test_diag_restart.cpp
     tests/test_native_freertos.cpp
+    diag_platform/diag_platform_native.cpp
 )
-set_source_files_properties(tests/test_native_freertos.cpp PROPERTIES COMPILE_DEFINITIONS DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN)
+target_link_libraries(diag_reporter_tests PRIVATE drivelink_diag_device drivelink_core drivelink_link)
+target_include_directories(drivelink_diag_device PRIVATE diag_platform)
+target_include_directories(diag_reporter_tests PRIVATE
+    core_link_platform
+    diag_platform
+    tests
+    ${COMPONENTS_DIR}/diag/priv_include
+    ${COMPONENTS_DIR}/diag/backend/freertos/src)
 target_include_directories(diag_reporter_tests SYSTEM PRIVATE third_party/doctest)
-target_link_libraries(diag_reporter_tests PRIVATE drivelink_rtos_util_freertos)
+target_link_options(diag_reporter_tests PRIVATE -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc)
 drivelink_warnings(diag_reporter_tests)
 add_test(NAME diag_reporter_tests COMMAND diag_reporter_tests)
 set_tests_properties(diag_reporter_tests PROPERTIES TIMEOUT 120)

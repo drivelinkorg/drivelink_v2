@@ -15,7 +15,8 @@ if(NOT TARGET drivelink_link)
     add_subdirectory(${COMPONENTS}/link link)
 endif()
 
-# Host tests use the same native firmware core and allocator wrappers as vdev.
+# Host tests use the same native firmware core and allocator wrappers as vdev. Each program also links the
+# diagnostics sink of its choice (simulation/D-78): the recording one in the tests.
 add_library(drivelink_native_core INTERFACE)
 target_include_directories(drivelink_native_core INTERFACE ${COMPONENTS}/diag/priv_include)
 target_link_options(drivelink_native_core INTERFACE -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc)
@@ -41,7 +42,7 @@ target_include_directories(drivelink-vdev PRIVATE
 drivelink_warnings(drivelink-vdev)
 # drivelink_link comes first: libdrivelink has another drivelink/link.hpp.
 target_link_libraries(drivelink-vdev PRIVATE drivelink_link drivelink_rtos_util drivelink_native_core
-    drivelink_mod_aux_link drivelink_bus_sim drivelink_mod_bus drivelink_bus_master drivelink_i2c_sim drivelink_asio drivelink)
+    drivelink_diag_recording drivelink_mod_aux_link drivelink_bus_sim drivelink_mod_bus drivelink_bus_master drivelink_i2c_sim drivelink_asio drivelink)
 if(WIN32)
   target_link_libraries(drivelink-vdev PRIVATE winmm)
 endif()

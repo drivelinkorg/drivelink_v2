@@ -36,7 +36,7 @@ folders:
   firmware/components/os_base: {layer: 2}
   firmware/components/core_os: {layer: 2}
   firmware/components/link: {layer: 3}
-  firmware/components/diag: {layer: 3}
+  firmware/components/diag: {layer: 3, include: [backend/freertos/src]}
   firmware/components/pin_drive: {layer: 3}
   firmware/components/bus_master: {layer: 3}
   firmware/components/i2c_sim: {layer: 3}
