@@ -61,6 +61,7 @@ what this initiative adds.
 
 Only SIM10, as Part 2: the first full bench run on `main`. Wired runs need the user's yes each time.
 SIM6's Part 2 is a trial of its tool on the Windows PC, without a board (D-53).
+SIM8 has a Part 2 on the user's PC without a board.
 
 ## Related initiatives
 
