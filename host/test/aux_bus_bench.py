@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 
 from aux_smoke import BLOCKS_ARM, LINK, LINK_DOWN, SERVO, assignments, diag_active, wiring
-from bench import Device, confirm, inventory_path, is_serial, is_vdev, main_board_lock, read_bench, wait_until
+from bench import Device, confirm, inventory_path, is_serial, main_board_lock, read_bench, wait_until
 from bench.boards import adapter
 from bench.cli import CdcDevice
 from bench import layout as saved
