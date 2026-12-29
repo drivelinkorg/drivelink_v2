@@ -10,10 +10,10 @@ namespace
 {
 constexpr std::chrono::milliseconds kInterruptedPoll{5};
 
-bool isStreamFrame(std::span<const uint8_t> frame)
+bool isFrame(std::span<const uint8_t> frame, bool (*is)(uint8_t type))
 {
     namespace p = drivelink::protocol;
-    return frame.size() >= p::kOverhead && p::isStream(frame[p::kStartLen]);
+    return frame.size() >= p::kOverhead && is(frame[p::kStartLen]);
 }
 } // namespace
 
@@ -92,7 +92,11 @@ public:
             if (m_port.m_hooks.loses(bytes)) { return WriteStatus::Accepted; }
             m_port.m_output.insert(m_port.m_output.end(), bytes.begin(), bytes.end());
             m_port.m_accepted += bytes.size();
-            if (!isStreamFrame(bytes)) { m_port.m_reply_end = m_port.m_accepted; }
+            if (!isFrame(bytes, drivelink::protocol::isStream))
+            {
+                m_port.m_drain_end = m_port.m_accepted;
+                if (!isFrame(bytes, drivelink::protocol::isEvent)) { m_port.m_reply_end = m_port.m_accepted; }
+            }
         }
         m_port.m_hooks.attention();
         return WriteStatus::Accepted;
@@ -100,14 +104,14 @@ public:
     Result drain(uint32_t timeout_ms) override
     {
         std::unique_lock lock(m_port.m_mutex);
-        // A client may close as soon as it has read a reply. So only the frames up to the last reply or
-        // event count: a stream sample behind it that gets lost takes nothing back.
-        const auto end = m_port.m_reply_end;
+        // A client may close as soon as it has read a reply. So this waits for events too, but only a lost
+        // reply counts: an event or a stream sample behind it that gets lost takes nothing back.
+        const auto end = m_port.m_drain_end;
         const auto out = [this, end] { return m_port.m_ended >= end; };
         const bool finished = m_port.m_changed.wait_for(lock, std::chrono::milliseconds(timeout_ms),
                                                         [&] { return out() || m_port.m_interrupted; });
         if (!finished) { return Result::Timeout; }
-        return out() && m_port.m_lost_from >= end ? Result::Ok : Result::Io;
+        return out() && m_port.m_lost_from >= m_port.m_reply_end ? Result::Ok : Result::Io;
     }
 
 private:
