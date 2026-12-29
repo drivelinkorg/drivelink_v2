@@ -3,7 +3,6 @@
 // The native backend's device time as a rule without threads: device_clock.hpp
 // runs it, and the native tests step it with a PC time of their own.
 
-#include <cstddef>
 #include <cstdint>
 
 namespace rtos_util::native {
