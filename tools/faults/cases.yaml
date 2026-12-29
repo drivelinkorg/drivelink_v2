@@ -13,6 +13,7 @@ areas:
   imu: IMU (mod_imu_i2c, imu_fusion and the vendored filter).
   wire: Wire library (protocol/).
   catalog: Module catalog (module_catalog).
+  stm32: STM32 drivers and the code that joins them to the buses and modules (firmware/platforms/stm32). Their cases of the bench (H7, F4) are not in this file yet.
   safety: Boot, update and safety. Only the two cases that a change to the areas above selects today are listed here, not every case of this area.
 
 cases:

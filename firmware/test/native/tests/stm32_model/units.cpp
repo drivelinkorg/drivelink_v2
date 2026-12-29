@@ -11,6 +11,13 @@ bool clocked(uint32_t enable_register, unsigned enable_bit, const Rule &rule, co
     return false;
 }
 
+bool spiClocked(size_t index, uint32_t apb1_enable, uint32_t apb2_enable, const Rule &rule)
+{
+    constexpr std::array<uint8_t, 5> kBit{12, 14, 15, 13, 20};
+    const bool apb1 = index == 1U || index == 2U;
+    return clocked(apb1 ? apb1_enable : apb2_enable, kBit[index], rule, unitName("SPI", index));
+}
+
 // -- DMA -------------------------------------------------------------------------
 
 void readStream(DMA_Stream_TypeDef &stream, StreamState &state, StreamReg which)
@@ -88,12 +95,14 @@ void writeTimCr1(TIM_TypeDef &tim, TimState &state, uint32_t value, const std::s
 
 } // namespace
 
-void resetTim(TIM_TypeDef &tim, TimState &state, bool counter32)
+void resetTims(std::span<TIM_TypeDef> tims, std::span<TimState> states)
 {
-    tim = TIM_TypeDef{};
-    state = TimState{};
-    tim.ARR.value = counter32 ? 0xFFFF'FFFFU : 0xFFFFU;
-    state.reload = tim.ARR.value;
+    for (size_t i = 0; i < tims.size(); ++i) {
+        tims[i] = TIM_TypeDef{};
+        states[i] = TimState{};
+        tims[i].ARR.value = i == 1U || i == 4U ? 0xFFFF'FFFFU : 0xFFFFU;
+        states[i].reload = tims[i].ARR.value;
+    }
 }
 
 void checkCaptureSelect(TIM_TypeDef &tim, TimState &state, size_t index, const TimRules &rules)

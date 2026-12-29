@@ -26,9 +26,7 @@ Hidden hidden;
 
 bool spiClocked(size_t i)
 {
-    constexpr std::array<uint8_t, 5> kBit{12, 14, 15, 13, 20};
-    const bool apb1 = i == 1U || i == 2U;
-    return clocked(apb1 ? f4_shim::rcc.APB1ENR : f4_shim::rcc.APB2ENR, kBit[i], rules::kClock, unitName("SPI", i));
+    return stm32_model::spiClocked(i, f4_shim::rcc.APB1ENR, f4_shim::rcc.APB2ENR, rules::kClock);
 }
 
 bool dmaClocked(size_t controller)
@@ -80,7 +78,7 @@ Session::Session()
     hw_rules::expectNone(); // of an earlier fixture in the same case
     chip = Chip{};
     hidden = Hidden{};
-    for (size_t i = 0; i < chip.tim.size(); ++i) { resetTim(chip.tim[i], hidden.tim[i], i == 1U || i == 4U); }
+    resetTims(chip.tim, hidden.tim);
 }
 
 Session::~Session()

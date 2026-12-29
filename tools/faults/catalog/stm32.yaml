@@ -1,0 +1,131 @@
+# STM32 drivers and joining code. The format: tools/faults/README.md.
+area: stm32
+entries:
+  - id: FC-STM32-01
+    behavior: The H723 SPI master sets the clock mode before it enables the unit, as RM0468 §55.11.4 asks.
+    fault:
+      file: firmware/platforms/stm32/spi_h7/src/master.cpp
+      old: |-
+        spi.CFG2 = cfg2;
+            spi.CR2 = static_cast<uint32_t>(slot.len);
+      new: |-
+        spi.CR2 = static_cast<uint32_t>(slot.len);
+            spi.CR1 = kCr1Ssi | kCr1Spe;
+            spi.CFG2 = cfg2;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_stm32_spi_driver.cpp
+        case: "stm32 spi: one transfer: the DMA setup, the chip-select order and the timestamp"
+    covers: []
+    covers_reason: The bench cases of the H723 are not in the case table yet.
+    history: none
+    history_reason: No defect of this order is recorded. The audit of the software tests planted this fault, and no test noticed it.
+  - id: FC-STM32-02
+    behavior: The H723 I2C master reads CR1 between clearing and setting PE, so that PE stays low long enough to reset the unit (RM0468 §52.4.6).
+    fault:
+      file: firmware/platforms/stm32/i2c_v2/src/master.cpp
+      old: |-
+        {
+            i2c.CR1 = i2c.CR1 & ~kCr1Pe;
+            for (int i = 0; i < 3; ++i) { readBack(i2c.CR1); }
+            i2c.CR1 = i2c.CR1 | kCr1Pe;
+      new: |-
+        {
+            const uint32_t cr1 = i2c.CR1;
+            i2c.CR1 = cr1 & ~kCr1Pe;
+            i2c.CR1 = cr1 | kCr1Pe;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_stm32_i2c_driver.cpp
+        case: "stm32 i2c: a timeout resets PE and the unit works again"
+    covers: []
+    covers_reason: The bench cases of the H723 are not in the case table yet.
+    history: none
+    history_reason: No defect of this wait is recorded. The audit of the software tests took out the three reads but left the one of the next line, which the manual accepts.
+  - id: FC-STM32-03
+    behavior: An STM32 encoder waits until its pull-ups have raised the inputs before it counts, so it starts at 0.
+    fault:
+      file: firmware/platforms/stm32/tim/src/timer.cpp
+      old: kInputSettleNs + filter.applied_ns
+      new: filter.applied_ns
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_stm32_tim_driver.cpp
+        case: "stm32 tim: an encoder's inputs settle to their pull-ups before it counts (HD-11)"
+    covers: []
+    covers_reason: The bench cases of the H723 are not in the case table yet.
+    history:
+      - defect: On the H723 board an encoder without a motor showed a count of 2 right after the start, because the timer counted the edges of its own pull-ups.
+        pr: 294
+  - id: FC-STM32-04
+    behavior: The NOR flash driver takes a finished write as done, also if it asks for the status only after the timeout.
+    fault:
+      file: firmware/platforms/stm32/nor/src/w25q64.cpp
+      old: |-
+        // A finished operation counts even when this poll came late: the caller's task may have been
+                // preempted past the timeout while the flash completed.
+                if ((status & kBusy) == 0) {
+                    return Result::Ok;
+                }
+                const auto elapsed = m_transport.nowUs() - start_us;
+                if (elapsed >= timeout_us) {
+                    return Result::Timeout;
+                }
+      new: |-
+        const auto elapsed = m_transport.nowUs() - start_us;
+                if (elapsed >= timeout_us) {
+                    return Result::Timeout;
+                }
+                if ((status & kBusy) == 0) {
+                    return Result::Ok;
+                }
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_stm32_nor.cpp
+        case: W25Q64 counts a finished program or erase whose status poll came after the timeout
+    covers: []
+    covers_reason: The bench cases of the H723 are not in the case table yet.
+    history:
+      - defect: A write to the H723's NOR flash once reported a timeout on the bench. The late poll was found by reading the code and is the likely cause, but it was never proven.
+        pr: 290
+  - id: FC-STM32-05
+    behavior: An STM32 motor output changes the direction pin before the duty, so the new duty never runs in the old direction.
+    fault:
+      file: firmware/platforms/stm32/module_adapters/src/motor_hw_stm32.cpp
+      old: |-
+        // DIR first: high for negative, left as it is for zero (or NaN).
+                if (duty < 0.F) {
+                    stm32_gpio::write(m_dir, true);
+                } else if (duty > 0.F) {
+                    stm32_gpio::write(m_dir, false);
+                }
+                m_pwm.setCompare(stm32_tim::dutyToCompare(duty, m_pwm.period()));
+      new: |-
+        m_pwm.setCompare(stm32_tim::dutyToCompare(duty, m_pwm.period()));
+                if (duty < 0.F) {
+                    stm32_gpio::write(m_dir, true);
+                } else if (duty > 0.F) {
+                    stm32_gpio::write(m_dir, false);
+                }
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_stm32_joining.cpp
+        case: "stm32 joining: a motor output sets DIR before the compare, and keeps it at zero"
+    covers: []
+    covers_reason: The bench cases of the H723 are not in the case table yet.
+    history: none
+    history_reason: No defect of this order is recorded.
+  - id: FC-STM32-06
+    behavior: An STM32 encoder with A on the timer's second channel counts in the same direction as one with A on the first.
+    fault:
+      file: firmware/platforms/stm32/module_adapters/src/motor_hw_stm32.cpp
+      old: return m_counter.open(unit, ch1, ch2, swapped, pullup, glitch_ns);
+      new: return m_counter.open(unit, ch1, ch2, false, pullup, glitch_ns);
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_stm32_joining.cpp
+        case: "stm32 joining: an encoder counts up while A leads B, whichever channel A is on"
+    covers: []
+    covers_reason: The bench cases of the H723 are not in the case table yet.
+    history: none
+    history_reason: No defect of this sign is recorded.

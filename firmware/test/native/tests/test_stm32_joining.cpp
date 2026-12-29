@@ -401,6 +401,19 @@ core_os::Err open(bus_master::SpiMaster &master, const SpiPins &on, uint32_t hz 
     return master.open(on.unit, on.pins[0], on.pins[1], on.pins[2], bus_master::SpiMaster::kSlots, hz);
 }
 
+/// SPI2 with slot 0 on kCs and `length` bytes in the hardware.
+struct Sending {
+    Fresh fresh;
+    bus_master::SpiMaster master;
+    explicit Sending(size_t length)
+    {
+        REQUIRE(open(master, kSpi2) == core_os::kOk);
+        REQUIRE(master.add(0, kCs, 0) == core_os::kOk);
+        core_os::Err err = core_os::kOk;
+        REQUIRE(master.queue(0, std::vector<uint8_t>(length, 1), err));
+    }
+};
+
 } // namespace
 
 TEST_CASE("stm32 joining: an SPI master gives each pin its own alternate function and lets them go")
@@ -527,12 +540,8 @@ TEST_CASE("stm32 joining: an SPI exchange sends the bytes and gives the reply wi
 
 TEST_CASE("stm32 joining: an SPI transfer's DMA error reaches the caller and is counted after the close")
 {
-    Fresh fresh;
-    bus_master::SpiMaster master;
-    REQUIRE(open(master, kSpi2) == core_os::kOk);
-    REQUIRE(master.add(0, kCs, 0) == core_os::kOk);
-    core_os::Err err = core_os::kOk;
-    REQUIRE(master.queue(0, std::array<uint8_t, 4>{1, 2, 3, 4}, err));
+    Sending sending(4);
+    bus_master::SpiMaster &master = sending.master;
     chip.dma[0].LISR = 1U << 19U; // TEIF2, the RX stream
     stm32_spi::dmaIrq(1, 2);
     const auto done = master.poll(0);
@@ -765,12 +774,8 @@ TEST_CASE("stm32 joining: a servo's 16-bit duty is scaled to the timer's period,
 // Last: it leaves one of the two buffer sets taken, as the code under test means to.
 TEST_CASE("stm32 joining: closing an SPI master whose transfer never ends keeps the unit and its buffers")
 {
-    Fresh fresh;
-    bus_master::SpiMaster master;
-    REQUIRE(open(master, kSpi2) == core_os::kOk);
-    REQUIRE(master.add(0, kCs, 0) == core_os::kOk);
-    core_os::Err err = core_os::kOk;
-    REQUIRE(master.queue(0, std::array<uint8_t, 1>{1}, err));
+    Sending sending(1);
+    bus_master::SpiMaster &master = sending.master;
     const int64_t before = now_us;
     CHECK(master.close() == 1U);
     CHECK(now_us - before >= 20'000); // it waited for the transfer first

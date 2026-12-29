@@ -5,6 +5,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <string>
 
 #include "blocks.hpp"
@@ -28,6 +29,9 @@ inline std::string unitName(const char *kind, size_t index) { return kind + std:
 
 /// Whether the clock is on; a breach of `rule` if not.
 bool clocked(uint32_t enable_register, unsigned enable_bit, const Rule &rule, const std::string &name);
+
+/// SPI1 to SPI5, whose enable bits are the same on both chips.
+bool spiClocked(size_t index, uint32_t apb1_enable, uint32_t apb2_enable, const Rule &rule);
 
 // -- DMA -------------------------------------------------------------------------
 
@@ -64,7 +68,8 @@ struct TimState {
     std::array<bool, 2> input{};    ///< TI1 and TI2 after the input filter
 };
 
-void resetTim(TIM_TypeDef &tim, TimState &state, bool counter32);
+/// Every timer at reset; TIM2 and TIM5 count to 32 bits on both chips.
+void resetTims(std::span<TIM_TypeDef> tims, std::span<TimState> states);
 /// CCMR1 and CCMR2 are plain words, so a model looks at them before each other access.
 void checkCaptureSelect(TIM_TypeDef &tim, TimState &state, size_t index, const TimRules &rules);
 /// A read of CNT moves a running counter on; the timer ticks that it took, 0 for another register.

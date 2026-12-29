@@ -51,9 +51,7 @@ bool gpioClocked(size_t port)
 
 bool spiClocked(size_t i)
 {
-    constexpr std::array<uint8_t, 5> kBit{12, 14, 15, 13, 20};
-    const bool apb1 = i == 1U || i == 2U;
-    return clocked(apb1 ? chip.rcc.APB1LENR : chip.rcc.APB2ENR, kBit[i], unitName("SPI", i));
+    return stm32_model::spiClocked(i, chip.rcc.APB1LENR, chip.rcc.APB2ENR, rules::kClock);
 }
 
 bool dmaClocked(size_t controller)
@@ -221,7 +219,7 @@ Session::Session(Outside *connected)
     hidden.gpio = chip.gpio;
     for (auto &port : hidden.high_at) { port.fill(kNever); }
     for (I2C_TypeDef &i2c : chip.i2c) { i2c.ISR.value = bit(0); } // TXE
-    for (size_t i = 0; i < chip.tim.size(); ++i) { resetTim(chip.tim[i], hidden.tim[i], i == 1U || i == 4U); }
+    resetTims(chip.tim, hidden.tim);
 }
 
 Session::~Session()
