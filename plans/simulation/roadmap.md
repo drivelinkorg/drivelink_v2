@@ -198,6 +198,8 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
   every query. A fault planted in each of these fails a test. No firmware source changes.
 - **Notes from earlier phases:** SIM4a: vdev's reporter is `host/vdev/src/reporter.*`. It runs on vdev's main thread, sends through the device's `Link`,
   and `Server::startLink()` registers its query handler. `slow` doesn't hold diagnostic queries.
+  SIM5: the native waits are in device time, which can stand still. A `vTaskDelay()` or `ulTaskNotifyTake()` of the new header waits through
+  `rtos_util::native::sleepFor()` or `waitFor()` (`rtos_native/device_clock.hpp`) and not on the PC's clock.
 
 ## SIM5 — A clock that waits
 

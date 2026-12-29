@@ -30,6 +30,17 @@ void tickAt(ClockRule &rule, ClockHolder &holder, int64_t pc)
     CHECK(rule.begin(holder, pc) == 1);
     rule.end(holder, pc);
 }
+
+/// How many bodies of `holder` run at `pc`, one after the other.
+int64_t ticksUntilHeld(ClockRule &rule, ClockHolder &holder, int64_t pc)
+{
+    int64_t ticks = 0;
+    while (rule.begin(holder, pc) == 1U) {
+        rule.end(holder, pc);
+        ++ticks;
+    }
+    return ticks;
+}
 } // namespace
 
 TEST_CASE("device clock: without a holder it is the PC's time")
@@ -88,24 +99,14 @@ TEST_CASE("device clock: a short delay is caught up, the rest of a pause is drop
     }
     SUBCASE("up to the limit")
     {
-        int64_t pc = 1'000 + kCatchUp;
-        uint32_t ticks = 0;
-        while (rule.begin(loop, pc) == 1U) {
-            rule.end(loop, pc);
-            ++ticks;
-        }
-        CHECK(ticks == 1 + kCatchUp / 1'000);
+        const int64_t pc = 1'000 + kCatchUp;
+        CHECK(ticksUntilHeld(rule, loop, pc) == 1 + kCatchUp / 1'000);
         CHECK(rule.now(pc) == pc);
     }
     SUBCASE("beyond it")
     {
         const int64_t pc = 300'000;
-        uint32_t ticks = 0;
-        while (rule.begin(loop, pc) == 1U) {
-            rule.end(loop, pc);
-            ++ticks;
-        }
-        CHECK(ticks == 1 + kCatchUp / 1'000);
+        CHECK(ticksUntilHeld(rule, loop, pc) == 1 + kCatchUp / 1'000);
         CHECK(rule.now(pc) == 1'000 + kCatchUp);
         CHECK(rule.now(pc + 300) == 1'000 + kCatchUp + 300); // and on from there
     }
