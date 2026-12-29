@@ -20,16 +20,10 @@
 #include "drivelink/protocol/time_codec.hpp"
 #include "drivelink/protocol/scanner.hpp"
 #include "aux_plant.hpp"
+#include "board_models.hpp"
 #include "pin_drive_sim.hpp"
 #include "bus_sim.hpp"
 #include "i2c_master_sim.hpp"
-#include "mod_bus/modules.hpp"
-#include "mod_imu_i2c/modules.hpp"
-#include "mod_aux_link/module.hpp"
-#include "mod_aux_link/types.hpp"
-#include "mod_mock/modules.hpp"
-#include "mod_motor/modules.hpp"
-#include "mod_servo/modules.hpp"
 #include <algorithm>
 #include <array>
 #include <asio.hpp>
@@ -367,15 +361,9 @@ struct Server
         static core::SystemTypeStorage system_type; // one board per run
         config.system_type = &core::systemTypeFor(*board, system_type);
         if (test_setting) { config.system_type = &testSystemType(*config.system_type); }
-        static const std::array<const core::ModuleType *, 13> types{
-            mod_mock::kTypes[0], mod_mock::kTypes[1], mod_mock::kTypes[2],
-            mod_motor::kTypes[0], &mod_servo::kServoPwmType, &mod_bus::sim::kBusSimType,
-            &mod_bus::kI2cType, &mod_imu_i2c::kType,
-            &mod_aux_link::kAuxLinkType, mod_aux_link::kAuxTypes[0], mod_aux_link::kAuxTypes[1],
-            mod_aux_link::kAuxTypes[2], &mod_aux_link::kAuxCascadePidType};
         // By default the bench S3 (N16R8): octal PSRAM, both pin groups closed.
         core_os::native::setPsramMode(psram);
-        core = core::bringUp(store, config, types).core;
+        core = core::bringUp(store, config, vdev::models::moduleTypes()).core;
         if (!core || !core->start().ok())
         {
             throw std::runtime_error("core boot failed");
@@ -1462,7 +1450,7 @@ int main(int argc, char **argv)
         s.test_setting=test_setting;
         s.link_trial_ms=link_trial_ms;
         s.board = board;
-        vdev::i2c::setBoard(*board);
+        vdev::models::setBoard(*board);
         s.wire_tx = core::factoryLink(*board).tx_pin;
         s.wire_rx = core::factoryLink(*board).rx_pin;
         // The board's base image: the generic S3 image, the one H723 image.

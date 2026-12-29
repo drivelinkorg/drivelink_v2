@@ -7,14 +7,7 @@
 // each returns false for a unit or address it doesn't know.
 #include <cstdint>
 
-namespace drivelink::hwcaps {
-struct Board;
-}
-
 namespace vdev::i2c {
-
-/// The board whose pins the master accepts (`--board`).
-void setBoard(const drivelink::hwcaps::Board &board);
 
 /// `imu-motion RATE`: the yaw rate of every simulated IMU, rad/s.
 bool setMotionRate(float rad_s);

@@ -10,11 +10,10 @@
 #include <mutex>
 #include <thread>
 
+#include "board_models.hpp"
 #include "bus_master/gpio.hpp"
 #include "bus_master/i2c.hpp"
 #include "core_os/clock.hpp"
-#include "drivelink/hwcaps/board.hpp"
-#include "drivelink/hwcaps/gen/boards.hpp"
 #include "drivelink/protocol/defs.hpp"
 #include "i2c_sim/bno055.hpp"
 #include "i2c_sim/bus.hpp"
@@ -22,8 +21,6 @@
 #include "i2c_sim/mpu6050.hpp"
 
 namespace {
-namespace hw = drivelink::hwcaps;
-
 // ESP-IDF's codes (esp_err.h), as the S3 backend reports them.
 constexpr core_os::Err kFail = -1;              // ESP_FAIL
 constexpr core_os::Err kInvalidArg = 0x102;     // ESP_ERR_INVALID_ARG
@@ -53,7 +50,6 @@ struct Sensors {
     std::mutex mutex;
     i2c_sim::Motion motion;
     std::array<Unit, kUnits> units;
-    const hw::Board *board = &hw::kBoardEsp32s3Devkit;
 
     Sensors()
     {
@@ -100,12 +96,6 @@ bool onBus(unsigned unit, unsigned address, Hook hook)
 
 namespace vdev::i2c {
 
-void setBoard(const hw::Board &board)
-{
-    std::lock_guard lock(sensors().mutex);
-    sensors().board = &board;
-}
-
 bool setMotionRate(float rad_s)
 {
     std::lock_guard lock(sensors().mutex);
@@ -146,19 +136,8 @@ bool hold(unsigned unit, bool on)
 
 namespace bus_master {
 
-bool validInputPin(uint8_t pin)
-{
-    std::lock_guard lock(sensors().mutex);
-    return hw::findPin(*sensors().board->mcu, pin) != nullptr;
-}
-
-bool validOutputPin(uint8_t pin)
-{
-    std::lock_guard lock(sensors().mutex);
-    const auto *desc = hw::findPin(*sensors().board->mcu, pin);
-    return desc != nullptr && (desc->flags & hw::pin_flag::kInputOnly) == 0U;
-}
-
+bool validInputPin(uint8_t pin) { return vdev::models::inputPin(pin); }
+bool validOutputPin(uint8_t pin) { return vdev::models::outputPin(pin); }
 core_os::Err invalidPinError() { return kInvalidArg; }
 core_os::Err unavailablePortError() { return kNotFound; }
 

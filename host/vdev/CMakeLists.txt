@@ -18,19 +18,35 @@ target_link_options(drivelink_native_core INTERFACE -Wl,--wrap=malloc,--wrap=cal
 target_link_libraries(drivelink_native_core INTERFACE
     drivelink_core drivelink_diag drivelink_mod_mock drivelink_mod_motor drivelink_mod_imu_i2c)
 
-add_executable(drivelink-vdev
-    src/main.cpp
+# The hardware models (README.md, "Models by board"), for vdev and their own tests. An object library:
+# the module libraries call the seams that the models implement, and the models use the modules.
+# The H723's models use the firmware's own code without registers: the arithmetic of its
+# drivers, its pin lookup and its clock plan.
+set(STM32 ${COMPONENTS}/../platforms/stm32)
+foreach(driver tim spi_h7 i2c_v2)
+    add_subdirectory(${STM32}/${driver} stm32_${driver})
+endforeach()
+add_library(drivelink_vdev_models OBJECT
+    src/board_models.cpp
     src/servo_hw_sim.cpp
     src/motor_hw_sim.cpp
     src/pin_drive_sim.cpp
     src/aux_plant.cpp
     src/i2c_master_sim.cpp
+    src/spi_master_sim.cpp
+    ${STM32}/module_adapters/src/pins.cpp
     ${COMPONENTS}/mod_aux_link/src/native/reset_line_native.cpp)
-target_include_directories(drivelink-vdev PRIVATE
-    src ${COMPONENTS}/mod_aux_link/src/native)
+target_include_directories(drivelink_vdev_models
+    PUBLIC src ${COMPONENTS}/mod_aux_link/src/native ${STM32}/module_adapters/include
+    PRIVATE ${STM32}/boot/include ${STM32}/../../targets/stm32h723/config)
+drivelink_warnings(drivelink_vdev_models)
+target_link_libraries(drivelink_vdev_models PUBLIC drivelink_native_core drivelink_module_catalog
+    drivelink_mod_aux_link drivelink_bus_sim drivelink_mod_bus drivelink_bus_master drivelink_i2c_sim
+    PRIVATE drivelink_stm32_tim_math drivelink_stm32_spi_math drivelink_stm32_i2c_timing)
+
+add_executable(drivelink-vdev src/main.cpp)
 drivelink_warnings(drivelink-vdev)
-target_link_libraries(drivelink-vdev PRIVATE drivelink_native_core
-    drivelink_mod_aux_link drivelink_bus_sim drivelink_mod_bus drivelink_bus_master drivelink_i2c_sim drivelink_asio drivelink)
+target_link_libraries(drivelink-vdev PRIVATE drivelink_vdev_models drivelink_asio drivelink)
 if(WIN32)
   target_link_libraries(drivelink-vdev PRIVATE winmm)
 endif()

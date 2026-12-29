@@ -5,7 +5,7 @@ import pytest
 
 from bench import Device, write_json
 from hil._conformance import (
-    CORE_PINLESS_TYPES, MODULE_CATALOG, check_accounting, run_conformance_suite,
+    CORE_PINLESS_TYPES, EXPECTED_UNREGISTERED, MODULE_CATALOG, check_accounting, run_conformance_suite,
 )
 from hil._helpers import endpoint_for
 
@@ -27,7 +27,8 @@ def test_conformance_pinless(request, bench, evidence):
     write_json(evidence.path('conformance_pinless.json'), summary)
     evidence.metric('tested_count', len(summary['tested']))
     evidence.metric('excluded_count', len(summary['excluded']))
-    check_accounting(summary)
+    # vdev registers every type; stricter than the shared map's row until that row is empty.
+    check_accounting(summary, {**EXPECTED_UNREGISTERED, 'vdev': frozenset()})
     tested = {row['name'] for row in summary['tested']}
     assert CORE_PINLESS_TYPES <= tested, sorted(CORE_PINLESS_TYPES - tested)
 
