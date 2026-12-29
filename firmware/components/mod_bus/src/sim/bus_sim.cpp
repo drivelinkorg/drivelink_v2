@@ -10,33 +10,24 @@
 
 #include <algorithm>
 #include <array>
-#include <atomic>
 #include <mutex>
 #include <cstdio>
-#include <cstring>
 #include <memory>
-#include <optional>
-#include <string_view>
 
 #include "core/instance.hpp"
 #include "core_os/boot_info.hpp"
 #include "core_os/clock.hpp"
 #include "drivelink/aux_common/board.hpp"
-#include "drivelink/aux_common/hal.hpp"
-#include "drivelink/aux_common/identity.hpp"
 #include "drivelink/aux_common/link_slave.hpp"
 #include "drivelink/protocol/gen/type_bus_sim.hpp"
 #include "mod_bus/bus.hpp"
-#include "sim_aux_program.hpp"
+#include "sim_aux.hpp"
 
 namespace mod_bus::sim {
 namespace {
 
 namespace defs = drivelink::protocol::defs;
 namespace d = defs::bus_sim;
-namespace ac = drivelink::aux_common;
-namespace hw = drivelink::hwcaps;
-namespace link = drivelink::protocol::aux_link;
 
 /// The `transport` param's values.
 enum class SimTransport : uint8_t { Spi = 1, I2c = 2 };
@@ -46,297 +37,6 @@ constexpr uint8_t kI2cFirstNode = 0x08;
 /// The simulated aux's delay from an exchange's start to its handling (and
 /// its encoder sample).
 constexpr uint32_t kProcDelayUs = 50;
-// Bound real-time work after a delayed DriveLink tick. A longer gap is
-// serviced at the current time and counted by common as missed deadlines.
-constexpr unsigned kMaxControlDeadlinesPerPoll = 64;
-/// Slices of bootloader flash work per tick: the real one's loop runs freely
-/// between exchanges.
-constexpr unsigned kMaxFlashPollsPerTick = 16;
-
-// ---- The simulated board -------------------------------------------------------
-
-constexpr std::array<uint8_t, 4> kSpiPins{35, 36, 37, 38};
-constexpr std::array<uint8_t, 2> kI2cPins{35, 36};
-constexpr auto kPins = [] {
-    std::array<hw::PinDesc, kLastPin - kFirstPin + 1U + 5U> pins{};
-    for (uint8_t pin = kFirstPin; pin <= kLastPin; ++pin) {
-        pins[pin - kFirstPin] = {pin, "", pin == kUnsafePin ? hw::pin_flag::kUnsafeAtReset : hw::pin_flag::kNone};
-    }
-    for (uint8_t pin = 35; pin <= 39; ++pin) {
-        pins[kLastPin - kFirstPin + 1U + pin - 35U] = {pin, "", hw::pin_flag::kReserved};
-    }
-    return pins;
-}();
-constexpr std::array kPools{
-    hw::PeripheralPool{hw::PeripheralKind::Mcpwm, 0, 6},
-    hw::PeripheralPool{hw::PeripheralKind::Ledc, 0, 8, 0, 4},
-    hw::PeripheralPool{hw::PeripheralKind::Pcnt, 0, 4},
-};
-constexpr std::array kDriveLevels{
-    hw::DriveLevelDesc{.level = hw::DriveLevel::Low, .register_value = 0},
-    hw::DriveLevelDesc{.level = hw::DriveLevel::Medium, .register_value = 1},
-    hw::DriveLevelDesc{.level = hw::DriveLevel::High, .register_value = 2},
-    hw::DriveLevelDesc{.level = hw::DriveLevel::VeryHigh, .register_value = 3},
-};
-/// The pins without very_high.
-constexpr std::array kDrivePins{
-    hw::DrivePin{kWeakPin, hw::DriveLevel::Medium, hw::DriveLevel::High},
-    hw::DrivePin{kSpiPins[0], hw::DriveLevel::Medium, hw::DriveLevel::High},
-    hw::DrivePin{kSpiPins[1], hw::DriveLevel::Medium, hw::DriveLevel::High},
-    hw::DrivePin{kSpiPins[3], hw::DriveLevel::Medium, hw::DriveLevel::High},
-};
-constexpr std::array kSpiLinkPins{
-    hw::LinkPin{hw::PinFunction::SpiNss, kSpiPins[0]}, hw::LinkPin{hw::PinFunction::SpiSclk, kSpiPins[1]},
-    hw::LinkPin{hw::PinFunction::SpiMosi, kSpiPins[2]}, hw::LinkPin{hw::PinFunction::SpiMiso, kSpiPins[3]}};
-constexpr std::array kI2cLinkPins{hw::LinkPin{hw::PinFunction::I2cSda, kI2cPins[0]},
-                                  hw::LinkPin{hw::PinFunction::I2cScl, kI2cPins[1]}};
-constexpr hw::Mcu kSimMcu{.kind = hw::McuKind::Esp32s3, .gpio_matrix = true, .pins = kPins, .pools = kPools,
-                          .drive = {.levels = kDriveLevels, .default_level = hw::DriveLevel::Medium, .pins = kDrivePins}};
-constexpr hw::Board kSimSpi{.id = static_cast<hw::BoardId>(0xF010), .mcu = &kSimMcu,
-                            .link_transport = hw::LinkTransport::SpiSlave, .hash = 0xF0100001,
-                            .link_pins = kSpiLinkPins};
-constexpr hw::Board kSimI2c{.id = static_cast<hw::BoardId>(0xF011), .mcu = &kSimMcu,
-                            .link_transport = hw::LinkTransport::I2cSlave, .hash = 0xF0110001,
-                            .link_pins = kI2cLinkPins};
-
-ac::Board simBoard(link::Transport transport, uint8_t node_id)
-{
-    ac::Board b;
-    b.transport = transport;
-    b.node_id_base = node_id;
-    if (transport == link::Transport::Spi) {
-        b.transport_pins = kSpiPins;
-    } else {
-        b.transport_pins = kI2cPins;
-    }
-    b.driver_enable_pin = 39;
-    b.hardware = transport == link::Transport::Spi ? &kSimSpi : &kSimI2c;
-    b.max_channels = static_cast<uint8_t>(link::kMaxChannels);
-    b.limits = {1000, 40000, 40, 400, 1000, 125, 1000};
-    return b;
-}
-
-/// The simulated HAL: it keeps what the aux drives and what its encoders read.
-class SimHal final : public ac::Hal {
-public:
-    SimHal() = default;
-
-    bool motorOpen(uint8_t channel, const ac::ResolvedChannel &resolved) override
-    {
-        setDrives(channel, resolved);
-        return open(channel, resolved.config.cls);
-    }
-    void motorWrite(uint8_t channel, uint16_t magnitude, bool reverse) override
-    {
-        m_channels[channel].magnitude.store(magnitude);
-        m_channels[channel].reverse.store(reverse);
-    }
-    void motorClose(uint8_t channel) override { close(channel); }
-    bool encoderOpen(uint8_t channel, const ac::ResolvedChannel &resolved) override
-    {
-        // motorOpen already initialized both sides of a closed-loop channel.
-        return resolved.config.cls == link::ChannelClass::ClosedLoop || open(channel, link::ChannelClass::Encoder);
-    }
-    int32_t encoderRead(uint8_t channel) override
-    {
-        const auto &c = m_channels[channel];
-        if (c.cls.load() != static_cast<uint8_t>(link::ChannelClass::ClosedLoop) || m_sample_span == 0U) {
-            return c.count.load();
-        }
-        const auto offset = std::min(ac::sinceUs(m_sample_us, m_sample_start), m_sample_span);
-        const int64_t delta = static_cast<int64_t>(c.end_count) - c.start_count;
-        return static_cast<int32_t>(c.start_count + delta * offset / m_sample_span);
-    }
-    void encoderClose(uint8_t channel) override { close(channel); }
-    bool servoOpen(uint8_t channel, const ac::ResolvedChannel &resolved) override
-    {
-        setDrives(channel, resolved);
-        return open(channel, link::ChannelClass::Servo);
-    }
-    void servoWrite(uint8_t channel, uint16_t pulse_us) override { m_channels[channel].pulse.store(pulse_us); }
-    void servoClose(uint8_t channel) override { close(channel); }
-    void setDriverEnable(bool on) override { m_enable.store(on); }
-    void setPinDrive(uint8_t pin, const hw::DriveLevelDesc &level) override
-    {
-        if (pin >= kFirstLinkPin && static_cast<size_t>(pin - kFirstLinkPin) < m_link_drives.size()) {
-            m_link_drives[pin - kFirstLinkPin].store(static_cast<uint8_t>(level.level));
-        }
-    }
-    uint8_t linkDrive(uint8_t pin) const
-    {
-        return pin >= kFirstLinkPin && static_cast<size_t>(pin - kFirstLinkPin) < m_link_drives.size()
-                   ? m_link_drives[pin - kFirstLinkPin].load()
-                   : uint8_t{0};
-    }
-    uint8_t readStraps() override { return 0; }
-
-    // The plant runs on the desktop clock. Spread its measured count change
-    // over the virtual sample interval so a slow bus does not look like an
-    // encoder that jumps once per exchange and then stalls.
-    void sampleWindow(ac::TimeUs start, ac::TimeUs end)
-    {
-        m_sample_start = start;
-        m_sample_span = ac::sinceUs(end, start);
-        for (auto &c : m_channels) {
-            if (c.cls.load() == static_cast<uint8_t>(link::ChannelClass::ClosedLoop)) {
-                c.start_count = c.end_count;
-                c.end_count = c.count.load();
-            }
-        }
-    }
-
-    void sampleAt(ac::TimeUs now) { m_sample_us = now; }
-
-    bool state(uint8_t channel, SimChannelState &out) const
-    {
-        if (channel >= m_channels.size()) {
-            return false;
-        }
-        const Channel &c = m_channels[channel];
-        out.open = c.open.load();
-        out.cls = c.cls.load();
-        out.motor_magnitude = c.magnitude.load();
-        out.motor_reverse = c.reverse.load();
-        out.driver_enabled = m_enable.load();
-        out.servo_pulse_us = c.pulse.load();
-        out.encoder_count = c.count.load();
-        out.drives = {c.drives[0].load(), c.drives[1].load()};
-        return true;
-    }
-
-    /// A fresh aux: every channel closed and off.
-    void reset()
-    {
-        for (Channel &c : m_channels) {
-            c.open.store(false);
-            c.cls.store(0);
-            c.magnitude.store(0);
-            c.reverse.store(false);
-            c.pulse.store(0);
-            c.count.store(0);
-            c.start_count = 0;
-            c.end_count = 0;
-            c.drives[0].store(0);
-            c.drives[1].store(0);
-        }
-        for (auto &drive : m_link_drives) {
-            drive.store(0);
-        }
-        m_enable.store(false);
-        m_sample_span = 0;
-    }
-
-    bool setCount(uint8_t channel, int32_t count)
-    {
-        if (channel >= m_channels.size()) {
-            return false;
-        }
-        m_channels[channel].count.store(count);
-        return true;
-    }
-
-private:
-    struct Channel {
-        std::atomic<bool> open{false};
-        std::atomic<uint8_t> cls{0}; ///< link::ChannelClass of the last open, 0 for none
-        std::atomic<uint16_t> magnitude{0};
-        std::atomic<bool> reverse{false};
-        std::atomic<uint16_t> pulse{0};
-        std::atomic<int32_t> count{0};
-        std::array<std::atomic<uint8_t>, 2> drives{}; ///< hw::DriveLevel of the output pins
-        int32_t start_count = 0; // sample window belongs to the bus loop
-        int32_t end_count = 0;
-    };
-
-    bool open(uint8_t channel, link::ChannelClass cls)
-    {
-        Channel &c = m_channels[channel];
-        c.cls.store(static_cast<uint8_t>(cls));
-        c.start_count = c.end_count = c.count.load();
-        c.open.store(true);
-        c.magnitude.store(0);
-        c.pulse.store(0);
-        return true;
-    }
-
-    void setDrives(uint8_t channel, const ac::ResolvedChannel &resolved)
-    {
-        for (size_t i = 0; i < m_channels[channel].drives.size(); ++i) {
-            const hw::DriveLevelDesc *level = resolved.drives[i];
-            m_channels[channel].drives[i].store(level != nullptr ? static_cast<uint8_t>(level->level) : uint8_t{0});
-        }
-    }
-
-    void close(uint8_t channel) { m_channels[channel].open.store(false); }
-
-    static constexpr uint8_t kFirstLinkPin = kSpiPins[0];
-    std::array<std::atomic<uint8_t>, kSpiPins.size()> m_link_drives{};
-
-    std::array<Channel, link::kMaxChannels> m_channels{};
-    std::atomic<bool> m_enable{false};
-    ac::TimeUs m_sample_start = 0;
-    ac::TimeUs m_sample_us = 0;
-    uint32_t m_sample_span = 0;
-};
-
-/// One simulated aux and its node's last exchange. Allocated at attach; the
-/// aux itself is built and removed in place, so present_mask changes never
-/// allocate in the loop.
-struct SimNode {
-    SimNode(link::Transport transport, uint8_t node_id, std::string_view version)
-        : board(simBoard(transport, node_id)),
-          program(static_cast<uint8_t>(board.hardware->mcu->kind), static_cast<uint16_t>(board.hardware->id),
-                  transport == link::Transport::Spi ? "sim_spi" : "sim_i2c", version)
-    {
-    }
-
-    ac::Board board;
-    SimHal hal;
-    SimAuxProgram program;
-    std::optional<ac::LinkSlave> slave; ///< empty while the aux is absent (the loop's)
-    std::atomic<bool> present{false};   ///< `slave` is there, for simChannel()
-    bool powered = false;  ///< its present_mask bit, as last applied (the loop's)
-    bool nrst_low = false; ///< the node holds it in reset
-    bool in_rom = false;   ///< it runs its ROM bootloader
-    uint16_t boots = 0;
-    ExchangeStatus status = ExchangeStatus::Idle;
-    std::array<uint8_t, kMaxExchangeBytes> rx{};
-    size_t rx_len = 0;
-    int64_t start_us = 0;
-    ac::TimeUs serviced_us = 0;
-
-    void serviceTimers(ac::LinkSlave &aux, ac::TimeUs now)
-    {
-        if (!ac::hasElapsed(now, serviced_us, 0)) {
-            return;
-        }
-        auto deadline = aux.channels().nextControlDeadline(serviced_us);
-        if (deadline) {
-            hal.sampleWindow(serviced_us, now);
-        }
-        for (unsigned i = 0; i < kMaxControlDeadlinesPerPoll; ++i) {
-            if (!deadline || !ac::hasElapsed(now, *deadline, 0)) {
-                break;
-            }
-            serviced_us = *deadline;
-            hal.sampleAt(serviced_us);
-            (void)aux.poll(serviced_us);
-            deadline = aux.channels().nextControlDeadline(serviced_us);
-        }
-        serviced_us = now;
-        hal.sampleAt(now);
-        (void)aux.poll(now);
-    }
-
-    void serviceFlash(ac::LinkSlave &aux, ac::TimeUs now)
-    {
-        for (unsigned i = 0; i < kMaxFlashPollsPerTick && program.busy(); ++i) {
-            (void)aux.poll(now);
-        }
-    }
-};
-
-ac::TimeUs auxTime(int64_t now_us) { return static_cast<ac::TimeUs>(static_cast<uint64_t>(now_us)); }
 
 class BusSim;
 
@@ -398,9 +98,9 @@ public:
             const bool want = (m_present_mask & (1U << i)) != 0U;
             if (want != node->powered) {
                 node->powered = want;
-                stop(*node);
+                node->stop();
                 if (want && !node->nrst_low) {
-                    boot(*node, t.now_us, true);
+                    node->boot(m_boot0, t.now_us, true);
                 }
             }
             if (node->slave) {
@@ -408,7 +108,7 @@ public:
                 node->serviceTimers(aux, auxTime(t.now_us));
                 node->serviceFlash(aux, auxTime(t.now_us));
                 if (node->program.resetRequested()) {
-                    boot(*node, t.now_us, false);
+                    node->boot(m_boot0, t.now_us, false);
                 }
             }
         }
@@ -436,9 +136,9 @@ public:
             return;
         }
         node->nrst_low = held;
-        stop(*node);
+        node->stop();
         if (!held && node->powered) {
-            boot(*node, core_os::nowUs(), true);
+            node->boot(m_boot0, core_os::nowUs(), true);
         }
     }
 
@@ -473,7 +173,7 @@ public:
 
     const hw::Board *simulatedBoard() const override
     {
-        return framing() == Framing::Spi ? &kSimSpi : &kSimI2c;
+        return &simHardware(transportOf(framing()));
     }
 
     Framing framing() const override { return m_transport == SimTransport::I2c ? Framing::I2c : Framing::Spi; }
@@ -496,7 +196,7 @@ public:
         }
         if ((m_present_mask & (1U << index)) != 0U) {
             node->powered = true;
-            boot(*node, core_os::nowUs(), true);
+            node->boot(m_boot0, core_os::nowUs(), true);
         }
         const std::lock_guard<std::mutex> lock(s_sims_mutex);
         m_nodes[static_cast<size_t>(index)] = std::move(node);
@@ -605,52 +305,6 @@ private:
             return -1;
         }
         return node_id - first;
-    }
-
-    /// Off, or held in reset: nothing answers.
-    static void stop(SimNode &node)
-    {
-        node.present.store(false);
-        node.slave.reset();
-        node.hal.reset();
-        node.in_rom = false;
-    }
-
-    /// Out of a reset (`power`: a power-up or NRST), into the ROM bootloader
-    /// when BOOT0 is high. Without a bootloader nothing starts.
-    void boot(SimNode &node, int64_t now_us, bool power)
-    {
-        if (m_boot0) {
-            stop(node);
-            node.program.bootRom(framing() == Framing::Spi);
-            node.in_rom = true;
-            return;
-        }
-        if (!node.program.hasBootloader()) {
-            stop(node);
-            return;
-        }
-        // A fresh aux: a new session id on every boot, outputs off.
-        ++node.boots;
-        node.program.boot(power, auxTime(now_us));
-        ac::SlaveIdentity id;
-        ac::Version version;
-        (void)ac::parseVersion(node.program.app().version.data(), version);
-        id.fw_major = version.major;
-        id.fw_minor = version.minor;
-        id.fw_patch = version.patch;
-        id.build_id = 0x51A0C0DEU;
-        id.mcu = link::McuKind::Esp32s3;
-        id.unique_id_len = 2;
-        id.unique_id = {0x51, node.board.node_id_base};
-        id.session_id = static_cast<uint16_t>((node.board.node_id_base << 8U) | (node.boots & 0xFFU));
-        node.present.store(false);
-        node.hal.reset();
-        node.slave.reset();
-        node.slave.emplace(node.board, id, node.hal, &node.program.handler());
-        node.serviced_us = auxTime(now_us);
-        (void)node.slave->init(node.serviced_us);
-        node.present.store(true);
     }
 
     SimTransport m_transport = SimTransport::Spi;
