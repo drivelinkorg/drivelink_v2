@@ -22,7 +22,7 @@ and importance ratings (1–10) of the agent workflow.
 | T5 | Safety cases on the H723, OTA on the S3 | T4 | 6 | 10 | merged | [#535](https://github.com/drivelinkorg/drivelink_v2/pull/535) |
 | T6 | Names, list, events; the scheduled bench removed | T4, T5 | 6 | 8 | merged | [#536](https://github.com/drivelinkorg/drivelink_v2/pull/536) |
 | T7 | VS Code extension | T6 | 6 | 7 | merged | [#557](https://github.com/drivelinkorg/drivelink_v2/pull/557) |
-| T8 | Shared cases on both mains, test depth | T5, T6 | 6 | 7 | in progress | |
+| T8 | Shared cases on both mains, test depth | T5, T6 | 6 | 7 | merged | [#556](https://github.com/drivelinkorg/drivelink_v2/pull/556) |
 | T9a | Harness entries, wiring confirmation, fixture pin plan | T6 | 5 | 9 | planned | |
 | T9b | Pairs in the runner, traffic cases | T3, T9a | 7 | 9 | planned | |
 | T10a | Selection by case for the unwired cases of both mains | T6 | 6 | 9 | merged | [#555](https://github.com/drivelinkorg/drivelink_v2/pull/555) |
@@ -31,10 +31,10 @@ and importance ratings (1–10) of the agent workflow.
 | T12 | S3 main pairs, powered path, end of the old aux script | T11, static_analysis:Q8 | 6 | 6 | planned | |
 | T13a | The other bench programs | T11 | 4 | 5 | planned | |
 | T13b | Attended and loader checks | T5, T11 | 5 | 6 | planned | |
-| T14 | One fixture suite for both mains, parallel trial | T8 | 6 | 6 | planned | |
+| T14 | One fixture suite for both mains, parallel trial | T8 | 6 | 6 | in progress | |
 | T15 | The fixture holds aux lines | T11 | 6 | 6 | planned | |
 | T17 | Captured cutoff timing at the aux pins | T15 | 5 | 6 | planned | |
 | T18 | Powered aux acceptance | T12 | 5 | 8 | planned | |
 | T19 | Debugging the STM32 boards from VS Code | T3 | 3 | 4 | planned | |
-| T20 | Panel: Python and vdev tests | T7 | 5 | 4 | in progress | |
+| T20 | Panel: Python and vdev tests | T7 | 5 | 4 | merged | [#570](https://github.com/drivelinkorg/drivelink_v2/pull/570) |
 | T21 | Panel: C++ tests | T20 | 6 | 4 | planned | |

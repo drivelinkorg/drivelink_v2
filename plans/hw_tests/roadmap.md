@@ -394,6 +394,8 @@ the runner for the pairs of harness A (D-50), so T12 waits for it with removing 
   `C2B-*` and `M10B-*` IDs. `C2B-RESET` has no twin on the H723. T8: the fixture cases no longer run on
   `generic` (D-82), and a wired case can't be marked `generic`.
 
+- **Plan:** [phase-t14.md](phase-t14.md)
+
 ## T15 — The fixture holds aux lines
 
 - **Scope:** fixture requests to hold SDA or SCL and to cut the request line, open-drain, with
