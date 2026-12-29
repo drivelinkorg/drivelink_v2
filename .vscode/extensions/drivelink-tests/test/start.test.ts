@@ -73,7 +73,7 @@ test('wired cases start only after "Wiring verified"', async () => {
     const selection = picked(nodes, include);
     const yes = await started(selection, [VERIFIED]);
     assert.equal(yes.dialogs.length, 1);
-    assert.match(yes.dialogs[0]?.detail ?? '', include && include[0] !== 's3' ? /^s3: core \(1\)\n/ : /^s3: core \(2\)\n/);
+    assert.match(yes.dialogs[0]?.detail ?? '', /^s3: core \(1\)\n/);
     assert.ok(yes.args?.includes('--confirm-pins'));
     const without = await started(selection, [WITHOUT]);
     assert.ok(without.args && !without.args.includes('--confirm-pins'));
@@ -90,7 +90,7 @@ test('an attended case starts only when it was picked itself, and after its dial
   assert.match(alone.dialogs[0]?.detail ?? '', /test_led/);
   assert.equal((await started(picked(nodes, [LED]), [undefined])).args, undefined);
   // VS Code names a case here for a filter, for a group with one case and for "Rerun Failed Tests" too.
-  for (const include of [['s3 core'], ['s3'], undefined, [LED, SMOKE], [LED, 's3 core'], [LED, 's3 test_led.py::test_led@generic']]) {
+  for (const include of [['s3 core'], ['s3'], undefined, [LED, SMOKE], [LED, 's3 core'], [LED, 's3 test_smoke.py::test_smoke@generic']]) {
     const { args, dialogs } = await started(picked(nodes, include), [WITHOUT]);
     assert.ok(args && !args.includes('--attended'), String(include));
     assert.ok(dialogs.every((dialog) => !dialog.choices.includes(START)));

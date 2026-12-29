@@ -5,7 +5,6 @@ import argparse
 
 import pytest
 
-from bench import as_endpoint
 from motor_smoke import VDEV_LOOP_HZ
 import servo_smoke
 
@@ -20,6 +19,8 @@ def test_servo_vdev(bench, vdev, evidence):
         no_servo=False,
         confirm_first_run=False,
         pwm_pin=4,
+        unit=0,
+        ledc_timer=0,
         pwm_freq=50,
         min_us=1000,
         max_us=2000,
@@ -39,17 +40,14 @@ def test_servo_vdev(bench, vdev, evidence):
     checklist=('S5-1-FUNCTION',),
     targets=('bench',),
 )
-def test_servo_real_no_servo(bench, evidence):
-    assert bench.protocol_port is not None and bench.inventory is not None
-    endpoint = as_endpoint(bench.protocol_port)
+def test_servo_real_no_servo(device, bench, evidence):
+    pwm_pin = bench.inventory.pin_for('servo')
     args = argparse.Namespace(
-        cli=bench.cli_path,
-        endpoint=endpoint,
-        vdev=None,
         modules='real',
         no_servo=True,
         confirm_first_run=False,
-        pwm_pin=bench.inventory.pin_for('servo'),
+        pwm_pin=pwm_pin,
+        **bench.board.module_units('actuator.servo_pwm', {'pwm_pin': pwm_pin}),
         pwm_freq=50,
         min_us=1000,
         max_us=2000,
@@ -58,7 +56,7 @@ def test_servo_real_no_servo(bench, evidence):
         report=str(evidence.path('servo_real_no_servo.json')),
         stack_wait=0.0,
     )
-    servo_smoke.run(bench.cli_path, endpoint, args)
+    servo_smoke.run(bench.cli_path, device.endpoint, args, cli=device)
 
 
 @pytest.mark.hil(group='outputs', needs=('bare', 'ledc-pool'), image='normal', targets=('bench',),

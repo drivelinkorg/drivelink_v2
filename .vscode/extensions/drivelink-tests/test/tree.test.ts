@@ -9,15 +9,16 @@ test('the leaves of the tree are the cases of the list, each once', () => {
   const leaves = boards().flatMap(casesOf).map((found) => found.id);
   assert.deepEqual(leaves.toSorted(), allCases(list()).map((found) => found.id).toSorted());
   assert.equal(new Set(leaves).size, leaves.length);
-  assert.ok(leaves.length > 10);
+  assert.equal(leaves.length, 9);
 });
 
 test('a board holds its groups, and the cases on the generic image beside them', () => {
   assert.deepEqual(boards().map((board) => [board.id, board.description, board.children.map((node) => [node.id, node.children.length])]), [
-    ['s3', 'ESP32-S3', [['s3 core', 4], ['s3 safety', 1], ['s3 @generic', 4]]],
+    ['s3', 'ESP32-S3', [['s3 core', 4], ['s3 safety', 1], ['s3 @generic', 2]]],
     ['h723', 'H723', [['h723 core', 1], ['h723 outputs', 1]]],
   ]);
-  assert.ok(casesOf(find(boards(), 's3 @generic')).every((found) => found.image === 'generic'));
+  assert.deepEqual(casesOf(find(boards(), 's3 @generic')).map((found) => found.id),
+    ['s3 test_smoke.py::test_smoke@generic', 's3 test_capture.py::test_capture@generic']);
 });
 
 test('a case shows its name, usual time and last result', () => {
@@ -31,8 +32,8 @@ test('a case shows its name, usual time and last result', () => {
   assert.deepEqual(shown('s3 test_stall.py::test_stall@bench'),
     ['test_stall', '20 s · pass 2026-12-22 at 33333333, not in this checkout', []]);
   assert.deepEqual(shown('h723 test_pins.py::test_pins[pwm-1]@normal'), ['test_pins[pwm-1]', 'never ran', []]);
-  assert.deepEqual(shown('s3 test_encoder.py::test_encoder@generic'), ['test_encoder', 'wired · never ran', ['wired']]);
-  assert.deepEqual(shown('s3 test_led.py::test_led@generic'), ['test_led', 'attended · never ran', ['attended']]);
+  assert.deepEqual(find(boards(), 's3 test_encoder.py::test_encoder@normal').tags, ['wired']);
+  assert.deepEqual(find(boards(), 's3 test_led.py::test_led@normal').tags, ['attended']);
   const smoke = 's3 test_smoke.py::test_smoke@generic';
   assert.deepEqual(shown(smoke, smoke), ['test_smoke', 'only in everything · never ran', []]);
   assert.deepEqual([89.4, 0.5, 90, 150, 270, 480].map(duration), ['89 s', '0 s', '2 min', '2 min', '4 min', '8 min']);

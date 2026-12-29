@@ -79,7 +79,7 @@ Usage, requirements and first-run rules of each script are in
 
 | Script | Exercises |
 |---|---|
-| `hardware_smoke.py` | The CLI on a bare ESP32-S3 |
+| `hardware_smoke.py` | The CLI on a bare main board |
 | `identity_smoke.py` | Name, device ID, SAVE and REVERT |
 | `motor_smoke.py` | Cascade controller on mocks or a real motor and encoder |
 | `imu_smoke.py` | `imu.i2c` on vdev's simulated sensors or a real IMU |
@@ -105,7 +105,6 @@ evidence.
 | `aux_hil_bench.py` | Two boards, a main and an aux, on SPI or I2C. Read [docs/bench.md](../../docs/bench.md) before connecting outputs |
 | `h723_uart_bench.py` | The H723's UART host link through the S3 devkit; it drives pins and needs `--confirm-pins` |
 | `pin_drive_bench.py` | Hardware pin-drive register checks (ST-Link SWD on H723/F411 and USB-JTAG on ESP32-S3), compensation-cell checks, and F411 bootloader updates; drives pins and needs `--confirm-pins` |
-| `hil/h723_conformance.py` | Pinless conformance on the H723, without pytest |
 
 `python tools/hil.py run TARGET GROUP...` runs the [hardware tests](hil/README.md) of a bench board,
 and `list` shows them.

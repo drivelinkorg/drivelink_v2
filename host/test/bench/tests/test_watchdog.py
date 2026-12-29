@@ -2,7 +2,7 @@
 import unittest
 from unittest.mock import patch
 
-from bench import watchdog
+from bench.boards import ADAPTERS
 from bench.cli import CliError
 from bench.tests.fakes import BenchCli
 from bench.watchdog import Uptime, loop_attribution, require_record, wait_record
@@ -81,7 +81,7 @@ class LoopAttributionTest(unittest.TestCase):
     def run_on(self, **options):
         self.clock = Clock()
         self.board = Board(self.clock, **options)
-        return loop_attribution(self.board, clock=self.clock)
+        return loop_attribution(self.board, one_reset_s=8.0, clock=self.clock)
 
     def assert_restored(self):
         self.assertEqual(self.board.saved, self.board.original)
@@ -90,7 +90,7 @@ class LoopAttributionTest(unittest.TestCase):
     def test_one_reset_that_names_the_loop_passes(self):
         result = self.run_on()
         self.assertEqual(self.board.stalls, [(2, 10_000)])
-        self.assertEqual(self.board.values['5:2:4'], 1)
+        self.assertEqual([self.board.values[f'5:2:{item}'] for item in (2, 4)], [True, 1])
         self.assertAlmostEqual(result['reset_to_boot_s'], 5.8, delta=0.3)
         self.assertGreaterEqual(result['steady_s'], 10)
         self.assert_restored()
@@ -115,7 +115,13 @@ class LoopAttributionTest(unittest.TestCase):
         uptime = Uptime(board, clock=clock)
         board('bench-stall', 2, 10_000)
         clock.sleep(11)  # the host looked away
-        self.assertGreater(uptime.wait_reset(), watchdog.ONE_RESET_S)
+        self.assertGreater(uptime.wait_reset(), ADAPTERS['h723'].one_reset_s)
+
+    def test_without_a_known_time_the_uptime_still_shows_a_second_reset(self):
+        clock = Clock()
+        self.assertGreater(loop_attribution(Board(clock, after=(9.0,)), clock=clock)['reset_to_boot_s'], 9)
+        with self.assertRaisesRegex(AssertionError, 'reset again'):
+            loop_attribution(Board(clock, after=(9.0, 4.0)), clock=clock)
 
     def test_it_refuses_an_armed_board(self):
         clock = Clock()

@@ -18,9 +18,11 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     add_link_args(ap)
     ap.add_argument('--seconds', type=float, default=35)
+    ap.add_argument('--pairs', type=int, default=8)
     ap.add_argument('--report')
     args = ap.parse_args()
     assert args.seconds >= 5
+    assert args.pairs >= 1
     c = Client(args)
     created = []
     modified = False
@@ -34,7 +36,7 @@ def main():
     control = next(loop for loop in original['loops'] if loop['realtime'])['id']
     sensor = next(loop for loop in original['loops'] if not loop['realtime'])['id']
     limits = get(c, [(0,0,17), (0,0,21)])
-    assert limits[0] >= 16 and limits[1] >= 16, limits
+    assert limits[0] >= 2 * args.pairs and limits[1] >= 2 * args.pairs, limits
     cursor = 0
     while True:
         page = c.request(5,6,struct.pack('<H',cursor))
@@ -118,8 +120,8 @@ def main():
                 break
         assert values[3] != 0xFFFFFFFF and floats[0] and floats[1], (values, floats)
         cleanup()
-        producers = [add(113,f'f4c_p{i}',control) for i in range(8)]
-        consumers = [add(115,f'f4c_c{i}',sensor) for i in range(8)]
+        producers = [add(113,f'f4c_p{i}',control) for i in range(args.pairs)]
+        consumers = [add(115,f'f4c_c{i}',sensor) for i in range(args.pairs)]
         # Identical modules, rates, subscription and observation time. Only
         # source refs change between baseline and linked runs.
         for linked in (False, True):
@@ -133,7 +135,7 @@ def main():
             values = None
             while time.monotonic() < end:
                 values = sample(epoch,channel,3)
-            result = {'linked_values': 16 if linked else 0, 'max_run_us': values[0],
+            result = {'linked_values': 2 * args.pairs if linked else 0, 'max_run_us': values[0],
                       'overruns': values[1], 'ticks': values[2]}
             report['runs'].append(result)
             print(json.dumps(result),flush=True)
@@ -142,7 +144,7 @@ def main():
                 c.request(5,3,b'\x00')
                 epoch, channel = subscribe(sensor,[(115,consumers[0],257),(115,consumers[-1],259)])
                 assert all(age != 0xFFFFFFFF for age in sample(epoch,channel,2))
-        print('PASS source values/ages and matched 16-value link timing',flush=True)
+        print(f'PASS source values/ages and matched {2 * args.pairs}-value link timing',flush=True)
     finally:
         try:
             if modified:

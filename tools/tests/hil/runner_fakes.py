@@ -27,12 +27,14 @@ def run_args(folder, inventory, **options):
     return Namespace(**{**dict(
         command='run', target='s3', groups=['everything'], ids=None, failed=False, changed=None, worktree=False, only=None,
         generic=False, confirm_pins=False, inventory=inventory, lock_path=folder / 'bench.lock', cli=None,
-        probe_async=None, probe_link=None, stack_baseline=hil.HIL / 'stack_baseline.json', attended=False, events=False, client=None), **options})
+        probe_async=None, probe_link=None, stack_baseline=hil.HIL / 'stack_baseline.json', attended=False, events=False, client=None,
+        long=False), **options})
 
 
 def case(node, *, group='core', image='normal', needs=('bare',), boards=('esp32s3',), **fields):
     """A case as `pytest --hil-collect` writes it."""
-    return {**dict(nodeid=node, group=group, attended=False, needs=list(needs), capabilities=[], image=image, drives=[],
+    return {**dict(nodeid=node, group=group, attended=False, full_only=False, generic=False,
+                   needs=list(needs), capabilities=[], image=image, drives=[],
                    checklist=[], targets=['bench'], pool=None, skipped=False, line=10, boards=list(boards)), **fields}
 
 
