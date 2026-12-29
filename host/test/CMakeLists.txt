@@ -96,8 +96,13 @@ foreach(part aux motor signals)
   endforeach()
 endforeach()
 # The cases that depend on the board, once more with vdev as an H723 (simulation/D-64): those marked every_vdev.
+# In two parts: as one it took over 420 s on a busy PC.
 set(hil_h723 ${CMAKE_CURRENT_SOURCE_DIR}/hil --ignore=${CMAKE_CURRENT_SOURCE_DIR}/hil/tests --vdev-board h723)
-foreach(part aux motor signals core h723)
+foreach(file IN LISTS hil_motor)
+  list(APPEND hil_h723 --ignore=${file})
+endforeach()
+set(hil_h723-motor ${hil_motor} --vdev-board h723)
+foreach(part aux motor signals core h723 h723-motor)
   add_test(NAME host-hil-vdev-${part}
     COMMAND ${Python3_EXECUTABLE} -m pytest -p no:cacheprovider
       -c ${CMAKE_CURRENT_SOURCE_DIR}/hil/pytest.ini
@@ -110,7 +115,7 @@ foreach(part aux motor signals core h723)
   set_tests_properties(host-hil-vdev-${part} PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     TIMEOUT 420 COST 50)
 endforeach()
-set_tests_properties(host-hil-vdev-h723 PROPERTIES COST 90) # the longest part, so CTest starts it first
+set_tests_properties(host-hil-vdev-motor PROPERTIES COST 90) # the longest part, so CTest starts it first
 if(WIN32)
   # This group runs several active vdev loops and saves a full servo layout.
   set_tests_properties(host-hil-vdev-signals PROPERTIES PROCESSORS 3)

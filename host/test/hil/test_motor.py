@@ -63,8 +63,8 @@ def test_motor_real_no_motor(device, bench, evidence, bare):
 @pytest.mark.hil(group='safety', needs=('bare',), image='normal', targets=('vdev',),
                  checklist=('HIL-MOTOR-VDEV',), every_vdev=True)
 def test_motor_real_vdev(device, bench, evidence):
-    """The real modules on vdev's simulated motor: polarity, velocity, position and the watchdog. It runs at
-    vdev's loop rate, so with the gains of the mock motor, which hold there."""
+    """The real modules on vdev's simulated motor: polarity, velocity, position and the watchdog, with
+    the gains of the mock motor."""
     args = no_motor_args(bench.board, bench.inventory, evidence, 'motor_real_vdev.json', no_motor=False,
                          duty_cap=0.4, vel_kp=0.02, vel_ki=0.3, pos_kp=1.5, pos_ki=0.5)
     motor_smoke.run_real(bench.cli_path, device.endpoint, args, cli=device)

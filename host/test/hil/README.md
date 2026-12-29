@@ -11,7 +11,7 @@ come from the [bench library](../bench/README.md).
 python -m pytest -c host/test/hil/pytest.ini host/test/hil/tests -v
 
 # Against vdev (split over the CTests `host-hil-vdev-aux`, `-motor`, `-signals` and `-core`; with
-# `--vdev-board h723` the CTest `host-hil-vdev-h723`)
+# `--vdev-board h723` the CTests `host-hil-vdev-h723` and `-h723-motor`)
 python -m pytest -c host/test/hil/pytest.ini host/test/hil --ignore=host/test/hil/tests `
   --target vdev --cli <cli> --vdev <vdev> --probe-async <async_probe> --probe-link <link_probe>
 
