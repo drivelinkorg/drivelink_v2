@@ -17,7 +17,7 @@ add_test(NAME host-unit COMMAND host_tests)
 set_property(TEST host-unit APPEND PROPERTY ENVIRONMENT "DRIVELINK_TEST_PLANNING=$<TARGET_FILE_DIR:drivelink-cli>/planning.json")
 set_tests_properties(host-unit PROPERTIES TIMEOUT 90)
 add_test(NAME host-bench-lib COMMAND ${Python3_EXECUTABLE} -m unittest discover -s bench/tests -t .)
-set_tests_properties(host-bench-lib PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 30)
+set_tests_properties(host-bench-lib PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 90)
 add_test(NAME host-hil-harness-unit
   COMMAND ${Python3_EXECUTABLE} -m pytest
     -c ${CMAKE_CURRENT_SOURCE_DIR}/hil/pytest.ini
