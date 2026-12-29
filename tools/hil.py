@@ -8,7 +8,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 from contextlib import ExitStack
-from dataclasses import replace
+from dataclasses import dataclass, replace
 import datetime
 import functools
 import json
@@ -40,7 +40,7 @@ from bench.ledger import LEDGER, load_ledger, parity, problems, update
 from bench.lock import (FIXTURE_LOCK_ENV, FIXTURE_OWNER_ENV, OWNER_ENV, BenchLock, BenchLockError,
                         bench_lock_path, board_lock_path, fixture_lock_path, read_lock, recovery_path,
                         require_recovered, resource_lock_path)
-from bench.ota_return import bring_back, is_home
+from bench.ota_return import REBOOT_TIMEOUT_S, bring_back, is_home
 from bench.runner import wait_for_child
 from bench.safety import check_identity, checked_board, snapshot_board, verify_snapshot
 from bench.uart_hil import open_ready
@@ -53,7 +53,6 @@ from hilrun.selection import (ALL, GENERIC, OTA_CASES, Selection, by_groups, cas
 from hilrun.session import Session
 
 CONFIRMATION = 'confirmation.json'  # the run's copy of the wiring confirmation, for its pytest sessions
-OTA_CANDIDATE = 'ota-candidate.bin'  # the second image of the S3's OTA case, which the runner builds into the run folder
 EXIT = {'pass': 0, 'pass-after-rerun': 0, 'fail': 1, 'pending': 2, 'deferred': 2, 'stopped': 2, 'error': 3}
 WORST = (0, 2, 1, 3)  # exit codes, the worst last: a run of two boards ends with the worst one
 INTERRUPTED = 'interrupted'  # the error of a run that Ctrl+C ended
@@ -62,6 +61,10 @@ RECOVERY_GRACE_S = 120  # for a stopped recovery case: it installs the normal im
 UNTIMED_S = 10  # what a case without a known time counts for there
 ERRORS = (OSError, ValueError, RuntimeError, KeyError, TypeError, AssertionError, config.Unavailable,
           subprocess.SubprocessError)  # that end a command with a message and exit code 3
+# A pytest session of one image. The longest is the H723's on `normal` with `everything --long`: about 1450 s,
+# 370 s of them its clock cases and 300 s its OTA case, so this leaves more than a third in reserve.
+SESSION_TIMEOUT_S = 2700
+RECOVERY_SESSION_TIMEOUT_S = 3 * 3600  # the recovery cases run several installs each, near-capacity one included
 RESET_NOTE = ('The loader was holding; the fixture double NRST brought it into ROM DFU '
               '(multi_controller/D-150).')
 PYTEST = [sys.executable, '-m', 'pytest', '-c', str(HIL / 'pytest.ini'), '-p', 'no:cacheprovider']
@@ -129,8 +132,47 @@ def collected_cases(expression=None):
 
 
 def needs_ota_candidate(rows):
-    """Whether a pending row is the OTA case, which needs a second image beside `normal`."""
+    """Whether a pending row is the OTA case, which needs a second image beside its own."""
     return any(row['id'].startswith(OTA_CASES) and row['verdict'] != 'deferred' for row in rows)
+
+
+@dataclass(frozen=True)
+class OtaPair:
+    """The two images that an OTA case installs in turn: it starts and ends on `baseline` (hw_tests/D-83)."""
+    baseline: bench_fw.AppImage
+    candidate: bench_fw.AppImage
+
+    def to_record(self):
+        return {name: dict(file=image.path.name, sha256=file_sha(image.path), elf_sha=image.elf_sha)
+                for name, image in (('baseline', self.baseline), ('candidate', self.candidate))}
+
+
+def recorded_pair(record, directory, board):
+    """The images that the session of a recovery record may have left on the board, or None.
+
+    The restore may write the baseline, so files that differ from the record are refused.
+    """
+    images = {}
+    for name, saved in (record.get('ota_pair') or {}).items():
+        path = directory / saved['file']
+        if not path.is_file() or file_sha(path) != saved['sha256']:
+            raise ValueError(f'{path} is missing or differs from the OTA image that the recovery record names')
+        images[name] = board.read_image(path)
+        if images[name].elf_sha != saved['elf_sha']:
+            raise ValueError(f'{path} is not the OTA image that the recovery record names')
+    return OtaPair(**images) if images else None
+
+
+def wait_for_ota_boot(device, board, pair):
+    """Give a cut-off OTA case time to come back over USB alone, before anything reaches for the fixture.
+
+    A board whose port goes away at a reboot has none while its loader copies an image.
+    """
+    if pair and not board.keeps_port:
+        try:
+            device.connect(timeout=REBOOT_TIMEOUT_S)
+        except AssertionError:
+            pass  # the restore tells what is wrong
 
 
 def test_row(case, image, reasons):
@@ -287,10 +329,11 @@ class Run:
         self.selection, self.cases = selection, cases
         self.inventory = self.device = self.lock = self.fixture_lock = self.snapshot = self.flash = None
         self.images = {}
-        self.ota_image = None  # what the OTA case installs beside `normal`, when the run has that case
+        self.ota_pairs = {}  # image -> OtaPair, for each image that the OTA case runs on
         self.active = None
         self.slot = None
         self.guard = None
+        self.recovery = {}  # what `guard` holds, once the run may change the board
         self.kind = selection.kind
         self.at = dict(phase='preflight', image=None, case=None)  # where a stop finds the run
 
@@ -351,7 +394,8 @@ class Run:
                                              port=ports['main'], images=[])
         for case, image in cases:
             rows.append(test_row(case, image, not_run_reasons(
-                case, image, inventory, ports, confirmed=self.confirmation is not None, attended=args.attended)))
+                case, image, inventory, ports, confirmed=self.confirmation is not None, attended=args.attended,
+                full=self.selection.full)))
         if self.board.missing_port_note and not ports['main']:
             self.report['run']['note'] = self.board.missing_port_note
         if not any(row['verdict'] == 'pending' for row in rows):
@@ -402,8 +446,7 @@ class Run:
                              inventory_sha=inventory.sha256, device_id=board.device_id, board=board.name,
                              kind=self.kind, cli=str(self.cli), cli_sha256=file_sha(self.cli), slot=self.slot,
                              normal_sha=self.images['normal'].elf_sha, original_sha=self.active, mutated=False,
-                             **artifacts, **({'ota_sha': self.ota_image.elf_sha} if self.ota_image else {}),
-                             command=subprocess.list2cmdline(command))
+                             **artifacts, ota_pair=None, command=subprocess.list2cmdline(command))
         write_json(self.guard, self.recovery)
         self.flash = GuardedFlash(flash, self.guard, self.recovery)
         with ExitStack() as fix_stack:
@@ -451,18 +494,27 @@ class Run:
         pending = [row for row in rows if row['verdict'] == 'pending']
         self.images.update(self.board.build(self.directory, {row['image'] for row in pending}, self.begin_build,
                                             recovery=any(self.board.is_recovery(row['id']) for row in pending)))
-        if needs_ota_candidate(pending):
-            self.ota_image = self.board.build_ota_candidate(self.directory / OTA_CANDIDATE, self.begin_build)
-            self.check_ota_images()
+        for name in self.images:
+            if needs_ota_candidate([row for row in pending if row['image'] == name]):
+                candidate = self.board.build_ota_candidate(self.directory, name, self.begin_build)
+                self.ota_pairs[name] = self.check_ota_images(OtaPair(self.images[name], candidate))
         artifacts = self.board.artifacts(self.directory)
         flash = self.board.flash(self.inventory.main, self.device, port, self.directory, artifacts,
                                  self.directory / 'flash.log', self.lock, images=tuple(self.images))
         return flash, artifacts
 
-    def check_ota_images(self):
-        a, b = self.images['normal'], self.ota_image
-        if a.project != 'drivelink_v2' or b.project != a.project or a.elf_sha == b.elf_sha or a.version == b.version:
+    def check_ota_images(self, pair):
+        a, b = pair.baseline, pair.candidate
+        if {a.project, b.project} != {self.board.project} or a.elf_sha == b.elf_sha or a.version == b.version:
             raise ValueError('OTA requires the built normal baseline and a distinct production candidate')
+        return pair
+
+    def expect_pair(self, pair):
+        """Record the images that the session about to start may leave on the board (hw_tests/D-83)."""
+        found = pair.to_record() if pair else None
+        if self.recovery.get('ota_pair') != found:
+            self.recovery['ota_pair'] = found
+            write_json(self.guard, self.recovery)
 
     def switch(self, mode):
         image = self.images[mode]
@@ -529,10 +581,13 @@ class Run:
             argv += ['--confirmation', str(self.directory / CONFIRMATION)]
         if self.args.attended:
             argv.append('--attended')
-        if needs_ota_candidate(rows):
-            argv += ['--ota-baseline', str(self.directory / 'normal.bin'),
-                     '--ota-candidate', str(self.directory / OTA_CANDIDATE)]
+        if self.args.long:
+            argv.append('--long')
+        pair = self.ota_pairs[mode] if needs_ota_candidate(rows) else None
+        if pair:
+            argv += ['--ota-baseline', str(pair.baseline.path), '--ota-candidate', str(pair.candidate.path)]
         argv += [str(HIL / row['id']) for row in rows]
+        self.expect_pair(pair)
         self.flash.mark(True)  # tests change the layout and may reboot the board
         env = {**host_env(), OWNER_ENV: self.lock.info.token, self.board.lock_env: str(self.lock.path),
                'DRIVELINK_HIL_CLI_LOG': str(batch / 'cli.jsonl'),
@@ -541,8 +596,7 @@ class Run:
         if self.fixture_lock is not None:
             env[FIXTURE_LOCK_ENV] = str(self.fixture_lock.path)
             env[FIXTURE_OWNER_ENV] = self.fixture_lock.info.token
-        # The recovery cases run several installs each, near-capacity one included.
-        timeout = 3 * 3600 if recovery_group else 1800
+        timeout = RECOVERY_SESSION_TIMEOUT_S if recovery_group else SESSION_TIMEOUT_S
         session = Session(self.events, self.kind, self.directory, batch, rows)
         try:
             code = invoke(argv, batch / 'pytest.log', timeout=timeout, env=env,
@@ -594,6 +648,8 @@ class Run:
                        disarmed=False, bench_refused=False)
         try:
             self.phase('restore', 'Restoring normal firmware and verifying the saved board state', 'normal')
+            pair = recorded_pair(self.recovery, self.directory, self.board)
+            wait_for_ota_boot(self.device, self.board, pair)
             # Only a run that holds the fixture for recovery cases may pulse NRST, while its harness is still confirmed.
             reset = (self.fixture_lock is not None
                      and any(self.board.is_recovery(row['id']) and row['verdict'] != 'deferred'
@@ -603,7 +659,7 @@ class Run:
                                             may_pulse=self.confirmed_still):
                 self.note(RESET_NOTE)
             restore_board(self.device, self.flash, self.slot, self.images['normal'], self.snapshot, restore,
-                          recovery_root=self.directory, kind=self.kind, ota_sha=self.recovery.get('ota_sha'))
+                          recovery_root=self.directory, kind=self.kind, pair=pair)
         except Exception as exc:
             self.error(exc)
             if not self.recovery.get('mutated', True) and self.unchanged():
@@ -652,19 +708,21 @@ def repair_test_layout(device, recovery_root, device_id):
 
 
 def restore_board(device, flash, slot, normal, snapshot, result, *, recovery_root=None, kind=DEFAULT_KIND,
-                  ota_sha=None):
+                  pair=None):
     """Return the board to `normal` in `slot`, with the layout of `snapshot`, and verify all of it.
 
-    `ota_sha` is the ELF of the image that the run's OTA case installs, None for a run without that case.
+    `pair` holds the images that an OTA case may have left, None when the last session had none.
     """
+    logical = adapter(kind).logical_slot
     try:
-        info = device.connect(timeout=6)
+        # An OTA case that was cut off may have left the H723's loader copying an image.
+        info = device.connect(timeout=REBOOT_TIMEOUT_S if pair else 6)
     except AssertionError:
         info = None
     if info:
         check_identity(info, snapshot.device_id, kind)
     ota = device('ota-status') if info else None
-    if ota and adapter(kind).logical_slot and not ota['pending_confirm'] and ota['running_slot'] == ota['boot_slot']:
+    if ota and logical and not ota['pending_confirm'] and ota['running_slot'] == ota['boot_slot']:
         # The H723's slot is only the journal's generation bit (multi_controller/D-140): an install
         # that a power cut or a lost host left for the loader to finish may have
         # flipped it. An upload the loader never committed is released first.
@@ -672,10 +730,12 @@ def restore_board(device, flash, slot, normal, snapshot, result, *, recovery_roo
         if ota['state'] != 0:
             device('ota-abort')
             ota = device('ota-status')
-    if ota and ota_sha and not is_home(ota, ota['elf_sha256'], slot):
-        # The run was cut off in its OTA case, which left another state, slot or image (hw_tests/D-67).
-        bring_back(device, normal.path, normal.elf_sha, ota_sha, slot)
+    if ota and pair and not is_home(ota, ota['elf_sha256'], slot):
+        # The run was cut off in its OTA case, which left another state, slot or image (hw_tests/D-67). On the
+        # S3 the way back ends in `slot`, and on the H723 the images alone tell (multi_controller/D-140).
+        bring_back(device, pair.baseline.path, pair.baseline.elf_sha, pair.candidate.elf_sha, None if logical else slot)
         ota = device('ota-status')
+        slot = ota['running_slot'] if logical else slot
     if ota and not is_home(ota, ota['elf_sha256'], slot):
         raise RuntimeError('OTA state or active slot changed; inspect it before recovery')
     if not ota or ota['elf_sha256'] != normal.elf_sha:
@@ -769,26 +829,27 @@ def say(message):
     print(message, flush=True)
 
 
-def select(args, kinds, tell=say):
+def select(args, kinds, tell=say, reports=None):
     """Yield (Selection, cases, what to put into the report) for each board that has something to run.
 
-    `tell` gets what a person should know: notes of the rules, and why a board has nothing.
+    `tell` gets what a person should know: what --changed found, and why a board has nothing. With `reports`,
+    a dict, what --changed found goes there by target instead.
     """
     cases = functools.cache(collected_cases)
     ids = read_ids(args.ids, list(ADAPTERS) if args.target == ALL else kinds, cases(None)) if args.ids else {}
     for kind in kinds:
         asked = dict(ids=None, failed=args.failed, changed=None)
         if args.changed is not None:
-            changed = select_changed(args.changed, worktree=args.worktree, kind=kind)
+            changed = select_changed(args.changed, cases(None), worktree=args.worktree, kind=kind)
             selection, asked['changed'] = changed.selection, changed.to_dict()
-            for note in changed.notes:
-                tell(f'NOTE {note}')
+            if reports is None:
+                for line in changed.lines():
+                    tell(line)
+            else:
+                reports[adapter(kind).target] = changed
             if selection is None:
-                tell(f'{adapter(kind).target}: nothing to run, {changed.reason}')
                 continue
-            if args.only:
-                both = f'({selection.only}) and ({args.only})' if selection.only else args.only
-                selection = replace(selection, only=both)
+            selection = replace(selection, only=args.only)
         elif args.ids:
             selection = Selection(kind, only=args.only, ids=ids[kind])
             asked['ids'] = sorted(f'{node}@{image}' for node, image in ids[kind])
@@ -811,7 +872,7 @@ def failed_last(args, selection, cases, tell):
     failed = {key for key, case in kept.items() if case.last is not None and case.last.failed}
     for node, image in sorted(failed - known):
         tell(f'{adapter(selection.kind).target}: {node}@{image} failed last, but no case has that ID now')
-    return replace(selection, ids=frozenset(failed & known))
+    return replace(selection, ids=frozenset(failed & known), full=True)
 
 
 def filtered(args):
@@ -828,10 +889,8 @@ def list_cmd(args):
         targets.append(listing.target_entry(kind, cases, kept, commits, pairs))
 
     if filtered(args):
-        for selection, cases, asked in select(args, kinds, notes.append):
+        for selection, cases, _ in select(args, kinds, notes.append, changed):
             add(selection.kind, cases, selection.pick(cases))
-            if asked['changed']:
-                changed[targets[-1]['target']] = asked['changed']
     else:
         cases = collected_cases()
         for kind in kinds:
@@ -839,12 +898,13 @@ def list_cmd(args):
     other = [] if filtered(args) or args.target not in (None, ALL) else listing.other_checks()
     if args.json:
         print(json.dumps(dict(version=listing.VERSION, head=output(['git', 'rev-parse', 'HEAD']), targets=targets,
-                              changed=changed, other=other, notes=notes), indent=2))
+                              changed={name: found.to_dict() for name, found in changed.items()}, other=other,
+                              notes=notes), indent=2))
         return 0
     for note in notes:
         print(note)
-    for name, found in changed.items():
-        print('\n'.join([f"{name}: {found['reason']}", *(f'  {path}' for path in found['matched'])]))
+    for found in changed.values():
+        print('\n'.join(found.lines()))
     for entry in targets:
         print('\n'.join(listing.case_lines(entry) if filtered(args) else [*listing.group_lines(entry), '']))
     if other:
@@ -939,7 +999,8 @@ def ask_wiring(args, chosen, held, events):
     for selection, cases, _ in chosen:
         inventory = inventory_of(selection.kind, args.inventory)
         ports = available_ports(inventory)
-        if (any(is_wired(case) and not not_run_reasons(case, image, inventory, ports, confirmed=True, attended=args.attended)
+        if (any(is_wired(case) and not not_run_reasons(case, image, inventory, ports, confirmed=True, attended=args.attended,
+                                                       full=selection.full)
                 for case, image in selection.pick(cases)) and held.current(inventory) is None):
             held.ask(inventory, events, wiring.VSCODE if args.events else 'terminal')
         if events.stopped:
@@ -956,7 +1017,8 @@ def make_plan(args, chosen, held):
         kept, start = history.load(kept_runs(kind, args.lock_path), kind), []
         confirmed = held.current(inventory) is not None
         for case, image in selection.pick(cases):
-            reasons = not_run_reasons(case, image, inventory, ports, confirmed=confirmed, attended=args.attended)
+            reasons = not_run_reasons(case, image, inventory, ports, confirmed=confirmed, attended=args.attended,
+                                      full=selection.full)
             rows.append(dict(id=case_id(kind, case['nodeid'], image), group=case['group'], wired=is_wired(case),
                              attended=case['attended'], reasons=reasons,
                              expected_s=kept.get((case['nodeid'], image), listing.NEVER).typical_s))
@@ -983,7 +1045,8 @@ def run_board(args, selection, cases, asked, events, held):
     """Run one board under its lock and return the report."""
     lock = BenchLock(board_lock_path(selection.kind, args.lock_path))
     asked = dict(target=adapter(selection.kind).target, board_kind=selection.kind, groups=list(args.groups),
-                 filters=dict(only=args.only, generic=args.generic, **asked), attended=args.attended, client=args.client)
+                 filters=dict(only=args.only, generic=args.generic, long=args.long, **asked), attended=args.attended,
+                 client=args.client)
     with ExitStack() as stack:
         try:
             stack.enter_context(lock)
@@ -1096,6 +1159,8 @@ def recover_board(kind, lock_path):
         board.check_artifacts(directory, record)
         normal = board.read_image(normal_file)
         flash = board.flash(inventory.main, cli, port, directory, record, flash_log, lock)
+        pair = recorded_pair(record, directory, board)
+        wait_for_ota_boot(cli, board, pair)
         if board.reach_for_restore(flash, inventory, lock, flash_log, mutated=record.get('mutated', True), reset=True,
                                    may_pulse=lambda: wiring.may_reset(inventory, at_terminal())):
             print(RESET_NOTE)
@@ -1106,7 +1171,7 @@ def recover_board(kind, lock_path):
         restore = {}
         try:
             restore_board(cli, flash, record['slot'], normal, snapshot, restore, recovery_root=directory, kind=kind,
-                          ota_sha=record.get('ota_sha'))
+                          pair=pair)
             message = 'Verified normal image, saved layout, disarm, and bench command refusal.'
         except Exception as exc:
             # Records from before the flag existed count as changed.
@@ -1161,6 +1226,8 @@ def asked_for(run):
         words.append(f"changed since {filters['changed']['base']}")
     if filters['only']:
         words.append(f"-k {filters['only']}")
+    if filters.get('long'):  # reports from before it have no such field
+        words.append('--long')
     return ' '.join(words) + (' + generic' if filters['generic'] else '')
 
 
@@ -1396,9 +1463,11 @@ def main(argv=None):
             command.add_argument('--only', metavar='EXPR', help='of the selected cases, those that match this pytest -k '
                                                                 'expression')
             command.add_argument('--generic', action='store_true',
-                                 help=f'also run the unwired cases of the normal image on the {GENERIC} S3 image '
+                                 help=f'also run the cases marked `generic` on the {GENERIC} S3 image '
                                       f'({EVERYTHING} always does)')
         if name == 'run':
+            command.add_argument('--long', action='store_true',
+                                 help='run each clock case for 180 s, not 75 s; it selects no other cases')
             command.add_argument('--attended', action='store_true',
                                  help='a person is at the bench and answers: start the cases that need one too')
             command.add_argument('--events', action='store_true',

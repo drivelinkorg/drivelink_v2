@@ -1,5 +1,5 @@
 // The STM32 SPI v1 slave (spi_v1_slave, aux_controller/D-15) on the F4 register layout
-// (tests/stm32_f4_shim: ST's stm32f411xe.h structs in host memory): the
+// (tests/stm32_f4_model: ST's stm32f411xe.h, with an SPI and a DMA that hold the driver to RM0383): the
 // armed registers, the rise that resets SPI2 and re-arms with the newest
 // reply, NDTR to the received length, a fall with nothing armed, DMA and SPI
 // errors counted and recovered, and an unread frame replaced.
@@ -12,6 +12,7 @@
 #include <cstring>
 #include <map>
 
+#include "rules.hpp"
 #include "stm32_device.h"
 #include "stm32_gpio/gpio.hpp"
 #include "stm32_spi_slave/slave.hpp"
@@ -44,15 +45,8 @@ namespace {
 
 using namespace stm32_spi_slave;
 
-// DMA1's registers and its eight streams, laid out as on the chip.
-struct DmaBlock {
-    DMA_TypeDef regs;
-    DMA_Stream_TypeDef streams[8];
-};
-static_assert(offsetof(DmaBlock, streams) == 0x10 && sizeof(DMA_Stream_TypeDef) == 0x18);
-
-SPI_TypeDef spi;
-DmaBlock dma;
+SPI_TypeDef &spi = f4_model::chip.spi[1];
+f4_model::DmaBlock &dma = f4_model::chip.dma[0];
 EXTI_TypeDef exti;
 SYSCFG_TypeDef syscfg;
 int64_t now = 0;
@@ -139,10 +133,9 @@ Config config()
 }
 
 struct Fixture {
+    f4_model::Session session;
     Fixture()
     {
-        clear(spi);
-        clear(dma);
         clear(exti);
         clear(syscfg);
         clear(f4_shim::rcc);
@@ -178,7 +171,7 @@ struct Fixture {
         now = start;
         setNss(false);
         nss();
-        rxStream().NDTR = rxStream().NDTR - bytes;
+        rxStream().NDTR.value -= bytes;
         now = end;
         setNss(true);
         nss();
@@ -220,7 +213,7 @@ TEST_CASE("spi slave open: clocks, pins, EXTI on both edges and interrupt priori
     CHECK(f4_shim::nvic_priority[SPI2_IRQn] == kErrorIrqPriority);
     CHECK(f4_shim::nvic_enabled[kExtiIrq]);
     CHECK_FALSE(fx.slave.armed());
-    CHECK((spi.CR1 & SPI_CR1_SPE) == 0U);
+    CHECK((spi.CR1.value & SPI_CR1_SPE) == 0U);
     CHECK(fx.slave.open(config()) == kErrBusy);
 }
 
@@ -276,20 +269,20 @@ TEST_CASE("spi slave arm: the first reply arms SPI2 and both streams")
     fx.reply(0xA5, 16);
     REQUIRE(fx.slave.armed());
     // Slave, 8-bit, hardware NSS, mode 0, enabled.
-    CHECK(spi.CR1 == SPI_CR1_SPE);
-    CHECK((spi.CR1 & (SPI_CR1_MSTR | SPI_CR1_SSM | SPI_CR1_DFF)) == 0U);
-    CHECK(spi.CR2 == (SPI_CR2_RXDMAEN | SPI_CR2_TXDMAEN | SPI_CR2_ERRIE));
+    CHECK(spi.CR1.value == SPI_CR1_SPE);
+    CHECK((spi.CR1.value & (SPI_CR1_MSTR | SPI_CR1_SSM | SPI_CR1_DFF)) == 0U);
+    CHECK(spi.CR2.value == (SPI_CR2_RXDMAEN | SPI_CR2_TXDMAEN | SPI_CR2_ERRIE));
     const uint32_t common = DMA_SxCR_PL | DMA_SxCR_MINC | DMA_SxCR_TEIE | DMA_SxCR_DMEIE | DMA_SxCR_EN;
-    CHECK(rxStream().CR == common); // channel 0, peripheral to memory
-    CHECK(txStream().CR == (common | DMA_SxCR_DIR_0));
-    CHECK(rxStream().NDTR == 16U);
-    CHECK(txStream().NDTR == 16U);
-    CHECK(rxStream().PAR == addr32(&spi.DR));
-    CHECK(txStream().PAR == addr32(&spi.DR));
-    const uint32_t tx_buf = txStream().M0AR;
+    CHECK(rxStream().CR.value == common); // channel 0, peripheral to memory
+    CHECK(txStream().CR.value == (common | DMA_SxCR_DIR_0));
+    CHECK(rxStream().NDTR.value == 16U);
+    CHECK(txStream().NDTR.value == 16U);
+    CHECK(rxStream().PAR.value == addr32(&spi.DR));
+    CHECK(txStream().PAR.value == addr32(&spi.DR));
+    const uint32_t tx_buf = txStream().M0AR.value;
     CHECK((tx_buf == addr32(tx0.data()) || tx_buf == addr32(tx1.data())));
-    CHECK((rxStream().M0AR == addr32(rx0.data()) || rxStream().M0AR == addr32(rx1.data())));
-    CHECK(rxStream().FCR == 0U); // direct mode
+    CHECK((rxStream().M0AR.value == addr32(rx0.data()) || rxStream().M0AR.value == addr32(rx1.data())));
+    CHECK(rxStream().FCR.value == 0U); // direct mode
 
     // Mode 3: CPOL and CPHA.
     Fixture fy;
@@ -300,35 +293,35 @@ TEST_CASE("spi slave arm: the first reply arms SPI2 and both streams")
     const std::span<uint8_t> buf = s3.beginReply();
     REQUIRE_FALSE(buf.empty());
     s3.commitReply(16);
-    CHECK(spi.CR1 == (SPI_CR1_SPE | SPI_CR1_CPOL | SPI_CR1_CPHA));
+    CHECK(spi.CR1.value == (SPI_CR1_SPE | SPI_CR1_CPOL | SPI_CR1_CPHA));
 }
 
 TEST_CASE("spi slave rise: NDTR gives the length, SPI2 resets, the newest reply is armed")
 {
     Fixture fx;
     fx.reply(0x11, 16);
-    const uint32_t first_tx = txStream().M0AR;
+    const uint32_t first_tx = txStream().M0AR.value;
     // A newer reply while nothing is clocked is swapped in at once (aux_controller/D-15):
     // SPI2 reset and re-armed with it, the same RX buffer.
-    const uint32_t first_rx = rxStream().M0AR;
+    const uint32_t first_rx = rxStream().M0AR.value;
     fx.reply(0x22, 20);
-    CHECK(txStream().M0AR != first_tx);
-    CHECK(rxStream().M0AR == first_rx);
+    CHECK(txStream().M0AR.value != first_tx);
+    CHECK(rxStream().M0AR.value == first_rx);
     CHECK(fx.slave.spiResets() == 1U);
     CHECK(fx.slave.counter(Counter::NotArmed) == 0U);
     // Committed during an exchange, a reply waits for its end.
-    const uint32_t second_tx = txStream().M0AR;
+    const uint32_t second_tx = txStream().M0AR.value;
     now = 900;
     setNss(false);
     fx.nss();
     fx.reply(0x33, 20);
-    CHECK(txStream().M0AR == second_tx);
+    CHECK(txStream().M0AR.value == second_tx);
     setNss(true);
     fx.nss(); // nothing clocked: an empty exchange, re-armed with 0x33
-    CHECK(txStream().M0AR == first_tx);
+    CHECK(txStream().M0AR.value == first_tx);
     CHECK(fx.slave.spiResets() == 2U);
     fx.reply(0x22, 20);
-    CHECK(txStream().M0AR == second_tx);
+    CHECK(txStream().M0AR.value == second_tx);
     CHECK(fx.slave.spiResets() == 3U);
 
     fx.exchange(13, 1000, 1015);
@@ -339,16 +332,16 @@ TEST_CASE("spi slave rise: NDTR gives the length, SPI2 resets, the newest reply 
     CHECK(frames_woken == 1U);
     // Re-armed with the newest reply again (nothing newer) and its length.
     REQUIRE(fx.slave.armed());
-    CHECK(txStream().M0AR == second_tx);
-    CHECK(txStream().NDTR == 20U);
-    CHECK(rxStream().NDTR == 20U);
-    CHECK((spi.CR1 & SPI_CR1_SPE) != 0U);
+    CHECK(txStream().M0AR.value == second_tx);
+    CHECK(txStream().NDTR.value == 20U);
+    CHECK(rxStream().NDTR.value == 20U);
+    CHECK((spi.CR1.value & SPI_CR1_SPE) != 0U);
 
     Frame frame;
     REQUIRE(fx.slave.takeFrame(frame));
     CHECK(frame.data.size() == 13U);
     CHECK(frame.end_us == 1015);
-    CHECK(frame.data.data() != reinterpret_cast<const uint8_t *>(static_cast<uintptr_t>(rxStream().M0AR)));
+    CHECK(frame.data.data() != reinterpret_cast<const uint8_t *>(static_cast<uintptr_t>(rxStream().M0AR.value)));
     fx.slave.releaseFrame();
 
     std::array<int64_t, kFallRing> falls{};
@@ -358,7 +351,7 @@ TEST_CASE("spi slave rise: NDTR gives the length, SPI2 resets, the newest reply 
 
     // With no newer reply, the same one goes out again.
     fx.exchange(20, 2000, 2020);
-    CHECK(txStream().M0AR == second_tx);
+    CHECK(txStream().M0AR.value == second_tx);
     CHECK(fx.slave.spiResets() == 5U);
 }
 
@@ -372,9 +365,9 @@ TEST_CASE("spi slave: each reply goes out in the exchange after the request it a
     fx.reply(0x00, 16); // the first reply, before any request
     for (uint8_t seq = 1; seq <= 4; ++seq) {
         CAPTURE(seq);
-        CHECK(bufferAt(txStream().M0AR)[0] == static_cast<uint8_t>(seq - 1U)); // answers the previous request
+        CHECK(bufferAt(txStream().M0AR.value)[0] == static_cast<uint8_t>(seq - 1U)); // answers the previous request
         // The master's request: its SEQ in byte 0.
-        bufferAt(rxStream().M0AR)[0] = seq;
+        bufferAt(rxStream().M0AR.value)[0] = seq;
         fx.exchange(16, seq * 1000, seq * 1000 + 16);
         Frame frame;
         REQUIRE(fx.slave.takeFrame(frame));
@@ -390,22 +383,22 @@ TEST_CASE("spi slave: a reply is not swapped in over a pending edge or clocked b
 {
     Fixture fx;
     fx.reply(0x11, 16);
-    const uint32_t first_tx = txStream().M0AR;
+    const uint32_t first_tx = txStream().M0AR.value;
     // An edge whose interrupt hasn't run (PR set): its rise arms the new reply.
     exti.PR = 1U << 12;
     fx.reply(0x22, 16);
-    CHECK(txStream().M0AR == first_tx);
+    CHECK(txStream().M0AR.value == first_tx);
     CHECK(fx.slave.spiResets() == 0U);
     now = 100;
-    rxStream().NDTR = rxStream().NDTR - 8U;
+    rxStream().NDTR.value -= 8U;
     fx.nss(); // a short frame: both edges before the interrupt
     CHECK(fx.slave.counter(Counter::Transfers) == 1U);
-    CHECK(txStream().M0AR != first_tx);
-    const uint32_t second_tx = txStream().M0AR;
+    CHECK(txStream().M0AR.value != first_tx);
+    const uint32_t second_tx = txStream().M0AR.value;
     // Bytes clocked but no edge seen yet: left to that exchange's rise too.
-    rxStream().NDTR = rxStream().NDTR - 4U;
+    rxStream().NDTR.value -= 4U;
     fx.reply(0x33, 16);
-    CHECK(txStream().M0AR == second_tx);
+    CHECK(txStream().M0AR.value == second_tx);
     CHECK(fx.slave.spiResets() == 1U);
 }
 
@@ -455,7 +448,7 @@ TEST_CASE("spi slave: same-level NSS glitches mid-frame and while idle are ignor
     now = 1000;
     setNss(false);
     fx.nss();
-    rxStream().NDTR = rxStream().NDTR - 4U;
+    rxStream().NDTR.value -= 4U;
     now = 1004;
     fx.nss(); // spurious edge while NSS is still low
     CHECK(fx.slave.counter(Counter::Transfers) == 0U);
@@ -464,7 +457,7 @@ TEST_CASE("spi slave: same-level NSS glitches mid-frame and while idle are ignor
     CHECK(fx.slave.armed());
 
     // Remaining bytes clock in and the real rise finishes the whole frame.
-    rxStream().NDTR = rxStream().NDTR - 12U;
+    rxStream().NDTR.value -= 12U;
     now = 1020;
     setNss(true);
     fx.nss();
@@ -482,7 +475,7 @@ TEST_CASE("spi slave: a short frame whose both edges came before the interrupt")
     Fixture fx;
     fx.reply(0x11, 16);
     now = 500;
-    rxStream().NDTR = rxStream().NDTR - 4U;
+    rxStream().NDTR.value -= 4U;
     fx.nss(); // NSS already back high
     CHECK(fx.slave.counter(Counter::NssFalls) == 1U);
     CHECK(fx.slave.counter(Counter::Transfers) == 1U);
@@ -499,20 +492,20 @@ TEST_CASE("spi slave: DMA and SPI errors are counted, the frame dropped, the nex
     dma.regs.LISR = DMA_LISR_TEIF3;
     fx.slave.onDmaInterrupt();
     CHECK(fx.slave.counter(Counter::DmaErr) == 1U);
-    CHECK(dma.regs.LIFCR == (DMA_LIFCR_CTEIF3 >> 0)); // cleared (write-1 to clear)
+    CHECK(dma.regs.LIFCR.value == (DMA_LIFCR_CTEIF3 >> 0)); // cleared (write-1 to clear)
     // And a direct-mode error on the TX stream (stream 4: HISR bits 0..5).
     dma.regs.LISR = 0;
     dma.regs.HISR = DMA_HISR_DMEIF4;
     fx.slave.onDmaInterrupt();
     CHECK(fx.slave.counter(Counter::DmaErr) == 2U);
-    CHECK(dma.regs.HIFCR == DMA_HIFCR_CDMEIF4);
+    CHECK(dma.regs.HIFCR.value == DMA_HIFCR_CDMEIF4);
     dma.regs.HISR = 0;
     // An SPI overrun.
     spi.SR = SPI_SR_OVR;
     fx.slave.onSpiInterrupt();
     CHECK(fx.slave.counter(Counter::SpiErr) == 1U);
-    CHECK((spi.CR2 & SPI_CR2_ERRIE) == 0U); // one count per exchange
-    rxStream().NDTR = rxStream().NDTR - 16U;
+    CHECK((spi.CR2.value & SPI_CR2_ERRIE) == 0U); // one count per exchange
+    rxStream().NDTR.value -= 16U;
     now = 120;
     setNss(true);
     fx.nss();
@@ -520,11 +513,21 @@ TEST_CASE("spi slave: DMA and SPI errors are counted, the frame dropped, the nex
     CHECK_FALSE(fx.slave.takeFrame(frame)); // the broken frame isn't handed
     CHECK(fx.slave.counter(Counter::Transfers) == 0U);
     // Re-armed from reset: errors on again, and the next exchange is good.
-    CHECK((spi.CR2 & SPI_CR2_ERRIE) != 0U);
+    CHECK((spi.CR2.value & SPI_CR2_ERRIE) != 0U);
     spi.SR = 0;
     fx.exchange(16, 200, 220);
     CHECK(fx.slave.counter(Counter::Transfers) == 1U);
     CHECK(fx.slave.takeFrame(frame));
+}
+
+TEST_CASE("spi slave: the rise clears SPE before the streams are off, against RM0383's order (simulation/D-73)")
+{
+    Fixture fx;
+    fx.reply(0x11, 16);
+    CHECK_FALSE(hw_rules::take(f4_model::rules::kSpiDmaClose));
+    fx.exchange(10, 100, 110);
+    // A change that fixes the order makes this fail: turn the rule on in rules.hpp and drop the case.
+    CHECK(hw_rules::take(f4_model::rules::kSpiDmaClose));
 }
 
 TEST_CASE("spi slave: a frame the task hasn't taken is replaced and counted")

@@ -6,8 +6,9 @@ import tempfile
 import unittest
 from unittest import mock
 
+from bench import h723_pins
 from bench.inventory import FIXTURE_ROLE_PINS, RESERVED_GPIOS, PortSpec, list_boards, load_inventory, read_bench
-from bench.tests.fakes import EXAMPLE, bench_text
+from bench.tests.fakes import EXAMPLE, bench_text, with_bare_roles
 
 ROOT = Path(__file__).resolve().parents[4]
 
@@ -181,12 +182,34 @@ class InventoryTest(unittest.TestCase):
         for pins, roles, message in ((['PB0'], 'pwm = "PB1"\n', "'PB1' is not declared in unconnected"),
                                      (['PB0'], 'pwm = "PB0"\ndir = "PB0"\n', 'PB0 assigned to both'),
                                      (['PB0', 'PB0'], '', 'listed twice'), (['PF1'], '', 'invalid STM32 pin'),
-                                     # The board's own pins: SWD, the LED, a flash pin, header pins, the camera's.
+                                     # The board's own pins: SWD, the LED, a flash pin, header pins, the camera's. Of the
+                                     # TFT header only SPI4 may be loose.
                                      *((['PB0', pin], '', 'wired on the WeAct board')
-                                       for pin in ('PA13', 'PE3', 'PD11', 'PC8', 'PB8'))):
+                                       for pin in ('PA13', 'PE3', 'PD11', 'PC8', 'PB8', 'PE11'))):
             self.refused(h723_pins_text(pins, roles), message, 'h723')
         self.refused(h723_pins_text(['PB0']).replace('unconnected = ["PB0"]', 'unconnected = ["PB0"]\nextra = {}'),
                      'expected only unconnected and roles', 'h723')
+
+    def test_the_pins_of_the_uart_link_are_never_unconnected(self):
+        """Only its script reads that table, and a pool case takes any pin of the list."""
+        link = '\n[boards.h723.uart_link]\nport = "COM9"\ntx = "PD8"\nrx = "PD9"\n'
+        self.refused(h723_pins_text(['PB0', 'PD8']) + link, r'PD8 are wired, see \[boards.h723.uart_link\]', 'h723')
+        self.assertEqual(self.load(h723_pins_text(['PB0']) + link, 'h723').harness.stm32_unconnected, ('PB0',))
+
+    def test_the_bus_roles_of_the_h723_stay_clear_of_both_harnesses(self):
+        """The bare bus roles use SPI4 on the empty TFT header (hw_tests/D-80), never a harness pin. On one, the case that
+        needs the role is refused while that harness is wired, and runs otherwise."""
+        for wired in ((), ('fixture',), ('a',)):
+            text = with_bare_roles(bench_text(*wired))
+            with self.subTest(wired=wired):
+                inv = self.load(text, 'h723')
+                self.assertEqual([h723_pins.name(inv.pin_for(role)) for role in ('aux_sclk', 'aux_miso', 'aux_mosi')],
+                                 ['PE12', 'PE13', 'PE14'])
+                self.assertEqual(inv.unattended_pin_reasons(inv.harness.roles), [])
+                moved = self.load(text.replace('"PC5"', '"PD10"', 2), 'h723')
+                self.assertEqual(moved.unattended_pin_reasons(('aux_nrst',)),
+                                 ["wired-pin: PD10 of h723 on the wired harness 'a'"] if wired == ('a',) else [])
+        self.assertEqual(h723_pins.name(inv.aux_pin_for('aux_sclk')), 'PB13')
 
     def test_h723_aux_harness(self):
         text = bench_text('a')

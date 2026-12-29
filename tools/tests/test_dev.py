@@ -10,12 +10,16 @@ import types
 import unittest
 from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import yaml
+
+sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
 import bench_fw
 import dev
+import doctor
 import jtag
 import release
 from validation import checks, config, plans, toolchains
+import vscode_files
 
 
 def quiet(call, *args):
@@ -226,6 +230,27 @@ class NativeTest(unittest.TestCase):
         self.assertEqual(self.ran(), [self.build_command('build.ninja'), self.build_command('unit', 'driver'),
                                       ['unit', '-tc=*a\\, b*'], ['driver', '-tc=*a\\, b*']])
 
+    def test_a_debug_build_has_debug_information_and_a_folder_of_its_own(self):
+        for command in ('native', 'aux-native'):
+            with self.subTest(command=command):
+                self.plan.reset_mock()
+                dev.run.reset_mock()
+                self.assertEqual(dev.main([command, 'debug-build']), 0)
+                self.plan.assert_called_once_with(dev.TEST_JOBS, ['-DCMAKE_BUILD_TYPE=Debug'], f'build/dev/debug/{command}')
+                self.assertEqual([argv[0] for argv in self.ran()], ['configure', 'cmake'])  # it runs no test
+
+    def test_a_debug_build_shares_no_object_with_another_worktree(self):
+        steps = [config.Step('configure', ['configure'], env={}),
+                 config.Step('build', ['cmake', '--build', str(self.build)], env={'CCACHE_NOHASHDIR': '1', 'A': 'b'}),
+                 config.Step('test', ['ctest'], env={})]
+        self.plan.return_value = steps
+        dev.main(['native', 'debug-build'])
+        self.assertEqual(dev.run.call_args.args[2], {'A': 'b'})
+
+    def test_a_debug_build_takes_no_name(self):
+        self.assertEqual(quiet(dev.main, ['native', 'debug-build', 'a']), 1)
+        dev.run.assert_not_called()
+
     def test_a_new_folder_is_configured_first(self):
         dev.main(['aux-native', 'test', 'a'])
         self.assertEqual(self.ran()[0], ['configure'])
@@ -247,8 +272,11 @@ class VdevTest(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.state = Path(folder.name) / 'vdev-state'
-        for target, name, value in ((dev, 'VDEV_STATE', self.state), (dev, 'OUT', Path(folder.name)),
+        self.out = Path(folder.name)
+        self.states, self.old_state = self.out / 'vdev', self.out / 'vdev-state'
+        self.state = self.states / dev.VDEV_BOARD
+        for target, name, value in ((dev, 'VDEV_STATES', self.states), (dev, 'OLD_VDEV_STATE', self.old_state),
+                                    (dev, 'OUT', self.out),
                                     (dev, 'Host', mock.Mock()), (dev, 'run', mock.Mock(return_value=0)),
                                     (jtag, 'listening', mock.Mock(return_value=False))):
             patch = mock.patch.object(target, name, value)
@@ -258,21 +286,150 @@ class VdevTest(unittest.TestCase):
         dev.Host.return_value.program.side_effect = lambda name: name
         dev.Host.return_value.env = None
 
-    def test_a_running_vdev_is_refused_and_its_state_kept(self):
-        jtag.listening.return_value = True
-        self.state.mkdir()
-        for argv in (['vdev'], ['vdev', '--reset'], ['gui', '--vdev']):
+    def started(self, *args):
+        """The options that `dev.py vdev ARGS` starts drivelink-vdev with."""
+        self.assertEqual(quiet(dev.main, ['vdev', *args]), 0)
+        program, *options = dev.run.call_args.args[0]
+        self.assertEqual(program, 'drivelink-vdev')
+        return options
+
+    def test_the_defaults_fill_in_what_is_missing(self):
+        state = ['--state', str(self.state)]
+        scenario = ['--scenario-file', str(self.state / 'scenario')]
+        port = ['--port', '8765']
+        self.assertEqual(self.started(), [*state, *port, *scenario])
+        h723 = self.states / 'weact_mini_stm32h723'
+        for args, defaults in (
+                (['--board', 'weact_mini_stm32h723'],
+                 ['--state', str(h723), *port, '--scenario-file', str(h723 / 'scenario')]),
+                (['--state', 'mine'], [*port, '--scenario-file', str(Path('mine/scenario'))]),
+                (['--port', '9000'], [*state, *scenario]),
+                (['--port', '0'], [*state, *scenario]),
+                (['--pty'], [*state, *scenario]),
+                (['--scenario-file', 'mine'], [*state, *port]),
+                (['--state', 'a', '--port', '1', '--scenario-file', 'b'], [])):
+            with self.subTest(args=args):
+                self.assertEqual(self.started(*args), [*defaults, *args])
+
+    def test_other_options_are_passed_on_unread(self):
+        for args in (['--safe-mode', '--image', 'x', '--new-option'], ['--board']):  # vdev says what is wrong
+            with self.subTest(args=args):
+                self.assertEqual(self.started(*args)[-len(args):], args)
+
+    def test_vdev_runs_in_the_callers_folder(self):
+        self.started('--state', 'mine')
+        self.assertEqual(dev.run.call_args.kwargs['cwd'], Path.cwd())
+
+    def test_help_is_vdevs_own(self):
+        jtag.listening.return_value = True  # a running vdev doesn't matter
+        self.state.mkdir(parents=True)
+        (self.state / 'scenario').touch()
+        self.assertEqual(self.started('--board', 'x', '--help'), ['--help'])
+        self.assertTrue((self.state / 'scenario').is_file())
+
+    def test_the_last_of_a_repeated_option_counts(self):
+        self.assertIn(str(self.states / 'b' / 'scenario'), self.started('--board', 'a', '--board', 'b'))
+
+    def test_only_the_port_that_will_be_used_must_be_free(self):
+        jtag.listening.side_effect = lambda port: port in (8765, 9000)
+        for args, code in (([], 1), (['--port', '9000'], 1), (['--port', '0x2328'], 1), (['--port', '9001'], 0), (['--port', '0'], 0),
+                           (['--pty'], 0), (['--port', '99999'], 0), (['--port', 'x'], 0)):  # vdev refuses the last two
+            with self.subTest(args=args):
+                self.assertEqual(quiet(dev.main, ['vdev', *args]), code)
+
+    def test_only_a_scenario_file_in_the_default_place_is_removed(self):
+        self.state.mkdir(parents=True)
+        mine = self.out / 'mine'
+        mine.mkdir()
+        for folder in (self.state, mine):
+            (folder / 'scenario').touch()
+        self.started('--scenario-file', str(mine / 'scenario'))
+        self.assertTrue((mine / 'scenario').is_file() and (self.state / 'scenario').is_file())
+        self.started()
+        self.assertFalse((self.state / 'scenario').exists())
+        self.started('--state', str(mine))
+        self.assertEqual(list(mine.iterdir()), [])
+
+    def refused(self, *commands):
+        """Each command fails, starts nothing and keeps the state."""
+        self.state.mkdir(parents=True, exist_ok=True)
+        for argv in commands:
             with self.subTest(argv=argv):
                 self.assertEqual(quiet(dev.main, argv), 1)
         self.assertTrue(self.state.is_dir())
         dev.run.assert_not_called()
 
-    def test_reset_removes_the_state_and_may_repeat(self):
-        self.state.mkdir()
-        (self.state / 'file').touch()
+    def test_a_board_that_is_no_name_is_refused(self):
+        self.refused(['vdev', '--board', '../x'], ['vdev', '--reset', '--board', '..'], ['vdev', '--reset', '--board', ''],
+                     ['scenario', '--board', '..', 'fault'])
+
+    def test_a_port_in_use_is_refused(self):
+        jtag.listening.return_value = True
+        self.refused(['vdev'], ['gui', '--vdev'])
+
+    def test_a_running_vdev_is_refused_and_its_state_kept(self):
+        self.make_states()
+        (self.state / 'scenario').touch()  # an action that it may be about to read
+        with mock.patch.object(dev, 'state_in_use', side_effect=lambda state: state == self.state):
+            self.refused(['vdev', '--port', '0'], ['vdev', '--reset'], ['vdev', '--reset', '--board', self.state.name],
+                         ['vdev', '--port', '0', '--state', str(self.state)])
+        self.assertTrue((self.state / 'scenario').is_file() and self.old_state.is_dir())
+
+    def make_states(self):
+        other = self.states / 'weact_mini_stm32h723'
+        for folder in (self.state, other, self.old_state):
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / 'process.lock').touch()
+        return other
+
+    def test_reset_without_a_board_removes_every_state_and_may_repeat(self):
+        self.make_states()
         for _ in range(2):
             self.assertEqual(quiet(dev.main, ['vdev', '--reset']), 0)
-            self.assertFalse(self.state.exists())
+            self.assertEqual([path for path in self.out.rglob('*') if path != self.states], [])
+        dev.run.assert_not_called()
+
+    def test_reset_with_a_board_removes_only_its_state(self):
+        jtag.listening.return_value = True  # another board's vdev has the port
+        other = self.make_states()
+        for args in (['--reset', '--board', other.name], ['--board', other.name, '--reset']):
+            self.assertEqual(quiet(dev.main, ['vdev', *args]), 0)
+            self.assertFalse(other.exists())
+            self.assertTrue(self.state.is_dir() and self.old_state.is_dir())
+        dev.run.assert_not_called()
+
+    def test_reset_names_the_folder_that_is_not_there(self):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(dev.main(['vdev', '--reset', '--board', 'weact_mini']), 0)
+        self.assertIn(str(self.states / 'weact_mini'), out.getvalue())
+
+    def test_reset_refuses_another_option_and_removes_nothing(self):
+        self.make_states()
+        mine = self.out / 'mine'
+        mine.mkdir()
+        for args in (['--state', str(mine)], ['--board', 'esp32s3_devkit', '--state', str(mine)], ['--port', '0'],
+                     ['--pty'], ['--board'], ['--help']):
+            with self.subTest(args=args):
+                self.assertEqual(quiet(dev.main, ['vdev', '--reset', *args]), 1)
+        self.assertTrue(mine.is_dir() and self.state.is_dir() and self.old_state.is_dir())
+        dev.run.assert_not_called()
+
+    @unittest.skipIf(config.WINDOWS, 'holds the lock as vdev does on Linux')
+    def test_reset_keeps_the_states_while_a_vdev_on_another_port_uses_one(self):
+        import fcntl
+        other = self.make_states()
+        with (other / 'process.lock').open('r+b') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            self.assertTrue(dev.state_in_use(other))
+            self.assertFalse(dev.state_in_use(self.state) or dev.state_in_use(self.states / 'none'))
+            self.assertEqual(quiet(dev.main, ['vdev', '--reset']), 1)
+            self.assertTrue(other.is_dir() and self.state.is_dir())
+            self.assertEqual(quiet(dev.main, ['vdev', '--reset', '--board', self.state.name]), 0)
+
+    def test_the_guis_vdev_has_the_defaults(self):
+        self.assertEqual(dev.vdev_command(dev.Host()),
+                         ['drivelink-vdev', '--state', str(self.state), '--port', '8765',
+                          '--scenario-file', str(self.state / 'scenario')])
 
     def test_gui_on_vdev_stops_the_vdev(self):
         device = types.SimpleNamespace()
@@ -323,10 +480,71 @@ class VdevTest(unittest.TestCase):
                     stop.assert_called_once_with(process)
 
 
+class ScenarioTest(unittest.TestCase):
+    def setUp(self):
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(mock.patch.object(dev, 'VDEV_STATES', self.folder))
+        self.host = self.enterContext(mock.patch.object(dev, 'Host'))
+        dev.bench_port.bench()
+        import bench.scenario
+        self.errors = bench.scenario
+        self.send = self.enterContext(mock.patch.object(bench.scenario, 'send', return_value='SCENARIO 7 x'))
+
+    def scenario(self, *args):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = dev.main(['scenario', *args])
+        self.host.assert_not_called()  # it needs no toolchain
+        return code, out.getvalue(), err.getvalue()
+
+    def test_the_file_of_each_option(self):
+        for options, path in (([], self.folder / 'esp32s3_devkit/scenario'),
+                              (['--board', 'weact_mini_stm32h723'], self.folder / 'weact_mini_stm32h723/scenario'),
+                              (['--state', 'mine'], Path('mine/scenario')),
+                              (['--scenario-file', 'mine'], Path('mine'))):
+            with self.subTest(options=options):
+                self.assertEqual(self.scenario(*options, 'fault'), (0, 'SCENARIO 7 x\n', ''))
+                self.send.assert_called_with(path, 'fault')
+
+    def test_one_of_the_options_at_most(self):
+        with self.assertRaises(SystemExit):
+            self.scenario('--board', 'esp32s3_devkit', '--state', 'mine', 'fault')
+
+    def test_an_action_is_one_string_or_several_words(self):
+        for words in (['imu-motion -0.5'], ['imu-motion', '-0.5'], ['imu-motion', '-5e-1'], ['i2c-hold', '0', 'on']):
+            with self.subTest(words=words):
+                self.assertEqual(self.scenario(*words)[0], 0)
+                self.assertEqual(self.send.call_args.args[1], ' '.join(words))
+
+    def test_refused_unanswered_and_unreadable_actions_fail(self):
+        for error in (self.errors.ScenarioRefused('x', 'REFUSED 7 x: unknown action'),
+                      self.errors.ScenarioTimeout('no vdev reads the file'), ValueError('one line of ASCII')):
+            with self.subTest(error=error):
+                self.send.side_effect = error
+                self.assertEqual(self.scenario('x'), (1, '', f'ERROR: {error}\n'))
+        error.add_note('removing the file: it is open')
+        self.assertEqual(self.scenario('x')[2], f'ERROR: {error}; removing the file: it is open\n')
+
+    def test_what_stats_and_aux_outputs_report_is_printed(self):
+        path = self.folder / 'scenario'
+        Path(f'{path}.stats').write_text('prefix 0\nvalues 3\n', encoding='utf-8')
+        for action in (['stats'], ['aux-outputs', '2'], ['aux-outputs 2']):
+            with self.subTest(action=action):
+                self.assertEqual(self.scenario('--state', str(self.folder), *action),
+                                 (0, 'SCENARIO 7 x\nprefix 0\nvalues 3\n', ''))
+        self.assertEqual(self.scenario('--state', str(self.folder), 'fault')[1], 'SCENARIO 7 x\n')
+
+
+def main_boards():
+    """The hwcaps boards with a host link; the others are auxes, on a bus."""
+    boards = [yaml.safe_load(path.read_text(encoding='utf-8'))
+              for path in sorted((config.ROOT / 'hwcaps/defs/boards').glob('*.yaml'))]
+    return [board['name'] for board in boards if not board['link']['transport'].endswith('_slave')]
+
+
 class TasksTest(unittest.TestCase):
     def setUp(self):
-        text = (config.ROOT / '.vscode/tasks.json').read_text(encoding='utf-8')
-        data = json.loads(re.sub(r'^\s*//.*$', '', text, flags=re.MULTILINE))
+        data = vscode_files.read('tasks.json')
         self.tasks = {task['label']: task for task in data['tasks']}
         self.assertEqual(len(self.tasks), len(data['tasks']))
         self.inputs = {entry['id']: entry for entry in data['inputs']}
@@ -378,13 +596,21 @@ class TasksTest(unittest.TestCase):
     def test_host_problem_matchers_follow_the_build_folder_on_each_system(self):
         host = {label: task for label, task in self.tasks.items()
                 if task['problemMatcher'] and task['problemMatcher'].get('owner') == 'host'}
-        self.assertEqual(len(host), 6)
+        self.assertEqual(len(host), 7)
         for label, task in host.items():
             with self.subTest(task=label):
                 self.assertTrue(task['problemMatcher']['fileLocation'][1].endswith('/build/windows-mingw'))
                 linux = task['linux']['problemMatcher']
                 self.assertTrue(linux['fileLocation'][1].endswith('/build/linux'))
                 self.assertEqual({**linux, 'fileLocation': None}, {**task['problemMatcher'], 'fileLocation': None})
+
+    def test_the_scenario_task_reaches_the_vdev_of_a_board(self):
+        self.assertEqual(self.inputs['vdevBoard']['options'], main_boards())
+        self.assertEqual(self.inputs['vdevBoard']['default'], dev.VDEV_BOARD)
+        words = [word.replace('${input:vdevBoard}', 'b').replace('${input:scenarioAction}', 'imu-motion -0.5')
+                 for word in self.tasks['vdev scenario']['args'][1:]]
+        args = dev.arguments(words)
+        self.assertEqual((args.handler, args.board, args.action), (dev.scenario, 'b', 'imu-motion -0.5'))
 
     def test_check_names_match_validate(self):
         names = [check.name for check in checks.CHECKS]
@@ -421,6 +647,78 @@ class TasksTest(unittest.TestCase):
         section = text.split('## VS Code tasks', 1)[1].split('\n## ', 1)[0]
         for label in self.tasks:
             self.assertIn(f'`{label}`', section)
+
+
+class LaunchTest(unittest.TestCase):
+    """The entries of launch.json for vdev and the native tests. test_jtag.py checks the JTAG ones."""
+
+    def setUp(self):
+        self.launch = vscode_files.read('launch.json')
+        self.tasks = {task['label']: task for task in vscode_files.read('tasks.json')['tasks']}
+        self.inputs = {entry['id']: entry for entry in self.launch['inputs']}
+        entries = [entry for entry in self.launch['configurations'] if not entry['name'].startswith('JTAG')]
+        self.vdev, self.native, self.aux = entries
+
+    def path(self, folder):
+        return '${workspaceFolder}/' + Path(folder).relative_to(config.ROOT).as_posix()
+
+    def test_each_entry_builds_its_program_first(self):
+        for entry, command in ((self.vdev, ['host', 'build', 'drivelink-vdev']), (self.native, ['native', 'debug-build']),
+                               (self.aux, ['aux-native', 'debug-build'])):
+            with self.subTest(entry=entry['name']):
+                self.assertEqual(self.tasks[entry['preLaunchTask']]['args'], ['${workspaceFolder}/tools/dev.py', *command])
+
+    def test_only_windows_names_a_gdb_and_puts_its_folder_first_on_path(self):
+        # The program needs the runtime DLLs of its own compiler, not those of another MinGW on PATH.
+        host, native = doctor.DEBUG_GDBS
+        for entry, gdb in ((self.vdev, host), (self.native, native), (self.aux, native)):
+            with self.subTest(entry=entry['name']):
+                self.assertEqual((entry['type'], entry['MIMode']), ('cppdbg', 'gdb'))
+                self.assertNotIn('miDebuggerPath', entry)
+                self.assertNotIn('linux', entry)
+                self.assertEqual(set(entry['windows']), {'program', 'environment', 'miDebuggerPath'})
+                self.assertEqual(entry['windows']['miDebuggerPath'], '${config:%s}' % gdb.setting)
+                self.assertEqual(entry['windows']['environment'],
+                                 [{'name': 'PATH', 'value': '${config:%s};${env:PATH}' % gdb.folder_setting}])
+
+    def test_vdev_is_the_one_of_dev_py(self):
+        presets = json.loads((config.ROOT / 'host/superbuild/CMakePresets.json').read_text(encoding='utf-8'))
+        folders = {preset['name']: preset['binaryDir'] for preset in presets['configurePresets']}
+        for system, program in (('linux', self.vdev['program']), ('windows-mingw', self.vdev['windows']['program'])):
+            folder = folders[system].replace('${sourceDir}', self.path(config.ROOT / 'host/superbuild'))
+            host = types.SimpleNamespace(build_dir=Path(folder))
+            with mock.patch.object(dev, 'WINDOWS', system != 'linux'):
+                self.assertEqual(program, Path(dev.Host.program(host, 'drivelink-vdev')).as_posix())
+
+    def test_vdev_starts_with_the_defaults_of_dev_py(self):
+        tools = types.SimpleNamespace(program=lambda name: name)
+        for board in self.inputs['vdevBoard']['options']:
+            with mock.patch.object(Path, 'unlink'):  # no kept scenario file goes away
+                _, *options = dev.vdev_command(tools, ['--board', board])
+            options = [self.path(word) if Path(word).is_absolute() else word for word in options]
+            self.assertEqual([word.replace('${input:vdevBoard}', board) for word in self.vdev['args']], options)
+        self.assertEqual(self.inputs['vdevBoard']['options'], main_boards())
+        self.assertEqual(self.inputs['vdevBoard']['default'], dev.VDEV_BOARD)
+
+    def test_the_test_programs_are_those_of_cmake_in_their_debug_folder(self):
+        text = (config.ROOT / 'firmware/test/native/CMakeLists.txt').read_text(encoding='utf-8')
+        names = re.findall(r'^\s*add_test\(NAME (\S+) COMMAND (\S+)\)', text, re.MULTILINE)
+        self.assertEqual(len(names), text.count('add_test('))
+        self.assertEqual(sorted(self.inputs['nativeProgram']['options']), sorted(program for _, program in names))
+        self.assertEqual(self.inputs['nativeProgram']['options'][0], self.inputs['nativeProgram']['default'])
+        aux = (config.ROOT / 'aux_controller/test/native/CMakeLists.txt').read_text(encoding='utf-8')
+        [aux_program] = re.findall(r'^add_test\(NAME \S+ COMMAND (\S+)\)', aux, re.MULTILINE)
+        for entry, command, program in ((self.native, 'native', '${input:nativeProgram}'), (self.aux, 'aux-native', aux_program)):
+            with self.subTest(entry=entry['name']):
+                folder = self.path(dev.DEBUG_BUILDS[command])
+                self.assertEqual((entry['cwd'], entry['program']), (folder, f'{folder}/{program}'))
+                self.assertEqual(entry['windows']['program'], f'{folder}/{program}.exe')
+                self.assertEqual(entry['args'], [dev.cmake_tests.doctest_filter('${input:testCase}')])
+                self.assertEqual(self.tasks[entry['preLaunchTask']]['problemMatcher']['fileLocation'][1], folder)
+
+    def test_every_input_exists_and_is_used(self):
+        used = set(re.findall(r'\$\{input:(\w+)\}', json.dumps(self.launch['configurations'])))
+        self.assertEqual(used, set(self.inputs))
 
 
 if __name__ == '__main__':

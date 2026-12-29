@@ -252,6 +252,8 @@ std::atomic<bool> s_reset_was_crash{false};
 std::atomic<uint32_t> s_crash_count{0};
 std::atomic<uint32_t> s_reboots{0};
 std::atomic<uint64_t> s_fw_version{0}; // major << 32 | minor << 16 | patch
+void (*s_reboot_handler)(void *ctx) = nullptr;
+void *s_reboot_ctx = nullptr;
 
 } // namespace
 
@@ -280,6 +282,7 @@ void storeCrashCount(uint32_t count)
 void reboot()
 {
     s_reboots.fetch_add(1U);
+    if (s_reboot_handler != nullptr) { s_reboot_handler(s_reboot_ctx); }
 }
 
 namespace native {
@@ -294,6 +297,12 @@ void setResetWasCrash(bool crash)
 uint32_t rebootCount()
 {
     return s_reboots.load();
+}
+
+void setRebootHandler(void (*handler)(void *ctx), void *ctx)
+{
+    s_reboot_handler = handler;
+    s_reboot_ctx = ctx;
 }
 
 void setFirmwareVersion(FirmwareVersion version)

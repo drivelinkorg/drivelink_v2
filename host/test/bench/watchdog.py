@@ -1,7 +1,7 @@
 """Did the watchdog reset the board once, and does its crash record name the task that hung?
 
-Written for a board whose supervisor names the late task (multi_controller/D-119): the H723. `device` is a
-`bench.cli.Device`. The verdicts come from the device's own uptime, so a slow host can't fake a reset.
+The H723's supervisor names the late task (multi_controller/D-119). The S3's task watchdog watches real-time
+loops, and its panic handler names the task that ran then. `device` is a `bench.cli.Device`. The verdicts come from the device's own uptime, so a slow host can't fake a reset.
 """
 from __future__ import annotations
 
@@ -10,18 +10,15 @@ import time
 from .cli import CliError
 from .layout import preflight, preserve_layout
 
-LOOP_TYPE, LOOP_PRIORITY = 5, 4
+LOOP_TYPE, LOOP_REALTIME, LOOP_PRIORITY = 5, 2, 4
 LOOP_LABEL = 'attr_loop'
 STALL_MS = 10_000  # the longest BenchStall, about twice the time to the reset
 
 KIND_WATCHDOG = 2  # protocol::CrashKind
-REASON_NAMED_WATCHDOG = 6  # diag.md: the supervisor named a task
-# A late task costs its supervision limit (1 s) and the loader's IWDG (about 4 s).
+REASON_NAMED_WATCHDOG = 6  # diag.md: the supervisor named a task; the S3's task watchdog too
+# A late task costs its supervision limit (1 s) and the loader's IWDG (about 4 s), or the S3's 5 s.
 WINDOWS_S = 10.0  # two of these: nothing may reset the board in this time after the one reset
 RESET_WAIT_S = 20.0
-# From the stall to the boot after ONE reset: 1 s, 4 s and the boot. Two resets need 9 s and more.
-# Not measured on the bench yet.
-ONE_RESET_S = 8.0
 JITTER_S = 0.5  # a CLI call between two readings
 
 
@@ -95,10 +92,11 @@ def require_record(record, task, elf_sha):
         raise AssertionError(f'expected the crash record {expected}, got {record}')
 
 
-def loop_attribution(device, *, clock=time):
+def loop_attribution(device, *, one_reset_s=None, clock=time):
     """Stall a loop below every other task on the disarmed board: one watchdog reset, and the record names it.
 
-    Its priority 1 leaves the rest running, so no other task is late. The saved layout is restored.
+    Its priority 1 leaves the rest running, so no other task is late. `one_reset_s`: the longest time to the
+    boot after a single reset (`Board.one_reset_s`), if it is known. The saved layout is restored.
     """
     info, snapshot = preflight(device)
     if device('status')['arm_state'] != 0:
@@ -106,19 +104,19 @@ def loop_attribution(device, *, clock=time):
     snapshot.temporary = [(LOOP_TYPE, LOOP_LABEL)]
     with preserve_layout(device, info, snapshot):
         loop = device('add', LOOP_TYPE, LOOP_LABEL)['instance']
-        priority = f'{LOOP_TYPE}:{loop}:{LOOP_PRIORITY}'
-        device('set', f'{priority}=1')
+        params = [f'{LOOP_TYPE}:{loop}:{item}' for item in (LOOP_REALTIME, LOOP_PRIORITY)]
+        device('set', f'{params[0]}=true', f'{params[1]}=1')
         device.reboot()
-        if device('get', priority)['typed_values'] != [1]:
-            raise AssertionError('the added loop does not run at priority 1')
+        if device('get', *params)['typed_values'] != [True, 1]:
+            raise AssertionError('the added loop is not a real-time loop of priority 1')
         elf_sha = device('ota-status')['elf_sha256']
         uptime = Uptime(device, clock=clock)
         device('bench-stall', loop, STALL_MS)
         boot = uptime.wait_reset()
         record = device('crash-record')
         require_record(record, f'core_loop_{loop}', elf_sha)
-        if boot > ONE_RESET_S:
+        if one_reset_s is not None and boot > one_reset_s:
             raise AssertionError(f'the board started {boot:.1f} s after the stall: more than one reset '
-                                 f'(one takes at most {ONE_RESET_S:g} s)')
+                                 f'(one takes at most {one_reset_s:g} s)')
         steady = uptime.require_steady(boot)
         return {'loop': loop, 'reset_to_boot_s': round(boot, 2), 'steady_s': round(steady, 1), 'record': record}

@@ -25,7 +25,7 @@ def fingerprint(check):
     It hashes the files as they are on disk (tracked or new, not ignored), so
     staging or committing them does not change it.
     """
-    if config.CI:
+    if config.CI or not check.reusable:
         return None
     try:
         listing = git('ls-files', '-z', '--cached', '--others', '--exclude-standard', '--',
@@ -171,7 +171,7 @@ def artifacts_digest(check):
     directory = config.ROOT / check.artifacts_dir
     if not directory.is_dir():
         return None
-    files = sorted(p for p in directory.glob(check.artifacts_glob) if p.is_file())
+    files = sorted({p for pattern in check.artifacts_glob for p in directory.glob(pattern) if p.is_file()})
     if not files:
         return None
     digest = hashlib.sha256()

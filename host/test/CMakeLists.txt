@@ -17,7 +17,7 @@ add_test(NAME host-unit COMMAND host_tests)
 set_property(TEST host-unit APPEND PROPERTY ENVIRONMENT "DRIVELINK_TEST_PLANNING=$<TARGET_FILE_DIR:drivelink-cli>/planning.json")
 set_tests_properties(host-unit PROPERTIES TIMEOUT 90)
 add_test(NAME host-bench-lib COMMAND ${Python3_EXECUTABLE} -m unittest discover -s bench/tests -t .)
-set_tests_properties(host-bench-lib PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 30)
+set_tests_properties(host-bench-lib PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 90)
 add_test(NAME host-hil-harness-unit
   COMMAND ${Python3_EXECUTABLE} -m pytest
     -c ${CMAKE_CURRENT_SOURCE_DIR}/hil/pytest.ini
@@ -99,6 +99,19 @@ foreach(part aux motor signals core)
   set_tests_properties(host-hil-vdev-${part} PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     TIMEOUT 420 COST 50)
 endforeach()
+if(WIN32)
+  # This group runs several active vdev loops and saves a full servo layout.
+  set_tests_properties(host-hil-vdev-signals PROPERTIES PROCESSORS 3)
+endif()
+# Without libdrivelink, whose drivelink/link.hpp has the name of the device's.
+add_executable(vdev_tests test_vdev_link.cpp ../vdev/src/frame_faults.cpp ../vdev/src/link_port.cpp)
+drivelink_warnings(vdev_tests)
+set_source_files_properties(test_vdev_link.cpp PROPERTIES COMPILE_DEFINITIONS DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN)
+target_include_directories(vdev_tests PRIVATE ../vdev/src)
+target_include_directories(vdev_tests SYSTEM PRIVATE ../../firmware/test/native/third_party/doctest)
+target_link_libraries(vdev_tests PRIVATE drivelink_link drivelink_native_core)
+add_test(NAME host-vdev-unit COMMAND vdev_tests)
+set_tests_properties(host-vdev-unit PROPERTIES TIMEOUT 60)
 add_executable(host_concurrency_tests test_async.cpp)
 drivelink_warnings(host_concurrency_tests)
 set_source_files_properties(test_async.cpp PROPERTIES COMPILE_DEFINITIONS DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN)

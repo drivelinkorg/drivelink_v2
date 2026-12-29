@@ -200,12 +200,12 @@ class Device:
                     raise
             time.sleep(min(.05, max(0, deadline - time.monotonic())))
 
-    def reboot(self, save=True, *, probe='info'):
-        """Request REBOOT once, then poll the selected readiness read."""
+    def reboot(self, save=True, *, probe='info', timeout=20):
+        """Request REBOOT once, then poll the selected readiness read for up to `timeout` seconds."""
         if save:
             self('save')
         self('reboot')
-        return self.connect(probe=probe)
+        return self.connect(timeout, probe)
 
 
 class CdcDevice(Device):

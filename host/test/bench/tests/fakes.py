@@ -55,6 +55,15 @@ def harness_moved(path):
     assert not confirm.refresh(read_bench(path)), 'the ended confirmation came back'
 
 
+def with_bare_roles(text):
+    """The bench file `text` with the H723's bare roles of the example declared, on unconnected pins."""
+    start = text.index('# [boards.h723.harness.roles]')
+    commented = text[start:text.index('\n\n', start)]
+    declared = '\n'.join(line[2:] for line in commented.splitlines())
+    pins = re.findall(r'= ("P\w+")', declared)
+    return text.replace(commented, declared).replace('unconnected = []', f'unconnected = [{", ".join(pins)}]', 1)
+
+
 def held_locks(directory):
     return {path.name for path in Path(directory).glob('*.lock')}
 
@@ -136,7 +145,7 @@ class BenchCli:
         if op == 'set':
             for item in args:
                 ref, val = item.split('=')
-                self.values[ref] = int(val)
+                self.values[ref] = val == 'true' if val in ('true', 'false') else int(val)
             return {}
         if op == 'remove':
             self.removals.append(args)
@@ -178,7 +187,8 @@ class OtaBoard:
     """A disarmed bare board with two app slots and rollback, as the OTA commands show it.
 
     `slots` holds the ELF of each slot. `fail_at` makes the command with that number fail, before it runs
-    or, with `lost_reply`, after it ran.
+    or, with `lost_reply`, after it ran. `unrecorded` is an unconfirmed image whose trial the H723's loader
+    could not record: the app refuses to confirm it, and the next boot starts the trial.
     """
     LOOPS = [{'id': 0, 'realtime': True}]
 
@@ -190,8 +200,9 @@ class OtaBoard:
         self.info = dict(device_id='02444c010203', protocol_version=protocol_version, flags=0, loops=self.LOOPS,
                          firmware_version='0.3', mcu_kind=1, board_id=1)
         self.arm_state = 0
-        self.commands = []
+        self.commands, self.reboots = [], []
         self.fail_at, self.lost_reply = None, False
+        self.unrecorded = False
 
     @property
     def pending(self):
@@ -204,9 +215,10 @@ class OtaBoard:
     def connect(self, timeout=20, probe='info'):
         return self(probe)
 
-    def reboot(self, save=False):
+    def reboot(self, save=True, *, probe='info', timeout=20):
+        self.reboots.append((save, probe, timeout))
         self('reboot')
-        return self.connect(probe='ota-status')
+        return self.connect(timeout, probe)
 
     def __call__(self, op, *args, code=0, timeout=None):
         self.commands.append((op, *args))
@@ -249,6 +261,8 @@ class OtaBoard:
     def do_ota_confirm(self):
         if self.arm_state or self.state:
             raise Refused(47)
+        if self.unrecorded:
+            raise Refused(46)
         self.confirmed = self.running
         return self.status()
 
@@ -306,5 +320,8 @@ class OtaBoard:
     def do_reboot(self):
         """An ordinary reset: an unconfirmed image rolls back."""
         self.state = self.size = self.offset = 0
+        if self.unrecorded:
+            self.unrecorded = False
+            return {}
         self.running = self.boot = self.confirmed
         return {}

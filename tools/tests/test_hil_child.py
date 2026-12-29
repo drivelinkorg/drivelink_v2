@@ -6,6 +6,7 @@ from contextlib import redirect_stdout
 import io
 import os
 from pathlib import Path
+import queue
 import signal
 import subprocess
 import sys
@@ -18,7 +19,7 @@ import unittest
 TOOLS = Path(__file__).resolve().parents[1]
 HOST_TEST = TOOLS.parent / 'host' / 'test'
 sys.path[:0] = [str(TOOLS), str(HOST_TEST)]
-from bench.runner import wait_for_child
+from bench.runner import RunnerLink, wait_for_child
 from hilrun import child
 
 WAIT_S = 30  # for something that takes well under a second on a free machine
@@ -264,6 +265,52 @@ class ChildTests(unittest.TestCase):
             stream.write(b'"b"}\n')
         self.assertEqual(follower.read(), [dict(event='b')])
         self.assertEqual(follower.read(), [])
+
+
+class RunnerLinkTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.folder = Path(temp.name).resolve()
+
+    def test_interrupt_during_queue_get_raises_keyboard_interrupt_not_runtime_error(self):
+        link = RunnerLink(self.folder / 'events.jsonl')
+        lock = threading.Lock()
+        calls = 0
+
+        class SimulatedConditionQueue:
+            def get(self, timeout=None):
+                nonlocal calls
+                calls += 1
+                with lock:
+                    lock.release()
+                    link._on_interrupt(signal.SIGINT, None)
+                    lock.acquire()
+                return None
+
+        link._answers = SimulatedConditionQueue()
+        with link.in_case():
+            with self.assertRaises(KeyboardInterrupt):
+                link.ask('node', 'Connect', ('done',))
+        self.assertEqual(calls, 1)
+
+        with link.shielded():
+            with self.assertRaises(KeyboardInterrupt):
+                link.ask('node', 'Disconnect', ('done',))
+        self.assertEqual(calls, 1)
+
+    def test_direct_sigint_without_sentinel_ends_ask(self):
+        link = RunnerLink(self.folder / 'events.jsonl')
+
+        class InterruptingEmptyQueue:
+            def get(self, timeout=None):
+                link._on_interrupt(signal.SIGINT, None)
+                raise queue.Empty
+
+        link._answers = InterruptingEmptyQueue()
+        with link.in_case():
+            with self.assertRaises(KeyboardInterrupt):
+                link.ask('node', 'Connect', ('done',))
 
 
 if __name__ == '__main__':

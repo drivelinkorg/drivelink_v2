@@ -9,7 +9,7 @@ import tempfile
 import threading
 import time
 
-from .wait import wait_until
+from .scenario import ScenarioRefused, publish
 
 
 def _read_stdout(stream, lines):
@@ -54,21 +54,8 @@ class Vdev:
 
     def scenario(self, path, sequence, action):
         """Publish a scenario instruction and wait for vdev to apply it. Fails at once if vdev refuses it."""
-        replacement = path.with_suffix('.new')
-        replacement.write_text(f'{sequence} {action}\n', encoding='ascii')
-
-        def publish():
-            try:
-                replacement.replace(path)
-                return True
-            except PermissionError as error:
-                # Windows can deny replacement while vdev has the file open.
-                if getattr(error, 'winerror', None) not in (5, 32):
-                    raise
-                return False
-
         expected = f'SCENARIO {sequence} {action.split()[0]}'
-        wait_until(publish, f'publishing {expected}', timeout=10)
+        publish(path, sequence, action)
         deadline = time.monotonic() + 10
         while (remaining := deadline - time.monotonic()) > 0:
             try:
@@ -78,7 +65,7 @@ class Vdev:
             if line == expected:
                 return
             if line is not None and line.startswith(f'REFUSED {sequence} '):
-                raise AssertionError(f'vdev refused the scenario {action!r}: {line}')
+                raise ScenarioRefused(action, line)
             if line is None:
                 break
         raise AssertionError(f'vdev did not acknowledge {expected}')
@@ -128,6 +115,13 @@ class Vdev:
                 print(self.stderr_tail, file=sys.stderr, end='')
             self._process = self._endpoint = None
         return process.returncode
+
+    def wait_exit(self, timeout=10):
+        """Wait until vdev ends by itself. Returns its exit code; stop() or restart() still follows."""
+        code = self._process.wait(timeout=timeout)
+        for reader in self._readers:
+            reader.join(timeout=2)
+        return code
 
     def restart(self, *extra):
         """Replace the process and its launch flags, reusing its state directory."""

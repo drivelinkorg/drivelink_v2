@@ -15,6 +15,7 @@ from pathlib import Path
 import shutil
 import time
 
+from . import h723_pins
 from .cli import CdcDevice, Device
 from .endpoints import as_endpoint
 from .fixture import Capability as FixtureCapability
@@ -73,13 +74,26 @@ class Board:
     target: str  # the name a run gives it (hw_tests/D-19)
     title: str
     identity: Identity
+    project: str  # what a production image of the board is called in its own description
     capabilities: frozenset[str] = frozenset()
     # Runner image -> build, in the order a run uses them. `normal` is what a run restores, `bench` has
     # fault injection (hw_tests/D-65).
     images: dict[str, Build] = {}
     pools: dict[str, tuple[int, ...]] = {}  # GPIOs a pool case may draw from, before the inventory's `unconnected`
+    refused_gpio: int  # a pin the board reserves, so SET refuses it with GpioNotAllowed
     raw_baud = 921600
     crash_records = CrashRecords()
+    # Limits of the shared cases. A board that sets another one says why beside it.
+    min_capture_bytes = 32 * 1024  # what GET_INFO's `capture_capacity` must reach
+    # The tasks of every image beside the loops: each keeps the free stack of `bench.stacks`.
+    fixed_tasks = frozenset({'main', 'link_rx', 'link_tx', 'diag', 'timer', 'core_cfg'})
+    stall_ms = 2000  # BenchStall of the motor stall case
+    # With a second core STATUS arrives during the stall, so it shows that the monitor disarmed and not the loop.
+    status_during_stall = True
+    # From a BenchStall to the boot after one watchdog reset, at most. None: not measured yet, so not checked.
+    one_reset_s: float | None = None
+    # Producer/consumer pairs (2 linked values each) in smoke_sources_firmware.py.
+    source_pairs = 8
     lock_env: str
     stack_baseline: str  # in host/test/hil/
     stack_images: tuple[str, ...]
@@ -105,6 +119,15 @@ class Board:
 
     def is_recovery(self, nodeid):
         return self.recovery_cases is not None and nodeid.startswith(self.recovery_cases)
+
+    def module_pins(self, type_name, params, required, free):
+        """Pins for the GPIO `params` of a module type from the `free` ones, by parameter, or None when they
+        don't cover the first `required`. Parameters past those stay out when the pins run out."""
+        return dict(zip(params, free, strict=False)) if len(free) >= required else None
+
+    def module_units(self, type_name, pins):
+        """The unit parameters of a module type on `pins` (by parameter)."""
+        raise NotImplementedError
 
     def raw_args(self, port, device_id):
         """The arguments of a raw smoke in `firmware/test/uart_comm/` for this board: how to reach it, and
@@ -135,8 +158,8 @@ class Board:
         """
         raise NotImplementedError
 
-    def build_ota_candidate(self, path, begin):
-        """Build the image that the OTA case installs beside `normal`, copy it to `path` and return it."""
+    def build_ota_candidate(self, directory, baseline, begin):
+        """Build the image that the OTA case installs beside the image `baseline` into the run folder and return it."""
         raise NotImplementedError
 
     def artifacts(self, directory):
@@ -177,19 +200,28 @@ class Esp32S3(Board):
     target = 's3'
     title = 'ESP32-S3'
     identity = Identity(mcu=1, cores=2, board=1, transport=1, image='esp32s3', name='an ESP32-S3 devkit')
+    project = 'drivelink_v2'
     capabilities = frozenset({'two-cores', 'uart-rate', 'uart-app', 'mcpwm-pool', 'ledc-pool', 'image-variants'})
     # Every image but `generic` is built on r8-xip, the image the bench board runs.
     images = {'normal': Build('normal', 'r8-xip'), 'bench': Build('bench', 'r8-xip'), 'hil-app': Build('hil-app'),
               'generic': Build('normal', 'generic')}
     pools = {'mcpwm': S3_POOL_PINS, 'ledc': S3_POOL_PINS,
              'gpio': tuple(pin for pin in range(49) if pin not in RESERVED_GPIOS)}
+    refused_gpio = 19  # USB D-
     lock_env = 'DRIVELINK_BENCH_LOCK'
     stack_baseline = 'stack_baseline.json'
     stack_images = ('normal', 'bench')
     conformance_target = 'bench'
     checks_identity = False  # its device ID, the MAC address, is enough
+    # The ring is in PSRAM. Without PSRAM the firmware falls back to 32 KB of internal RAM.
+    min_capture_bytes = 32 * 1024 + 1
+    one_reset_s = 8.0  # measured 5.60-5.64 s in T8 B3; two resets need 10 s+
     case_overhead_s = 2.4
     image_overhead_s = 60  # an ESP-IDF build of 35 to 50 s, a flash of 14 s
+
+    def module_units(self, type_name, pins):
+        # The GPIO matrix routes every unit to every pin. SPI2 is the first one for general use.
+        return {'unit': 2 if type_name == 'bus.spi' else 0, 'ledc_timer': 0}
 
     def build(self, directory, wanted, begin, *, recovery=False):
         import bench_fw
@@ -208,10 +240,11 @@ class Esp32S3(Board):
         shutil.copyfile(bench_fw.partition_table(self.images['normal'].firmware), directory / 'partition-table.bin')
         return built_images
 
-    def build_ota_candidate(self, path, begin):
+    def build_ota_candidate(self, directory, baseline, begin):
         import bench_fw
 
-        firmware = self.images['normal'].firmware
+        firmware = self.images[baseline].firmware
+        path = directory / ('ota-candidate.bin' if baseline == 'normal' else f'ota-candidate-{baseline}.bin')
         begin(path.stem, f'Building the OTA candidate (ota-image on {firmware})')
         built = bench_fw.build_app('ota-image', path.with_name(f'build-{path.stem}.log'), image=firmware)
         shutil.copyfile(built.path, path)
@@ -240,8 +273,13 @@ class WeActH723(Board):
     target = 'h723'
     title = 'H723'
     identity = Identity(mcu=3, cores=1, board=4, transport=2, image='stm32h723', name='a WeAct MiniSTM32H723')
+    project = 'drivelink_h723_app'
     capabilities = frozenset({'shared-timers', 'loader', 'usb-link'})
     images = {'normal': Build('off'), 'bench': Build('crash')}
+    # Without PA15: it is JTDI at reset, so the firmware refuses it as an output.
+    pools = {'gpio': tuple(h723_pins.code(f'P{port}{n}') for port in 'ABCDE' for n in range(16)
+                           if f'P{port}{n}' not in {'PA15'} | h723_pins.BOARD_PINS - h723_pins.TFT_SPI_PINS)}
+    refused_gpio = h723_pins.code('PA12')  # USB D+
     lock_env = 'DRIVELINK_H723_BENCH_LOCK'
     stack_baseline = 'stack_baseline_h723.json'
     stack_images = ('normal', 'bench')
@@ -251,6 +289,15 @@ class WeActH723(Board):
     keeps_port = False
     # BenchCrash executes an undefined instruction: CFSR has UNDEFINSTR.
     crash_records = CrashRecords(panic_cause=0x10000, watchdog_names_task=True)
+    min_capture_bytes = 64 * 1024  # `capture_ring_bytes` in memory_map.json
+    fixed_tasks = Board.fixed_tasks | {'usb_service', 'watchdog'}  # TinyUSB, and the task that feeds the IWDG
+    # The stalled loop blocks the only core: over 1 s the watchdog resets the board, and no STATUS leaves it
+    # meanwhile (hw_tests/D-84).
+    stall_ms = 500
+    status_during_stall = False
+    one_reset_s = 8.0  # measured 5.56 s in T8 B2; supervision 1 s, IWDG 4 s and boot; two resets need 9 s+
+    # 240 KiB AXI SRAM heap (no PSRAM): 8 pairs (16 modules + 16 links) exceeds estimateRam's 216 KiB limit; 6 pairs (12 linked values) fits.
+    source_pairs = 6
     checks_every_case = True
     reboot_before_tests = True
     recovery_cases = 'test_h723_recovery.py::'
@@ -262,27 +309,44 @@ class WeActH723(Board):
     # fault injection, hw_tests/D-65).
     recovery_images = ('variant', 'fault', 'hang', 'selftest', 'starve', 'late-start', 'tim5-stall')
 
+    def module_pins(self, type_name, params, required, free):
+        return h723_pins.module_pins(type_name, params, free)
+
+    def module_units(self, type_name, pins):
+        return {'unit': h723_pins.module_unit(type_name, pins), 'ledc_timer': 0xFF}  # no LEDC: unset
+
     def device(self, cli, board, port=None, **kwargs):
+        # USB CDC has no rate to detect; skips --baud auto's probe (~55 ms per call).
+        kwargs.setdefault('baud', self.raw_baud)
         return CdcDevice(cli, board.protocol, **kwargs)  # the port is found anew after each reboot
 
     def build(self, directory, wanted, begin, *, recovery=False):
         import bench_fw
 
-        def build(name, mode):
-            begin(name, f'Building H723 {name} app')
-            built = bench_fw.build_h723_app(directory / f'build-{name}.log', mode)
-            shutil.copyfile(built.path, directory / f'{name}.bin')
-
         bench_fw.find_stm32_programmer()  # DFU is the fallback and the recovery path
         images = {}
         for name, found in self.images.items():
             if name == 'normal' or name in wanted:
-                build(name, found.mode)
+                self.build_app(directory, name, found.mode, begin)
                 images[name] = self.read_image(directory / f'{name}.bin')
         shutil.copyfile(bench_fw.H723_FIRMWARE / 'memory_map.json', directory / 'memory_map.json')
         for name in self.recovery_images if recovery else ():
-            build(name, name)  # beside normal.bin, for --h723-images
+            self.build_app(directory, name, name, begin)  # beside normal.bin, for --h723-images
         return images
+
+    def build_app(self, directory, name, mode, begin):
+        """Build the app in the startup-test `mode` into the run folder as `name`.bin."""
+        import bench_fw
+
+        begin(name, f'Building H723 {name} app')
+        built = bench_fw.build_h723_app(directory / f'build-{name}.log', mode)
+        shutil.copyfile(built.path, directory / f'{name}.bin')
+
+    def build_ota_candidate(self, directory, baseline, begin):
+        path = directory / 'variant.bin'  # image B, which the recovery cases install too
+        if not path.is_file():
+            self.build_app(directory, 'variant', 'variant', begin)
+        return self.read_image(path)
 
     def artifacts(self, directory):
         return dict(memory_map_sha=file_sha(directory / 'memory_map.json'),

@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 
+import faults
 import s3_images
 
 from . import config, toolchains, workspace
@@ -17,6 +18,9 @@ AUX_S3_I2C = ['-B', 'build/i2c', '-D', 'SDKCONFIG=build/i2c/sdkconfig',
               '-D', 'SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.board_i2c']
 AUX_S3_I2C_100KHZ = ['-B', 'build/i2c_100khz', '-D', 'SDKCONFIG=build/i2c_100khz/sdkconfig',
                      '-D', 'SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.board_i2c;sdkconfig.i2c_100khz']
+
+VSCODE_EXTENSION = '.vscode/extensions/drivelink-tests'
+VSCODE_SETUP = f'npm --prefix {VSCODE_EXTENSION} ci'
 
 ROS_PHASES = [
     ('superbuild (agent, vdev, cli)', 'superbuild', 'build'),
@@ -118,6 +122,16 @@ def plan_fw_package(jobs):
                   config.Step(f'{image} package', ['python', 'tools/package_fw.py', '--image', image],
                               env=env, kind='build')]
     return steps
+
+
+def plan_fw_bench(jobs):
+    """Build the generic bench image as tools/bench_fw.py does, at zero warnings, then run its check of the
+    settings and the one of the paths."""
+    sys.path.insert(0, str(config.ROOT / 'tools'))
+    import bench_fw
+    return [*idf_build(config.FW_S3, *bench_fw.idf_options('bench', 'generic'))(jobs),
+            config.Step('bench image settings', [config.python(), 'tools/bench_fw.py', '_check-config', 'bench', 'generic']),
+            build_folder_check(f'{config.FW_S3}/{bench_fw.build_dir("bench", "generic")}/drivelink_v2.bin')]
 
 
 def unit_test_env():
@@ -250,6 +264,7 @@ def plan_gen(jobs):
         config.Step('versions match VERSION', [py, 'tools/version.py', '--check']),
         config.Step('rules of the whole tree', [py, '-m', 'unittest', 'discover', '-s', 'tools/tests/repo/code'],
                     env=unit_test_env()),
+        config.Step('fault catalog', [py, 'tools/faults.py', 'check']),
         config.Step('Python frame reference', [py, 'firmware/test/uart_comm/protocol.py']),
         config.Step('GUI Theme is current', [py, 'host/gui/theme/gen_theme.py', '--check']),
         config.Step('GUI Theme generator tests', [py, '-m', 'unittest', 'discover',
@@ -281,14 +296,41 @@ def plan_tools(_jobs):
     return [config.Step('script and generator tests', [config.python(), 'tools/unit_tests.py'])]
 
 
-def plan_native(jobs):
+def plan_vscode(_jobs):
+    """The extension of the test panel: its types, its tests in Node, and one in a real VS Code against a fake runner
+    (hw_tests/D-92). VS Code is downloaded once, into build/vscode-test."""
+    toolchains.need('node')
+    folder = config.ROOT / VSCODE_EXTENSION
+    if not (folder / 'node_modules').is_dir():
+        raise config.Unavailable(f'the npm dependencies of the VS Code extension are missing; run: {VSCODE_SETUP}')
+    screen = []
+    if not config.WINDOWS and sys.platform != 'darwin' and not os.environ.get('DISPLAY'):
+        toolchains.need('xvfb-run')
+        screen = ['xvfb-run', '-a']
+    return [
+        config.Step('types', ['node', 'node_modules/typescript/bin/tsc'], folder),
+        config.Step('tests in Node', ['node', '--test', 'test/*.test.ts'], folder),
+        config.Step('test in VS Code', [*screen, 'node', 'test/vscode/launch.ts'], folder),
+    ]
+
+
+def plan_native(jobs, extra=(), build=None):
     toolchains.need_yaml()
     # The generator fixtures run Python at build time.
-    return cmake_native_steps('firmware/test/native', jobs, [f'-DPython3_EXECUTABLE={config.python()}'])
+    return cmake_native_steps('firmware/test/native', jobs, [f'-DPython3_EXECUTABLE={config.python()}', *extra], build)
 
 
-def plan_aux_native(jobs):
-    return cmake_native_steps('aux_controller/test/native', jobs, [])
+def plan_aux_native(jobs, extra=(), build=None):
+    return cmake_native_steps('aux_controller/test/native', jobs, [*extra], build)
+
+
+def plan_faults(choice):
+    """The entries of the fault catalog that `choice` takes (tools/faults/README.md)."""
+    def plan(jobs):
+        toolchains.need_yaml()
+        faults.need_toolchains(faults.read_catalog(config.ROOT).entries)
+        return [config.Step('planted faults', [config.python(), 'tools/faults.py', 'run', choice, '--jobs', jobs], kind='build')]
+    return plan
 
 
 HOST_SUPERBUILD = 'host/superbuild'
@@ -416,38 +458,55 @@ def plan_host_linux(jobs):
     ]
 
 
+def no_gui_build(jobs, probe, *targets):
+    """(steps, build folder, inside): the superbuild without the GUI, configured and built, on Windows in WSL.
+    `probe` is from linux_probe; `targets` limits what is built. inside(title, *command) makes a test step
+    that runs where the build did."""
+    superbuild = config.ROOT / HOST_SUPERBUILD
+    if probe is None:
+        env, source = toolchains.ccache_env(), []
+        build = str(superbuild / 'build/linux-no-gui')
+    else:
+        # As host-linux: the WSL build directory is on the Linux filesystem.
+        wsl, env, home, wt_cache, wsl_ccache = probe
+        env = toolchains.wsl_cache_env(env, home, basedir=wt_cache, ccache=wsl_ccache)
+        build = f'{wt_cache}/agent'
+        source = ['-S', f'{wt_cache}/src/{HOST_SUPERBUILD}', '-B', build]
+
+    def inside(title, *command, kind='test', folder=config.ROOT):
+        if probe is None:
+            return config.Step(title, list(command), folder, env, kind=kind)
+        return config.Step(title, [*wsl, '--cd', str(folder), '--exec', *command], env=env, kind=kind)
+    steps = [
+        inside('configure', 'cmake', '--preset', 'linux-no-gui', *source, *deps_option(env), kind='build', folder=superbuild),
+        inside('build', 'cmake', '--build', build, '--parallel', jobs, *(['--target', *targets] if targets else []),
+               kind='build', folder=superbuild),
+    ]
+    return steps, build, inside
+
+
 def plan_agent(jobs):
     """drivelink-agent: the GUI-less superbuild, then the tests labelled `agent`."""
-    probe = toolchains.linux_probe('agent')
-    superbuild = config.ROOT / 'host/superbuild'
-    test = ['ctest', '--output-on-failure', '-L', 'agent', '--no-tests=error']
-    if probe is None:
-        env = toolchains.ccache_env()
-        build = superbuild / 'build/linux-no-gui'
-        configure = ['cmake', '--preset', 'linux-no-gui']
-        deps = env.get('DRIVELINK_DEPS_CACHE')
-        if deps:
-            configure.append(f'-DFETCHCONTENT_BASE_DIR={deps}')
-        return [
-            config.Step('configure', configure, superbuild, env, kind='build'),
-            config.Step('build', ['cmake', '--build', str(build), '--parallel', jobs], superbuild, env, kind='build'),
-            config.Step('test', [*test[:1], '--test-dir', str(build), *test[1:]], superbuild, env, kind='test'),
-        ]
-    # As host-linux: the WSL build directory is on the Linux filesystem.
-    wsl, env, home, wt_cache, wsl_ccache = probe
-    env = toolchains.wsl_cache_env(env, home, basedir=wt_cache, ccache=wsl_ccache)
-    src = f'{wt_cache}/src'
-    build = f'{wt_cache}/agent'
-    deps = env['DRIVELINK_DEPS_CACHE']
+    steps, build, inside = no_gui_build(jobs, toolchains.linux_probe('agent'))
+    return [*steps, inside('test', 'ctest', '--test-dir', build, '--output-on-failure', '-L', 'agent', '--no-tests=error')]
 
-    def inside(title, *command, kind='test'):
-        return config.Step(title, [*wsl, '--cd', str(superbuild), '--exec', *command], env=env, kind=kind)
-    return [
-        inside('configure', 'cmake', '--preset', 'linux-no-gui', '-S', f'{src}/host/superbuild',
-               '-B', build, f'-DFETCHCONTENT_BASE_DIR={deps}', kind='build'),
-        inside('build', 'cmake', '--build', build, '--parallel', jobs, kind='build'),
-        inside('test', *test[:1], '--test-dir', build, *test[1:], kind='test'),
-    ]
+
+def plan_qemu_s3(jobs):
+    """The CLI, then the smoke tests in QEMU on the images of fw-s3-package and fw-s3-bench (tools/qemu_s3.py)."""
+    if config.WINDOWS:
+        probe, python = toolchains.linux_probe('agent'), 'python3'
+        inside, env = [*probe[0], '--cd', str(config.ROOT), '--exec'], probe[1]
+    else:
+        # Not linux_probe: CI runs this in ESP-IDF's container, which brings its own CMake.
+        toolchains.need('cmake', 'ninja', 'g++')
+        probe, python = None, config.python()
+        inside, env = [], None
+    system = subprocess.run([*inside, python, 'tools/qemu_s3.py', '--check'], cwd=config.ROOT, env=env,
+                            capture_output=True, text=True, errors='replace')
+    if system.returncode:
+        raise config.Unavailable(('in WSL: ' if config.WINDOWS else '') + (system.stderr or system.stdout).strip())
+    steps, build, inside = no_gui_build(jobs, probe, 'drivelink-cli')
+    return [*steps, inside('smoke tests in QEMU', python, 'tools/qemu_s3.py', '--cli', f'{build}/cli/drivelink-cli')]
 
 
 def sanitizer_steps(jobs, profile, builds, programs=(), tests=''):
@@ -500,7 +559,8 @@ def plan_san_host(jobs):
 
 def plan_san_thread(jobs):
     return sanitizer_steps(jobs, 'agent', [('thread', HOST_SUPERBUILD, 'thread')],
-                           programs=('host_tests', 'host_concurrency_tests'), tests='^(host-unit|host-concurrency)$')
+                           programs=('host_tests', 'host_concurrency_tests', 'vdev_tests'),
+                           tests='^(host-unit|host-concurrency|host-vdev-unit)$')
 
 
 def plan_deb(jobs):

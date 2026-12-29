@@ -93,7 +93,9 @@ board. **Group:**
 | `everything` | All of the above that the connected boards and the wiring allow | – |
 
 The old suite names go without aliases (D-19). **Depth:** `--long` uses 180 s clock runs.
-Capture, test generator and mock motor run in `everything` or when their code changed (D-22).
+Capture, test generator, mock motor and the UART app are full-only (D-22, D-34, D-81): a run of named
+groups lists them as not run. They run in `everything`, by name, or when their code changed.
+The generic S3 image runs a chosen set (D-82).
 
 **Attended cases** (D-18) carry `attended=True`. Every run lists them as "needs a person" and
 starts them only with `--attended`, also when they are named: `--ids`, `--failed`, `--changed`,
@@ -217,12 +219,14 @@ both, and the PR shows both reports.
   unpacked workspace extensions since 1.89
   ([notes](https://code.visualstudio.com/updates/v1_89)); the user accepts it once.
 - It uses the [Testing API](https://code.visualstudio.com/api/extension-guides/testing): a tree
-  target, group, case; run profiles "Run" and "Run long"; buttons for changed, failed and
-  everything; tags for wired and attended.
+  target, group, case, with the cases on the S3's `generic` image in a node of their own (D-93); run
+  profiles "Run" and, once `--long` exists (T8), "Run long"; buttons for changed, failed and everything; tags for
+  wired and attended.
 - It holds no test rule. It starts `hil.py` through `tools/devenv.py`, shows events, answers
   questions with dialogs. The runner sends a question before unwired runs that are expected to
   take more than 5 minutes (D-39).
-- No dependency at run time. CI checks types and tests it against a recorded event stream.
+- No dependency at run time. CI checks types, tests it against a recorded event stream, and runs it in a
+  real VS Code with a fake runner (D-92).
 - Later, other tests join as further sources (D-42): Python through unittest and pytest
   collection, C++ through the case lists of doctest and Qt Test.
 
@@ -230,14 +234,16 @@ both, and the PR shows both reports.
 
 1. **Board:** the path map in `tools/validation/checks.py`: a path that enters `fw-s3`,
    `fw-h723`, `aux-f411`, `aux-s3`, `fw-s3-hil-app` or `fixture` concerns that board.
-2. **Group:** one table from code areas to groups and cases, for all boards. A changed test
-   file selects the cases that import it. An unknown path below a board's build selects all
-   unwired groups of that board.
+2. **Cases:** one table of code areas, for all boards, names the cases of each area by their ledger IDs,
+   with its portable and its platform paths apart (D-79). Each main that a firmware path concerns also runs its
+   startup case. An unknown path in a board's build selects all unwired cases of that board. A changed test file
+   selects the cases that use it, found from the imports and script names in the source. Paths that differ between the S3
+   images repeat the selected cases marked `generic` on that image (D-82). [The README](../../tools/hilrun/README.md#code-areas) has the keys.
 3. **Shared code:** `host/cli/`, `host/libdrivelink/`, `host/test/bench/`, the harness files in
-   `host/test/hil/`, `tools/hil.py`, `tools/bench_fw.py`, `tools/h723_ota.py` and what they import
-   enter no firmware build. They concern every board, and the same table names their groups.
-4. **Report:** the selection, wired cases that would apply but have no confirmation, and paths
-   that no hardware test covers.
+   `host/test/hil/`, `tools/hil.py`, `tools/bench_fw.py` and what they import
+   enter no firmware build. They concern every board and select a short set of cases (D-78).
+4. **Report:** the selection by area, wired cases that would apply but have no confirmation, checks that are run by
+   hand, and paths that no hardware test covers.
 
 Checked against the old rules over the last 50 merged PRs (D-35).
 
@@ -285,7 +291,6 @@ that must be moved, Pi, robot and most GUI checks, and wiring itself.
 |---|---|
 | Both ST-Links together: the second was not visible to the PC on 2026-12-27 | T3 |
 | SWD speed and error rate; what a halt does to the watchdog with each tool | T3 |
-| A real extension host loads `.ts` files | T7 |
-| Which shared S3 cases need other limits on the H723 | T5, T8 |
+| Which shared S3 cases need other limits on the H723. Known: [phase-t8.md](phase-t8.md), step 2 | T5, T8 |
 | Whether parallel runs disturb timing cases (D-37) | T14 |
-| Free pins for the H723's bus cases beside harness A (D-53) | T8 |
+| Free pins for the H723's bus cases beside harness A (D-53): settled by D-80 | T8 |

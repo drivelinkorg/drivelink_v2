@@ -104,10 +104,12 @@ The H723's errno-like numbers:
 In `firmware/test/native/tests/`:
 
 - `test_stm32_tim_math.cpp` covers the arithmetic.
-- `test_stm32_tim_driver.cpp` runs the driver and the GPIO helper on a register
-  model (`stm32_tim_shim`) with a test unit table.
-- `test_stm32_f4_tim_driver.cpp` runs them on the F4 register layout: ST's
-  `stm32f411xe.h` structs in host memory (`stm32_f4_shim`).
+- `test_stm32_tim_driver.cpp` runs the driver and the GPIO helper on the
+  [H723 register model](../../../test/native/tests/stm32_model/README.md) with a test unit table.
+  The model holds them to RM0468's rules, and an encoder's inputs rise to their
+  pull-ups in model time.
+- `test_stm32_f4_tim_driver.cpp` runs them on the F411 model there: ST's
+  `stm32f411xe.h` layout and RM0383's rules.
 - `test_stm32_f411_tim_units.cpp` checks the F411 table against the `hwcaps`
   `stm32f411ceux` pins: every timer a pin names is in the table with enough
   channels, and its encoder timers match.

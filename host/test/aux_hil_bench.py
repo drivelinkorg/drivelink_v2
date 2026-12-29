@@ -15,13 +15,15 @@ import sys
 from threading import Event
 import time
 
-from aux_bus_bench import I2C, SPI, assignments, h723_inventory_arg, refuse_wired_pins, run as bare_board, s3_inventory
+from aux_bus_bench import (I2C, S3_PINS, SPI, assignments, h723_inventory_arg, refuse_wired_pins, run as bare_board,
+                           s3_inventory)
 from aux_smoke import (AUX_PID, BLOCKS_ARM, CYCLIC, ENCODER, LINK, LINK_DOWN, LINK_LOST, MOTOR,
                        PID, SERVO, wiring)
 from aux_update_smoke import (AUX_UPDATE_ACTIVE, AUX_UPDATE_IMAGE, HELD_IN_RESET, cut_update, progress,
                               resume_update)
 from bench import (Device, capture, h723_pins, is_vdev, main_board_lock, read_json, run_json,
                    stacks, wait_until, write_json)
+from bench.boards import adapter
 from bench.inventory import F411_I2C_NODES, S3_I2C_NODES, PortUnavailable
 from bench.cli import CdcDevice
 from bench.layout import RECOVERY_SCRIPT, Snapshot, preflight, preserve_layout, recovery_instruction, restore
@@ -47,6 +49,8 @@ H723_CASES = frozenset({'bare', 'steady', 'hello', 'reset', 'reject', 'link-loss
 # The F411's bootloader (aux_controller 10a): the handoff on its app's boot line, and the hold link.aux reports;
 # (10b1) its updates from the host; (11) its recovery through the ROM bootloader.
 F411_CASES = frozenset({'boot', 'hold', 'update', 'recover'})
+# The bare case runs before the harness is wired, on the pins it will take (multi_controller/D-166).
+H723_BARE_PINS = {role: h723_pins.code(pin) for role, pin in h723_pins.AUX_HARNESS.items()}
 H723_MOTOR_CASES = frozenset({'closed-loop', 'motor'})  # refused without the harness's `motor_roles`
 # The aux's own pins and units in CONFIGURE, as its board names them: the S3 devkit's GPIOs with LEDC/PCNT unit 0,
 # or the F411's hwcaps codes with the timer (TIMn) as the unit; its servo is PA8 on TIM1 CH1, its own frequency
@@ -1462,7 +1466,7 @@ def run(args, report):
         report['initial_status'] = cli('status')
         if not args.confirm_bare_board:
             if h723:
-                names = ', '.join(h723_pins.AUX_HARNESS.values())
+                names = ', '.join(h723_pins.name(pin) for pin in args.bare_pins.values())
                 checkpoint(f'Confirm the H723 pins {names} are disconnected and motor power is off')
             else:
                 checkpoint('Confirm COM3 GPIO4–5 and GPIO10–15 are disconnected and motor power is off')
@@ -1471,7 +1475,7 @@ def run(args, report):
             return link_main_stacks(cli, loops)
 
         bare_board(cli, args.out / 'bare.json', args.recovery_file, observe_stacks=stack_evidence,
-                   main=args.main)
+                   board=adapter('h723' if h723 else 'esp32s3'), pins=args.bare_pins)
         report['bare'] = read_json(args.out / 'bare.json')
         report['restored'] = True
         return
@@ -1656,7 +1660,8 @@ def parse_args(argv=None):
     if args.case == 'bare':
         if args.transport or args.node is not None:
             parser.error('the bare-board case runs both transports')
-        refuse_wired_pins(parser, args.main, inventory)
+        args.bare_pins = H723_BARE_PINS if args.main == 'h723' else S3_PINS
+        refuse_wired_pins(parser, args.bare_pins.values(), inventory)
         return args
     if args.confirm_bare_board:
         parser.error('--confirm-bare-board applies only to --case bare')

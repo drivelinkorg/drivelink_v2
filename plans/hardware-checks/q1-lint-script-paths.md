@@ -14,7 +14,7 @@ equipment. The powered ones count when their own check here runs.
 
 | Where | Files |
 |---|---|
-| H723 unwired, measured and UART link | `host/test/hil/h723_conformance.py`, `host/test/h723_uart_bench.py` |
+| H723 UART link | `host/test/h723_uart_bench.py` |
 | Wired aux | `host/test/aux_hil_bench.py` |
 | Pi | `host/test/deploy_check.py` |
 | `real` with a motor, servo or IMU | `motor_smoke.py`, `servo_smoke.py`, `imu_smoke.py`, `testgen_smoke.py` in `host/test/` |

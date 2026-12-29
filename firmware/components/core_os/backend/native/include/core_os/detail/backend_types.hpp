@@ -28,6 +28,9 @@ struct PeriodicTaskState {
     TickFn fn = nullptr;
     void *ctx = nullptr;
     const char *name = nullptr; ///< for native::runManualTask
+    /// native::wrapPeriodicTask: called in place of `fn`, with it.
+    void (*wrapper)(void *ctx, TickFn body, void *body_ctx, uint32_t elapsed) = nullptr;
+    void *wrapper_ctx = nullptr;
 };
 
 /// The in-memory KvStore with its fault injection (core_os/native_kv.hpp).

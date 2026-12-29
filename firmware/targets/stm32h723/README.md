@@ -432,8 +432,9 @@ python tools/hil.py run h723 recovery
 - Bench images (`--startup-test`, `DRIVELINK_H723_BENCH_STARTUP`) are `fault`,
   `hang`, `selftest`, `starve`, `late-start`, `tim5-stall`, `crash` (adds
   BenchCrash and BenchStall) and `variant` (the normal app with "+b" in its
-  version, image B of the recovery cases). Each has its own build directory, and
+  version, image B of the OTA case and the recovery cases). Each has its own build directory, and
   the normal one refuses a bench mode. The runner builds and checks them all:
-  `crash` in `tools/hil.py run h723 safety`, the others in the group `recovery`.
+  `crash` in `tools/hil.py run h723 safety`, `variant` in `update` and `recovery`, the others
+  in the group `recovery`.
 
 Bench procedure: [STM32H723 bare-board checks](../../../docs/bench.md#stm32h723-bare-board-checks).

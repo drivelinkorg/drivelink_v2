@@ -86,8 +86,8 @@ Flash normal main firmware, then run:
 python host/test/hardware_smoke.py --cli <cli> --port COM3
 ```
 
-- It requires a bare ESP32-S3 with UART0 on COM3. Do not use this smoke script
-  with motors or sensors attached.
+- It requires a bare ESP32-S3 (UART0, here on COM3) or H723 (its USB port). Do not use
+  this smoke script with motors or sensors attached.
 - It refuses pending edits, dirty configuration, invalid layout or safe mode.
 - It creates temporary mock instances, checks persistence, actions, status and
   diag, and restores the original layout, loop rates and system status rate.
@@ -123,6 +123,7 @@ only (the vdev has no pins).
 | `--pwm-pin`, `--dir-pin`, `--enc-a`, `--enc-b` | Pins |
 | `--cpr`, `--gear` | Scaling |
 | `--invert-motor`, `--invert-encoder`, `--no-pullup` | Polarity and pull-ups |
+| `--pwm-unit`, `--quad-unit` | MCPWM and PCNT unit, or on an H723 the timers of the pins |
 | `--duty-cap` (default 0.2), `--pwm-freq`, `--glitch-ns` | Duty cap, PWM frequency, encoder filter |
 | `--probe-duty`, `--velocity-*`, `--position-*`, `--vel-k*`, `--pos-k*` | Tuning, targets and tolerances |
 
@@ -246,8 +247,9 @@ CTest `host-hil-vdev-signals`):
 
 It requires and restores a clean loops-only layout with idle groups.
 
-On a physical ESP32-S3 over serial, pass
-`--modules real --endpoint serial://COM3 --pwm-pin P` with either:
+On a physical board over serial, pass
+`--modules real --endpoint serial://COM3 --pwm-pin P` (on an H723 also `--unit` with the timer
+of the pin and `--ledc-timer 255`) with either:
 
 - `--no-servo` (and optional `--pool-check`) on a bare bench board, or
 - `--confirm-first-run` (with `--min-us`/`--max-us` and `--pwm-freq`) when a
@@ -302,9 +304,8 @@ It checks the device's SPI and I2C masters without a connected aux.
 
 - **Pins (ESP32-S3):** SPI GPIO10–13, I2C GPIO4–5 and BOOT0 GPIO14–15. Run it
   only after the bench operator confirms those pins are disconnected.
-- **H723 main:** `--main h723` takes the endpoint and the aux harness pins from
-  the bench inventory (`--inventory`, `--board`), and adds an `imu.i2c` with no
-  sensor fitted.
+- **H723 main:** `--main h723` takes the endpoint and the `aux_*` roles of the bare
+  board from the bench inventory (`--inventory`, `--board`).
 - **Checks:** instance startup, save/reboot, overload detection and clearing,
   and `LinkDown` as the sole ARM blocker.
 - **Requires** a clean loops-only layout with idle groups, a real-time loop and
@@ -332,7 +333,7 @@ It adds three `actuator.mock` instances to the control loop and checks:
 
 Sample spacing is proven from the captured loop tick counter. Integration runs
 it on vdev at 200 Hz; on the bare board use
-`--endpoint serial://COM3 --expect-psram`. It requires and restores a clean
+`--endpoint serial://COM3`, with `--expect-psram` on an ESP32-S3. It requires and restores a clean
 loops-only layout with idle groups.
 
 ### Test generator smoke
@@ -415,8 +416,8 @@ python host/test/ota_smoke.py --cli <cli> --endpoint serial://COM3 --baseline fi
   FINISH, partial reset, prepared cancellation, confirmed boot, unconfirmed
   rollback, NVS settings and baseline restoration.
 - After a failure it brings the board back to the confirmed baseline in its
-  slot. `tools/hil.py` runs the same campaign as a case and builds the candidate
-  itself.
+  slot. `tools/hil.py` runs the same campaign as a case on both mains and builds the
+  candidate itself.
 - `--stack-wait` pauses before reset while the candidate layout is active.
 - Host integration runs the same campaign on vdev with non-executable fixtures;
   those fixtures are never for hardware.

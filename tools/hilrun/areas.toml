@@ -1,0 +1,733 @@
+# The areas of the code: which hardware tests a change needs (`hil.py --changed`, hw_tests/D-79).
+# README.md explains the keys and how to add an area. The first area that holds a path wins, so the order counts.
+#
+# A pattern is a path, a folder with a / at its end, *.suffix, or a path with * inside one name.
+# `cases` are IDs of host/test/hil/coverage.toml, fixture cases included: those stay "not run" without
+# a confirmation of their harness (`hil.py confirm`).
+
+# Paths that never need a hardware test: documents, notices, native tests and tests of the scripts.
+ignored = [
+    "*.md",
+    "firmware/targets/esp32s3/notices/",
+    "firmware/targets/stm32h723/notices/",
+    "fixture/notices/",
+    "fixture/test/",
+    "firmware/test/native/",
+    "host/test/hil/tests/",
+    "host/test/bench/tests/",
+    "host/test/test_*.py",
+]
+
+# What differs between the S3 images: the sdkconfig fragments and partitions, the PSRAM and capture memory
+# code, the pin groups that the PSRAM closes, every check that takes them, and the image builds. A change here
+# repeats the selected cases marked generic on that image (hw_tests/D-82).
+generic = [
+    "firmware/targets/esp32s3/sdkconfig.defaults",
+    "firmware/targets/esp32s3/sdkconfig.r8-xip",
+    "firmware/targets/esp32s3/sdkconfig.r2-xip",
+    "firmware/targets/esp32s3/partitions.csv",
+    "firmware/targets/esp32s3/main/app_descriptor.cpp",
+    "firmware/targets/esp32s3/main/Kconfig.projbuild",
+    "firmware/platforms/esp_idf/core_os/src/core_os_idf.cpp",
+    "firmware/platforms/esp_idf/core_os/src/device_identity.cpp",
+    "firmware/components/core_os/include/core_os/memory.hpp",
+    "firmware/components/core_os/include/core_os/capture_memory.hpp",
+    "firmware/components/core/include/core/core_config.hpp",
+    "firmware/components/core/include/core/boot.hpp",
+    "firmware/components/core/src/boot.cpp",
+    "firmware/components/core/src/core.cpp",
+    "firmware/components/core/include/core/link_settings.hpp",
+    "firmware/components/core/src/link_settings.cpp",
+    "firmware/components/core/include/core/layout_validation.hpp",
+    "firmware/components/core/src/layout_validation.cpp",
+    "firmware/components/core/src/pending_layout.cpp",
+    "firmware/components/core/src/command_service.cpp",
+    "firmware/components/core/src/command_system.cpp",
+    "firmware/components/core/src/command_layout.cpp",
+    "firmware/components/core/src/command_groups.cpp",
+    "firmware/components/core/src/command_describe.cpp",
+    "firmware/components/core/priv_include/command_helpers.hpp",
+    "hwcaps/defs/boards/esp32s3_devkit.yaml",
+    "hwcaps/boards/board_esp32s3_devkit.cpp",
+    "hwcaps/defs/mcus/esp32s3.yaml",
+    "hwcaps/mcus/mcu_esp32s3.cpp",
+    "hwcaps/include/drivelink/hwcaps/board.hpp",
+    "hwcaps/include/drivelink/hwcaps/types.hpp",
+    "hwcaps/include/drivelink/hwcaps/checker.hpp",
+    "hwcaps/include/drivelink/hwcaps/pin_set.hpp",
+    "hwcaps/include/drivelink/hwcaps/drive.hpp",
+    "hwcaps/src/checker.cpp",
+    "hwcaps/src/drive.cpp",
+    "hwcaps/src/find_first.hpp",
+    "hwcaps/src/mcu.cpp",
+    "tools/hwcaps/model.py",
+    "tools/hwcaps/emit_cpp.py",
+    "tools/bench_fw.py",
+    "tools/s3_images.py",
+]
+
+# The case that shows that a main starts. It runs with every change of what the main's images are built from.
+[startup]
+esp32s3 = "HIL-CORE-SMOKE"
+h723 = "HIL-H723-CDC"
+
+# ---- Files of a firmware build by the CI map that no main runs. They come first: some lie inside the folders below.
+
+[[area]]
+name = "Not in an image"
+about = "Simulated and native code, tests, sanitizers and package files"
+reason = "no image of a main holds this code"
+portable = [
+    "firmware/components/i2c_sim/",
+    "firmware/components/native.cmake",
+    "firmware/components/core_os/backend/native/",
+    "firmware/components/diag/backend/native/",
+    "firmware/components/os_base/backend/native/",
+    "firmware/components/rtos_util/backend/native/",
+    "firmware/components/mod_aux_link/src/native/",
+    "firmware/components/mod_bus/src/sim/",
+    "protocol/test/",
+    "hwcaps/test/",
+    "protocol/package.xml",
+    "hwcaps/package.xml",
+    "cmake/DriveLinkSanitize.cmake",
+    "cmake/sanitizer_control.cpp",
+    "cmake/thread_sanitizer.supp",
+    "vendor/.gitattributes",
+    "vendor/MANIFEST",
+    "vendor/stm32_open_pin_data/",
+    "firmware/test/uart_comm/conftest.py",
+    "firmware/test/uart_comm/pytest.ini",
+    "firmware/test/uart_comm/requirements.txt",
+]
+
+# ---- The aux controllers, before the areas whose folders hold files of them.
+
+[[area]]
+name = "Aux link of the main"
+about = "The aux link module, its updates and what the main knows of the aux boards"
+cases = ["HIL-AUX-BARE"]
+by_hand = ["host/test/aux_hil_bench.py"]
+portable = [
+    "firmware/components/mod_aux_link/",
+    "firmware/components/core/src/aux_update_service.cpp",
+    "firmware/components/core/include/core/aux_update.hpp",
+    "firmware/components/core/include/core/aux_update_service.hpp",
+    "protocol/include/drivelink/protocol/aux_link/",
+    "protocol/src/aux_link/",
+    "protocol/include/drivelink/protocol/aux_update_codec.hpp",
+    "aux_controller/common/include/",
+    "hwcaps/boards/board_esp32s3_aux_devkit_*.cpp",
+    "hwcaps/boards/board_weact_blackpill_f411_aux_*.cpp",
+    "hwcaps/defs/boards/esp32s3_aux_devkit_*.yaml",
+    "hwcaps/defs/boards/weact_blackpill_f411_aux_*.yaml",
+    "hwcaps/mcus/mcu_stm32f411ceux.cpp",
+    "hwcaps/defs/mcus/stm32f411ceux.yaml",
+]
+platform = [
+    "firmware/platforms/esp_idf/module_adapters_idf/src/reset_line_idf.cpp",
+    "firmware/platforms/stm32/module_adapters/src/reset_line_stm32.cpp",
+]
+
+[[area]]
+name = "Aux firmware"
+about = "The firmware of the aux controllers, and the STM32F411 part of the shared STM32 folders"
+reason = "the mains run without it, and the runner has no case with an aux yet"
+by_hand = ["host/test/aux_hil_bench.py"]
+portable = ["aux_controller/"]
+platform = [
+    "firmware/platforms/stm32/i2c_v1_slave/",
+    "firmware/platforms/stm32/spi_v1_slave/",
+    "firmware/platforms/stm32/slave_buffers/",
+    "firmware/platforms/stm32/core_os/src/family/f4/",
+    "firmware/platforms/stm32/flash/include/stm32_flash/f4_flash.hpp",
+    "firmware/platforms/stm32/flash/include/stm32_flash/f4_geometry.hpp",
+    "firmware/platforms/stm32/flash/src/f4_flash.cpp",
+    "firmware/platforms/stm32/gpio/src/family/f4/",
+    "firmware/platforms/stm32/iwdg/src/family/f4/",
+    "firmware/platforms/stm32/tim/src/tim_units_f411.cpp",
+    "firmware/platforms/stm32/usb/src/family/f4/",
+    "vendor/cmsis_device_f4/",
+    "vendor/stm32f4xx_hal_driver/",
+]
+
+# ---- Boot, update and safety code: the list of simulation/D-24, by files. Its aux files are in the two areas above.
+
+[[area]]
+name = "Core link"
+about = "What serves the host on a main: commands, streams, events, time and the reboot into an update"
+cases = [
+    "HIL-SAFETY", "HIL-SAFE-MODE", "HIL-SAFETY-BENCH", "HIL-WATCHDOG", "HIL-PROTOCOL", "HIL-SOURCES", "HIL-LINK-RATE",
+    "HIL-CAPTURE-MOCK", "HIL-TESTGEN-MOCK", "HIL-CLOCK", "HIL-OTA", "HIL-H723-UNCONFIRMED-ROLLBACK",
+    "HIL-STACK-NORMAL", "C2B-RESET", "C2B-DISARM", "C2B-WATCHDOG", "M10B-DISARM", "M10B-WATCHDOG",
+]
+portable = ["firmware/components/core/include/core/core_link.hpp"]
+platform = [
+    "firmware/components/core/backend/freertos/",
+    "firmware/platforms/esp_idf/core/include/core_link_platform_config.hpp",
+    "firmware/platforms/esp_idf/core/src/core_link_platform_idf.cpp",
+    "firmware/targets/stm32h723/config/core_link_platform_config.hpp",
+]
+
+[[area]]
+name = "Core safety"
+about = "Arming, disarming, the loops with their monitor, the commands, and the crash record"
+cases = [
+    "HIL-SAFETY", "HIL-SAFE-MODE", "HIL-SAFETY-BENCH", "HIL-WATCHDOG", "HIL-LOOP-ATTRIBUTION", "HIL-MOTOR-STALL",
+    "HIL-STACK-NORMAL", "HIL-STACK-BENCH", "C2B-RESET", "C2B-DISARM", "C2B-WATCHDOG", "M10B-DISARM",
+    "M10B-WATCHDOG",
+]
+portable = [
+    "firmware/components/core/src/safety.cpp",
+    "firmware/components/core/src/loop.cpp",
+    "firmware/components/core/src/loop_instance.cpp",
+    "firmware/components/core/src/core.cpp",
+    "firmware/components/core/src/command_system.cpp",
+    "firmware/components/core/src/command_service.cpp",
+    "firmware/components/core/include/core/arm_state.hpp",
+    "firmware/components/core/include/core/connection_guard.hpp",
+    "firmware/components/core/include/core/loop.hpp",
+    "firmware/components/core/include/core/loop_instance.hpp",
+    "firmware/components/core/include/core/core.hpp",
+    "firmware/components/core/include/core/command_service.hpp",
+    "firmware/components/core_os/include/core_os/periodic_task.hpp",
+    "firmware/components/core_os/include/core_os/detail/periodic_checks.hpp",
+    "firmware/components/core_os/include/core_os/system_diagnostics.hpp",
+    "firmware/components/diag/src/diag_table.cpp",
+    "firmware/components/diag/priv_include/diag_table.hpp",
+    "protocol/defs/diag_codes.yaml",
+    "protocol/include/drivelink/protocol/gen/diag_codes.hpp",
+]
+platform = [
+    "firmware/components/core_os/backend/freertos/src/periodic_task_freertos.cpp",
+    "firmware/platforms/esp_idf/core_os/include/core_os/crash_capture.hpp",
+    "firmware/platforms/esp_idf/core_os/src/periodic_task_idf.cpp",
+    "firmware/platforms/esp_idf/core_os/src/system_diagnostics_idf.cpp",
+    "firmware/targets/esp32s3/main/main.cpp",
+]
+
+[[area]]
+name = "S3 memory"
+about = "Internal and external RAM of the S3: the heap, the capture ring and the pins its PSRAM takes"
+cases = ["HIL-CAPTURE-MOCK", "HIL-SAFETY", "HIL-STACK-NORMAL"]
+platform = ["firmware/platforms/esp_idf/core_os/src/core_os_idf.cpp"]
+
+[[area]]
+name = "S3 settings"
+about = "The build settings and build files of the S3 images"
+cases = [
+    "HIL-SAFETY", "HIL-SAFE-MODE", "HIL-SAFETY-BENCH", "HIL-WATCHDOG", "HIL-OTA", "HIL-LINK-RATE", "HIL-CAPTURE-MOCK",
+    "HIL-CLOCK", "HIL-STACK-NORMAL", "HIL-STACK-BENCH", "C2B-RESET",
+]
+platform = [
+    "firmware/targets/esp32s3/sdkconfig*",
+    "firmware/targets/esp32s3/main/Kconfig.projbuild",
+    "firmware/targets/esp32s3/CMakeLists.txt",
+    "firmware/targets/esp32s3/main/CMakeLists.txt",
+]
+
+[[area]]
+name = "S3 update"
+about = "Boot decision, safe mode, link trial and OTA of both mains, and the image and partitions of the S3"
+cases = ["HIL-OTA", "HIL-SAFE-MODE", "HIL-WATCHDOG", "HIL-LINK-RATE", "HIL-H723-UNCONFIRMED-ROLLBACK"]
+portable = [
+    "firmware/components/core/src/boot.cpp",
+    "firmware/components/core/src/ota_service.cpp",
+    "firmware/components/core/src/link_service.cpp",
+    "firmware/components/core/include/core/boot.hpp",
+    "firmware/components/core/include/core/safe_mode.hpp",
+    "firmware/components/core/include/core/ota_service.hpp",
+    "firmware/components/core/include/core/link_service.hpp",
+    "firmware/components/core_os/include/core_os/boot_info.hpp",
+    "firmware/components/core_os/include/core_os/ota.hpp",
+]
+platform = [
+    "firmware/platforms/esp_idf/core_os/src/ota_idf.cpp",
+    "firmware/platforms/esp_idf/core_os/src/app_descriptor_idf.hpp",
+    "firmware/targets/esp32s3/main/app_descriptor.cpp",
+    "firmware/targets/esp32s3/partitions.csv",
+    "tools/stamp_app_descriptor.py",
+]
+
+[[area]]
+name = "H723 build"
+about = "The build file of the H723: memory map, loader, descriptor, and the switches of each test image"
+boards = ["h723"]
+cases = [
+    "HIL-H723-FIXTURE-QUAL", "HIL-H723-INSTALL-RESET", "HIL-H723-UNCONFIRMED-ROLLBACK", "HIL-H723-ROLLBACK-RESET",
+    "HIL-H723-ERASED-HOLD", "HIL-H723-STARTUP-HOLD", "HIL-H723-STARTUP-WATCHDOG", "HIL-H723-SELFTEST",
+    "HIL-H723-INSTALL-TIME", "HIL-SAFE-MODE", "HIL-WATCHDOG", "HIL-STACK-NORMAL", "HIL-STACK-BENCH", "HIL-SAFETY",
+    "HIL-SAFETY-BENCH", "HIL-LOOP-ATTRIBUTION", "HIL-OTA",
+]
+platform = ["firmware/targets/stm32h723/CMakeLists.txt", "firmware/platforms/stm32/cmake/stamp_bench_image.cmake"]
+
+[[area]]
+name = "H723 loader"
+about = "Loader, update engine, flash drivers and memory layout of the H723"
+boards = ["h723"]
+cases = [
+    "HIL-H723-FIXTURE-QUAL", "HIL-H723-INSTALL-RESET", "HIL-H723-UNCONFIRMED-ROLLBACK", "HIL-H723-ROLLBACK-RESET",
+    "HIL-H723-ERASED-HOLD", "HIL-H723-STARTUP-HOLD", "HIL-H723-STARTUP-WATCHDOG", "HIL-H723-SELFTEST",
+    "HIL-H723-INSTALL-TIME", "HIL-SAFE-MODE", "HIL-WATCHDOG", "HIL-STACK-NORMAL", "HIL-STACK-BENCH", "HIL-OTA",
+]
+portable = ["firmware/components/fw_update/"]
+platform = [
+    "firmware/platforms/stm32/boot/",
+    "firmware/platforms/stm32/flash/",
+    "firmware/platforms/stm32/nor/",
+    "firmware/platforms/stm32/octospi/",
+    "firmware/platforms/stm32/core_os/src/ota_stm32.cpp",
+    "firmware/platforms/stm32/core_os/src/kv_store_stm32.cpp",
+    "firmware/platforms/stm32/core_os/include/stm32_core_os/storage.hpp",
+    "firmware/platforms/stm32/cortex_m7/include/stm32_cm7/rom_jump.hpp",
+    "firmware/platforms/stm32/cortex_m7/include/stm32_cm7/sram_retention.hpp",
+    "firmware/platforms/stm32/cortex_m7/src/rom_jump.cpp",
+    "firmware/platforms/stm32/cortex_m7/src/sram_retention.cpp",
+    "firmware/targets/stm32h723/bootloader/",
+    "firmware/targets/stm32h723/linker/",
+    "firmware/targets/stm32h723/memory_map.json",
+    "firmware/targets/stm32h723/config/memory_map.hpp.in",
+    "firmware/targets/stm32h723/config/nor_bus.hpp",
+    "firmware/targets/stm32h723/src/startup_init.*",
+    "firmware/targets/stm32h723/src/m7b_bench.*",
+    "firmware/targets/stm32h723/src/app_descriptor.*",
+]
+
+[[area]]
+name = "H723 loop timing"
+about = "What wakes the loops of the H723"
+boards = ["h723"]
+cases = [
+    "HIL-SAFETY", "HIL-SAFETY-BENCH", "HIL-WATCHDOG", "HIL-LOOP-ATTRIBUTION", "HIL-CLOCK", "HIL-STACK-NORMAL",
+    "HIL-H723-STARTUP-WATCHDOG", "M10B-DISARM", "M10B-WATCHDOG",
+]
+platform = [
+    "firmware/platforms/stm32/core_os/include/stm32_core_os/timer_queue.hpp",
+    "firmware/platforms/stm32/core_os/include/stm32_core_os/timer_service.hpp",
+    "firmware/platforms/stm32/core_os/src/periodic_task_stm32.cpp",
+    "firmware/platforms/stm32/core_os/src/timer_service.cpp",
+]
+
+[[area]]
+name = "H723 watchdog and startup"
+about = "Watchdog, faults, crash record and the start of the H723 app"
+boards = ["h723"]
+cases = [
+    "HIL-SAFETY", "HIL-SAFE-MODE", "HIL-SAFETY-BENCH", "HIL-WATCHDOG", "HIL-LOOP-ATTRIBUTION", "M10B-DISARM",
+    "M10B-WATCHDOG", "HIL-H723-STARTUP-WATCHDOG", "HIL-H723-STARTUP-HOLD", "HIL-H723-SELFTEST",
+    "HIL-H723-FIXTURE-QUAL", "HIL-H723-INSTALL-RESET", "HIL-H723-ROLLBACK-RESET", "HIL-H723-UNCONFIRMED-ROLLBACK",
+    "HIL-STACK-NORMAL",
+]
+platform = [
+    "firmware/platforms/stm32/iwdg/",
+    "firmware/platforms/stm32/cortex_m/",
+    "firmware/platforms/stm32/cortex_m7/include/stm32_cm7/fault_handlers.hpp",
+    "firmware/platforms/stm32/cortex_m7/src/fault_handlers.cpp",
+    "firmware/platforms/stm32/core_os/include/stm32_core_os/core_os_stm32.hpp",
+    "firmware/platforms/stm32/core_os/include/stm32_core_os/crash_report.hpp",
+    "firmware/platforms/stm32/core_os/include/stm32_core_os/watchdog.hpp",
+    "firmware/platforms/stm32/core_os/include/stm32_core_os/watchdog_supervisor.hpp",
+    "firmware/platforms/stm32/core_os/src/core_os_stm32.cpp",
+    "firmware/platforms/stm32/core_os/src/crash_report_check.cpp",
+    "firmware/platforms/stm32/core_os/src/watchdog.cpp",
+    "firmware/targets/stm32h723/app/",
+    "firmware/targets/stm32h723/src/platform_hooks.*",
+]
+
+[[area]]
+name = "Motor cutoff"
+about = "When a motor output is forced off, and the S3's motor driver"
+cases = [
+    "HIL-SAFETY", "HIL-MOTOR-MOCK", "HIL-MOTOR-FUNCTION", "HIL-MOTOR-POOL", "C2B-PWM",
+    "C2B-REVERSAL", "C2B-ENCODER", "M10B-PWM", "M10B-REVERSAL", "M10B-ENCODER", "C2B-DISARM", "C2B-WATCHDOG",
+    "M10B-DISARM", "M10B-WATCHDOG",
+]
+portable = [
+    "firmware/components/mod_motor/src/pwm_dir.cpp",
+    "firmware/components/mod_motor/include/mod_motor/shared_logic.hpp",
+]
+platform = [
+    "firmware/platforms/esp_idf/motor_hal/",
+    "firmware/platforms/esp_idf/module_adapters_idf/src/motor_hw_idf.cpp",
+]
+
+[[area]]
+name = "Servo cutoff"
+about = "When a servo output is released or parked, and the S3's servo driver"
+cases = [
+    "HIL-SAFETY", "S5-1-FUNCTION", "S5-1-POOL", "HIL-H723-SHARED", "S5-2", "M10B-SERVO", "C2B-DISARM", "C2B-WATCHDOG",
+    "M10B-DISARM", "M10B-WATCHDOG",
+]
+portable = [
+    "firmware/components/mod_servo/src/servo_pwm.cpp",
+    "firmware/components/mod_servo/include/mod_servo/shared_logic.hpp",
+    "firmware/components/mod_servo/include/mod_servo/hardware.hpp",
+]
+platform = [
+    "firmware/platforms/esp_idf/servo_hal/",
+    "firmware/platforms/esp_idf/module_adapters_idf/src/servo_hw_idf.cpp",
+]
+
+# ---- The rest of the firmware.
+
+[[area]]
+name = "Update images"
+about = "What an update image holds and how it is checked"
+cases = ["HIL-OTA", "HIL-SAFE-MODE", "HIL-H723-UNCONFIRMED-ROLLBACK"]
+portable = [
+    "protocol/include/drivelink/protocol/app_descriptor.hpp",
+    "protocol/include/drivelink/protocol/ota_image.hpp",
+    "protocol/include/drivelink/protocol/sha256.hpp",
+    "protocol/src/sha256.cpp",
+]
+
+[[area]]
+name = "Storage"
+about = "Key-value stores and the saved layout"
+cases = ["HIL-CORE-LAYOUT", "HIL-SAFE-MODE", "HIL-CONFORMANCE", "HIL-H723-SELFTEST"]
+portable = [
+    "firmware/components/core/src/persistence.cpp",
+    "firmware/components/core/src/config_blob.cpp",
+    "firmware/components/core/src/crc32.cpp",
+    "firmware/components/core/include/core/persistence.hpp",
+    "firmware/components/core/include/core/config_blob.hpp",
+    "firmware/components/core_os/backend/littlefs/",
+    "firmware/components/core_os/include/core_os/kv_store.hpp",
+]
+platform = [
+    "firmware/platforms/esp_idf/core_os/src/kv_store_idf.cpp",
+    "vendor/littlefs/",
+]
+
+[[area]]
+name = "Pin drive"
+about = "Drive strength and speed of the pins"
+cases = ["HIL-MOTOR-POOL", "HIL-CONFORMANCE-GPIO", "HIL-H723-SHARED"]
+by_hand = ["host/test/pin_drive_bench.py"]
+portable = [
+    "firmware/components/pin_drive/",
+    "firmware/components/core/src/pin_drive.cpp",
+    "firmware/components/core/include/core/pin_drive.hpp",
+]
+platform = [
+    "firmware/platforms/esp_idf/module_adapters_idf/src/pin_drive_idf.cpp",
+    "firmware/platforms/stm32/module_adapters/src/pin_drive_stm32.cpp",
+]
+
+[[area]]
+name = "Core services"
+about = "Layout, parameters, groups, sources, capture, test generator, link settings and identity"
+cases = [
+    "HIL-CORE-LAYOUT", "HIL-SOURCES", "HIL-IDENTITY", "HIL-CAPTURE-MOCK", "HIL-TESTGEN-MOCK", "HIL-CONFORMANCE",
+    "HIL-LINK-RATE", "HIL-SAFE-MODE", "HIL-STACK-NORMAL", "HIL-STACK-BENCH",
+]
+portable = [
+    "firmware/components/core/",
+    "firmware/components/core_os/capture_limits.json",
+    "firmware/components/core_os/include/core_os/capture_memory.hpp",
+    "firmware/components/core_os/include/core_os/gen/capture_limits.hpp",
+    "firmware/components/core_os/include/core_os/device_identity.hpp",
+]
+platform = [
+    "firmware/platforms/esp_idf/core/",
+    "firmware/platforms/esp_idf/core_os/src/device_identity.cpp",
+    "firmware/platforms/stm32/core_os/include/stm32_core_os/device_identity.hpp",
+    "firmware/targets/stm32h723/src/device_identity.cpp",
+    "firmware/targets/stm32h723/src/core_config.*",
+]
+
+[[area]]
+name = "Diagnostics"
+about = "The diagnostic reporter and its records"
+cases = ["HIL-SAFETY", "HIL-SAFETY-BENCH", "HIL-LOOP-ATTRIBUTION", "HIL-STACK-NORMAL"]
+portable = ["firmware/components/diag/"]
+platform = [
+    "firmware/components/diag/backend/freertos/",
+    "firmware/platforms/esp_idf/diag/",
+    "firmware/targets/stm32h723/config/diag_platform_config.hpp",
+]
+
+[[area]]
+name = "OS layer"
+about = "Tasks, locks, clocks and timers over FreeRTOS"
+cases = [
+    "HIL-CLOCK", "HIL-STACK-NORMAL", "HIL-STACK-BENCH", "HIL-LOOP-ATTRIBUTION", "HIL-WATCHDOG", "HIL-SAFETY",
+    "HIL-SAFE-MODE", "C2B-CROSS-CLOCK",
+    "M10B-CROSS-CLOCK",
+]
+portable = ["firmware/components/core_os/", "firmware/components/os_base/", "firmware/components/rtos_util/"]
+platform = [
+    "firmware/components/core_os/backend/freertos/",
+    "firmware/components/os_base/backend/freertos/",
+    "firmware/components/rtos_util/backend/freertos/",
+    "firmware/platforms/esp_idf/core_os/",
+    "firmware/platforms/esp_idf/os_base/",
+    "firmware/platforms/esp_idf/rtos_util/",
+    "firmware/platforms/stm32/core_os/",
+    "firmware/platforms/stm32/config/drivelink_freertos_config.h",
+    "firmware/targets/stm32h723/config/FreeRTOSConfig.h",
+    "firmware/targets/stm32h723/config/platform_limits.hpp",
+    "firmware/targets/stm32h723/config/target_config.hpp",
+    "firmware/targets/stm32h723/src/clocks.*",
+    "vendor/freertos_kernel/",
+]
+
+[[area]]
+name = "UART test app"
+about = "The app of the UART transport campaign"
+cases = ["HIL-UART-APP"]
+platform = [
+    "firmware/test/uart_comm/CMakeLists.txt",
+    "firmware/test/uart_comm/main/",
+    "firmware/test/uart_comm/sdkconfig.defaults",
+]
+
+[[area]]
+name = "H723 UART link"
+about = "The second host port of the H723"
+cases = ["HIL-H723-CDC"]
+by_hand = ["host/test/h723_uart_bench.py"]
+platform = ["firmware/platforms/stm32/usart/", "firmware/targets/stm32h723/src/uart_link.*"]
+
+[[area]]
+name = "Fixture"
+about = "The Pico fixture, its USB driver and its client"
+every_main = true
+cases = [
+    "C2B-PICO", "C2B-PWM", "C2B-REVERSAL", "C2B-ENCODER", "C2B-CROSS-CLOCK", "C2B-RESET", "M10B-PICO", "M10B-PWM",
+    "M10B-REVERSAL", "M10B-ENCODER", "M10B-CROSS-CLOCK", "HIL-H723-FIXTURE-QUAL",
+]
+platform = ["fixture/", "host/test/bench/fixture.py", "vendor/tinyusb/src/portable/raspberrypi/"]
+
+[[area]]
+name = "USB library"
+about = "TinyUSB, in the H723 and in the fixture"
+every_main = true
+cases = ["HIL-H723-CDC", "C2B-PICO", "M10B-PICO"]
+platform = ["vendor/tinyusb/"]
+
+[[area]]
+name = "Host link"
+about = "Frames and transports between a main and the host"
+cases = [
+    "HIL-PROTOCOL", "HIL-SOURCES", "HIL-LINK-RATE", "HIL-UART-APP", "HIL-CLOCK", "HIL-STACK-NORMAL", "HIL-H723-CDC",
+]
+portable = ["firmware/components/link/"]
+platform = [
+    "firmware/platforms/esp_idf/uart_comm/",
+    "firmware/platforms/stm32/usb/",
+    "firmware/platforms/stm32/config/drivelink_tusb_config.h",
+    "firmware/targets/stm32h723/config/tusb_config.h",
+    "firmware/targets/stm32h723/config/usb_identity.h",
+]
+
+[[area]]
+name = "Motor"
+about = "Motor and encoder modules, the cascade, and the S3's encoder driver"
+cases = [
+    "HIL-MOTOR-MOCK", "HIL-MOTOR-FUNCTION", "HIL-MOTOR-POOL", "C2B-PWM", "C2B-REVERSAL",
+    "C2B-ENCODER", "M10B-PWM", "M10B-REVERSAL", "M10B-ENCODER",
+]
+portable = [
+    "firmware/components/mod_motor/",
+    "firmware/components/cascade/",
+    "firmware/components/pid/",
+    "firmware/components/velocity_estimator/",
+]
+platform = [
+    "firmware/platforms/esp_idf/rotary_encoder_hal/",
+]
+
+[[area]]
+name = "Servo"
+about = "The servo module"
+cases = ["S5-1-FUNCTION", "S5-1-POOL", "HIL-H723-SHARED", "S5-2", "M10B-SERVO"]
+portable = ["firmware/components/mod_servo/"]
+
+[[area]]
+name = "STM32 timers and pins"
+about = "Timers, GPIO and the module adapters of the H723"
+cases = [
+    "HIL-MOTOR-FUNCTION", "S5-1-FUNCTION", "HIL-CONFORMANCE-GPIO", "HIL-H723-SHARED", "M10B-PWM", "M10B-SERVO",
+    "M10B-SHARED-FORCE", "M10B-REVERSAL",
+    "M10B-DISARM", "M10B-WATCHDOG", "M10B-ENCODER",
+]
+platform = [
+    "firmware/platforms/stm32/tim/",
+    "firmware/platforms/stm32/gpio/",
+    "firmware/platforms/stm32/module_adapters/",
+]
+
+[[area]]
+name = "IMU"
+about = "The IMU module and its fusion filter"
+cases = ["HIL-IMU-MISSING"]
+portable = ["firmware/components/mod_imu_i2c/", "firmware/components/imu_fusion/", "vendor/xio_fusion/"]
+
+[[area]]
+name = "Buses of the S3"
+about = "The S3's I2C and SPI master"
+cases = ["HIL-IMU-MISSING", "HIL-AUX-BARE"]
+platform = ["firmware/platforms/esp_idf/bus_master_idf/"]
+
+[[area]]
+name = "Buses"
+about = "I2C and SPI masters and the bus modules"
+cases = ["HIL-IMU-MISSING", "HIL-AUX-BARE"]
+portable = ["firmware/components/mod_bus/", "firmware/components/bus_master/"]
+platform = [
+    "firmware/components/bus_master/backend/freertos/",
+    "firmware/platforms/stm32/bus_master/",
+    "firmware/platforms/stm32/i2c_v2/",
+    "firmware/platforms/stm32/spi_h7/",
+    "firmware/targets/stm32h723/src/bus_irqs.cpp",
+]
+
+[[area]]
+name = "Pins of the S3"
+about = "The S3's own pin table"
+boards = ["esp32s3"]
+cases = ["HIL-MOTOR-POOL", "S5-1-POOL", "HIL-CONFORMANCE-GPIO"]
+by_hand = ["host/test/pin_drive_bench.py"]
+portable = [
+    "hwcaps/boards/board_esp32s3_devkit.cpp",
+    "hwcaps/defs/boards/esp32s3_devkit.yaml",
+    "hwcaps/defs/mcus/esp32s3.yaml",
+    "hwcaps/mcus/mcu_esp32s3.cpp",
+]
+
+[[area]]
+name = "Pins of the H723"
+about = "The H723's own pin table"
+boards = ["h723"]
+cases = ["HIL-MOTOR-FUNCTION", "S5-1-FUNCTION", "HIL-CONFORMANCE-GPIO", "HIL-H723-SHARED"]
+by_hand = ["host/test/pin_drive_bench.py"]
+portable = [
+    "hwcaps/boards/board_weact_mini_stm32h723.cpp",
+    "hwcaps/defs/boards/weact_mini_stm32h723.yaml",
+    "hwcaps/defs/mcus/stm32h723vgtx.yaml",
+    "hwcaps/mcus/mcu_stm32h723vgtx.cpp",
+]
+
+[[area]]
+name = "Pins"
+about = "The check of pins, units and channels, and its generator"
+cases = ["HIL-MOTOR-POOL", "S5-1-POOL", "HIL-CONFORMANCE-GPIO", "HIL-MOTOR-FUNCTION", "HIL-H723-SHARED"]
+by_hand = ["host/test/pin_drive_bench.py"]
+portable = ["hwcaps/", "tools/hwcaps/model.py", "tools/hwcaps/emit_cpp.py"]
+
+[[area]]
+name = "Wire library"
+about = "Frames, codecs and definitions shared with the host"
+cases = ["HIL-PROTOCOL", "HIL-CONFORMANCE"]
+portable = ["protocol/"]
+
+[[area]]
+name = "Catalog and mocks"
+about = "The list of module types and the mock modules"
+cases = ["HIL-CONFORMANCE"]
+portable = ["firmware/components/module_catalog/", "firmware/components/mod_mock/"]
+platform = ["firmware/platforms/esp_idf/module_seams/", "firmware/platforms/esp_idf/module_adapters_idf/"]
+
+[[area]]
+name = "STM32 base"
+about = "Vendored ST and Arm code, compiler options, caches and memory protection of the H723"
+cases = [
+    "HIL-SAFETY", "HIL-SAFETY-BENCH", "HIL-WATCHDOG", "HIL-CONFORMANCE", "HIL-CLOCK", "HIL-STACK-NORMAL",
+    "HIL-STACK-BENCH", "HIL-MOTOR-FUNCTION", "HIL-H723-SHARED", "HIL-H723-UNCONFIRMED-ROLLBACK",
+    "HIL-H723-INSTALL-TIME",
+]
+platform = [
+    "firmware/platforms/stm32/cmake/",
+    "firmware/platforms/stm32/config/",
+    "firmware/platforms/stm32/cortex_m7/",
+    "firmware/targets/stm32h723/config/stm32_device.h",
+    "firmware/targets/stm32h723/src/mpu_config.*",
+    "vendor/cmsis_core/",
+    "vendor/cmsis_device_h7/",
+    "vendor/stm32h7xx_hal_driver/",
+]
+
+[[area]]
+name = "Targets"
+about = "The rest of both targets, the shared build files and the version"
+cases = ["HIL-STACK-NORMAL", "HIL-H723-FIXTURE-QUAL"]
+portable = ["cmake/", "VERSION"]
+platform = ["firmware/targets/esp32s3/", "firmware/targets/stm32h723/"]
+
+# ---- What enters no image of a main.
+
+[[area]]
+name = "Link probe"
+about = "The program that opens the UART link for a check by hand"
+reason = "no case with a board runs it"
+by_hand = ["host/test/h723_uart_bench.py"]
+portable = ["host/test/link_probe.cpp"]
+
+[[area]]
+name = "H723 over OTA"
+about = "How the runner installs an app on the H723"
+boards = ["h723"]
+cases = ["HIL-H723-CDC", "HIL-OTA", "HIL-SAFE-MODE", "HIL-H723-UNCONFIRMED-ROLLBACK"]
+platform = ["tools/h723_ota.py", "tools/stamp_h723_descriptor.py"]
+
+[[area]]
+name = "Stack limits of the S3"
+about = "The free stack that each task had"
+boards = ["esp32s3"]
+cases = ["HIL-STACK-NORMAL", "HIL-STACK-BENCH"]
+platform = ["host/test/hil/stack_baseline.json"]
+
+[[area]]
+name = "Stack limits of the H723"
+about = "The free stack that each task had"
+boards = ["h723"]
+cases = ["HIL-STACK-NORMAL", "HIL-STACK-BENCH"]
+platform = ["host/test/hil/stack_baseline_h723.json"]
+
+[[area]]
+name = "Test code of the H723"
+about = "Helpers that a case for both mains uses on the H723 only"
+boards = ["h723"]
+cases = ["HIL-H723-CDC"]
+platform = ["firmware/test/uart_comm/smoke_h723_cdc.py", "host/test/bench/h723_pins.py"]
+
+[[area]]
+name = "Shared host and harness"
+about = "The CLI, the host library, the runner and the harness that every case runs on (hw_tests/D-78)"
+every_main = true
+cases = ["HIL-CORE-SMOKE", "HIL-H723-CDC", "HIL-CONFORMANCE", "HIL-SAFETY", "HIL-SAFETY-BENCH"]
+portable = [
+    "host/cli/",
+    "host/libdrivelink/",
+    "tools/hil.py",
+    "tools/hilrun/",
+    "tools/bench_fw.py",
+    "tools/bench_port.py",
+    "tools/bin2uf2.py",
+    "tools/s3_images.py",
+    "host/test/hil/conftest.py",
+    "host/test/hil/_helpers.py",
+    "host/test/hil/pytest.ini",
+    "host/test/hil/coverage.toml",
+    "host/test/bench/__init__.py",
+    "host/test/bench/boards.py",
+    "host/test/bench/cli.py",
+    "host/test/bench/confirm.py",
+    "host/test/bench/console.py",
+    "host/test/bench/endpoints.py",
+    "host/test/bench/evidence.py",
+    "host/test/bench/groups.py",
+    "host/test/bench/inventory.py",
+    "host/test/bench/layout.py",
+    "host/test/bench/ledger.py",
+    "host/test/bench/lock.py",
+    "host/test/bench/ota_return.py",
+    "host/test/bench/runner.py",
+    "host/test/bench/safety.py",
+    "host/test/bench/stacks.py",
+    "host/test/bench/uart_hil.py",
+    "host/test/bench/vdev.py",
+    "host/test/bench/wait.py",
+    "host/test/bench/wiring.py",
+]

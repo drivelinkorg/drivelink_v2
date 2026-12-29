@@ -289,8 +289,8 @@ class RunTests(FolderTest):
             self.flashed.append(image.path.stem)
             self.board['elf_sha256'] = image.elf_sha
 
-        def restore(device, flash, slot, normal, snapshot, result, *, ota_sha, **_):
-            self.restored, self.ota_sha = self.board['elf_sha256'], ota_sha
+        def restore(device, flash, slot, normal, snapshot, result, *, pair, **_):
+            self.restored, self.pair = self.board['elf_sha256'], pair
             result.update(image_verified=True, layout_verified=True, disarmed=True, bench_refused=True)
 
         @contextmanager
@@ -403,14 +403,36 @@ class RunTests(FolderTest):
         self.assertNotIn((B, 'normal'), hil.history.load(self.folder, 'esp32s3'))
 
     def test_a_stop_in_the_ota_case_lets_the_restore_bring_its_image_back(self):
-        """The case is cut off with either image in either slot; `restore_board` needs the second one's ELF for that
-        (hw_tests/D-67)."""
+        """The case is cut off with either image in either slot; `restore_board` needs both for that (hw_tests/D-83)."""
         ota = 'test_ota.py::test_ota'
         client = Client(on=self.stop_at('case-start'))
         code, report = self.start(client, ['update'], cases=[case(ota, group='update')])
         self.assertEqual((code, report['run']['stopped']['case']), (2, ota))
         self.assertEqual([event['image'] for event in client.of('phase') if event['phase'] == 'build'], ['normal', 'ota-candidate'])
-        self.assertEqual((self.restored, self.ota_sha), ('n' * 64, 'o' * 64))
+        self.assertEqual((self.restored, self.pair.baseline.elf_sha, self.pair.candidate.elf_sha), ('n' * 64, 'n' * 64, 'o' * 64))
+
+    def test_a_withdrawal_in_the_ota_case_changes_nothing_for_its_restore(self):
+        """The restore after a cut-off OTA case goes over USB, so it needs no confirmation (hw_tests/D-52, hw_tests/D-83)."""
+        ota = 'test_ota.py::test_ota'
+        stop = self.stop_at('case-start', case=f's3 {ota}@normal')
+
+        def on(event, client):
+            if event['event'] == 'case-start':
+                confirm.withdraw('fixture')
+            stop(event, client)
+
+        confirmed(bench_file(self.folder, 'fixture'))
+        cases = [case(ota, group='update'), case(W, group='update', image='bench', needs=('bare', 'fixture'))]
+        code, report = self.start(Client(on=on), ['update'], cases=cases, wired=('fixture',))
+        self.assertEqual((code, report['verdict'], report['bench']['confirmation']['harness']), (2, 'stopped', 'fixture'))
+        self.assertEqual((self.pair.baseline.elf_sha, self.pair.candidate.elf_sha), ('n' * 64, 'o' * 64))
+        self.assertTrue(report['restore']['bench_refused'])
+
+    def test_only_the_session_of_the_ota_case_leaves_its_images(self):
+        """A session after it can't have left them, so a restore refuses them there (hw_tests/D-83)."""
+        cases = [case('test_ota.py::test_ota', group='update'), case(C, group='update', image='bench')]
+        self.start(Client(on=self.stop_at('case-start', case=f's3 {C}@bench')), ['update'], cases=cases)
+        self.assertIsNone(self.pair)
 
     def test_a_stop_in_a_rerun_leaves_the_failure(self):
         self.outcomes = {B: ['failed']}
@@ -496,6 +518,16 @@ class RunTests(FolderTest):
         self.assertNotIn('confirm_pins', report['run'])
         self.assertIn('confirmation.json', report['artifacts'])
         self.assertEqual([asked['choice'] for asked in report['questions']], ['confirm'])
+
+    def test_a_wired_case_that_only_everything_runs_is_no_reason_to_ask(self):
+        """Its group leaves it out, so a yes would start nothing (hw_tests/D-81)."""
+        cases = [case(A), case(W, needs=('bare', 'fixture'), full_only=True)]
+        for groups, asked in ((['core'], []), (['everything'], ['wiring'])):
+            client = Client(name='vscode', on=lambda event, client: event['event'] == 'question' and client.answer(event, 'skip'))
+            _, report = self.start(client, groups, cases, wired=('fixture',))
+            with self.subTest(groups=groups):
+                self.assertEqual([event['kind'] for event in client.of('question')], asked)
+                self.assertIn(confirm.not_confirmed('fixture'), report['tests'][1]['reasons'])
 
     def test_a_run_of_an_agent_starts_the_rest_and_names_the_command(self):
         client = Client(name='agent')

@@ -16,12 +16,11 @@ import argparse
 import json
 import math
 import struct
-import subprocess
 import sys
 import time
-from pathlib import Path
 
-from bench import Device, is_serial, is_vdev, preflight, preserve_layout, wait_until
+from bench import CliError, Device, is_serial, is_vdev, preflight, preserve_layout, wait_until
+from bench.scenario import send
 from aux_smoke import wiring
 
 
@@ -51,60 +50,50 @@ MPU6050_PARAMS = {'mpu6050.gyro_range': ('dps_1000', 2), 'mpu6050.accel_range': 
 MPU6050_LIVE = {'mpu6050.gyro_bias_z'}
 
 
+PORT_BACK_S = 15  # a USB port goes away at the reboot and comes back
+
+
 def boot_stages(cli, type_, instance, frames=100):
     """InitFailed stages in the records that reach the host right after REBOOT.
 
     The record is sent at boot, so a link that only answers after the boot may
-    carry none; the caller then says the stage went unobserved."""
-    try:
-        done = subprocess.run(cli.argv('events', frames), capture_output=True, encoding='utf-8',
-                              env=cli.env, timeout=frames + 30)
-    except subprocess.TimeoutExpired:
-        return []
-    stages = []
-    for line in done.stdout.splitlines():
+    carry none; the caller then says the stage went unobserved. A read that the
+    reboot cut off, or that found no port, is started again."""
+    stages, deadline = [], time.monotonic() + PORT_BACK_S
+    while True:
         try:
-            frame = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        data = frame.get('data') if isinstance(frame, dict) else None
-        if (isinstance(data, dict) and data.get('kind') == 1 and
-                (data.get('source'), data.get('instance'), data.get('code')) == (type_, instance, INIT_FAILED)):
-            stages.append(data.get('arg0'))
-    return stages
+            done = cli._run(('events', frames), frames + 30)
+        except CliError as error:
+            if error.exit_code is None:  # it ran, and too few frames came
+                return stages
+            finished, output = False, ''
+        else:
+            finished, output = done.returncode == 0, done.stdout
+        for line in output.splitlines():
+            try:
+                frame = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            data = frame.get('data') if isinstance(frame, dict) else None
+            if (isinstance(data, dict) and data.get('kind') == 1 and
+                    (data.get('source'), data.get('instance'), data.get('code')) == (type_, instance, INIT_FAILED)):
+                stages.append(data.get('arg0'))
+        if finished or time.monotonic() >= deadline:
+            return stages
+        time.sleep(.05)
 
 
 def file_scenario(path):
-    """A scenario publisher for vdev's --scenario-file when only the file is shared.
+    """A scenario sender for vdev's --scenario-file when only the file is shared.
 
-    vdev reads one line about every 100 ms and acknowledges it only on its own
-    stdout, so each line gets a second to be read before the next replaces it.
-    (integration.py passes Vdev.scenario, which waits for the acknowledgement.)"""
-    path = Path(path)
-    sequence = time.time_ns() // 1_000_000  # above any sequence a test wrote before
-
-    def publish(action):
-        nonlocal sequence
-        sequence += 1
-        replacement = path.with_suffix('.new')
-        replacement.write_text(f'{sequence} {action}\n', encoding='ascii')
-        wait_until(lambda: _replace(replacement, path), f'publishing scenario {action}', timeout=10)
-        time.sleep(1)
-    return publish
-
-
-def _replace(source, target):
-    try:
-        source.replace(target)
-        return True
-    except PermissionError as error:  # Windows, while vdev has the file open
-        if getattr(error, 'winerror', None) not in (5, 32):
-            raise
-        return False
+    (integration.py passes Vdev.scenario, which reads vdev's stdout.)"""
+    return lambda action: send(path, action)
 
 
 def run(cli_path, endpoint, modules, missing_sensor=False, sda=8, scl=9, address=None, stack_wait=0,
-        calibration_wait=0, skip_calibration=False, unit=0, model='bno055', recovery=False, scenario=None):
+        calibration_wait=0, skip_calibration=False, unit=0, model='bno055', recovery=False, scenario=None,
+        cli=None):
+    """`cli`: a connected device instead of one on `endpoint`, for a board whose port changes at a reboot."""
     if model not in DEFAULT_ADDRESS:
         raise RuntimeError(f'unknown model {model}; no configuration was changed')
     if modules not in ('real', 'sim'):
@@ -115,7 +104,7 @@ def run(cli_path, endpoint, modules, missing_sensor=False, sda=8, scl=9, address
         raise RuntimeError('--modules sim requires vdev\'s --scenario-file; no configuration was changed')
     if address is None:
         address = DEFAULT_ADDRESS[model]
-    cli = Device(cli_path, endpoint)
+    cli = cli or Device(cli_path, endpoint)
     info, snapshot = preflight(cli)
     if modules == 'real' and is_vdev(info):
         raise RuntimeError('vdev has no physical IMU bus; no configuration was changed')
@@ -125,7 +114,7 @@ def run(cli_path, endpoint, modules, missing_sensor=False, sda=8, scl=9, address
     types = cli('types')
     if not all(any(t['type'] == needed for t in types) for needed in (IMU, I2C)):
         raise RuntimeError('imu.i2c or bus.i2c unavailable; no configuration was changed')
-    if modules == 'real' and not is_serial(endpoint):
+    if modules == 'real' and not is_serial(cli.endpoint):
         raise RuntimeError('real modules require UART; no configuration was changed')
     sensor = next(loop for loop in info['loops'] if not loop['realtime'])
     items = {i['name']: i['id'] for i in cli('items', type_)}

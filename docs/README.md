@@ -90,6 +90,8 @@ over all of them.
 - [adding-a-target.md](adding-a-target.md): adding a main-controller
   target.
 - [bench.md](bench.md): bench setup, ports, wiring and recovery.
+- [qemu.md](qemu.md): the ESP32-S3 images in Espressif's QEMU: running the smoke
+  tests, reading a failure, moving the pin, what a pass doesn't show.
 - [pi-setup.md](pi-setup.md): links for setting up a Raspberry Pi.
 - [settings.md](settings.md): generated build, boot and runtime settings.
 - [platforms.md](platforms.md): generated platform capabilities, images and module catalog.
@@ -235,6 +237,8 @@ over all of them.
 - [usart/README.md](../firmware/platforms/stm32/usart/README.md): the
   USART driver.
 - [usb/README.md](../firmware/platforms/stm32/usb/README.md): USB and CDC.
+- [stm32_model/README.md](../firmware/test/native/tests/stm32_model/README.md):
+  the register models of the native STM32 tests and their hardware rules.
 - [firmware/targets/stm32h723/README.md](../firmware/targets/stm32h723/README.md):
   the STM32H723 target.
 
@@ -285,6 +289,8 @@ over all of them.
   how each group runs.
 - [host/test/bench/README.md](../host/test/bench/README.md): the bench
   library.
+- [.vscode/extensions/drivelink-tests/README.md](../.vscode/extensions/drivelink-tests/README.md):
+  the hardware tests in VS Code's Testing panel.
 - [host/test/hil/README.md](../host/test/hil/README.md): the HIL pytest
   harness.
 
@@ -297,6 +303,8 @@ over all of them.
 ## Tools and packaging
 
 - [tools/dup/README.md](../tools/dup/README.md): the duplication gate.
+- [tools/faults/README.md](../tools/faults/README.md): the fault catalog, planted
+  faults that software tests must notice.
 - [tools/feedback/README.md](../tools/feedback/README.md): reporting problems
   outside the task, and the GitHub REST module.
 - [tools/gen/README.md](../tools/gen/README.md): the protocol generator.

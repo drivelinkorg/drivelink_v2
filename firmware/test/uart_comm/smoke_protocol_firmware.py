@@ -2,12 +2,15 @@
 smoke_protocol_firmware.py - check that the main firmware's diag and time
 protocols answer over the link (docs/protocol/diag.md, time.md).
 
-This is not a pytest suite: it runs against the main firmware (firmware/targets/esp32s3/), not
+This is not a pytest suite: it runs against the main firmware (firmware/targets/), not
 the uart_comm test app. Flash it, then run from firmware/test/uart_comm/:
 
-    python smoke_protocol_firmware.py --port COM5            (921600 baud by default)
+    python smoke_protocol_firmware.py --port COM5            (the S3 devkit, at 921600 baud)
 
-It checks, each with the protocol version the firmware must speak:
+For the H723, give `--uid` and `--identity` as host/test/bench/boards.py does.
+
+After GET_INFO has shown the board's identity, it checks, each with the protocol version
+the firmware must speak:
   - diag      GetInfo (0x23) -> response on 0x63, diag v4
   - diag      GetEntries(0) -> response on 0x63 (the diag task's largest stack use)
   - time ping host request 0x02 -> stamped response 0x42, independent v1
@@ -23,9 +26,8 @@ import sys
 import struct
 import time
 
-import serial
-
 from protocol import UartCommProto
+from smoke_core_firmware import Client, add_link_args
 
 DIAG_QUERY, DIAG_RESPONSE, DIAG_VERSION = 0x23, 0x63, 0x04
 TIME_REQUEST, TIME_RESPONSE, TIME_VERSION = 0x02, 0x42, 1
@@ -50,33 +52,29 @@ def check(name: str, ok: bool, detail: str) -> bool:
     return ok
 
 
-def main() -> int:
+def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--port", required=True, help="serial port on the ESP's UART0 (GPIO43/44)")
-    parser.add_argument("--baud", type=int, default=921600, help="baud rate (default 921600)")
-    args = parser.parse_args()
+    add_link_args(parser)
+    client = Client(parser.parse_args(argv))
+    try:
+        # Opening the port can reset the board (the first open after a flash does,
+        # through the adapter's DTR/RTS lines), and a command sent while it boots is
+        # lost. connect() repeats GET_INFO until the board answers.
+        client.connect()
+        passed = run_checks(client.proto)
+    finally:
+        client.close()
+    print("smoke test:", "PASS" if passed else "FAIL")
+    return 0 if passed else 1
 
-    ser = serial.Serial(args.port, args.baud, timeout=0.5)
-    time.sleep(0.1)
-    proto = UartCommProto(ser)
-    proto.reset_input()
+
+def run_checks(proto: UartCommProto) -> bool:
     results: list[bool] = []
 
     # diag GetInfo: version, seq, subcommand GetInfo.
-    # Opening the port can reset the board (the first open after a flash does,
-    # through the adapter's DTR/RTS lines), and a command sent while it boots is
-    # lost. So retry this first query, every 0.7 s for up to 5 s.
+    proto.send_command(DIAG_QUERY, bytes([DIAG_VERSION, 0x31, 0x01]))
     try:
-        for attempt in range(7):
-            proto.send_command(DIAG_QUERY, bytes([DIAG_VERSION, 0x31, 0x01]))
-            try:
-                p = wait_for(proto, DIAG_RESPONSE, 0x31, 0.7)
-                break
-            except TimeoutError:
-                if attempt == 6:
-                    raise
-        else:  # pragma: no cover - the loop always breaks or raises
-            raise TimeoutError("no diag response")
+        p = wait_for(proto, DIAG_RESPONSE, 0x31, 3.0)
         ok = len(p) >= 4 + 11 and p[0] == DIAG_VERSION and p[2] == 0x01 and p[3] == 0x00
         results.append(check("diag GetInfo", ok,
                              f"version {p[0]}, result {p[3] if len(p) > 3 else '?'}, "
@@ -110,10 +108,7 @@ def main() -> int:
     except TimeoutError as exc:
         results.append(check('time ping', False, str(exc)))
 
-    ser.close()
-    passed = all(results)
-    print("smoke test:", "PASS" if passed else "FAIL")
-    return 0 if passed else 1
+    return all(results)
 
 
 if __name__ == "__main__":

@@ -610,10 +610,14 @@ def _parse_loose_pins(table: dict, main: MainBoard) -> Harness:
     unconnected = tuple(parse_pin(pin, f'{ctx}.unconnected[{index}]') for index, pin in enumerate(listed))
     if len(set(unconnected)) != len(unconnected):
         raise ValueError(f'{ctx}.unconnected: a pin is listed twice')
-    taken = sorted(set(listed) & h723_pins.BOARD_PINS) if stm32 else ()
+    taken = sorted(set(listed) & h723_pins.BOARD_PINS - h723_pins.TFT_SPI_PINS) if stm32 else ()
     if taken:
         raise ValueError(f'{ctx}.unconnected: {", ".join(taken)} are wired on the WeAct board (reserved or '
                          'board-used), not unconnected')
+    # h723_uart_bench.py reads this table itself, and no harness holds its pins until hw_tests T13a.
+    linked = sorted(set(listed) & set(map(str, dict(table.get('uart_link', {})).values()))) if stm32 else ()
+    if linked:
+        raise ValueError(f'{ctx}.unconnected: {", ".join(linked)} are wired, see [boards.{main.name}.uart_link]')
     roles = _parse_roles(raw.get('roles', {}), f'{ctx}.roles', parse_pin)
     # Bare roles of the H723 (multi_controller/D-159) are held as hwcaps pin codes, so the drive checks compare
     # them like the S3's GPIOs.

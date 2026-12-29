@@ -78,8 +78,12 @@ def test_unknown_hil_marker_argument_fails_collection(tmp_path: Path) -> None:
     ("group='nightly'", "group='nightly' is not one of core, safety,"),
     ("group='everything'", "group='everything' is not one of core, safety,"),  # a selection, not a group
     ("group='core', attended=1", 'attended=1 is not True or False'),
+    ("group='core', full_only='yes'", "full_only='yes' is not True or False"),
+    ("group='core', generic=1", 'generic=1 is not True or False'),
+    ("group='core', generic=True, image='bench'", 'only an unwired bench case of the normal image can be generic=True'),
+    ("group='measured', generic=True, needs=('bare', 'fixture')", 'only an unwired bench case of the normal image'),
 ))
-def test_a_marker_without_a_known_group_fails_collection(tmp_path: Path, arguments: str, message: str) -> None:
+def test_a_marker_without_a_known_group_or_a_valid_flag_fails_collection(tmp_path: Path, arguments: str, message: str) -> None:
     suite, _ = _write_temp_suite(
         tmp_path, f'import pytest\n@pytest.mark.hil({arguments})\ndef test_bad():\n    pass\n')
     result = _run_pytest(suite, '--collect-only')

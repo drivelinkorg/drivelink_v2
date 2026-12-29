@@ -35,6 +35,15 @@ unconnected = [1, 2, 6, 7, 16, 39, 40, 41, 42, 47]
 pwm = 6
 dir = 7
 servo = 47
+# The bus cases without an aux or a sensor, each on a loose pin that is also in unconnected.
+# aux_sclk = 12
+# aux_mosi = 11
+# aux_miso = 13
+# aux_cs0 = 10
+# aux_sda = 4
+# aux_scl = 5
+# aux_boot0 = 14
+# aux_nrst = 15
 
 [boards.main.equipment]
 # Known tags: bare, imu, motor, servo. "fixture" and "aux-pair" follow from the wired harness.
@@ -55,12 +64,12 @@ protocol = { usb_serial = "0123456789ABCDEF01234567" }
 # a harness may stay in the list.
 unconnected = []
 
-# The bare pin cases (test_h723_pins.py, M10a) drive these roles; each pin must
-# be in unconnected. pwm and pwm_b share a timer, servo is on an advanced timer,
-# enc_a/enc_b are CH1/CH2 of an encoder timer, and the pwm_* probes are refused
-# at SET (another frequency on the shared timer, the encoder's timer, TIM5), so
-# they are never driven. The measured cases need dir_b too. These pins are clear of both
-# harnesses below.
+# The bare cases drive these roles; each pin must be in unconnected. pwm and pwm_b
+# share a timer, servo is on an advanced timer, enc_a/enc_b are CH1/CH2 of an encoder
+# timer, and the pwm_* probes are refused at SET (another frequency on the shared timer,
+# the encoder's timer, TIM5), so they are never driven. The measured cases need dir_b too.
+# The aux_* roles are the bus cases without an aux or a sensor: SPI4 on the TFT header,
+# which must be empty, and I2C2. All these pins are clear of both harnesses below.
 # [boards.h723.harness.roles]
 # pwm = "PB0"           # TIM3 CH3
 # dir = "PC0"
@@ -70,8 +79,16 @@ unconnected = []
 # enc_a = "PA0"         # TIM2 CH1
 # enc_b = "PA1"         # TIM2 CH2
 # pwm_freq = "PB5"      # TIM3 CH2
-# pwm_busy = "PB10"     # TIM2 CH3
+# pwm_busy = "PA5"      # TIM2 CH1
 # pwm_reserved = "PA2"  # TIM5 CH3 (also TIM2 CH3, TIM15 CH1)
+# aux_sclk = "PE12"     # SPI4 SCK
+# aux_miso = "PE13"     # SPI4 MISO
+# aux_mosi = "PE14"     # SPI4 MOSI
+# aux_cs0 = "PC4"
+# aux_scl = "PB10"      # I2C2 SCL
+# aux_sda = "PB11"      # I2C2 SDA
+# aux_nrst = "PC5"
+# aux_boot0 = "PC3"
 
 [boards.h723.equipment]
 tags = ["bare"]

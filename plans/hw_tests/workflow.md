@@ -48,7 +48,6 @@ what this initiative adds.
 
 - T3: what each tool does to the watchdog during a halt, and which debug bits stay set
   afterwards (RM0468, RM0383).
-- T7: that an extension host loads `.ts` files, in the VS Code version on the PC.
 - T9a, T11, T15: levels on NRST, SDA and SCL with the 330 Ω resistor and the pull-ups fitted.
 - T17: that the present edge capture keeps up with the edges of SCL at 400 kHz, or of CS.
 

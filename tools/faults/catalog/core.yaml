@@ -1,0 +1,62 @@
+# Core services. The format: tools/faults/README.md.
+area: core
+entries:
+  - id: FC-CORE-01
+    behavior: REVERT brings back the saved device name.
+    fault:
+      file: firmware/components/core/src/core.cpp
+      old: |-
+        m_name = cfg.name;
+            if (!m_pending.active()) {
+      new: |-
+        if (!m_pending.active()) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_persistence.cpp
+        case: Device name is live while armed, SAVE persists, REVERT restores and reset clears
+      - runs: vdev
+        file: host/test/hil/test_identity.py
+        case: test_identity
+        body: [host/test/identity_smoke.py]
+    covers: [S3-06/revert]
+    history: none
+    history_reason: No defect of REVERT is recorded.
+  - id: FC-CORE-02
+    behavior: A capture with divider n records every n-th control tick.
+    fault:
+      file: firmware/components/core/src/capture_service.cpp
+      old: m_phase = 0;
+      new: m_phase = 1;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_capture.cpp
+        case: Capture dividers, wraparound and irregular spacing
+    covers: [S3-07/divider]
+    history: none
+    history_reason: No defect of the divider is recorded.
+  - id: FC-CORE-03
+    behavior: The trigger index that a finished capture reports is that of the sample that fired.
+    fault:
+      file: firmware/components/core/src/capture_service.cpp
+      old: s.trigger_index = std::min(trigger_total - 1U, m_pre);
+      new: s.trigger_index = std::min(trigger_total, m_pre) - 1U;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_capture.cpp
+        case: A manual capture records pre-trigger history around a forced trigger
+    covers: [S3-07/trigger-index]
+    history: none
+    history_reason: No defect of the trigger index is recorded.
+  - id: FC-CORE-04
+    behavior: A test generator run ends by itself after its repeats, also when it has only one.
+    fault:
+      file: firmware/components/core/src/testgen_service.cpp
+      old: if (s.active.repeat && count >= s.active.repeat) {
+      new: if (s.active.repeat > 1 && count >= s.active.repeat) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_testgen.cpp
+        case: Testgen completion holds the last emitted value and events fence restart
+    covers: [S3-08/completion]
+    history: none
+    history_reason: No defect of the end of a run is recorded.

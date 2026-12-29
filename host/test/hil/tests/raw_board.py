@@ -15,6 +15,7 @@ US = 1_000_000
 UID = '13003b000251353036343835'
 LINK_NAMES = ('link_rx', 'link_tx', 'usb_service', 'timer_service')
 GROUP, SUBSCRIPTION = 0x90, 0xa0  # message types of the command group and the subscription
+DIAG_QUERY, TIME_REQUEST = 0x23, 0x02  # a reply has 0x40 added
 OK, MALFORMED, LOCKED, PENDING_REBOOT, BLOCKED, BAD_VALUE = 0, 1, 6, 8, 9, 4
 MOTOR, ENCODER, FUSION = 112, 113, 115
 SAFE_MODE_AFTER = 3
@@ -167,6 +168,13 @@ class Board:
             if self.arm == 1 and values:
                 self.command = struct.unpack('<f', values)[0]
             return b''
+        if kind == DIAG_QUERY:
+            version, sequence, op = payload[:3]
+            return encode_frame(DIAG_QUERY | 0x40, bytes((version, sequence, op, 0)) + bytes(11 if op == 1 else 2))
+        if kind == TIME_REQUEST:  # a wrong length or version is dropped
+            if len(payload) != 3 or payload[0] != 1:
+                return b''
+            return encode_frame(TIME_REQUEST | 0x40, payload + struct.pack('<QQ', self.uptime_us, self.uptime_us + 1))
         version, sequence, family, op = payload[:4]
         result, body = self.answer(family, op, payload[4:])
         reply = encode_frame(0x41, bytes((version, sequence, family, op, result, 0)) + body)

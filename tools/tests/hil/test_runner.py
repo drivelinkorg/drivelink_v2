@@ -248,11 +248,10 @@ class HilTest(unittest.TestCase):
         text = self.inventory.path.read_text(encoding='utf-8')
         bench_file(self.run, 'fixture', text=text.replace('servo = 47\n', 'servo = 47\nenc_a = 41\nenc_b = 42\n'))
         rows = self.execute_untouched(self.new_run('everything', cases=cases), fixture='COM98', refused='leave board untouched')
-        # Every normal-image case on r8-xip, then again on generic.
         self.assertEqual([(row['id'], row['image']) for row in rows if row['verdict'] == 'pending'],
-                         [(c['nodeid'], image) for c in unwired for image in ('normal', 'generic')])
+                         [(c['nodeid'], 'normal') for c in unwired])
         deferred = [row for row in rows if row['verdict'] == 'deferred']
-        self.assertEqual(len(deferred), 9 + len([c for c in wired if c['image'] == 'normal']))
+        self.assertEqual(len(deferred), 9)
         self.assertTrue(all(row['reasons'] == [confirm.not_confirmed('fixture')] for row in deferred))
 
     def test_qualified_fixture_fails_closed_when_roles_or_port_missing(self):
@@ -554,22 +553,28 @@ class HilTest(unittest.TestCase):
             images.append(bench_fw.app_image(path))
         return images
 
-    def restore_s3(self, board, normal, ota_sha, slot=0):
+    @staticmethod
+    def cut_off_states(normal, candidate):
+        """The commands that leave a board in each state of an OTA case that was cut off."""
+        return {'open upload': (('ota-begin', 512, '00' * 32),),
+                'prepared upload': (('ota-upload', candidate.path, '--upload-only'),),
+                'b pending': (('ota-upload', candidate.path, '--no-confirm'),),
+                'b confirmed': (('ota-upload', candidate.path),),
+                'a pending': (('ota-upload', candidate.path), ('ota-upload', normal.path, '--no-confirm'))}
+
+    def restore_s3(self, board, normal, candidate, slot=0):
         flash, result = Mock(), {}
+        pair = hil.OtaPair(normal, candidate) if candidate else None
         with patch.object(hil, 'checked_board'), patch.object(hil, 'verify_snapshot'):
             hil.restore_board(board, flash, slot, normal, Snapshot(board.info['device_id'], [], [], []), result,
-                              ota_sha=ota_sha)
+                              pair=pair)
         flash.write.assert_not_called()
         self.assertEqual(result, dict(slot=slot, image_verified=True, disarmed=True, layout_verified=True,
                                       bench_refused=True))
 
     def test_s3_restore_after_a_run_that_was_cut_off_in_its_ota_case(self):
         normal, candidate = self.s3_ota_images()
-        states = {'home': (), 'open upload': (('ota-begin', 512, '00' * 32),),
-                  'prepared upload': (('ota-upload', candidate.path, '--upload-only'),),
-                  'b pending': (('ota-upload', candidate.path, '--no-confirm'),),
-                  'b confirmed': (('ota-upload', candidate.path),),
-                  'a pending': (('ota-upload', candidate.path), ('ota-upload', normal.path, '--no-confirm'))}
+        states = {'home': (), **self.cut_off_states(normal, candidate)}
         for slot in (0, 1):
             for name, commands in states.items():
                 board = OtaBoard(1, normal.elf_sha, slot)
@@ -581,7 +586,7 @@ class HilTest(unittest.TestCase):
                         with self.assertRaisesRegex(RuntimeError, 'OTA state or active slot changed'):
                             self.restore_s3(board, normal, None, slot)
                         self.assertEqual(board.status(), left)
-                    self.restore_s3(board, normal, candidate.elf_sha, slot)
+                    self.restore_s3(board, normal, candidate, slot)
                     self.assertTrue(is_home(board.status(), normal.elf_sha, slot))
 
     def test_s3_restore_refuses_an_image_that_is_not_of_the_run(self):
@@ -593,8 +598,97 @@ class HilTest(unittest.TestCase):
             board('ota-upload', other, *option)
             left = board.status()
             with self.subTest(option=option), self.assertRaisesRegex(RuntimeError, 'did not leave this image or slot'):
-                self.restore_s3(board, normal, candidate.elf_sha)
+                self.restore_s3(board, normal, candidate)
             self.assertEqual(board.status(), left)
+
+    def test_restore_from_generic_goes_back_over_its_own_pair(self):
+        """The OTA case on `generic` ends on `generic`, and only then the normal image is written (hw_tests/D-82)."""
+        generic, candidate = self.s3_ota_images()
+        normal, board = Mock(elf_sha='a' * 64), OtaBoard(1, generic.elf_sha)
+        board('ota-upload', candidate.path, '--no-confirm')
+        seen, flash = [], Mock()
+
+        def write(slot, image):
+            seen.append((slot, image, board.status()['elf_sha256'], board.pending))
+            board.slots[slot] = image.elf_sha
+
+        flash.write.side_effect = write
+        with patch.object(hil, 'checked_board'), patch.object(hil, 'verify_snapshot'):
+            hil.restore_board(board, flash, 0, normal, Snapshot(board.info['device_id'], [], [], []), {},
+                              pair=hil.OtaPair(generic, candidate))
+        self.assertEqual(seen, [(0, normal, generic.elf_sha, False)])
+
+    def test_h723_restore_after_a_run_that_was_cut_off_in_its_ota_case(self):
+        normal, candidate = self.s3_ota_images()
+        for name, commands in self.cut_off_states(normal, candidate).items():
+            for recorded in (0, 1):  # the loader may have finished an install that the record doesn't know of
+                board, flash = OtaBoard(1, normal.elf_sha), Mock()
+                board.info.update(mcu_kind=3, board_id=4)
+                for command in commands:
+                    board(*command)
+                waits = []
+                connect = board.connect
+                board.connect = lambda timeout=20, probe='info', connect=connect, waits=waits: (
+                    waits.append(timeout), connect(timeout, probe))[1]
+
+                def write(slot, image, board=board):
+                    self.assertEqual((slot, image), (board.running, normal))
+                    board('ota-upload', image.path)
+                    return board.running
+
+                flash.write.side_effect = write
+                result = {}
+                with self.subTest(state=name, recorded=recorded), patch.object(hil, 'checked_board'), \
+                        patch.object(hil, 'verify_snapshot'):
+                    hil.restore_board(board, flash, recorded, normal, Snapshot(board.info['device_id'], [], [], []),
+                                      result, kind='h723', pair=hil.OtaPair(normal, candidate))
+                    self.assertTrue(is_home(board.status(), normal.elf_sha, result['slot']))
+                    self.assertEqual(flash.write.called, name == 'b confirmed')
+                    self.assertEqual(waits[0], 45)  # the loader may still copy an image
+
+    def test_recorded_ota_images_are_checked_before_a_write(self):
+        normal, candidate = self.s3_ota_images()
+        record = dict(ota_pair=hil.OtaPair(normal, candidate).to_record())
+        board = boards.adapter('esp32s3')
+        self.assertEqual(hil.recorded_pair(record, self.run, board), hil.OtaPair(normal, candidate))
+        self.assertIsNone(hil.recorded_pair(dict(ota_pair=None), self.run, board))
+        self.assertIsNone(hil.recorded_pair({}, self.run, board))
+        wrong_elf = dict(record['ota_pair'], candidate=dict(record['ota_pair']['candidate'], elf_sha='f' * 64))
+        with self.assertRaisesRegex(ValueError, 'is not the OTA image'):
+            hil.recorded_pair(dict(ota_pair=wrong_elf), self.run, board)
+        for image in (normal, candidate):
+            saved = image.path.read_bytes()
+            for change in (lambda path, saved=saved: path.write_bytes(saved + b' '), Path.unlink):
+                change(image.path)
+                with self.subTest(image=image.path.name), self.assertRaisesRegex(ValueError, 'missing or differs'):
+                    hil.recorded_pair(record, self.run, board)
+            image.path.write_bytes(saved)
+
+    def test_the_h723_builds_image_b_once_for_the_ota_and_the_recovery_cases(self):
+        built = []
+
+        def build(logfile, mode):
+            built.append(mode)
+            path = self.run / 'built.bin'
+            identity = mode.encode().ljust(32, b'.')
+            path.write_bytes(h723_image.description(identity, b'0.3+b' if mode == 'variant' else b'0.3'))
+            return Mock(path=path)
+
+        ota = dict(id='test_ota.py::test_ota_bench', image='normal', verdict='pending')
+        recovery = dict(id='test_h723_recovery.py::test_qual', image='normal', verdict='pending')
+        for rows, modes in (([recovery], ['off', *boards.WeActH723.recovery_images]), ([ota], ['off', 'variant']),
+                            ([ota, recovery], ['off', *boards.WeActH723.recovery_images])):
+            run = self.new_run(kind='h723')
+            run.kind, run.inventory, run.device, run.lock = 'h723', Mock(), Mock(), Mock()
+            (self.run / 'variant.bin').unlink(missing_ok=True)
+            built.clear()
+            with self.subTest(modes=modes), patch.object(bench_fw, 'find_stm32_programmer'), \
+                    patch.object(bench_fw, 'build_h723_app', side_effect=build), redirect_stdout(io.StringIO()):
+                run.prepare_flash(None, rows)
+                self.assertEqual(built, modes)
+                self.assertEqual({name: (pair.baseline.path.name, pair.candidate.path.name)
+                                  for name, pair in run.ota_pairs.items()},
+                                 {'normal': ('normal.bin', 'variant.bin')} if ota in rows else {})
 
     def test_recover_brings_an_s3_back_from_its_ota_case(self):
         normal, candidate = self.s3_ota_images()
@@ -614,11 +708,11 @@ class HilTest(unittest.TestCase):
         with patch('bench.inventory.PortSpec.resolve', return_value='COM99'), \
                 patch.object(hil, 'device_for', return_value=board), patch.object(hil, 'checked_board'), \
                 patch.object(hil, 'verify_snapshot'), redirect_stdout(io.StringIO()):
-            write_json(guard, record)  # a record from before the second image was named
+            write_json(guard, record)  # a session without the OTA case can't have left this
             with self.assertRaisesRegex(RuntimeError, 'OTA state or active slot changed'):
                 hil.recover_board('esp32s3', self.args.lock_path)
             self.assertTrue(guard.is_file())
-            write_json(guard, dict(record, ota_sha=candidate.elf_sha))
+            write_json(guard, dict(record, ota_pair=hil.OtaPair(normal, candidate).to_record()))
             hil.recover_board('esp32s3', self.args.lock_path)
         self.assertTrue(is_home(board.status(), normal.elf_sha, 0))
         self.assertFalse(guard.exists())
@@ -647,7 +741,7 @@ class HilTest(unittest.TestCase):
                     patch.object(bench_fw, 'partition_table', return_value=table), redirect_stdout(io.StringIO()):
                 run.prepare_flash('COM99', [core, *([dict(ota, verdict=verdict)] if verdict else [])])
                 self.assertEqual(built, modes)
-                self.assertEqual(run.ota_image is not None, verdict == 'pending')
+                self.assertEqual(list(run.ota_pairs), ['normal'] if verdict == 'pending' else [])
         candidate_version = 'normal'  # the pair must differ in the version too
         with patch.object(bench_fw, 'build_app', side_effect=build), redirect_stdout(io.StringIO()), \
                 patch.object(bench_fw, 'partition_table', return_value=table), \
@@ -692,8 +786,8 @@ class HilTest(unittest.TestCase):
         inventory.write_text(inventory.read_text(encoding='utf-8').replace('servo = 47\n', ''), encoding='utf-8')
         seen = []
 
-        def restore_board(device, flash, slot, normal, snapshot, result, *, recovery_root, kind, ota_sha):
-            self.assertIsNone(ota_sha)  # the record names no second image
+        def restore_board(device, flash, slot, normal, snapshot, result, *, recovery_root, kind, pair):
+            self.assertIsNone(pair)  # the record names no OTA case
             seen.append((device.cli_path, type(flash.flash), flash.flash.allow_existing_dfu, kind, slot,
                          normal.elf_sha, recovery_root))
             if len(seen) == 1:
@@ -769,6 +863,26 @@ class HilTest(unittest.TestCase):
                 bench.guard.unlink(missing_ok=True)
             shutil.rmtree(self.run / '20261214-000000-abcdef0')
 
+    def test_a_recovery_from_a_cut_off_ota_case_needs_no_confirmation(self):
+        """Its board comes back over USB, or still copies an image and shows no hold: nothing asks, and nothing pulses."""
+        for name, how, answers in (('back over USB', dict(cdc=True), True), ('still copying', dict(holds=False), False)):
+            with self.subTest(name), self.killed_wired_run(**how) as bench:
+                record = hil.read_json(bench.guard)
+                directory, read = Path(record['run']), boards.adapter('h723').read_image
+                (directory / 'variant.bin').write_bytes(h723_image.description(bytes.fromhex('ef' * 32), b'0.3+b'))
+                pair = hil.OtaPair(read(directory / 'normal.bin'), read(directory / 'variant.bin'))
+                write_json(bench.guard, dict(record, ota_pair=pair.to_record()))
+                confirm.withdraw('fixture')
+                device = Mock()
+                device.connect.side_effect = None if answers else AssertionError('no port')
+                with patch.object(hil, 'device_for', return_value=device):
+                    code, out = self.recover_h723('')  # at a terminal, where a question would find no answer
+                self.assertEqual((code, bench.pulses(), bench.guard.exists()), (0, 0, False), out)
+                self.assertNotIn('Is it wired', out)
+                device.connect.assert_called_once_with(timeout=45)
+                self.assertEqual(bench.restore.call_args.kwargs['pair'], pair)
+            shutil.rmtree(directory)
+
     def test_no_error_of_the_confirmations_stops_a_recovery(self):
         for error in (OSError('locked by another program'), ValueError('no lock path')):
             with self.subTest(error=error), self.killed_wired_run() as bench, \
@@ -824,6 +938,24 @@ class HilTest(unittest.TestCase):
                 hil.recover_board('h723', lock)
                 self.assertEqual(reach_dfu.called, mutated)
                 self.assertIs(restore.call_args.args[1].flash.allow_existing_dfu, mutated)
+
+    def test_h723_recover_waits_for_usb_before_the_fixture_after_a_cut_off_ota_case(self):
+        """The loader may still copy an image: the port comes back by itself, and the fixture may be missing."""
+        lock, _, _, guard = self.h723_recovery_run()
+        record = hil.read_json(guard)
+        for pair, answers in ((None, True), ('pair', True), ('pair', False)):
+            done = []
+            write_json(guard, record)  # a recovery that ended well has removed it
+            device = Mock()
+            device.connect.side_effect = lambda *, timeout, done=done, answers=answers: (
+                done.append(('connect', timeout)) if answers else self.fail('no port'))
+            with self.subTest(pair=pair, answers=answers), patch.object(hil, 'device_for', return_value=device), \
+                    patch.object(hil, 'recorded_pair', return_value=pair), \
+                    patch.object(boards, 'h723_reach_dfu', side_effect=lambda *_, done=done: done.append('fixture')), \
+                    patch.object(hil, 'restore_board', side_effect=lambda *_, pair, done=done, **__: done.append(pair)), \
+                    redirect_stdout(io.StringIO()):
+                hil.recover_board('h723', lock)
+                self.assertEqual(done, [*([('connect', 45)] if pair and answers else []), 'fixture', pair])
 
     def recover(self, *target):
         """The exit code of `hil.py recover` with the locks in the test's folder, and what it printed."""
@@ -1055,7 +1187,7 @@ class HilTest(unittest.TestCase):
 
     def test_the_recovery_cases_run_in_their_own_session_after_all_others(self):
         """They install updates, and the boot after one has less stack left (hw_tests/D-60)."""
-        stack, recovery = 'test_h723.py::test_h723_stack', RECOVERY_CASE + 'test_h723_unconfirmed_rollback'
+        stack, recovery = 'test_loop_affinity.py::test_stacks', RECOVERY_CASE + 'test_h723_unconfirmed_rollback'
         for active, before_recovery in (('a', 'verify'), ('b', 'switch')):
             done = []
             run = self.new_run(kind='h723')
@@ -1391,11 +1523,25 @@ class HilTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'one board'):
             hil.selected_kind(Namespace(command='recover', target='all', inventory=path))
 
-    def test_everything_builds_normal_on_r8_xip_then_runs_the_normal_cases_on_generic(self):
-        cases = [case(f'test_{name}.py::test_{name}', image=image)
+    def test_an_image_that_only_left_out_cases_need_is_not_built(self):
+        cases = [case('test_core.py::test_core'), case('test_uart_comm.py::test_uart_comm', image='hil-app', full_only=True)]
+        (self.run / 'cli.exe').touch()
+        for group, images in (('core', {'normal'}), ('everything', {'normal', 'hil-app'})):
+            with self.subTest(group), fake_bench(self.run, None, {'elf_sha256': 'n' * 64, 'running_slot': 0}, build=None,
+                                                 image=None, pytest=None), \
+                    patch.object(boards.Esp32S3, 'build', side_effect=RuntimeError('no build here')) as build, \
+                    BenchLock(self.args.lock_path) as lock:
+                run = self.new_run(group, cases=cases)
+                with self.assertRaisesRegex(RuntimeError, 'no build here'):
+                    run.execute(lock)
+                self.assertEqual(build.call_args.args[-2], images)
+        self.assertEqual([row['reasons'] for row in run.report['tests']], [[], []])
+
+    def test_everything_builds_normal_on_r8_xip_then_runs_the_marked_cases_on_generic(self):
+        cases = [case(f'test_{name}.py::test_{name}', image=image, full_only=image == 'hil-app', generic=image == 'normal')
                  for name, image in (('core', 'normal'), ('ota', 'normal'), ('stall', 'bench'), ('uart_comm', 'hil-app'))]
         (self.run / 'cli.exe').touch()
-        builds, groups, flashed = [], [], []
+        builds, groups, flashed, pairs = [], [], [], []
         sha = {name: name[0] * 64 for name in boards.Esp32S3.images}
 
         def fake_build(mode, logfile, image=None):
@@ -1404,13 +1550,15 @@ class HilTest(unittest.TestCase):
 
         def fake_image(path):
             name = Path(path).stem
-            if name == 'ota-candidate':
+            if name.startswith('ota-candidate'):
                 return hil.bench_fw.AppImage(Path(path), 'c' * 64, 'f9-candidate', 'drivelink_v2')
             return hil.bench_fw.AppImage(Path(path), sha[name], 'v', 'drivelink_v2')
 
         def fake_pytest(argv, logfile, **kwargs):
             dest = logfile.parent
             nodes = [Path(arg).name for arg in argv if arg.endswith(tuple(c['nodeid'] for c in cases))]
+            left = hil.read_json(recovery_path(self.args.lock_path))['ota_pair']
+            pairs.append(left and tuple(left[name]['elf_sha'][0] for name in ('baseline', 'candidate')))
             if dest.name == 'generic-initial':  # fails once on generic, then passes on the rerun
                 groups.append((dest.name, argv[argv.index('--image') + 1], argv[argv.index('--firmware') + 1],
                                argv[argv.index('--image-sha') + 1][0], '--ota-baseline' in argv, nodes))
@@ -1439,36 +1587,57 @@ class HilTest(unittest.TestCase):
                 BenchLock(self.args.lock_path) as lock:
             runner = self.new_run(cases=cases)
             runner.execute(lock)
-        # The recovery record and the restore name the r8-xip normal build and the image of the OTA case.
-        self.assertEqual((runner.recovery['normal_sha'], runner.recovery['ota_sha']), (sha['normal'], 'c' * 64))
-        self.assertEqual(fakes.restore.call_args.kwargs['ota_sha'], 'c' * 64)
+        # The recovery record names the r8-xip normal build, and the OTA pair only while its case runs.
+        self.assertEqual(runner.recovery['normal_sha'], sha['normal'])
+        self.assertEqual(pairs, [('n', 'c'), None, None, ('g', 'c'), None, ('g', 'c')])
         self.assertTrue(runner.recovery['command'].endswith(f'recover s3 --lock-path {self.args.lock_path}'))
         # normal and bench are r8-xip builds, generic is the normal firmware on the generic image.
         self.assertEqual(builds, [('build-normal.log', 'normal', 'r8-xip'), ('build-bench.log', 'bench', 'r8-xip'),
                                   ('build-hil-app.log', 'hil-app', None),
                                   ('build-generic.log', 'normal', 'generic'),
-                                  ('build-ota-candidate.log', 'ota-image', 'r8-xip')])
+                                  ('build-ota-candidate.log', 'ota-image', 'r8-xip'),
+                                  ('build-ota-candidate-generic.log', 'ota-image', 'generic')])
         self.assertIn((hil.bench_fw.partition_table('r8-xip'), 'partition-table.bin'), fakes.copies)
-        # The full suite on r8-xip, then the normal-image case on generic; OTA only from r8-xip.
+        # The full suite on r8-xip, then the cases marked for it on generic, OTA with a pair of its own.
         self.assertEqual(groups, [
             ('normal-initial', 'normal', 'r8-xip', 'n', True, ['test_core.py::test_core', 'test_ota.py::test_ota']),
             ('bench-initial', 'bench', 'r8-xip', 'b', False, ['test_stall.py::test_stall']),
             ('hil-app-initial', 'hil-app', None, 'h', False, ['test_uart_comm.py::test_uart_comm']),
-            ('generic-initial', 'normal', 'generic', 'g', False, ['test_core.py::test_core']),
+            ('generic-initial', 'normal', 'generic', 'g', True, ['test_core.py::test_core', 'test_ota.py::test_ota']),
             ('generic-rerun-1', 'normal', 'generic', 'g', False, ['test_core.py::test_core']),
+            ('generic-rerun-2', 'normal', 'generic', 'g', True, ['test_ota.py::test_ota']),
         ])
         self.assertNotIn('r2-xip', [group[2] for group in groups])
         self.assertEqual(flashed, ['b', 'h', 'g'])
         self.assertEqual([(row['id'], row['image'], row['verdict']) for row in runner.report['tests']], [
             ('test_core.py::test_core', 'normal', 'pass'),
             ('test_core.py::test_core', 'generic', 'pass-after-rerun'),
-            ('test_ota.py::test_ota', 'normal', 'pass'), ('test_ota.py::test_ota', 'generic', 'deferred'),
+            ('test_ota.py::test_ota', 'normal', 'pass'), ('test_ota.py::test_ota', 'generic', 'pass-after-rerun'),
             ('test_stall.py::test_stall', 'bench', 'pass'), ('test_uart_comm.py::test_uart_comm', 'hil-app', 'pass'),
         ])
         self.assertEqual([image['mode'] for image in runner.report['boards']['main']['images']],
                          ['normal', 'bench', 'hil-app', 'generic'])
         # The board goes back to the r8-xip normal image.
         self.assertEqual(fakes.restore.call_args.args[3].elf_sha, sha['normal'])
+
+    def test_long_reaches_pytest_and_the_report(self):
+        for given in (False, True):
+            with self.subTest(long=given), tempfile.TemporaryDirectory() as folder:
+                run, seen = Path(folder).resolve() / 'demo', []
+                run.mkdir()
+                self.args = run_args(run, self.inventory.path, long=given)
+                runner = hil.Run(self.args, run, empty_report(), by_groups('esp32s3', ('clock',)))
+                runner.lock, runner.cli, runner.stack_file, runner.slot, runner.flash = Mock(), 'cli', 'baseline', 0, Mock()
+                runner.probes = {}
+                runner.images = {'normal': Mock(elf_sha='a' * 64)}
+                with patch.object(hil, 'invoke', side_effect=lambda argv, *_, seen=seen, **__: seen.append(argv) or 1), \
+                        self.assertRaisesRegex(RuntimeError, 'infrastructure failed'):
+                    runner.inventory = self.inventory
+                    runner.run_group('normal', [dict(id='test_time.py::test_time', image='normal', verdict='pending')], 'clock')
+                self.assertEqual('--long' in seen[0], given)
+        report = dict(RUN, target='h723', groups=['clock'])
+        self.assertEqual(hil.asked_for(report), 'h723 clock')
+        self.assertEqual(hil.asked_for(dict(report, filters=dict(report['filters'], long=True))), 'h723 clock --long')
 
     def test_harness_firmware_choices_are_the_s3_images(self):
         import ast

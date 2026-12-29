@@ -1,0 +1,105 @@
+# The hardware cases that software tests are meant to take over, for `python tools/faults.py cover`.
+#
+# areas: each area with what it holds. `cover AREA` says what is left there.
+# cases: each case of the bench by its ID in plans/hw_tests/test-inventory.md, with
+#   areas      the areas whose changes the case is about
+#   node       the pytest case
+#   behaviors  a short name and a sentence for each behavior the case checks; null while nobody
+#              has gone through the case
+#   keep       what stays on hardware, and why
+# The format is described in README.md beside this file.
+areas:
+  core: Core services (firmware/components/core without boot, update and safety).
+  imu: IMU (mod_imu_i2c, imu_fusion and the vendored filter).
+  wire: Wire library (protocol/).
+  catalog: Module catalog (module_catalog).
+  stm32: STM32 drivers and the code that joins them to the buses and modules (firmware/platforms/stm32). Their cases of the bench (H7, F4) are not in this file yet.
+  safety: Boot, update and safety. Only the two cases that a change to the areas above selects today are listed here, not every case of this area.
+
+cases:
+  S3-01:
+    areas: [core]
+    node: host/test/hil/test_core.py::test_hardware_smoke
+    behaviors: null
+  S3-02:
+    areas: [wire]
+    node: host/test/hil/test_core.py::test_smoke_protocol_firmware
+    behaviors: null
+  S3-03:
+    areas: [core]
+    node: host/test/hil/test_core.py::test_smoke_core_firmware
+    behaviors: null
+  S3-04:
+    areas: [safety]
+    node: host/test/hil/test_core.py::test_smoke_safety_firmware
+    behaviors: null
+  S3-05:
+    areas: [core]
+    node: host/test/hil/test_core.py::test_smoke_sources_firmware
+    behaviors: null
+  S3-06:
+    areas: [core]
+    node: host/test/hil/test_identity.py::test_identity
+    behaviors:
+      device-id: The device reports its own ID of 1 to 16 bytes, and the ID stays the same through renames and reboots.
+      rename: A new name is reported at once and marks the settings as unsaved, also while the device is armed.
+      name-limits: Names of 0 to 16 bytes of UTF-8 are taken. A longer name or one with a control character is refused, and the old one stays. The host library refuses it, so the case doesn't show that the device would.
+      save: SAVE keeps the name through a reboot and clears the mark for unsaved settings.
+      unsaved: A name that was not saved is gone after a reboot.
+      revert: REVERT brings back the saved name.
+  S3-07:
+    areas: [core]
+    node: host/test/hil/test_capture.py::test_capture_mock
+    behaviors:
+      wrong-state: ARM without a configuration, a new configuration while armed, reading an unfinished capture and TRIGGER after the end are refused.
+      threshold: A rising threshold on a command input fires at the sample where the input crosses it.
+      history: The samples before the trigger are kept, as many as were asked for.
+      trigger-index: The reported index is that of the sample that fired the trigger.
+      every-tick: With divider 1 each control tick is recorded, once.
+      values: The recorded values are those of the modules at that tick. The applied duty follows the command, and the velocity rises.
+      divider: With divider n every n-th control tick is recorded.
+      manual-trigger: TRIGGER fires a manual capture.
+      done-event: The end of a capture sends one event with the number of samples and the trigger index.
+      abort: ABORT discards the recording and keeps the configuration.
+      sixteen-refs: A capture records 16 values of modules and the loop at once.
+    keep:
+      - what: The longest control tick with a capture of 1 and of 16 values stays below the period, at 1 kHz.
+        why: The time is that of the board's processor and memory.
+      - what: No capture is marked as irregular.
+        why: Whether each tick comes in time depends on the board's processor and its other tasks.
+      - what: The capture memory is larger than the fallback without PSRAM.
+        why: The memory is the board's.
+  S3-08:
+    areas: [core]
+    node: host/test/hil/test_testgen.py::test_testgen_mock
+    behaviors:
+      idle-stop: STOP without a run is accepted and changes nothing.
+      refusals: The device refuses a start while it is disarmed. The host library refuses an unknown waveform and an offset that is no number, so the case doesn't show that the device would.
+      step: A step reaches its amplitude with the first generated sample.
+      chirp: A linear chirp follows its frequencies by the device's time.
+      amplitude: No generated sample is larger than the amplitude.
+      start-trigger: A capture with this trigger marks the first generated sample.
+      controller-input: The controller takes the generated value as its input, and the motor follows.
+      completion: A run ends by itself after its repeats, with the reason completed.
+      stop-holds: STOP ends a run with the reason stopped, and the last value stays.
+      command-ignored: A command to the generated input is dropped during a run. The next one after it takes over.
+      watchdog: Generating doesn't feed the command timeout, so a run without commands ends with the reason disarmed.
+    keep:
+      - what: While generating at 1 kHz no control tick is missed, overruns or takes longer than its period.
+        why: The time is that of the board's processor.
+  S3-14:
+    areas: [imu]
+    node: host/test/hil/test_imu.py::test_imu_missing_sensor
+    behaviors: null
+  S3-16:
+    areas: [core, wire, catalog]
+    node: host/test/hil/test_conformance.py::test_conformance_pinless
+    behaviors: null
+  S3-24:
+    areas: [safety]
+    node: host/test/hil/test_core.py::test_smoke_safety_bench
+    behaviors: null
+  H7-04:
+    areas: [core, wire, catalog]
+    node: host/test/hil/test_conformance.py::test_conformance_pinless
+    behaviors: null

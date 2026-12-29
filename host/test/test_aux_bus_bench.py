@@ -1,34 +1,33 @@
 """Exercise bench layout recovery with an offline CLI fake."""
 
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import redirect_stderr
 from io import StringIO
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import Mock, call, patch
+from unittest.mock import patch
 
 import aux_bus_bench as bench
-from bench import h723_pins
+from bench import h723_pins, load_inventory
+from bench.boards import adapter
 from bench.inventory import FIXTURE_ROLE_PINS
-from bench.tests.fakes import BenchCli, bench_text, harness_moved, held_locks, private_bench, private_locks
+from bench.tests.fakes import (BenchCli, bench_text, harness_moved, held_locks, private_bench, private_locks,
+                               with_bare_roles)
+
+
+S3 = {'board': adapter('esp32s3'), 'pins': bench.S3_PINS}
+S3_LAYOUTS = bench.layouts_for(**S3)
 
 
 def bench_file(directory, *wired):
-    """The example bench file with these harnesses wired."""
+    """The example bench file with the H723's bare roles declared and these harnesses wired."""
     path = Path(directory).resolve() / 'bench.local.toml'  # the long form of a Windows 8.3 folder name
-    path.write_text(bench_text(*wired), encoding='utf-8')
+    path.write_text(with_bare_roles(bench_text(*wired)), encoding='utf-8')
     return path
 
 
 def setUpModule():
     unittest.enterModuleContext(private_bench())
-
-
-class H723Cli(BenchCli):
-    def __call__(self, op, *args):
-        if op == 'types':
-            return [*super().__call__(op, *args), {'type': bench.IMU, 'name': 'imu.i2c'}]
-        return super().__call__(op, *args)
 
 
 class RecoveryTest(unittest.TestCase):
@@ -45,7 +44,7 @@ class RecoveryTest(unittest.TestCase):
             return [f'{type_id}:{instance}:{name}={value}' for name, value in params.items()]
 
         with patch.object(bench, 'assignments', assignments):
-            _, _, _, config = bench.configure(cli, bench.LAYOUTS[0], 0)
+            _, _, _, config = bench.configure(cli, S3_LAYOUTS[0], 0)
         self.assertEqual(writes, [tuple(config[:-1]), ('5:0:1=500',)])
 
     def test_each_transport_runs_in_isolation_and_restores_before_the_next(self):
@@ -65,98 +64,54 @@ class RecoveryTest(unittest.TestCase):
             with patch.object(bench.saved, 'preflight', cli.preflight), patch.object(
                     bench, 'configure', lambda device, layout, loop: device.setup_layout(layout, loop)), patch.object(
                     bench, 'check', check):
-                bench.run(cli, None, record)
+                bench.run(cli, None, record, **S3)
             self.assertFalse(record.exists())
         self.assertEqual(checked, ['spi', 'i2c'])
         self.assertEqual(cli.running, cli.original)
         self.assertEqual(cli.values, cli.original_values)
 
-    def test_h723_layouts_take_units_and_the_reset_line_from_the_harness_pins(self):
-        pins = {role: h723_pins.code(pin) for role, pin in h723_pins.AUX_HARNESS.items()}
-        spi, i2c = bench.h723_layouts(pins)
-        self.assertEqual(spi[:5], bench.LAYOUTS[0][:5])
-        self.assertEqual(i2c[:5], bench.LAYOUTS[1][:5])
-        self.assertEqual(spi[5], dict(sclk=0x1D, mosi=0x1F, miso=0x1E, cs0=0x1C, unit=2, clock_hz=1_000_000,
-                                      nrst=0x3A))
-        self.assertEqual(i2c[5], dict(sda=0x19, scl=0x18, unit=1, clock_hz=400_000, nrst=0x3A))
-        with self.assertRaisesRegex(ValueError, 'no I2C unit'):
-            bench.h723_layouts(dict(pins, aux_scl=pins['aux_sda'], aux_sda=pins['aux_scl']))
-
-    def test_h723_run_adds_the_imu_steps_each_restored_before_the_next(self):
-        cli = H723Cli()
-        steps = []
-
-        def layout_check(device, layout, loop, group, bus, node):
-            self.assertEqual(layout[5]['nrst'], 0x3A)
-            steps.append(layout[1])
-            return []
-
-        def imu_step(name, labels):
-            def step(device, loop, i2c):
-                self.assertEqual(device.running, device.original)
-                self.assertEqual(loop, 1)
-                self.assertEqual((i2c['sda'], i2c['scl'], i2c['unit']), (0x19, 0x18, 1))
-                device.pending += [dict(type=t, instance=0, loop=loop, label=label, state=1) for t, label in labels]
-                device.reboot()
-                steps.append(name)
-                return {'step': name}
-            return step
-
+    def test_layouts_take_their_units_from_the_board_and_share_boot0_and_reset(self):
+        spi, i2c = S3_LAYOUTS
+        self.assertEqual(spi[5], dict(sclk=12, mosi=11, miso=13, cs0=10, unit=2, clock_hz=1_000_000, nrst=15, boot0=14))
+        self.assertEqual(i2c[5], dict(sda=4, scl=5, unit=0, clock_hz=400_000, nrst=15, boot0=14))
+        h723 = adapter('h723')
         with tempfile.TemporaryDirectory() as directory:
-            record, report = Path(directory) / 'recovery.json', Path(directory) / 'report.json'
-            with patch.object(bench.saved, 'preflight', cli.preflight), patch.object(
-                    bench, 'configure', lambda device, layout, loop: device.setup_layout(layout, loop)), patch.object(
-                    bench, 'check', layout_check), patch.object(
-                    bench, 'imu_missing', imu_step('missing', bench.IMU_MISSING)):
-                bench.run(cli, report, record, main='h723')
-            self.assertFalse(record.exists())
-            self.assertEqual(bench.json.loads(report.read_text())['imu'],
-                             {'missing_sensor': {'step': 'missing'}})
-        self.assertEqual(steps, ['spi', 'i2c', 'missing'])
-        self.assertEqual(cli.running, cli.original)
+            roles = load_inventory(bench_file(directory), 'h723').harness.roles
+        spi, i2c = bench.layouts_for(h723, roles)
+        self.assertEqual(spi[:5], S3_LAYOUTS[0][:5])
+        self.assertEqual(i2c[:5], S3_LAYOUTS[1][:5])
+        self.assertEqual(spi[5], dict(sclk=0x4C, mosi=0x4E, miso=0x4D, cs0=0x24, unit=4, clock_hz=1_000_000,
+                                      nrst=0x25, boot0=0x23))
+        self.assertEqual(i2c[5], dict(sda=0x1B, scl=0x1A, unit=2, clock_hz=400_000, nrst=0x25, boot0=0x23))
 
-    def test_h723_run_requires_the_imu_type(self):
-        cli = BenchCli()
-        with tempfile.TemporaryDirectory() as directory, patch.object(bench.saved, 'preflight', cli.preflight):
-            with self.assertRaises(AssertionError):
-                bench.run(cli, None, Path(directory) / 'recovery.json', main='h723')
+    def test_the_aux_harness_needs_no_boot0(self):
+        """aux_hil_bench.py runs the bare case on the harness pins before it is wired."""
+        pins = {role: h723_pins.code(pin) for role, pin in h723_pins.AUX_HARNESS.items()}
+        spi, i2c = bench.layouts_for(adapter('h723'), pins)
+        self.assertEqual((spi[5]['unit'], i2c[5]['unit']), (2, 1))
+        self.assertNotIn('boot0', spi[5])
+        with self.assertRaisesRegex(ValueError, 'no I2C unit'):
+            bench.layouts_for(adapter('h723'), dict(pins, aux_scl=pins['aux_sda'], aux_sda=pins['aux_scl']))
 
-    def test_imu_missing_expects_running_bus_init_failed_and_a_refused_arm(self):
-        instances = [{'type': bench.IMU, 'instance': 0, 'state': 2},
-                     {'type': bench.I2C, 'instance': 0, 'state': 0}]
-        entries = [{'source': bench.IMU, 'code': bench.INIT_FAILED, 'instance': 0, 'state': 2, 'count': 1}]
-        cli = Mock(side_effect=lambda op, *args, **kwargs: {
-            'add': {'instance': 0}, 'instances': instances, 'diag-entries': entries,
-            'arm': {'detail': 4}, 'status': {'arm_state': 0}}.get(op))
-        i2c = dict(sda=0x19, scl=0x18, unit=1)
-        with patch.object(bench, 'assignments', lambda *_a, **params: sorted(params)), redirect_stdout(StringIO()):
-            result = bench.imu_missing(cli, 1, i2c)
-            self.assertEqual(result['state'], 2)
-            self.assertEqual(result['bus'], 0)
-            cli.assert_any_call('set', 'clock_hz', 'scl', 'sda', 'unit', 'address', 'bus')
-            instances[1]['state'] = 2
-            with self.assertRaisesRegex(AssertionError, 'bus.i2c did not start'):
-                bench.imu_missing(cli, 1, i2c)
-            instances[1]['state'] = 0
-            entries.clear()
-            with self.assertRaisesRegex(AssertionError, 'InitFailed'):
-                bench.imu_missing(cli, 1, i2c)
-            instances[0]['state'] = 0
-            with self.assertRaisesRegex(AssertionError, 'no sensor'):
-                bench.imu_missing(cli, 1, i2c)
-        self.assertIn(call('arm', code=5), cli.call_args_list)
-
-    def test_main_args_take_the_h723_port_from_the_inventory(self):
+    def test_main_args_take_the_h723_port_and_pins_from_the_inventory(self):
         with tempfile.TemporaryDirectory() as directory, \
                 patch.dict('os.environ', {'DRIVELINK_BENCH_INVENTORY': str(bench_file(directory))}):
             inventory = bench_file(directory)
             args = bench.main_args(['--cli', 'cli', '--main', 'h723', '--inventory', str(inventory),
                                     '--confirm-bare-board'])
+            self.assertEqual(args.pins, {role: h723_pins.code(pin) for role, pin in (
+                ('aux_sclk', 'PE12'), ('aux_miso', 'PE13'), ('aux_mosi', 'PE14'), ('aux_cs0', 'PC4'),
+                ('aux_scl', 'PB10'), ('aux_sda', 'PB11'), ('aux_nrst', 'PC5'), ('aux_boot0', 'PC3'))})
             self.assertEqual(args.inventory.main.protocol.usb_serial, '0123456789ABCDEF01234567')
             for extra in (['--endpoint', 'serial://COM9'], ['--board', 'main']):
                 with self.subTest(extra=extra), redirect_stderr(StringIO()), self.assertRaises(SystemExit):
                     bench.main_args(['--cli', 'cli', '--main', 'h723', '--inventory', str(inventory),
                                      '--confirm-bare-board', *extra])
+            inventory.write_text(inventory.read_text(encoding='utf-8').replace('aux_nrst = "PC5"', '', 1), encoding='utf-8')
+            self.assertIn('declare aux_nrst in [boards.h723.harness.roles]',
+                          self.refusal('--main', 'h723', '--inventory', str(inventory), '--confirm-bare-board'))
+            # A restore needs no pin.
+            self.assertIsNone(self.refusal('--main', 'h723', '--inventory', str(inventory), '--restore', 'copy.json'))
             self.assertEqual(bench.main_args(['--cli', 'cli', '--confirm-bare-board']).endpoint, 'serial://COM3')
             for argv in (['--cli', 'cli'], ['--cli', 'cli', '--confirm-bare-board', '--endpoint', 'vdev://x']):
                 with self.subTest(argv=argv), redirect_stderr(StringIO()), self.assertRaises(SystemExit):
@@ -172,19 +127,23 @@ class RecoveryTest(unittest.TestCase):
         return None
 
     def test_the_bare_case_is_refused_on_the_pins_of_a_wired_harness(self):
-        """Whatever was confirmed; only `--restore` drives nothing (hw_tests/D-53)."""
+        """Whatever was confirmed; only `--restore` drives nothing (hw_tests/D-53). The roles of the example are clear of
+        both harnesses, so one is moved onto harness A."""
         with tempfile.TemporaryDirectory() as directory:
-            for wired, h723, s3 in (((), None, None), (('fixture',), None, None),
-                                    (('a',), 'PB8, PB9, PB12, PB13, PB14, PB15, PD10', None)):
+            for wired in ((), ('fixture',), ('a',)):
                 path = bench_file(directory, *wired)
-                for main, pins in (('h723', h723), ('s3', s3)):
-                    argv = ['--main', main, '--inventory', str(path)]
-                    with self.subTest(wired=wired, main=main):
-                        found = self.refusal(*argv, '--confirm-bare-board')
-                        self.assertEqual(found is not None, pins is not None)
-                        if pins:
-                            self.assertIn(f"wired-pin: {pins} of h723 on the wired harness 'a'", found)
-                        self.assertIsNone(self.refusal(*argv, '--restore', 'record.json'))
+                text = path.read_text(encoding='utf-8')
+                for role in ('PC5', 'PD10'):
+                    path.write_text(text.replace('"PC5"', f'"{role}"'), encoding='utf-8')
+                    for main in ('h723', 's3'):
+                        argv = ['--main', main, '--inventory', str(path)]
+                        with self.subTest(wired=wired, role=role, main=main):
+                            found = self.refusal(*argv, '--confirm-bare-board')
+                            if (wired, role, main) == (('a',), 'PD10', 'h723'):
+                                self.assertIn("wired-pin: PD10 of h723 on the wired harness 'a'", found)
+                            else:
+                                self.assertIsNone(found)
+                            self.assertIsNone(self.refusal(*argv, '--restore', 'record.json'))
 
     def test_the_s3_bare_case_reads_the_bench_file_if_there_is_one(self):
         with tempfile.TemporaryDirectory() as directory:

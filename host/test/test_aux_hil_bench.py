@@ -9,7 +9,6 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, call, patch
 
-import aux_bus_bench
 import aux_hil_bench as bench
 from bench import PortSpec
 from bench.cli import CdcDevice
@@ -152,7 +151,7 @@ class H723ArgsTest(H723Inventory):
             with redirect_stderr(StringIO()) as errors, self.assertRaises(SystemExit):
                 self.parse('--case', 'bare', *extra)
             self.assertIn("PD10 of h723 on the wired harness 'a'", errors.getvalue())
-            with patch.object(aux_bus_bench, 'LAYOUTS', [('type', 'spi', True, 1, 0, dict(sclk=39, unit=2, clock_hz=1))]), \
+            with patch.dict(bench.S3_PINS, aux_sclk=39), \
                     patch.dict('os.environ', {'DRIVELINK_BENCH_INVENTORY': str(bench_file(self.out.parent, 'fixture'))}), \
                     redirect_stderr(StringIO()) as errors, self.assertRaises(SystemExit):
                 bench.parse_args(['--cli', 'cli', '--case', 'bare', '--out', str(self.out), *extra])
