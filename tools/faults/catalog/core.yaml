@@ -60,3 +60,260 @@ entries:
     covers: [S3-08/completion]
     history: none
     history_reason: No defect of the end of a run is recorded.
+  - id: FC-CORE-05
+    behavior: The Boot event waits until a host is connected.
+    fault:
+      file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp
+      old: |2-
+            if (sendEvent(tx_buf.data(), len)) {
+                boot_pending = false;
+            }
+      new: |2-
+            (void)sendEvent(tx_buf.data(), len);
+            boot_pending = false;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_diag_reporter.cpp
+        case: "Diagnostics Boot: without a host it waits for the first one, and records wait behind it"
+    covers: []
+    covers_reason: The behaviors of the hardware cases that read diagnostics aren't listed yet.
+    history: none
+    history_reason: No defect of the Boot event is recorded.
+  - id: FC-CORE-06
+    behavior: A record carries the time of its report, not that of its sending.
+    fault:
+      file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp
+      old: rec.timestamp_us = ev.timestamp_us;
+      new: |-
+        rec.timestamp_us = detail::wallClockUs();
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_diag_reporter.cpp
+        case: "Diagnostics Boot: it comes first and once, then the records from before with the time of their report"
+    covers: []
+    covers_reason: The behaviors of the hardware cases that read diagnostics aren't listed yet.
+    history: none
+    history_reason: No defect of the time of a record is recorded.
+  - id: FC-CORE-07
+    behavior: A record that clears sends Cleared once, however often it is cleared.
+    fault:
+      file: firmware/components/diag/backend/freertos/src/diag.cpp
+      old: |2-
+            if (!s_table.clearActive(slot)) {
+                return;
+            }
+      new:     (void)s_table.clearActive(slot);
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_diag_reporter.cpp
+        case: "Diagnostics records: one that clears sends Cleared once"
+    covers: []
+    covers_reason: The behaviors of the hardware cases that read diagnostics aren't listed yet.
+    history: none
+    history_reason: No defect of a cleared record is recorded.
+  - id: FC-CORE-08
+    behavior: Of a raise and a clear that wait together the present state goes out last.
+    fault:
+      file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp
+      old: |-
+        for (const auto bit : {active ? 2U : 1U, active ? 1U : 2U}) {
+      new: |-
+        for (const auto bit : {active ? 1U : 2U, active ? 2U : 1U}) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_diag_reporter.cpp
+        case: "Diagnostics latched: a raise and a clear before the reporter wakes both go out, the present state last"
+    covers: []
+    covers_reason: The behaviors of the hardware cases that read diagnostics aren't listed yet.
+    history: none
+    history_reason: No defect of the order of latched transitions is recorded.
+  - id: FC-CORE-09
+    behavior: The end of a latched condition sends Cleared.
+    fault:
+      file: firmware/components/diag/backend/freertos/src/diag.cpp
+      old: |-
+        if (code.kind == CodeKind::Latched) { s_table.markDirty(slot, 2); return; }
+      new: |-
+        if (code.kind == CodeKind::Latched) { s_table.markDirty(slot); return; }
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_diag_reporter.cpp
+        case: "Diagnostics latched: each instance has a state of its own"
+      - runs: vdev
+        file: host/test/hil/test_diag_reporter.py
+        case: test_condition_comes_and_goes
+    covers: []
+    covers_reason: The behaviors of the hardware cases that read diagnostics aren't listed yet.
+    history: none
+    history_reason: No defect of the end of a latched condition is recorded.
+  - id: FC-CORE-10
+    behavior: A latched condition that finds the link full is sent later.
+    fault:
+      file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp
+      old: if (!sendEvent(tx_buf.data(), len)) { table.markDirty(slot, dirty); return; }
+      new: if (!sendEvent(tx_buf.data(), len)) { return; }
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_diag_reporter.cpp
+        case: "Diagnostics on a full link: a condition waits and goes out once"
+    covers: []
+    covers_reason: The behaviors of the hardware cases that read diagnostics aren't listed yet.
+    history: none
+    history_reason: No defect of a latched condition on a full link is recorded.
+  - id: FC-CORE-11
+    behavior: A record that finds the link full stays in the queue.
+    fault:
+      file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp
+      old: |2-
+                if (!sendEvent(buf, len)) {
+                    return; // TX queue full: keep the event queued and retry later
+                }
+                detail::popEvent();
+      new: |2-
+                detail::popEvent();
+                if (!sendEvent(buf, len)) {
+                    return; // TX queue full: keep the event queued and retry later
+                }
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_diag_reporter.cpp
+        case: "Diagnostics on a full link: records wait and go out once each"
+    covers: []
+    covers_reason: The behaviors of the hardware cases that read diagnostics aren't listed yet.
+    history: none
+    history_reason: No defect of a record on a full link is recorded.
+  - id: FC-CORE-12
+    behavior: A record that finds the queue full is counted as dropped.
+    fault:
+      file: firmware/components/diag/backend/freertos/src/diag.cpp
+      old: |2-
+            if (!tryEnqueue(ev)) {
+                s_table.add(codes::diag::kRecordDropped.slot, 1U);
+            }
+      new:     (void)tryEnqueue(ev);
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_diag_reporter.cpp
+        case: "Diagnostics record queue: what is over its depth is dropped and counted"
+    covers: []
+    covers_reason: The behaviors of the hardware cases that read diagnostics aren't listed yet.
+    history: none
+    history_reason: No defect of the count of dropped records is recorded.
+  - id: FC-CORE-13
+    behavior: A counter event carries the change since the last one.
+    fault:
+      file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp
+      old: last_sent[slots[i]] = now[slots[i]];
+      new: last_sent[i] = now[slots[i]];
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_diag_reporter.cpp
+        case: "Diagnostics counters: an event carries the change since the last one and the total"
+    covers: []
+    covers_reason: The behaviors of the hardware cases that read diagnostics aren't listed yet.
+    history: none
+    history_reason: No defect of the counter deltas is recorded.
+  - id: FC-CORE-14
+    behavior: A frame with a wrong CRC is counted.
+    fault:
+      file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp
+      old: |-
+        fold(codes::uart_comm::kCrcError, counters.crc_errors, uart_last.crc_errors);
+      new: |-
+        fold(codes::uart_comm::kCrcError, counters.header_crc_errors, uart_last.crc_errors);
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_diag_reporter.cpp
+        case: "Diagnostics link errors: a frame with a wrong CRC appears as a counter"
+      - runs: vdev
+        file: host/test/hil/test_diag_reporter.py
+        case: test_link_errors_are_counted
+    covers: []
+    covers_reason: The behaviors of the hardware cases that read diagnostics aren't listed yet.
+    history: none
+    history_reason: No defect of the link's error counters is recorded.
+  - id: FC-CORE-15
+    behavior: GetInfo tells dropped records from lost answers.
+    fault:
+      file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp
+      old: |-
+        info.records_dropped = table.read(codes::diag::kRecordDropped.slot).count;
+      new: |-
+        info.records_dropped = table.read(codes::diag::kEventTxDropped.slot).count;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_diag_reporter.cpp
+        case: "Diagnostics GetInfo: the boot, the uptime, the losses and the version"
+    covers: []
+    covers_reason: The behaviors of the hardware cases that read diagnostics aren't listed yet.
+    history: none
+    history_reason: No defect of GetInfo is recorded.
+  - id: FC-CORE-16
+    behavior: GetEntries lists the codes of instances too.
+    fault:
+      file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp
+      old: |2-
+            for (size_t slot = 0; slot < detail::kRuntimeSlots; ++slot) {
+                snaps[slot] = table.read(slot);
+      new: |2-
+            for (size_t slot = 0; slot < kSlotCount; ++slot) {
+                snaps[slot] = table.read(slot);
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_diag_reporter.cpp
+        case: "Diagnostics GetEntries: every slot comes once, over several pages"
+    covers: []
+    covers_reason: The behaviors of the hardware cases that read diagnostics aren't listed yet.
+    history: none
+    history_reason: No defect of GetEntries is recorded.
+  - id: FC-CORE-17
+    behavior: A Clear for both occurred bits and counts zeros the counts.
+    fault:
+      file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp
+      old: |-
+        if ((what & protocol::kClearCounts) != 0U) {
+      new: |-
+        if (what == protocol::kClearCounts) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_diag_reporter.cpp
+        case: "Diagnostics Clear: occurred bits, counts or both go, and an active condition stays"
+      - runs: vdev
+        file: host/test/hil/test_diag_reporter.py
+        case: test_clear_keeps_an_active_condition
+    covers: []
+    covers_reason: The behaviors of the hardware cases that read diagnostics aren't listed yet.
+    history: none
+    history_reason: No defect of Clear is recorded.
+  - id: FC-CORE-18
+    behavior: Every occurrence of a condition that disarms reaches the disarm handler, also while it is active.
+    fault:
+      file: firmware/components/diag/backend/freertos/src/diag.cpp
+      old: |2-
+            if (s_table.latch(slot)) { s_table.markDirty(slot); }
+            s_observer.notify(code);
+      new:     if (s_table.latch(slot)) { s_table.markDirty(slot); s_observer.notify(code); }
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_diag_reporter.cpp
+        case: "Diagnostics safety: the disarm handler hears every occurrence of a code that disarms"
+    covers: []
+    covers_reason: The behaviors of the hardware cases that read diagnostics aren't listed yet.
+    history: none
+    history_reason: No defect of the disarm handler is recorded.
+  - id: FC-CORE-19
+    behavior: A condition that disarms reaches the disarm handler when no slot is left for it.
+    fault:
+      file: firmware/components/diag/backend/freertos/src/diag.cpp
+      old: |-
+        if (slot >= detail::kRuntimeSlots) { s_table.safetyOverflow(code,instance); s_observer.notify(code); s_table.add(codes::diag::kRecordDropped.slot, 1); return; }
+      new: |-
+        if (slot >= detail::kRuntimeSlots) { s_table.safetyOverflow(code,instance); s_table.add(codes::diag::kRecordDropped.slot, 1); return; }
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_diag_reporter.cpp
+        case: "Diagnostics safety: a condition that finds no slot still disarms and blocks ARM until it clears"
+    covers: []
+    covers_reason: The behaviors of the hardware cases that read diagnostics aren't listed yet.
+    history: none
+    history_reason: No defect of the disarm handler without a free slot is recorded.

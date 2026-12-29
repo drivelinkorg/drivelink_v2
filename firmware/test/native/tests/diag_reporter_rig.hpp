@@ -133,6 +133,7 @@ struct Entry : Identity {
 inline constexpr uint8_t kOccurred = 1, kActive = 2; // of Entry::state
 inline constexpr uint8_t kGetInfo = 1, kGetEntries = 2, kClear = 3;
 inline constexpr uint8_t kOk = 0, kInvalidArgument = 1, kNotSupported = 2;
+inline constexpr uint8_t kNoAnswer = 0xEE; // not on the wire
 
 /// Decoded field by field here, from docs/protocol/diag.md, not with the firmware's own structs.
 inline Event decodeEvent(const Payload &payload, uint16_t &seq)
@@ -177,7 +178,7 @@ inline Event decodeEvent(const Payload &payload, uint16_t &seq)
 }
 
 struct Response {
-    uint8_t op = 0, result = 0;
+    uint8_t op = 0, result = kNoAnswer;
     Payload body;
 };
 
@@ -242,11 +243,18 @@ struct Rig {
 
     // -- Events --------------------------------------------------------------
 
+    // What doesn't come fails a CHECK and reads as an empty event or answer. A REQUIRE would throw out of the
+    // CHECK that a case calls these from, which then says nothing about the behavior.
+
     /// The next event. Every event of a case passes here, so none may be missing or come twice.
     Event event()
     {
-        const auto payload = host.next(msg::kDiagEvent);
-        REQUIRE(payload);
+        const auto payload = host.next(msg::kDiagEvent, m_patience);
+        CHECK_MESSAGE(payload, "an event is missing");
+        if (!payload) {
+            m_patience = 0ms; // the others that are missing needn't be waited for
+            return {};
+        }
         uint16_t seq = 0;
         auto e = decodeEvent(*payload, seq);
         CHECK(seq == m_next_seq);
@@ -286,8 +294,9 @@ struct Rig {
     Response response(uint8_t seq)
     {
         const auto payload = host.next(msg::kDiagQueryResponse);
-        REQUIRE(payload);
-        REQUIRE(payload->size() >= 4);
+        const bool whole = payload && payload->size() >= 4;
+        CHECK_MESSAGE(whole, "the answer to a query is missing or cut short");
+        if (!whole) { return {}; }
         CHECK((*payload)[0] == 4);
         CHECK((*payload)[1] == seq);
         return {(*payload)[2], (*payload)[3], Payload(payload->begin() + 4, payload->end())};
@@ -306,7 +315,8 @@ struct Rig {
         for (uint8_t start = 0; start != 0xFF;) {
             ++asked;
             const auto answer = query(kGetEntries, {start});
-            REQUIRE(answer.result == kOk);
+            CHECK(answer.result == kOk);
+            if (answer.result != kOk) { break; }
             drivelink::protocol::wire::Reader in(answer.body.data(), answer.body.size());
             const uint8_t total = in.readU8();
             const uint8_t next = in.readU8();
@@ -319,9 +329,10 @@ struct Rig {
                 all.push_back(e);
             }
             CHECK(in.done());
-            REQUIRE((next == 0xFF || next > start)); // or this never ends
-            start = next;
             if (next == 0xFF) { CHECK(all.size() == total); }
+            CHECK(next > start);
+            if (next <= start) { break; } // or this never ends
+            start = next;
         }
         if (pages != nullptr) { *pages = asked; }
         return all;
@@ -392,6 +403,7 @@ private:
     unsigned m_markers = 0;
     drivelink::link::CallbackRegistration m_marker;
     uint16_t m_next_seq = 0;
+    std::chrono::milliseconds m_patience = 10s; // a hang guard
     uint8_t m_query_seq = 0;
     size_t m_taken = 0;
 };

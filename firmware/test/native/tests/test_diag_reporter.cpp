@@ -306,7 +306,7 @@ TEST_CASE("Diagnostics record queue: tryReport() leaves a record that finds no r
 
 // -- A full link ---------------------------------------------------------------------
 
-TEST_CASE("Diagnostics on a full link: records and conditions wait and go out once each")
+TEST_CASE("Diagnostics on a full link: records wait and go out once each")
 {
     Rig rig;
     rig.startAndBoot();
@@ -314,13 +314,12 @@ TEST_CASE("Diagnostics on a full link: records and conditions wait and go out on
     rig.block();
     diag::report(kRecord, 1, 42, 0);
     diag::report(kWarning, 1, 43, 0);
-    diag::raise(kDisarming, 3);
-    // Each pass tries the oldest record and the condition. Between two of them the reporter waits 100 ms.
-    rig.letTry(2);
+    // Each pass tries the oldest one. Between two tries the reporter waits 100 ms.
+    rig.letTry(1);
     Rig::advanceMs(99);
     rig.letTry(0);
     Rig::advanceMs(1);
-    rig.letTry(2);
+    rig.letTry(1);
     rig.unblock();
     CHECK(rig.noneArrived());
     Rig::advanceMs(100);
@@ -329,6 +328,21 @@ TEST_CASE("Diagnostics on a full link: records and conditions wait and go out on
     CHECK(record.is(Event::Record, kRecord));
     CHECK(record.arg0 == 42);
     CHECK(rig.event().is(Event::Record, kWarning));
+    CHECK(rig.quiet());
+}
+
+TEST_CASE("Diagnostics on a full link: a condition waits and goes out once")
+{
+    Rig rig;
+    rig.startAndBoot();
+    rig.hold();
+    rig.block();
+    diag::raise(kDisarming, 3);
+    rig.letTry(1);
+    rig.unblock();
+    CHECK(rig.noneArrived());
+    Rig::advanceMs(100);
+    g_gate.open();
     CHECK(rig.event().is(Event::Record, kDisarming, 3));
     Rig::advanceMs(100);
     CHECK(rig.quiet());

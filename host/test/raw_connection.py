@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'firmware/test/uart
 from protocol import CORE_PROTOCOL_VERSION, UartCommProto, encode_frame
 
 CORE_COMMAND, CORE_RESPONSE = 0x01, 0x41
+DIAG_EVENT = 0xC0
 
 
 def core_request(seq, family, op, body=b''):
@@ -36,7 +37,11 @@ class RawConnection:
 
     def send(self, *frames):
         """Send (kind, payload) frames in one write, so vdev reads them in this order without a gap."""
-        self._socket.sendall(b''.join(encode_frame(kind, payload) for kind, payload in frames))
+        self.send_bytes(b''.join(encode_frame(kind, payload) for kind, payload in frames))
+
+    def send_bytes(self, data):
+        """Send bytes as they are, for a frame that is broken on purpose."""
+        self._socket.sendall(data)
 
     def reply(self, kind, timeout=5):
         """The payload of the next frame of `kind`."""
