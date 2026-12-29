@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include "core/status.hpp"
+#include "diag_protocol.hpp"
 #include "drivelink/protocol/gen/registry.hpp"
 
 namespace vdev
@@ -18,6 +19,18 @@ namespace defs = p::defs;
 bool isOp(std::span<const uint8_t> payload, defs::Family family, auto op)
 {
     return payload.size() >= 4 && payload[2] == static_cast<uint8_t>(family) && payload[3] == static_cast<uint8_t>(op);
+}
+
+std::span<const uint8_t> payloadOf(std::span<const uint8_t> frame)
+{
+    return frame.subspan(p::kStartLen + p::kHeaderLen, frame.size() - p::kOverhead);
+}
+
+bool isBootEvent(std::span<const uint8_t> frame)
+{
+    constexpr size_t kKind = 3; // behind the version and the sequence number
+    return frame.size() > p::kOverhead + kKind && frame[p::kStartLen] == defs::msg::kDiagEvent &&
+           payloadOf(frame)[kKind] == static_cast<uint8_t>(diag::protocol::EventKind::Boot);
 }
 } // namespace
 
@@ -51,6 +64,12 @@ void FrameFaults::setStalled(bool stalled)
 {
     std::lock_guard lock(m_mutex);
     m_stalled = stalled;
+}
+
+void FrameFaults::setBootEventLost(bool lost)
+{
+    std::lock_guard lock(m_mutex);
+    m_boot_event_lost = lost;
 }
 
 FrameFaults::Counts FrameFaults::counts() const
@@ -195,9 +214,14 @@ bool FrameFaults::losesRequest(const p::Scanner::Frame &frame, Passed &passed)
 bool FrameFaults::loses(std::span<const uint8_t> frame)
 {
     std::lock_guard lock(m_mutex);
+    if (m_boot_event_lost && isBootEvent(frame))
+    {
+        m_boot_event_lost = false;
+        return true;
+    }
     if (m_stalled) { return true; }
     if (frame.size() < p::kOverhead || frame[p::kStartLen] != defs::msg::kCoreResponse) { return false; }
-    const auto payload = frame.subspan(p::kStartLen + p::kHeaderLen, frame.size() - p::kOverhead);
+    const auto payload = payloadOf(frame);
     using defs::Family;
     using defs::SystemOp;
     if (isOp(payload, Family::Param, defs::ParamOp::Set)) { return nthReply(SetReply); }

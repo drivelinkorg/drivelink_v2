@@ -1,6 +1,6 @@
 #pragma once
 
-// Native backend only: what the diag sink recorded, for the tests.
+// The recording sink only (drivelink_diag_recording): what it recorded, for the tests.
 
 #include <cstddef>
 #include <cstdint>
@@ -19,12 +19,6 @@ struct RecordedReport {
     uint8_t instance = 255;
 };
 
-using ReportSink = void (*)(void *, const RecordedReport &);
-using CountSink = void (*)(void *, DiagCode, uint32_t, uint8_t);
-// Set before starting tasks, clear after joining them. Null restores the
-// recording test backend. The vdev supplies bounded, fixed-storage sinks.
-void setDiagSinks(void *ctx, ReportSink report, CountSink count);
-
 /// Every `reportDiag` call since the last reset, in order.
 std::vector<RecordedReport> recordedReports();
 
@@ -36,7 +30,7 @@ uint64_t counterTotal(DiagCode code, uint8_t instance = 255);
 
 /// Forget everything recorded.
 void resetRecordedDiag();
-// Same atomic state used by the native safety interlock and vdev reporter.
+// Same atomic state used by the native safety interlock.
 diag::detail::SlotTable &diagTable();
 /// The last `setDiagTiming` value (0 before the first).
 uint32_t diagTiming(DiagTiming which);

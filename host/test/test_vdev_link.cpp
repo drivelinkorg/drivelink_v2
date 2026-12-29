@@ -1,5 +1,6 @@
 // What stands between vdev's socket and the device's own Link: the frames that a scenario loses
 // (frame_faults) and the bounded buffers (link_port).
+#include "diag_protocol.hpp"
 #include "doctest.h"
 #include "drivelink/link.hpp"
 #include "drivelink/protocol/core_codec.hpp"
@@ -212,6 +213,40 @@ TEST_CASE("vdev frame faults: a stall loses both ways, and commands that wait fo
     CHECK(faults.counts().disarms == 1);
     faults.setStalled(false);
     CHECK(passed(faults, all) == all);
+}
+
+TEST_CASE("vdev frame faults: the Boot event of a boot is lost once, and nothing else with it")
+{
+    namespace dp = diag::protocol;
+    Bytes payload(64);
+    const auto event = [&](size_t size) {
+        REQUIRE(size != 0);
+        return frame(msg::kDiagEvent, Bytes(payload.begin(), payload.begin() + static_cast<std::ptrdiff_t>(size)));
+    };
+    const auto boot = event(dp::encodeBootEvent(0, 0, {}, payload.data(), payload.size()));
+    const dp::CounterEntry counter;
+    const std::pair<const char *, Bytes> others[] = {
+        {"record", event(dp::encodeRecordEvent(4, 0, {}, payload.data(), payload.size()))},
+        {"cleared", event(dp::encodeClearedEvent(4, 0, {}, payload.data(), payload.size()))},
+        {"counters", event(dp::encodeCounterDeltaEvent(4, 0, 4, &counter, 1, payload.data(), payload.size()))},
+        {"cut short", frame(msg::kDiagEvent, {4, 0, 0})},
+        // The bytes of a Boot event in a frame of another type.
+        {"status", frame(msg::kStatusStream, Bytes(boot.begin() + p::kStartLen + p::kHeaderLen, boot.end()))},
+        {"reply", reply(defs::Family::System, defs::SystemOp::GetInfo)},
+    };
+    FrameFaults faults;
+    CHECK_FALSE(faults.loses(boot)); // a client that was there at the reboot sees it
+    faults.setBootEventLost(true);
+    for (const auto &[name, bytes] : others) {
+        CAPTURE(name);
+        CHECK_FALSE(faults.loses(bytes));
+    }
+    CHECK(faults.loses(boot));
+    CHECK_FALSE(faults.loses(boot));
+    // The next boot with a client on a PTY.
+    faults.setBootEventLost(true);
+    faults.setBootEventLost(false);
+    CHECK_FALSE(faults.loses(boot));
 }
 
 TEST_CASE("vdev link port: a full send buffer blocks the link until a write has ended")

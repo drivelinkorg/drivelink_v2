@@ -11,6 +11,8 @@
 #include "core_os/native_kv.hpp"
 #include "core_link_platform_config.hpp"
 #include "core_link_platform_vdev.hpp"
+#include "diag_reporter.hpp"
+#include "diag_restart.hpp"
 #include "drivelink/client.hpp"
 #include "drivelink/hwcaps/gen/boards.hpp"
 #include "core_os/native_ota.hpp"
@@ -21,7 +23,6 @@
 #include "drivelink/protocol/identity_codec.hpp"
 #include "frame_faults.hpp"
 #include "link_port.hpp"
-#include "reporter.hpp"
 #include "board_models.hpp"
 #include "motor_axes.hpp"
 #include "motor_plant.hpp"
@@ -218,12 +219,11 @@ struct Server
     // The device, made anew at each boot.
     uint64_t boots = 0;
     core_os::KvStore store;
-    std::unique_ptr<vdev::Reporter> reporter;
     std::unique_ptr<core::Core> core;
     core::LinkSettings running_link;
     std::unique_ptr<link::Link> device_link;
-    link::CallbackRegistration queries;
     std::unique_ptr<core::CoreLink> core_link;
+    std::unique_ptr<diag::Reporter> reporter;
     uint64_t last_rt_violations = 0;
     p::DeviceId device_id{};
     const drivelink::hwcaps::Board *board = &drivelink::hwcaps::kBoardEsp32s3Devkit;
@@ -331,12 +331,11 @@ struct Server
     {
         config.end();
         port.interrupt(true);
+        reporter.reset();
         core_link.reset();
-        queries.reset();
         device_link.reset();
         config.finish();
         core.reset();
-        reporter.reset();
     }
     void boot(bool first = false)
     {
@@ -347,11 +346,8 @@ struct Server
             core_os::native::setResetWasCrash(false);
         }
         core_os::native::resetBootClock();
-        core_os::native::resetRecordedDiag();
+        diag::native::restart();
         ++boots;
-        reporter = std::make_unique<vdev::Reporter>([this](std::span<const uint8_t> event) {
-            return device_link && device_link->sendEvent(msg::kDiagEvent, event.data(), event.size()) == link::Result::Ok;
-        });
         core::CoreConfig config_values;
         config_values.board = board;
         drivelink::vdev::resetPinDrive(*board->mcu);
@@ -375,11 +371,13 @@ struct Server
         scenario_poll = 0; // the boot clock restarted
         releasing = false; // the last client's work ended with the last boot
         ++releases;
-        if (peer && peer->permanent())
-        {
-            openPort();
-            reporter->sendBoot(*core);
-        }
+        // As on a PTY at vdev's own start, a client that connects after the boot doesn't see its Boot event:
+        // it would take it for a reboot and give up its open requests (simulation/D-75).
+        const bool client_stayed = peer && peer->permanent();
+        faults.setBootEventLost(!client_stayed);
+        // Before the reporter starts. Its first try would fail otherwise, and the next one comes 100 ms later.
+        if (client_stayed) { openPort(); }
+        startReporter();
         promotePending();
     }
     void startLink()
@@ -389,23 +387,15 @@ struct Server
             port.transport(), link::Config{core::platform::kMaxPayload, 8, 8, {"link_rx", 8192, 5}, {"link_tx", 8192, 5}});
         config.begin(*core);
         core_link = std::make_unique<core::CoreLink>(*core, *device_link);
-        const auto registered = device_link->registerCallback(msg::kDiagQuery, [this](const link::RxFrame &frame) {
-            // The reporter belongs to vdev's main thread.
-            asio::post(io, [this, boot_number = boots, query = Bytes(frame.payload, frame.payload + frame.len),
-                            connection = frame.connection] {
-                if (stopping || boot_number != boots) { return; }
-                const auto answer = reporter->answer(query, *core);
-                if (device_link->sendResponse(connection, msg::kDiagQueryResponse, answer.data(), answer.size()) !=
-                    link::Result::Ok)
-                {
-                    core_os::countDiag(p::defs::diag::codes::core::kResponseDropped, 1);
-                }
-            });
-        }, queries);
-        if (!core_link->isValid() || registered != link::Result::Ok)
-        {
-            throw std::runtime_error("command link failed to start");
-        }
+        if (!core_link->isValid()) { throw std::runtime_error("command link failed to start"); }
+    }
+    void startReporter()
+    {
+        const auto summary = core::bootSummary(core.get());
+        diag::ReporterConfig reporter_config;
+        reporter_config.setBoot(summary.instances_ok, summary.instances_failed, summary.safe_mode);
+        reporter = std::make_unique<diag::Reporter>(*device_link, reporter_config);
+        if (!reporter->isValid()) { throw std::runtime_error("diagnostics reporter failed to start"); }
     }
     // A scenario number: decimal, or hex with 0x (an I2C address).
     static bool number(std::istream &in, unsigned &out)
@@ -634,7 +624,6 @@ struct Server
                 std::cerr << "real-time guard violations: " << violations << '\n';
                 last_rt_violations = violations;
             }
-            reporter->tick();
         }
         timer.expires_after(std::chrono::milliseconds(5));
         timer.async_wait(

@@ -1,8 +1,9 @@
 #pragma once
 
-// The host's side of a native Link for tests of the production CoreLink: frames go in as the
-// host sends them, and what the link writes comes back by its message type. Its command task
-// runs only by core_os::native::runManualTask("core_cfg") while scheduling is manual.
+// The host's side of a native Link for tests of the production CoreLink and diagnostics Reporter:
+// frames go in as the host sends them, and what the link writes comes back by its message type.
+// CoreLink's command task runs only by core_os::native::runManualTask("core_cfg") while scheduling
+// is manual.
 
 #include <algorithm>
 #include <array>
@@ -44,8 +45,13 @@ public:
         std::vector<uint8_t> frame(drivelink::protocol::frameSize(payload.size()));
         REQUIRE(drivelink::protocol::encodeFrame(frame.data(), frame.size(), type, payload.data(), payload.size()) ==
                 frame.size());
+        sendRaw(frame);
+    }
+    /// Bytes as they are, for a broken frame.
+    void sendRaw(std::span<const uint8_t> bytes)
+    {
         std::lock_guard lock(m_mutex);
-        m_input.insert(m_input.end(), frame.begin(), frame.end());
+        m_input.insert(m_input.end(), bytes.begin(), bytes.end());
         m_received = true;
         m_changed.notify_all();
     }
@@ -71,12 +77,22 @@ public:
     }
     /// The host is gone: the connection keeps its token and reads closed, as the H723's USB does.
     void lose() { m_open.store(false); }
+    /// The next host: a new connection, open.
+    void reconnect()
+    {
+        ++m_connection;
+        m_open.store(true);
+    }
+    /// How often the link has asked whether the connection is open: at least once in each attempt
+    /// to send a reply or an event.
+    unsigned attempts() const { return m_attempts.load(); }
     /// What drain() answers.
     void failDrain(drivelink::link::Result result) { m_drain.store(result); }
 
-    drivelink::link::Connection connection() const override { return 0; }
+    drivelink::link::Connection connection() const override { return m_connection.load(); }
     bool isOpen(drivelink::link::Connection token) const override
     {
+        ++m_attempts;
         if (m_tries_left.load() > 0 && m_tries_left.fetch_sub(1) == 1) { const_cast<Transport *>(this)->block(false); }
         return open(token);
     }
@@ -141,7 +157,7 @@ public:
     }
 
 private:
-    bool open(drivelink::link::Connection token) const { return m_open.load() && token == 0; }
+    bool open(drivelink::link::Connection token) const { return m_open.load() && token == connection(); }
 
     template <class Match>
     std::optional<Payload> take(Match match, std::chrono::milliseconds wait)
@@ -166,6 +182,8 @@ private:
     TxReadyCallback m_ready = nullptr;
     void *m_ready_ctx = nullptr;
     std::atomic<bool> m_open{true};
+    std::atomic<drivelink::link::Connection> m_connection{0};
+    mutable std::atomic<unsigned> m_attempts{0};
     mutable std::atomic<int> m_tries_left{0};
     std::atomic<drivelink::link::Result> m_drain{drivelink::link::Result::Ok};
     drivelink::protocol::Scanner m_scanner{drivelink::protocol::kMaxPayload};

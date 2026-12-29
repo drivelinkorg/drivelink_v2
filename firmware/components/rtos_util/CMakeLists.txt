@@ -7,6 +7,13 @@ if(NOT ESP_PLATFORM)
     find_package(Threads REQUIRED)
     target_link_libraries(drivelink_rtos_util PUBLIC Threads::Threads)
     drivelink_warnings(drivelink_rtos_util)
+
+    # FreeRTOS's names for the programs that build diag's shared FreeRTOS backend, and for no other: the
+    # STM32 timer tests have a FreeRTOS.h of their own.
+    add_library(drivelink_rtos_util_freertos STATIC EXCLUDE_FROM_ALL "backend/native/freertos/src/freertos_native.cpp")
+    target_include_directories(drivelink_rtos_util_freertos PUBLIC "backend/native/freertos/include")
+    target_link_libraries(drivelink_rtos_util_freertos PUBLIC drivelink_rtos_util)
+    drivelink_warnings(drivelink_rtos_util_freertos)
     return()
 endif()
 
