@@ -1,22 +1,20 @@
 """The nightly sanitizer checks: what selects them, their steps, and .github/workflows/sanitizers.yml."""
-import subprocess
 import unittest
 from unittest import mock
 
-import yaml
-
-from . import _helpers  # noqa: F401  (puts tools/ on sys.path)
+from ._nightly import NightlyWorkflowTests
 from validation import checks, ci_affected, ci_images, config, plans, state, toolchains
 
 NIGHTLY = ['san-native', 'san-host', 'san-thread']
-ELSEWHERE = ['codeql-cpp']   # weekly, in codeql.yml: test_codeql_checks.py
+BEFORE = ['codeql-cpp']    # weekly, in codeql.yml: test_codeql_checks.py
+AFTER = ['faults-all']     # in faults.yml: test_faults_checks.py
 FILES = ('.github/workflows/sanitizers.yml', 'cmake/DriveLinkSanitize.cmake', 'cmake/sanitizer_control.cpp',
          'cmake/thread_sanitizer.supp', 'tools/sanitizers.py')
 
 
 class SelectionTest(unittest.TestCase):
     def test_only_a_request_by_name_runs_a_nightly_check(self):
-        self.assertEqual([check.name for check in checks.CHECKS if check.nightly], ELSEWHERE + NIGHTLY)
+        self.assertEqual([check.name for check in checks.CHECKS if check.nightly], BEFORE + NIGHTLY + AFTER)
         for mode in ('quick', 'full'):
             chosen, left_out = checks.select(mode, None, None)
             self.assertEqual(set(NIGHTLY) & {*chosen, *left_out}, set(), mode)  # a full run stays the full gate
@@ -87,13 +85,8 @@ class PlanTest(unittest.TestCase):
                 self.assertTrue(any(str(word).startswith('/home/u/.cache/drivelink/wt/san-') for word in step.argv))
 
 
-class WorkflowTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        text = (config.ROOT / '.github/workflows/sanitizers.yml').read_text(encoding='utf-8')
-        cls.workflow = yaml.safe_load(text)
-        cls.on = cls.workflow[True]  # YAML 1.1 reads the key `on` as true
-        cls.jobs = cls.workflow['jobs']
+class WorkflowTest(NightlyWorkflowTests, unittest.TestCase):
+    FILES = FILES
 
     def test_it_runs_every_nightly_check_in_an_image_with_its_packages(self):
         cells = {cell['check']: cell for cell in self.jobs['sanitize']['strategy']['matrix']['include']}
@@ -110,21 +103,6 @@ class WorkflowTest(unittest.TestCase):
                 self.assertEqual(images[cells[name]['image']].profile, cells[name]['profile'])
                 # `agent` and `base` are the same packages.
                 self.assertEqual(cells[name]['profile'], profiles[name].replace('agent', 'base'))
-
-    def test_a_pull_request_runs_it_only_for_its_own_files_and_posts_nothing(self):
-        self.assertEqual(sorted(self.on['pull_request']['paths']), sorted(FILES))
-        listed = subprocess.run(['git', 'ls-files', '--cached', '--others', '--exclude-standard', *FILES], cwd=config.ROOT,
-                                capture_output=True, text=True, check=True).stdout.split()
-        self.assertEqual(sorted(listed), sorted(FILES))
-        self.assertIn("github.event_name != 'pull_request'", self.jobs['issue']['if'])
-        self.assertIn("github.ref == 'refs/heads/main'", self.jobs['issue']['if'])
-
-    def test_only_the_issue_job_can_write(self):
-        self.assertEqual(self.workflow['permissions'], {'contents': 'read'})
-        for name, job in self.jobs.items():
-            writes = [scope for scope, access in job.get('permissions', {}).items() if access == 'write']
-            self.assertEqual(writes, ['issues'] if name == 'issue' else [])
-        self.assertEqual(set(self.jobs['issue']['needs']), set(self.jobs) - {'issue'})
 
 
 if __name__ == '__main__':

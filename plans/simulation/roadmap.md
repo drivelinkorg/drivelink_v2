@@ -214,6 +214,8 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
 - **Acceptance:** tests of the tool: a fault that survives, a build error, a text that matches twice, a test that fails without
   the fault, and a run that is cut off each give the right answer and leave the checkout untouched. A PR that touches nothing in the catalog spends
   no time on it. The nightly run fits in 60 min.
+- **Part 2** (the user's PC, `/bench-run`, no board): a native and a vdev entry on Windows, and a run that is cut off (D-53).
+- **Plan:** [phase-sim6.md](phase-sim6.md)
 
 ## SIM7 — Motor, encoder and SPI in vdev
 
@@ -246,6 +248,7 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
 - **Gate:** affected CI jobs.
 - **Acceptance:** `faults.py cover` finds no behavior of these cases without an entry, a Keep part aside, which is named. Every past defect in
   these areas has an entry or its reason. The user has seen the list of what stays unproven.
+- **Notes from earlier phases:** SIM6: `cover` counts behaviors (D-52). The cases of these areas are in `tools/faults/cases.yaml`, most without behaviors yet: break them down first.
 
 ## SIM10 — The new bench rule
 
@@ -261,6 +264,8 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
   `watchdog.cpp` taken out of the H723's build file, a new build file, a component's Kconfig, a changed `disarms` flag in `diag_codes.yaml`, a file of the FreeRTOS kernel and an unknown path. A new description in `diag_codes.yaml` doesn't. The count is right with a full run, without one and with a failed one.
   The full bench run has passed as §12 says.
 - **Notes:** any check that a later phase defers under D-4 closes with a full bench run.
+- **Notes from earlier phases:**
+  - SIM6: `tools/faults/cases.yaml` names the area of each case, since T10a's table didn't exist then. Take the area from that table, and drop the field.
   - hw_tests T10a: the table is `tools/hilrun/areas.toml` ([keys](../../tools/hilrun/README.md#code-areas)), and `areas.py` refuses an unknown key, so
     the new field joins the class `Area` there. The four areas are "Core services", "IMU", "Wire library" and "Catalog and mocks", each with its
     `portable` paths apart. Folders in `portable` also hold build files and Kconfig, which the new rule treats as platform.

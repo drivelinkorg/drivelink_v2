@@ -57,9 +57,9 @@ def matches(name, wanted):
     return re.fullmatch(regex, name, re.IGNORECASE | re.DOTALL) is not None
 
 
-def doctest_filter(wanted):
-    """The -tc argument for `wanted`. A bare comma would separate two patterns."""
-    return '-tc=' + pattern(wanted).replace('\\', '\\\\').replace(',', '\\,')
+def doctest_filter(wanted, whole=False):
+    """The -tc argument for `wanted`, as a `whole` name if told so. A bare comma would separate two patterns."""
+    return '-tc=' + (wanted if whole else pattern(wanted)).replace('\\', '\\\\').replace(',', '\\,')
 
 
 def case_count(output):

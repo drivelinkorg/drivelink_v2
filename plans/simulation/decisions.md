@@ -51,6 +51,10 @@ row and marks the old one "superseded by D-n".
 | D-44 | 2026-12-29 | Order | **The aux part is freed by SIM12b, not by SIM11,** after SIM11 and hw_tests T10b, which brings the wired cases into the table. The targets are counted after SIM11, so without the aux part. Changes D-42. Chosen over a SIM11 that waits for both. |
 | D-45 | 2026-12-29 | Tools | **Renode's trial is judged inside its PR:** the job repeats 14 times on fixed commits, and the user decides before the merge. Nothing reaches `main` on a no. Chosen over merging the job first and deciding after 14 nights. |
 | D-46 | 2026-12-29 | Scope | **SIM7 also brings noise and drift for the simulated IMU sensors and the full IMU checks on vdev. Recording and replaying a vdev session is dropped.** Chosen over all three and over none. |
+| D-51 | 2026-12-29 | Evidence | **The catalog's tool runs four kinds of tests from the start:** native, aux native, host programs and cases of the HIL suite on vdev. The host is built only when a chosen entry needs it. QEMU follows once SIM8 is there: the phase of the two that merges second adds it. Chosen over native and aux alone, with which SIM9 would have to extend the tool first. |
+| D-52 | 2026-12-29 | Evidence | **Coverage counts behaviors, not cases.** A table in `tools/faults/` holds each case's area, behaviors and what stays on hardware. A case that nobody has broken down yet counts as open. Chosen over one entry for each case, which would make a case look proven when most of its checks aren't. |
+| D-53 | 2026-12-29 | Process | **SIM6 is built in a cloud session, with a subagent review whose findings are fixed there.** Its Part 2 is a short trial on the user's Windows PC without a board: a native entry, a vdev entry and a run that is cut off. The PR stays a draft until it has passed. Chosen over no Part 2, which would leave Windows to the tool's unit tests. |
+| D-54 | 2026-12-29 | CI | **The PR job runs only entries that the PR touches. The whole catalog runs each night, and on a PR that changes the tool,** in a workflow of its own that `CI passed` doesn't wait for. Fills in D-36. |
 
 ## What these replace
 
