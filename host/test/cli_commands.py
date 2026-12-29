@@ -10,7 +10,7 @@ from bench.vdev import Vdev
 from motor_smoke import MOCK_ACT, MOCK_FB, PID
 from ota_fixture import ota_fixture
 
-UNSUPPORTED = 9  # Detail::Unsupported
+ROM_LOADER_EXIT = 87  # vdev where a board enters its ROM loader (simulation/D-59)
 
 # (arguments, the error): refused before the command reaches the device.
 USAGE = (
@@ -133,8 +133,6 @@ def option_refusals(cli_path):
 def system(cli):
     """The system operations that need a vdev of their own."""
     assert cli('link-confirm')['outcome'] == 'no_trial'
-    # vdev has no ROM loader to reboot into.
-    assert cli('reboot-to-loader', code=5)['detail'] == UNSUPPORTED
     cli('name', 'bench')
     cli('set', '0:0:4=300')
     cli('add', PID, 'gone')
@@ -144,7 +142,7 @@ def system(cli):
     assert cli('factory-reset')['ok']
     assert cli.connect()['name'] == ''
     assert (cli('get', '0:0:4')['typed_values'], len(cli('instances'))) == ([200], 2)
-    print('PASS factory-reset, reboot-to-loader and link-confirm')
+    print('PASS factory-reset and link-confirm')
 
 
 def group_refusals(cli, target, action):
@@ -243,6 +241,16 @@ def ota_confirm(cli):
     print('PASS ota-confirm')
 
 
+def rom_loader(cli, vdev):
+    """The device accepts reboot-to-loader and leaves its firmware: for vdev, a clean end with a code of its own."""
+    assert cli('reboot-to-loader') == {'ok': True, 'result': 0}
+    assert vdev.wait_exit() == ROM_LOADER_EXIT
+    assert 'ROM loader' in vdev.stderr_tail
+    cli.endpoint = vdev.restart()
+    assert cli('diag-info')['reset_reason'] == 0, 'the way to the ROM loader counted as a crash'
+    print('PASS reboot-to-loader')
+
+
 def run(cli_path, vdev_path):
     option_refusals(cli_path)
     with Vdev(vdev_path) as vdev:
@@ -251,6 +259,7 @@ def run(cli_path, vdev_path):
         system(cli)
         testgen_wait(cli)
         ota_confirm(cli)
+        rom_loader(cli, vdev)
 
 
 if __name__ == '__main__':

@@ -24,6 +24,12 @@ target_link_libraries(drivelink_native_core INTERFACE
 
 add_executable(drivelink-vdev
     src/main.cpp
+    src/frame_faults.cpp
+    src/link_port.cpp
+    src/config_task.cpp
+    src/reporter.cpp
+    src/core_link_platform_vdev.cpp
+    ${COMPONENTS}/core/backend/freertos/src/core_link.cpp
     src/servo_hw_sim.cpp
     src/motor_hw_sim.cpp
     src/pin_drive_sim.cpp
@@ -31,9 +37,10 @@ add_executable(drivelink-vdev
     src/i2c_master_sim.cpp
     ${COMPONENTS}/mod_aux_link/src/native/reset_line_native.cpp)
 target_include_directories(drivelink-vdev PRIVATE
-    src ${COMPONENTS}/mod_aux_link/src/native)
+    src ${COMPONENTS}/mod_aux_link/src/native ${COMPONENTS}/core/backend/freertos/include)
 drivelink_warnings(drivelink-vdev)
-target_link_libraries(drivelink-vdev PRIVATE drivelink_native_core
+# drivelink_link comes first: libdrivelink has another drivelink/link.hpp.
+target_link_libraries(drivelink-vdev PRIVATE drivelink_link drivelink_rtos_util drivelink_native_core
     drivelink_mod_aux_link drivelink_bus_sim drivelink_mod_bus drivelink_bus_master drivelink_i2c_sim drivelink_asio drivelink)
 if(WIN32)
   target_link_libraries(drivelink-vdev PRIVATE winmm)
