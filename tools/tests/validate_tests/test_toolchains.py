@@ -114,7 +114,12 @@ class HostWindowsToolchainTest(unittest.TestCase):
 
 
 class NativeToolchainTest(unittest.TestCase):
-    def windows_plan(self, missing=None):
+    def linux_plan(self, plan, *options):
+        with mock.patch.object(config, 'WINDOWS', False), mock.patch.object(toolchains, 'need_yaml'), \
+                mock.patch.object(toolchains, 'need'):
+            return plan(*options)
+
+    def windows_plan(self, missing=None, options=('2',)):
         def exists(path):
             return path.name != missing
 
@@ -123,7 +128,7 @@ class NativeToolchainTest(unittest.TestCase):
                 mock.patch.object(toolchains, 'need_yaml'), \
                 mock.patch.object(Path, 'is_file', exists), \
                 mock.patch.dict(os.environ, {'PATH': 'C:/Strawberry/c/bin'}):
-            return plans.plan_native('2')
+            return plans.plan_native(*options)
 
     def test_windows_ignores_strawberry_and_keeps_ucrt_runtime_first(self):
         steps = self.windows_plan()
@@ -164,11 +169,17 @@ class NativeToolchainTest(unittest.TestCase):
             self.assertEqual(step.env['CCACHE_NOHASHDIR'], '1')
 
     def test_aux_native_builds_its_own_project_with_the_same_tools(self):
-        with mock.patch.object(config, 'WINDOWS', False), mock.patch.object(toolchains, 'need'):
-            steps = plans.plan_aux_native('2')
-        configure = steps[0].argv
+        configure = self.linux_plan(plans.plan_aux_native, '2')[0].argv
         self.assertEqual(configure[configure.index('-S') + 1], 'aux_controller/test/native')
         self.assertEqual(configure[configure.index('-B') + 1], 'aux_controller/test/native/build')
+
+    def test_a_named_folder_is_used_as_it_is_on_both_systems(self):
+        options = ('2', ['-DCMAKE_BUILD_TYPE=Debug'], 'build/debug')
+        for steps in (self.windows_plan(options=options), self.linux_plan(plans.plan_native, *options),
+                      self.linux_plan(plans.plan_aux_native, *options)):
+            for step in steps:
+                self.assertIn('build/debug', step.argv)
+            self.assertIn('-DCMAKE_BUILD_TYPE=Debug', steps[0].argv)
 
 
 class ArmToolchainTest(unittest.TestCase):

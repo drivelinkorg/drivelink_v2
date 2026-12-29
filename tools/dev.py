@@ -7,7 +7,16 @@
   native test [NAME]                   the firmware's native tests, or those with NAME in
                                        their name; with a * in it, NAME is the whole name
   aux-native test [NAME]               the same for the aux controller's
-  vdev [--reset]                       the virtual device on tcp://127.0.0.1:8765
+  native|aux-native debug-build        build their test programs with debug information,
+                                       in build/dev/debug/, for the VS Code entries
+  vdev [OPTION...]                     the virtual device, on tcp://127.0.0.1:8765 unless
+                                       --port or --pty says otherwise; every option goes
+                                       to drivelink-vdev (--help shows them)
+  vdev --reset [--board ID]            remove the kept state of that board, or of every
+                                       board, instead of starting it
+  scenario [--board ID | --state DIR | --scenario-file PATH] ACTION [ARGUMENT...]
+                                       send one scenario action to a running vdev and
+                                       print its answer (host/vdev/README.md); builds nothing
   gui [--vdev | --endpoint URL]        build and open the GUI; --vdev starts (and
                                        then stops) a virtual device for it;
                                        --endpoint auto (or serial://auto) is the
@@ -21,8 +30,9 @@ The test commands build only the programs the tests need, with at most four
 compile jobs, and fail when no test matches. They take no build slot, so they
 don't wait for a validate.py that is building.
 
-The VS Code tasks (.vscode/tasks.json) call these. vdev state and the --vdev
-GUI's settings are kept in build/dev/. Flash with tools/bench_fw.py (its default
+The VS Code tasks (.vscode/tasks.json) call these. vdev keeps a state folder for each
+board in build/dev/vdev/, with its scenario file; the --vdev GUI's settings are in
+build/dev/ too. Flash with tools/bench_fw.py (its default
 image is r8-xip; --image generic flashes the build here): nothing
 here writes to a board, except what you do in the GUI or ask the CLI for.
 
@@ -32,6 +42,7 @@ Exit codes: 0 ok, 1 failed or a tool's own code, 2 a prerequisite is missing,
 import argparse
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -46,9 +57,12 @@ from validation import config, containers, plans, toolchains, workspace
 ROOT = config.ROOT
 WINDOWS = config.WINDOWS
 OUT = ROOT / 'build' / 'dev'  # ignored by .gitignore (build/)
-VDEV_STATE = OUT / 'vdev-state'
+DEBUG_BUILDS = {name: OUT / 'debug' / name for name in ('native', 'aux-native')}  # named by .vscode/launch.json
+VDEV_STATES = OUT / 'vdev'  # one folder for each board
+OLD_VDEV_STATE = OUT / 'vdev-state'  # one for all boards, before simulation/D-55
 GUI_SETTINGS = OUT / 'gui.ini'
-VDEV_PORT = 8765  # vdev's default
+VDEV_PORT = 8765  # vdev's default, as is the board
+VDEV_BOARD = 'esp32s3_devkit'
 GUIDE_NODE_MODULES = ROOT / 'guide' / 'node_modules'
 TEST_JOBS = str(min(4, os.cpu_count() or 4))  # one test runs beside other builds on the PC
 IDF_ACTIONS = {'build': ['build'], 'menuconfig': ['menuconfig'], 'size': ['size-components'],
@@ -123,8 +137,8 @@ def refresh(build_dir, configure, build):
 class Native:
     """One native test project, with the steps of validate.py's check of it."""
 
-    def __init__(self, plan):
-        self.configure, self.build, self.all_tests = plan(TEST_JOBS)
+    def __init__(self, plan, *options):
+        self.configure, self.build, self.all_tests = plan(TEST_JOBS, *options)
         self.build_dir = ROOT / self.build.argv[self.build.argv.index('--build') + 1]
 
     def test(self, wanted=''):
@@ -152,7 +166,15 @@ class Native:
 
 
 def native(args):
-    return Native({'native': plans.plan_native, 'aux-native': plans.plan_aux_native}[args.command]).test(args.name)
+    plan = {'native': plans.plan_native, 'aux-native': plans.plan_aux_native}[args.command]
+    if args.action == 'test':
+        return Native(plan).test(args.name)
+    if args.name:
+        raise ToolError(f'{args.command} debug-build builds every test program and takes no name')
+    tools = Native(plan, ['-DCMAKE_BUILD_TYPE=Debug'], DEBUG_BUILDS[args.command].relative_to(ROOT).as_posix())
+    # An object that ccache takes from another worktree names that one's sources, so no breakpoint would bind.
+    tools.build.env.pop('CCACHE_NOHASHDIR', None)
+    return refresh(tools.build_dir, tools.configure, tools.build) or run_all([tools.build])
 
 
 # --- Host -------------------------------------------------------------------
@@ -218,29 +240,117 @@ def host(args):
     return tools.build(args.operands)
 
 
-def vdev_command(tools):
-    return [tools.program('drivelink-vdev'), '--state', str(VDEV_STATE), '--port', str(VDEV_PORT)]
+# --- vdev -------------------------------------------------------------------
+
+def option(args, name):
+    """The value that vdev takes for `name`, its last one, or None. vdev itself complains about a missing one."""
+    values = [value for word, value in zip(args[:-1], args[1:], strict=True) if word == name]
+    return values[-1] if values else None
 
 
-def need_vdev_port():
-    # Two vdevs would share the state, and on Windows even the port.
-    if jtag.listening(VDEV_PORT):
-        raise ToolError(f'port {VDEV_PORT} is in use (another vdev? stop it first)')
+def vdev_state(board=None):
+    """The state folder of a board (an hwcaps ID) in build/dev/vdev/."""
+    board = VDEV_BOARD if board is None else board
+    if not re.fullmatch(r'\w+', board, re.ASCII):  # it names a folder that --reset removes
+        raise ToolError(f'{board!r} is not a board ID')
+    return VDEV_STATES / board
+
+
+def scenario_file(board=None, state=None):
+    return (Path(state) if state else vdev_state(board)) / 'scenario'
+
+
+def vdev_command(tools, args=()):
+    """drivelink-vdev with the user's options, behind the defaults of those that dev.py fills in."""
+    board, state = option(args, '--board'), option(args, '--state')
+    need_free(Path(state) if state else vdev_state(board))  # before its scenario file goes
+    defaults = []
+    if state is None:
+        defaults += ['--state', str(vdev_state(board))]
+    if option(args, '--port') is None and '--pty' not in args:
+        defaults += ['--port', str(VDEV_PORT)]
+    if option(args, '--scenario-file') is None:
+        leftover = scenario_file(board, state)
+        leftover.unlink(missing_ok=True)  # vdev would run its action
+        defaults += ['--scenario-file', str(leftover)]
+    return [tools.program('drivelink-vdev'), *defaults, *args]
+
+
+def need_vdev_port(args=()):
+    """Refuse a port in use: on Windows two vdevs would share it. vdev picks a free one for port 0."""
+    text = option(args, '--port') or str(VDEV_PORT)
+    try:
+        port = int(text, 16 if text.startswith('0x') else 10)  # as vdev reads it
+    except ValueError:
+        return  # vdev says so
+    if '--pty' not in args and 0 < port < 65536 and jtag.listening(port):
+        raise ToolError(f'port {port} is in use (another vdev? stop it first)')
+
+
+def state_in_use(state):
+    """Whether a vdev holds its lock on this state folder."""
+    try:
+        with (state / 'process.lock').open('r+b') as lock:  # Windows refuses it while vdev has it open
+            if not WINDOWS:
+                import fcntl
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+    return False
+
+
+def need_free(*states):
+    busy = [str(state) for state in states if state_in_use(state)]
+    if busy:
+        raise ToolError(f'a running vdev uses {", ".join(busy)}; stop it first')
+
+
+def reset_vdev(args):
+    """Remove the state of one board, or everything in build/dev/vdev/ and the old folder."""
+    if args and (len(args) != 2 or args[0] != '--board'):  # so it never removes a folder elsewhere
+        raise ToolError('vdev --reset takes only --board ID')
+    every = sorted(path for path in VDEV_STATES.glob('*') if path.is_dir()) + [OLD_VDEV_STATE]
+    states = [vdev_state(args[1])] if args else every
+    kept = [state for state in states if state.exists()]
+    need_free(*kept)
+    for state in kept:
+        shutil.rmtree(state)
+        print(f'vdev state removed: {state}')
+    if not kept:
+        print(f'no vdev state in {states[0] if args else VDEV_STATES}')
+    return 0
 
 
 def vdev(args):
-    need_vdev_port()
-    if args.reset:
-        if VDEV_STATE.exists():
-            shutil.rmtree(VDEV_STATE)
-        print(f'vdev state removed: {VDEV_STATE}')
-        return 0
+    if '--reset' in args.args:
+        return reset_vdev([word for word in args.args if word != '--reset'])
+    asks_help = '--help' in args.args
+    if not asks_help:
+        need_vdev_port(args.args)
     tools = Host()
     code = tools.build(['drivelink-vdev'])
     if code:
         return code
-    OUT.mkdir(parents=True, exist_ok=True)
-    return run(vdev_command(tools), env=tools.env)
+    if asks_help:
+        return run([tools.program('drivelink-vdev'), '--help'], env=tools.env)
+    # In the caller's folder, where a relative path of theirs also counts for `scenario`.
+    return run(vdev_command(tools, args.args), cwd=Path.cwd(), env=tools.env)
+
+
+def scenario(args):
+    bench_port.bench()  # puts host/test on the path
+    from bench.scenario import send
+    path = Path(args.scenario_file) if args.scenario_file else scenario_file(args.board, args.state)
+    action = ' '.join([args.action, *args.arguments])
+    try:
+        print(send(path, action))
+    except (AssertionError, ValueError) as error:  # refused, no answer, or nothing that vdev could read
+        raise ToolError('; '.join([str(error), *getattr(error, '__notes__', [])])) from error
+    if action.split()[0] in ('stats', 'aux-outputs'):
+        print(Path(f'{path}.stats').read_text(encoding='utf-8'), end='')
+    return 0
 
 
 def start_vdev(tools):
@@ -322,8 +432,8 @@ def notices(args):
 
 
 def arguments(argv):
-    if argv and argv[0] == 'cli':  # every argument is drivelink-cli's
-        return argparse.Namespace(handler=cli, args=argv[1:])
+    if argv and argv[0] in ('cli', 'vdev'):  # every argument is the program's, but vdev --reset
+        return argparse.Namespace(handler={'cli': cli, 'vdev': vdev}[argv[0]], args=argv[1:])
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest='command', required=True)
     command = sub.add_parser('fw')
@@ -335,12 +445,18 @@ def arguments(argv):
     command.set_defaults(handler=host)
     for name in ('native', 'aux-native'):
         command = sub.add_parser(name)
-        command.add_argument('action', choices=['test'])
-        command.add_argument('name', nargs='?', default='', help='part of a test name, or a pattern with *')
+        command.add_argument('action', choices=['test', 'debug-build'])
+        command.add_argument('name', nargs='?', default='', help='test: part of a test name, or a pattern with *')
         command.set_defaults(handler=native)
-    command = sub.add_parser('vdev')
-    command.add_argument('--reset', action='store_true', help='remove the kept state instead of starting it')
-    command.set_defaults(handler=vdev)
+    sub.add_parser('vdev', help='every argument but --reset goes to drivelink-vdev')
+    command = sub.add_parser('scenario')
+    device = command.add_mutually_exclusive_group()
+    device.add_argument('--board', help=f'the board a vdev with the default state runs (default {VDEV_BOARD})')
+    device.add_argument('--state', help="the vdev's --state")
+    device.add_argument('--scenario-file', help="the vdev's --scenario-file")
+    command.add_argument('action', help='as in host/vdev/README.md; one quoted string or several words')
+    command.add_argument('arguments', nargs=argparse.REMAINDER, metavar='ARGUMENT')
+    command.set_defaults(handler=scenario)
     command = sub.add_parser('gui')
     device = command.add_mutually_exclusive_group()
     device.add_argument('--vdev', action='store_true', help='on a virtual device of its own')

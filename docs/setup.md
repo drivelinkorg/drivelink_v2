@@ -176,7 +176,9 @@ python tools/doctor.py --for setup
 
 Every line should be `ok` or `info`. If Qt is not in `C:\Qt`, run
 `python tools/doctor.py --write-presets` for an IDE; for VS Code JTAG
-debugging, run `python tools/doctor.py --write-jtag`. Then run the checks:
+debugging, run `python tools/doctor.py --write-jtag`, and for
+[vdev and the native tests](development.md#debugging-vdev-and-the-native-tests)
+`python tools/doctor.py --write-debug`. Then run the checks:
 
 ```powershell setup-windows validate
 python tools/validate.py quick

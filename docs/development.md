@@ -13,7 +13,7 @@ scoped `CLAUDE.md` files; host builds and usage are in
 | A finding of `lint`, `codeql`, `clang-tidy` or qmllint | [Lint](#lint-toolslintpy), [CodeQL](#codeql-toolscodeqlpy), [clang-tidy](#clang-tidy-toolstidypy), [qmllint](#qmllint-hostguiqmllintini), [suppressing a finding](#suppressing-a-finding) |
 | A finding of the `layers` check | [Firmware layers](../firmware/README.md#layers) |
 | A tool that isn't found | [Toolchain locations](#toolchain-locations), [Linux packages](#linux-packages-toolssetup_linuxsh), [Windows tools](#windows-tools-toolssetup_windowspy) |
-| VS Code, the user guide, the version | [Tasks](#vs-code-tasks-toolsdevpy), [guide](#build-and-preview-the-user-guide), [version](#version-version) |
+| VS Code, the user guide, the version | [Tasks](#vs-code-tasks-toolsdevpy), [debugging vdev and native tests](#debugging-vdev-and-the-native-tests), [guide](#build-and-preview-the-user-guide), [version](#version-version) |
 | GUI and library tests | [Host concurrency and time checks](#host-concurrency-and-time-checks) |
 
 ## Commands
@@ -151,7 +151,8 @@ python tools/dev.py native test                          # all of them
 ```
 
 `aux-native test` does the same for the aux tests, and `host test "<regex>"` for
-the host's CTest tests.
+the host's CTest tests. To step through a case, see
+[debugging vdev and the native tests](#debugging-vdev-and-the-native-tests).
 
 - **Only what the tests need is built,** with at most four compile jobs. The
   commands take no [build slot](#concurrency), so they don't wait for another
@@ -296,8 +297,8 @@ Compiler errors go to the Problems panel. Open the repository root as the folder
 |---|---|
 | Firmware | `Firmware build`, `Firmware flash`, `Firmware flash debug`, `Firmware menuconfig`, `Firmware size`, `Firmware fullclean` |
 | [JTAG](#jtag-debugging-toolsjtagpy) | `JTAG server`, `JTAG stop`, `JTAG info`, `JTAG backtraces`, `JTAG tasks`, `JTAG decode panic` |
-| Host | `Host configure`, `Host build`, `Host tests`, `Host tests (filter)`, `GUI on vdev`, `GUI on board`, `GUI`, `vdev`, `vdev reset state`, `CLI info on board`, `CLI status on board` |
-| Checks | `Native tests`, `Validate affected`, `Validate quick`, `Validate full`, `Validate one check` |
+| Host | `Host configure`, `Host build`, `Host tests`, `Host tests (filter)`, `GUI on vdev`, `GUI on board`, `GUI`, `vdev build`, `vdev`, `vdev scenario`, `vdev reset state`, `CLI info on board`, `CLI status on board` |
+| Checks | `Native tests`, `Native debug build`, `Aux native debug build`, `Validate affected`, `Validate quick`, `Validate full`, `Validate one check` |
 | Generated files | `Generate definitions`, `Generate GUI theme`, `Generate notices`, `Generate check` |
 | User guide | `Guide setup`, `Guide build`, `Guide serve` |
 | Packages | `Package firmware`, `Package H723 firmware`, `Package Windows installer` (Windows only), `Package deb` |
@@ -318,10 +319,55 @@ Compiler errors go to the Problems panel. Open the repository root as the folder
   dependencies with `validate.py`'s code. On Linux, export ESP-IDF first and
   start VS Code from that shell.
 - **`GUI on vdev`** builds both programs, starts a vdev on port 8765 and stops
-  it when the GUI closes. The vdev's state and that GUI's settings are kept in
-  `build/dev/`. Only one vdev may run at a time, as two would share the state.
+  it when the GUI closes. The vdev's state (`build/dev/vdev/esp32s3_devkit/`) and that
+  GUI's settings are kept in `build/dev/`.
+- **`vdev`** starts one with the default board, on port 8765 too, so only one of the two
+  runs at a time. In a terminal `python tools/dev.py vdev` takes every option of
+  [vdev](../host/vdev/README.md#run); `--port 0` or another port lets a second board run
+  beside it. `vdev reset state` removes the kept state of every board.
+- **`vdev scenario`** asks for a board and a
+  [scenario action](../host/vdev/README.md#scenario-controls) and sends it to the running
+  vdev of that board, also to one that the debugger started.
 - A new task also goes into the table above; `tools` checks it
   (`tools/tests/test_dev.py`).
+
+### Debugging vdev and the native tests
+
+Run and Debug lists three entries beside the [JTAG](#jtag-debugging-toolsjtagpy) ones. They
+need the C/C++ extension and no board, and build their program first (simulation/D-57).
+
+| Entry | Debugs | Asks for |
+|---|---|---|
+| `vdev: debug` | vdev, with the state folder, port and scenario file of `dev.py vdev` | Board |
+| `Native test: debug` | One firmware test program from `build/dev/debug/native/` | Program, part of the case's name |
+| `Aux native test: debug` | The aux tests from `build/dev/debug/aux-native/` | Part of the case's name |
+
+- **Setup on Windows,** once: `python tools/doctor.py --write-debug` writes
+  `drivelink.hostGdb` (Qt's MinGW, for vdev) and `drivelink.nativeGdb` (MSYS2 UCRT64, for
+  the tests) into `.vscode/settings.json`. A program needs the gdb of its own compiler.
+  That folder also holds its runtime DLLs, so `drivelink.hostBin` and `drivelink.nativeBin`
+  name it and the entries put it first on the program's `PATH`. UCRT64's gdb comes from
+  `pacman -S mingw-w64-ucrt-x86_64-gdb`, which the setup doesn't install. On Linux gdb comes
+  from `PATH` and nothing has to be set. `python tools/doctor.py --for debug` checks both.
+- **The debug builds** are separate: `python tools/dev.py native debug-build` and
+  `aux-native debug-build`. The normal test build has no debug information.
+- **The case's name** is part of it, and empty means every case. Write `?`, which stands for
+  any character, in place of a comma: doctest reads a comma as the start of a second
+  pattern. (`\,` works too where no shell takes the backslash.) `native_tests` holds every case but those of the STM32 driver programs and
+  `host_allocation_tests`.
+- **An armed vdev disarms at a breakpoint.** The stop makes the control loops late, so the
+  safety monitor disarms. Arm again afterwards.
+- **`dev.py scenario --board ID`** reaches the vdev under the debugger. While it is stopped
+  at a breakpoint no answer comes, and the action may still run when it goes on. Stop
+  another vdev first: both would use port 8765.
+- **Stop in the debugger kills vdev,** which counts as a crash
+  ([persistence and crashes](../host/vdev/README.md#persistence-and-crashes)). The kept
+  state starts in safe mode after three in a row, each within 30 s of its start. Leave it with
+  the CLI's `exit-safe-mode`, or remove the state with `python tools/dev.py vdev --reset --board ID`.
+- **A breakpoint in vdev that doesn't bind** in a second worktree: ccache took the object
+  from the first one, with its source paths. Set `CCACHE_RECACHE=1`, run
+  `cmake --build <build folder> --target clean` and `python tools/dev.py host build
+  drivelink-vdev`. The native debug builds share no objects with other worktrees.
 
 ### Hardware tests in the Testing panel
 
@@ -470,7 +516,7 @@ with one goal.
 **Worktrees** pick up the machine file automatically. CMake build trees stay
 with the checkout; compiler and dependency caches are reused. For an IDE
 launched outside the development environment, generate ignored files with
-`--write-presets` and `--write-jtag` as needed. Keep source edits independent of
+`--write-presets`, `--write-jtag` and `--write-debug` as needed. Keep source edits independent of
 whether a checkout uses LF or CRLF.
 
 ## Validation (`tools/validate.py`)

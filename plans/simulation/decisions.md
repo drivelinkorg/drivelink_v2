@@ -55,6 +55,10 @@ row and marks the old one "superseded by D-n".
 | D-52 | 2026-12-29 | Evidence | **Coverage counts behaviors, not cases.** A table in `tools/faults/` holds each case's area, behaviors and what stays on hardware. A case that nobody has broken down yet counts as open. Chosen over one entry for each case, which would make a case look proven when most of its checks aren't. |
 | D-53 | 2026-12-29 | Process | **SIM6 is built in a cloud session, with a subagent review whose findings are fixed there.** Its Part 2 is a short trial on the user's Windows PC without a board: a native entry, a vdev entry and a run that is cut off. The PR stays a draft until it has passed. Chosen over no Part 2, which would leave Windows to the tool's unit tests. |
 | D-54 | 2026-12-29 | CI | **The PR job runs only entries that the PR touches. The whole catalog runs each night, and on a PR that changes the tool,** in a workflow of its own that `CI passed` doesn't wait for. Fills in D-36. |
+| D-55 | 2026-12-29 | Use | **`dev.py vdev` passes every option on to vdev** and fills in only port, state and scenario file. Each board gets a state folder of its own. Chosen over declaring the options in `dev.py` a second time. |
+| D-56 | 2026-12-29 | Use | **vdev also writes its answer to a scenario action to a file** beside the scenario file, where `dev.py scenario` and `imu_smoke.py` read it. So it works for a vdev that a debugger started. Chosen over a copy of vdev's output that `dev.py` keeps. |
+| D-57 | 2026-12-29 | Use | **VS Code debugs vdev, every native test program and the aux tests.** The native entry asks for the program. Debug builds have folders of their own. Chosen over vdev and `native_tests` alone. |
+| D-58 | 2026-12-29 | Process | **SIM3 is built in a cloud session, with a subagent review whose findings are fixed there.** Its Part 2 on the user's Windows PC, without a board, repeats the 200 loaded runs and tries the commands and debug entries. Chosen over counting the Windows runs of PR #548. |
 
 ## What these replace
 

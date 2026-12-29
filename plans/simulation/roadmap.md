@@ -159,7 +159,7 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
   - `dev.py vdev` passes on board, state, scenario file and test options, and sends one scenario action to a running
     vdev. VS Code gets debug entries for vdev and for one native test (SF-13). Recording and replay is dropped (D-46).
 - **Depends on:** SIM2.
-- **Gate:** affected CI jobs.
+- **Gate:** affected CI jobs. **Part 2** on the user's Windows PC, without a board (D-58).
 - **Acceptance:** the four cases pass 200 times each under the load of the [audit](audit-simulation.md#this-pc), and
   still fail when the state they check is wrong. The native suite takes at most half of its time in CI
   before. Every combination that the sweep covered is named with where it runs now. Tests show a refused scenario.
@@ -167,6 +167,7 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
   sweep with all its combinations in the same case (the cost was in `counterTotal()`), and `REFUSED` with tests. Left from
   the acceptance: 200 runs of each case under load (it did at least 60 on Windows), the check that the cases still fail on a wrong
   state, and the suite's time in CI.
+- **Plan:** [phase-sim3.md](phase-sim3.md)
 
 ## SIM4 — The device's link in vdev
 

@@ -4,6 +4,7 @@ One row per hardware run, newest first, kept short: the date, the step, what ran
 
 | Date | Step | What was run | Result |
 |---|---|---|---|
+| 2026-12-29 | SIM3 B0–B3 | Windows PC (`5de2f41c`), no board: `dev.py vdev`/`scenario`, `doctor --write-debug`, VS Code debug (3 entries), `loaded.py` (200x4) | pass (B0–B2 pass; B3: 0/200 fail x4, 43 retried, 240.4 s). Evidence: `C:/hil/state/pr554-bench-20261229/` |
 | 2026-12-29 | HIL h723 changed since origin/main | 20261229-061337-fa1d796, fa1d796, 13003b000251353036343835 on COM10, normal 3c977d987ff5e37a, bench a9274ea5bb338c6e | pass (4 pass). Normal image and layout restored. T7 B9 Run Changed Evidence: C:/hil/state/20261229-061337-fa1d796/report.json |
 | 2026-12-29 | HIL s3 changed since origin/main | 20261229-061110-fa1d796, fa1d796, 1cdbd446ff38 on COM3, normal f631d95fc432b2aa, bench 7e51e50a02abbaf0 | pass (4 pass). Normal image and layout restored. T7 B9 Run Changed Evidence: C:/hil/state/20261229-061110-fa1d796/report.json |
 | 2026-12-29 | HIL s3 9 cases by ID | 20261229-060717-fa1d796, fa1d796, 1cdbd446ff38 on COM3 | deferred (9 deferred). No restore attempted. T7 B8 wired cases skipped Evidence: C:/hil/state/20261229-060717-fa1d796/report.json |
