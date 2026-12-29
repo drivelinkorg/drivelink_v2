@@ -94,6 +94,7 @@ def failed_starts(cli, board, pins, unplug):
                 unplug(unit, address)
         set_rates(cli, info, VDEV_LOOP_HZ if is_vdev(info) else 1000)
         cli('save')
+        baud = cli.link_baud()
         subjects = {(IMU, imu, INIT_FAILED): model for model, imu in zip(STAGE, imus, strict=True)}
         subjects[QUAD, quad, GLITCH_CAPPED] = 'glitch'
         records = dict.fromkeys((*STAGE, 'glitch'))
@@ -104,7 +105,7 @@ def failed_starts(cli, board, pins, unplug):
 
         for _ in range(BOOTS):
             cli('reboot')
-            for record in boot_records(cli):
+            for record in boot_records(cli, baud=baud):
                 subject = subjects.get((record['source'], record['instance'], record['code']))
                 if subject == 'glitch':
                     records[subject] = {'asked': record['arg0'], 'applied': record['arg1']}

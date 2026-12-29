@@ -260,7 +260,7 @@ struct Rig : module_test::CoreRig {
         // The pins and units of the aux board that goes with the main.
         const auto pin = [this](uint8_t s3, uint8_t f411) { return uint32_t{h723 ? f411 : s3}; };
         const std::vector<core::persist::StoredInstance> layout{
-            module_test::storedLoop(200, true),
+            module_test::storedLoop(20, true),
             {bus::kTypeId, 0, 0, "bus",
              {{bus::kSclk, h723 ? kPB13 : 12U}, {bus::kMosi, h723 ? kPB15 : 11U}, {bus::kMiso, h723 ? kPB14 : 13U},
               {bus::kCs0, h723 ? kPB12 : 10U}, {bus::kUnit, unit}, {bus::kSpiMode, spi_mode}}},
@@ -315,10 +315,9 @@ TEST_CASE("link.aux over bus.spi reaches cyclic with the aux board of either mai
         start(*board);
         Rig rig(*board);
         CAPTURE(rig.h723);
-        REQUIRE(rig.until([&] { return rig.cyclic(); }));
+        REQUIRE(rig.until([&] { return rig.cyclic() && !rig.c.blocksArm(); }));
         CHECK(rig.bits(la::kTypeId, la::kMcu) == (rig.h723 ? 2U : 1U)); // an F411 or an S3
         CHECK(rig.bits(bus::kTypeId, bus::kActualClockHz) == 10'000'000U);
-        rig.tick(5);
         rig.arm();
         CHECK(rig.until([&] { return rig.count() > 500; }, 0.5F));
         CHECK(rig.until([&] { return rig.count() < 0; }, -0.5F));
@@ -342,8 +341,7 @@ TEST_CASE("an unplugged SPI aux is a lost link, and a replugged one starts afres
         mod_bus::sim::SimChannelState state;
         CHECK_FALSE(vdev::spi::simChannel(2, 0, 0, state));
         REQUIRE(vdev::spi::plugAux(2, 0, true));
-        REQUIRE(rig.until([&] { return rig.cyclic(); }));
-        rig.tick(5);
+        REQUIRE(rig.until([&] { return rig.cyclic() && !rig.c.blocksArm(); }));
         rig.arm();
         CHECK(rig.until([&] { return rig.count() > 100; }, 0.5F));
 
@@ -359,7 +357,7 @@ TEST_CASE("an unplugged SPI aux is a lost link, and a replugged one starts afres
         rig.tick(3);
         rig.c.monitor(core_os::nowUs());
         (void)rig.c.acknowledgeFault();
-        rig.tick();
+        REQUIRE(rig.until([&] { return rig.cyclic() && !rig.c.blocksArm(); }));
         rig.arm();
         CHECK(rig.until([&, from = rig.count()] { return rig.count() > from + 100; }, 0.5F));
     }

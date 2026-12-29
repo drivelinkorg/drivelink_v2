@@ -61,22 +61,24 @@ MPU6050_LIVE = {'mpu6050.gyro_bias_z'}
 PORT_BACK_S = 15  # a USB port goes away at the reboot and comes back
 
 
-def boot_stages(cli, type_, instance):
+def boot_stages(cli, type_, instance, *, baud=None):
     """The InitFailed stages of an instance in the `boot_records`; none if they went unobserved."""
-    return [record.get('arg0') for record in boot_records(cli)
+    return [record.get('arg0') for record in boot_records(cli, baud=baud)
             if (record.get('source'), record.get('instance'), record.get('code')) == (type_, instance, INIT_FAILED)]
 
 
-def boot_records(cli, frames=100):
+def boot_records(cli, frames=100, *, baud=None):
     """The diag records that reach the host right after REBOOT.
 
     They are sent at boot, so a link that only answers after the boot may
-    carry none. A read that the reboot cut off, or that found no port, is
-    started again."""
+    carry none. Passing the device's fixed serial `baud` skips rate probing
+    (~1.4-2 s during boot). A read that the reboot cut off, or that found no
+    port, is started again."""
     records, deadline = [], time.monotonic() + PORT_BACK_S
+    kwargs = {'baud': baud} if baud else {}
     while True:
         try:
-            done = cli._run(('events', frames), frames + 30)
+            done = cli._run(('events', frames), frames + 30, **kwargs)
         except CliError as error:
             if error.exit_code is None:  # it ran, and too few frames came
                 return records
@@ -181,8 +183,9 @@ def run(cli_path, endpoint, modules, missing_sensor=False, sda=8, scl=9, address
             if modules == 'sim':
                 scenario(f'i2c-unplug {unit} {address:#x}')
             cli('save')
+            baud = cli.link_baud()
             cli('reboot')
-            stages = boot_stages(cli, type_, instance)
+            stages = boot_stages(cli, type_, instance, baud=baud)
             cli.connect()
             records = cli('instances')
             assert any(r['type'] == I2C and r['instance'] == bus and r['state'] == 0 for r in records), records
