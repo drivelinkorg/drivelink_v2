@@ -99,6 +99,10 @@ foreach(part aux motor signals core)
   set_tests_properties(host-hil-vdev-${part} PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     TIMEOUT 420 COST 50)
 endforeach()
+if(WIN32)
+  # This group runs several active vdev loops and saves a full servo layout.
+  set_tests_properties(host-hil-vdev-signals PROPERTIES PROCESSORS 3)
+endif()
 # Without libdrivelink, whose drivelink/link.hpp has the name of the device's.
 add_executable(vdev_tests test_vdev_link.cpp ../vdev/src/frame_faults.cpp ../vdev/src/link_port.cpp)
 drivelink_warnings(vdev_tests)

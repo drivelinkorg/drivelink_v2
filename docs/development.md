@@ -738,7 +738,9 @@ integration, smoke and verify steps; the default kind).
   `ros-deb-install`).
 - `--fail-fast` cancels unstarted checks while running steps finish.
 - **Host CTest** uses up to four workers in `host-win` and `host-linux`.
-  Only `host-concurrency` (`RUN_SERIAL`) runs alone. A long test has a `COST` near
+  `host-concurrency` (`RUN_SERIAL`) runs alone. On Windows, `gui-backend` and
+  `host-hil-vdev-signals` each reserve three worker slots so they run separately
+  and have room for their vdev threads. A long test has a `COST` near
   its seconds, so that CTest starts it first. Every host test sets `DRIVELINK_VDEV_NO_SYNC=1`
   (`host/cmake/TestEnv.cmake`, so it holds with or without a preset), and test
   vdevs skip disk flushes
