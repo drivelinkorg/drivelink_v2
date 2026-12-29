@@ -60,6 +60,9 @@ class BoardsTest(unittest.TestCase):
         self.assertEqual(h723.fixed_tasks - s3.fixed_tasks, {'usb_service', 'watchdog'})
         self.assertEqual(s3.fixed_tasks - h723.fixed_tasks, set())
         self.assertEqual([(board.stall_ms, board.status_during_stall) for board in (s3, h723)], [(2000, True), (500, False)])
+        self.assertEqual((s3.source_pairs, h723.source_pairs), (8, 6))
+        self.assertEqual(s3.one_reset_s, 8.0)
+        self.assertEqual(h723.one_reset_s, 8.0)
         for board in ADAPTERS.values():
             self.assertEqual(board.status_during_stall, board.identity.cores > 1)
             self.assertTrue(board.status_during_stall or board.stall_ms < 1000)  # the watchdog of a one-core board
@@ -73,10 +76,12 @@ class BoardsTest(unittest.TestCase):
         s3 = adapter('esp32s3').device('cli', load_inventory(EXAMPLE_TOML).main, 'COM99')
         self.assertIs(type(s3), Device)
         self.assertEqual(s3.endpoint, 'serial://COM99')
+        self.assertIsNone(s3.baud)
         inventory = load_inventory(EXAMPLE_TOML, 'h723')
         h723 = adapter('h723').device('cli', inventory.main, 'COM99', inventory=inventory)
         self.assertIsInstance(h723, CdcDevice)
         self.assertIsNone(h723.endpoint)  # resolved for each command
+        self.assertEqual(h723.baud, adapter('h723').raw_baud)
 
     def test_identity_refuses_the_other_main(self):
         info = dict(device_id='02444C010203', firmware_version='0.3', mcu_kind=1, board_id=1)

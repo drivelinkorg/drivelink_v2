@@ -1,4 +1,30 @@
 {
-  "normal": {},
-  "bench": {}
+  "normal": {
+    "core_cfg": 5288,
+    "core_loop_0": 3756,
+    "core_loop_1": 3828,
+    "core_loop_2": 3828,
+    "core_loop_3": 3828,
+    "diag": 1940,
+    "link_rx": 2708,
+    "link_tx": 2600,
+    "main": 2120,
+    "timer": 2780,
+    "usb_service": 2624,
+    "watchdog": 2712
+  },
+  "bench": {
+    "core_cfg": 5288,
+    "core_loop_0": 3676,
+    "core_loop_1": 3828,
+    "core_loop_2": 3828,
+    "core_loop_3": 3828,
+    "diag": 1940,
+    "link_rx": 2744,
+    "link_tx": 2600,
+    "main": 2016,
+    "timer": 2780,
+    "usb_service": 2624,
+    "watchdog": 2712
+  }
 }

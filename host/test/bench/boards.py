@@ -92,6 +92,8 @@ class Board:
     status_during_stall = True
     # From a BenchStall to the boot after one watchdog reset, at most. None: not measured yet, so not checked.
     one_reset_s: float | None = None
+    # Producer/consumer pairs (2 linked values each) in smoke_sources_firmware.py.
+    source_pairs = 8
     lock_env: str
     stack_baseline: str  # in host/test/hil/
     stack_images: tuple[str, ...]
@@ -210,6 +212,7 @@ class Esp32S3(Board):
     checks_identity = False  # its device ID, the MAC address, is enough
     # The ring is in PSRAM. Without PSRAM the firmware falls back to 32 KB of internal RAM.
     min_capture_bytes = 32 * 1024 + 1
+    one_reset_s = 8.0  # measured 5.60-5.64 s in T8 B3; two resets need 10 s+
     case_overhead_s = 2.4
     image_overhead_s = 60  # an ESP-IDF build of 35 to 50 s, a flash of 14 s
 
@@ -289,7 +292,9 @@ class WeActH723(Board):
     # meanwhile (hw_tests/D-84).
     stall_ms = 500
     status_during_stall = False
-    one_reset_s = 8.0  # supervision 1 s, IWDG 4 s and the boot; two resets need 9 s and more. Not measured yet.
+    one_reset_s = 8.0  # measured 5.56 s in T8 B2; supervision 1 s, IWDG 4 s and boot; two resets need 9 s+
+    # 240 KiB AXI SRAM heap (no PSRAM): 8 pairs (16 modules + 16 links) exceeds estimateRam's 216 KiB limit; 6 pairs (12 linked values) fits.
+    source_pairs = 6
     checks_every_case = True
     reboot_before_tests = True
     recovery_cases = 'test_h723_recovery.py::'
@@ -308,6 +313,8 @@ class WeActH723(Board):
         return {'unit': h723_pins.module_unit(type_name, pins), 'ledc_timer': 0xFF}  # no LEDC: unset
 
     def device(self, cli, board, port=None, **kwargs):
+        # USB CDC has no rate to detect; skips --baud auto's probe (~55 ms per call).
+        kwargs.setdefault('baud', self.raw_baud)
         return CdcDevice(cli, board.protocol, **kwargs)  # the port is found anew after each reboot
 
     def build(self, directory, wanted, begin, *, recovery=False):

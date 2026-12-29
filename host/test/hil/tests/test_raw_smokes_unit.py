@@ -257,12 +257,14 @@ def test_the_cases_pass_the_board_to_the_smokes(monkeypatch, kind):
     test_core.test_smoke_safety_wdt(context, None)
     test_core.test_smoke_core_safe_mode(context, None)
     test_core.test_smoke_protocol_firmware(context)
+    test_core.test_smoke_sources_firmware(context, SimpleNamespace(path=lambda name: name))
     link = board.raw_args('COM99', UID)
     assert link[:2] == (['--port', 'COM99'] if board.keeps_port else ['--uid', UID])
     assert calls == [
         ('smoke_safety_firmware.py', *link, '--bench', '--wdt', *board.crash_args()),
         ('smoke_core_firmware.py', *link, '--safe-mode'),
-        ('smoke_protocol_firmware.py', *link)]
+        ('smoke_protocol_firmware.py', *link),
+        ('smoke_sources_firmware.py', *link, '--pairs', str(board.source_pairs), '--report', 'smoke_sources.json')]
     assert saved == [[(112, 'safety_mock')], [(112, 'f3b_motor'), (113, 'f3b_encoder'), (115, 'f3b_fusion')]]
 
 

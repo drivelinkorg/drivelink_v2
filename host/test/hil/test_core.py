@@ -82,4 +82,5 @@ def test_loop_attribution(device, bench, evidence):
                  checklist=('HIL-SOURCES',))
 def test_smoke_sources_firmware(bench, evidence):
     # Two windows of 35 s and five reboots, each up to several seconds until a USB port is back.
-    run_smoke(bench, 'smoke_sources_firmware.py', '--report', str(evidence.path('smoke_sources.json')), timeout=180)
+    run_smoke(bench, 'smoke_sources_firmware.py', '--pairs', str(bench.board.source_pairs),
+              '--report', str(evidence.path('smoke_sources.json')), timeout=180)
