@@ -79,6 +79,7 @@ def test_unknown_hil_marker_argument_fails_collection(tmp_path: Path) -> None:
     ("group='core', generic=1", 'generic=1 is not True or False'),
     ("group='core', generic=True, image='bench'", 'only an unwired bench case of the normal image can be generic=True'),
     ("group='measured', generic=True, needs=('bare', 'fixture')", 'only an unwired bench case of the normal image'),
+    ("group='core', every_vdev=True, targets=('bench',)", 'only a vdev case can be every_vdev=True'),
 ))
 def test_a_marker_without_a_known_group_or_a_valid_flag_fails_collection(tmp_path: Path, arguments: str, message: str) -> None:
     suite, _ = _write_temp_suite(
@@ -86,6 +87,41 @@ def test_a_marker_without_a_known_group_or_a_valid_flag_fails_collection(tmp_pat
     result = _run_pytest(suite, '--collect-only')
     assert result.returncode != 0
     assert message in (result.stdout + result.stderr), (result.stdout, result.stderr)
+
+
+VDEV_CASES = """
+import pytest
+
+@pytest.mark.hil(group='core', targets=('vdev',))
+def test_default(bench):
+    assert bench.board.kind == 'esp32s3' and bench.pool('mcpwm')
+
+@pytest.mark.hil(group='core', targets=('vdev', 'bench'), every_vdev=True)
+def test_every(bench):
+    assert bench.inventory.main.kind == bench.board.kind
+    assert bench.inventory.pin_for('aux_sda') in bench.pool('gpio') or bench.board.kind == 'esp32s3'
+
+@pytest.mark.hil(group='core', needs=('bare', 'shared-timers'), targets=('vdev',), every_vdev=True)
+def test_timers(bench):
+    assert bench.board.kind == 'h723'
+
+@pytest.mark.hil(group='core', needs=('bare', 'mcpwm-pool'), targets=('vdev',))
+def test_pool(bench):
+    pass
+"""
+
+
+@pytest.mark.parametrize('board, passed, reasons', (
+    (None, {'test_default', 'test_every', 'test_pool'}, ('esp32s3 has no shared-timers',)),
+    ('h723', {'test_every', 'test_timers'}, ('vdev runs it as esp32s3 only (every_vdev)', 'h723 has no mcpwm-pool')),
+))
+def test_vdev_runs_the_cases_of_the_main_whose_profile_it_has(tmp_path: Path, board, passed, reasons) -> None:
+    suite, _ = _write_temp_suite(tmp_path, VDEV_CASES)
+    chosen = ('--vdev-board', board) if board else ()
+    result = _run_pytest(suite, '--vdev', 'vdev', '--cli', 'cli', *chosen, '-v', '-rs')
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    assert {line.split('::')[1].split()[0] for line in result.stdout.splitlines() if ' PASSED' in line} == passed
+    assert all(reason in result.stdout for reason in reasons), result.stdout
 
 
 def test_bench_defers_missing_tag_image_mismatch_and_unapproved_pins(tmp_path: Path) -> None:

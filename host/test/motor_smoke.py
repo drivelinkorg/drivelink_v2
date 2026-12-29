@@ -42,7 +42,6 @@ from collections import deque
 import json
 import math
 from pathlib import Path
-import sys
 import time
 
 from bench import Device, is_vdev, preflight, preserve_layout, sustained, wait_until, wait_watchdog

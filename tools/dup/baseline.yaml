@@ -6090,7 +6090,7 @@ groups:
       - host/test/hil/test_aux.py
       - host/test/hil/test_aux.py
     keys:
-      - "53574888efaa0fe4"
+      - "79f1ac309215c4dc"
     category: test-arrange
     reason: "Each HIL test declares its own marker and calls its own smoke script."
   - kind: renamed

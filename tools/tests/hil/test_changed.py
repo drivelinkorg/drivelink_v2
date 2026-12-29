@@ -49,8 +49,8 @@ class AreaTests(unittest.TestCase):
         self.assertEqual(ids(servo, wired=True), {'S5-2', 'C2B-DISARM', 'C2B-WATCHDOG'})
         self.assertEqual(ids(servo, kind=H723), {'HIL-H723-CDC', 'HIL-SAFETY', 'HIL-H723-SHARED', 'S5-1-FUNCTION'})
         for path in (CORE + 'mod_imu_i2c/src/module.cpp', 'vendor/xio_fusion/Fusion/FusionAhrs.c'):
-            self.assertEqual(ids(path), {'HIL-CORE-SMOKE', 'HIL-IMU-MISSING'})
-            self.assertEqual(ids(path, kind=H723), {'HIL-H723-CDC', 'HIL-IMU-MISSING'})
+            self.assertEqual(ids(path), {'HIL-CORE-SMOKE', 'HIL-IMU-MISSING', 'HIL-MODEL-PARITY'})
+            self.assertEqual(ids(path, kind=H723), {'HIL-H723-CDC', 'HIL-IMU-MISSING', 'HIL-MODEL-PARITY'})
             self.assertEqual(change(path, kind=H723).uncovered, [])
 
     def test_each_file_of_a_kind_reaches_the_cases_about_it(self):
@@ -60,7 +60,7 @@ class AreaTests(unittest.TestCase):
                  {'HIL-MOTOR-MOCK', 'HIL-MOTOR-FUNCTION'}),
                 (IDF + 'motor_hal/src/esp_motor.cpp', {'HIL-MOTOR-POOL'}, None),
                 (IDF + 'module_adapters_idf/src/servo_hw_idf.cpp', {'S5-1-POOL'}, None),
-                (IDF + 'bus_master_idf/src/i2c.cpp', {'HIL-IMU-MISSING', 'HIL-AUX-BARE'}, None),
+                (IDF + 'bus_master_idf/src/i2c.cpp', {'HIL-IMU-MISSING', 'HIL-AUX-BARE', 'HIL-MODEL-PARITY'}, None),
                 (CORE + 'mod_mock/src/modules.cpp', {'HIL-CONFORMANCE'}, {'HIL-CONFORMANCE'}),
                 (CORE + 'link/src/link.cpp', {'HIL-UART-APP', 'HIL-PROTOCOL', 'HIL-CLOCK'}, {'HIL-PROTOCOL', 'HIL-CLOCK'}),
                 (CORE + 'os_base/backend/freertos/src/sync.cpp', {'HIL-CLOCK', 'HIL-STACK-NORMAL'},
@@ -121,7 +121,7 @@ class AreaTests(unittest.TestCase):
         self.assertEqual(change(uart, kind=H723).by_hand, ['host/test/h723_uart_bench.py'])
         bus = STM32 + 'i2c_v2/src/master.cpp'
         self.assertEqual(change(bus, kind=H723).by_hand, [])
-        self.assertLessEqual({'HIL-AUX-BARE', 'HIL-IMU-MISSING'}, ids(bus, kind=H723))
+        self.assertLessEqual({'HIL-AUX-BARE', 'HIL-IMU-MISSING', 'HIL-MODEL-PARITY'}, ids(bus, kind=H723))
 
     def test_safety_code_selects_no_recovery_case_and_the_loader_does(self):
         cases = {'HIL-SAFETY', 'HIL-SAFE-MODE', 'HIL-SAFETY-BENCH', 'HIL-WATCHDOG'}

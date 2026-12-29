@@ -61,19 +61,25 @@ MPU6050_LIVE = {'mpu6050.gyro_bias_z'}
 PORT_BACK_S = 15  # a USB port goes away at the reboot and comes back
 
 
-def boot_stages(cli, type_, instance, frames=100):
-    """InitFailed stages in the records that reach the host right after REBOOT.
+def boot_stages(cli, type_, instance):
+    """The InitFailed stages of an instance in the `boot_records`; none if they went unobserved."""
+    return [record.get('arg0') for record in boot_records(cli)
+            if (record.get('source'), record.get('instance'), record.get('code')) == (type_, instance, INIT_FAILED)]
 
-    The record is sent at boot, so a link that only answers after the boot may
-    carry none; the caller then says the stage went unobserved. A read that the
-    reboot cut off, or that found no port, is started again."""
-    stages, deadline = [], time.monotonic() + PORT_BACK_S
+
+def boot_records(cli, frames=100):
+    """The diag records that reach the host right after REBOOT.
+
+    They are sent at boot, so a link that only answers after the boot may
+    carry none. A read that the reboot cut off, or that found no port, is
+    started again."""
+    records, deadline = [], time.monotonic() + PORT_BACK_S
     while True:
         try:
             done = cli._run(('events', frames), frames + 30)
         except CliError as error:
             if error.exit_code is None:  # it ran, and too few frames came
-                return stages
+                return records
             finished, output = False, ''
         else:
             finished, output = done.returncode == 0, done.stdout
@@ -83,11 +89,10 @@ def boot_stages(cli, type_, instance, frames=100):
             except json.JSONDecodeError:
                 continue
             data = frame.get('data') if isinstance(frame, dict) else None
-            if (isinstance(data, dict) and data.get('kind') == 1 and
-                    (data.get('source'), data.get('instance'), data.get('code')) == (type_, instance, INIT_FAILED)):
-                stages.append(data.get('arg0'))
+            if isinstance(data, dict) and data.get('kind') == 1:
+                records.append(data)
         if finished or time.monotonic() >= deadline:
-            return stages
+            return records
         time.sleep(.05)
 
 
