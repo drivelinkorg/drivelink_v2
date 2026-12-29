@@ -7,8 +7,8 @@ controller, the PWM+DIR actuator and the quadrature feedback.
 | Type | Generated reference | Definition | Registered by |
 |---|---|---|---|
 | `controller.cascade_pid` | [controller.cascade_pid.md](../../../docs/protocol/types/controller.cascade_pid.md) | [YAML](../../../protocol/defs/controller.cascade_pid.yaml) | `kTypes`: both main controllers and vdev |
-| `actuator.pwm_dir` | [actuator.pwm_dir.md](../../../docs/protocol/types/actuator.pwm_dir.md) | [YAML](../../../protocol/defs/actuator.pwm_dir.yaml) | `kHardwareTypes`: both main controllers |
-| `feedback.quadrature` | [feedback.quadrature.md](../../../docs/protocol/types/feedback.quadrature.md) | [YAML](../../../protocol/defs/feedback.quadrature.yaml) | `kHardwareTypes`: both main controllers |
+| `actuator.pwm_dir` | [actuator.pwm_dir.md](../../../docs/protocol/types/actuator.pwm_dir.md) | [YAML](../../../protocol/defs/actuator.pwm_dir.yaml) | `kHardwareTypes`: both main controllers and vdev |
+| `feedback.quadrature` | [feedback.quadrature.md](../../../docs/protocol/types/feedback.quadrature.md) | [YAML](../../../protocol/defs/feedback.quadrature.yaml) | `kHardwareTypes`: both main controllers and vdev |
 
 - `feedback.quadrature` uses the
   [velocity estimator](../velocity_estimator/README.md) and
@@ -36,6 +36,7 @@ Backends of the seam:
 | ESP32-S3 | [`motor_hw_idf.cpp`](../../platforms/esp_idf/module_adapters_idf/src/motor_hw_idf.cpp) over `motor_hal::Motor` and `rotary_encoder_hal::Encoder` |
 | STM32H723 | [`module_adapters`](../../platforms/stm32/module_adapters/README.md) over the STM32 TIM driver |
 | An aux controller's channels | [mod_aux_link](../mod_aux_link/README.md) |
+| vdev | [`motor_hw_sim.cpp`](../../../host/vdev/src/motor_hw_sim.cpp): the S3's by models, the H723's by its own `module_adapters` over a simulated TIM driver |
 | Native tests | [`fake_motor_hw.cpp`](../../test/native/tests/fake_motor_hw.cpp) |
 
 ## Wiring and ownership

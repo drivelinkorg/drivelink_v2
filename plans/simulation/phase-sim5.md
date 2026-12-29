@@ -2,7 +2,7 @@
 
 [Roadmap](roadmap.md#sim5--a-clock-that-waits) · Design [§9](design.md#a-clock-that-waits) · Decisions D-35, D-80 to D-82
 
-One part, no board. **Built after SIM7 has merged** (D-82): this plan names SIM7's files. No firmware source changes (D-4): below
+One part, no board. **Built on SIM7's branch and merged after it** (D-82): this plan names SIM7's files. No firmware source changes (D-4): below
 `firmware/components/` only `backend/native/`, native branches of CMake files and READMEs. If a step seems to need more, stop and ask the user.
 
 **Size:** about 1,500 changed lines (*estimate*), one PR. D 8, I 8.

@@ -205,11 +205,13 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
   hand; injected stalls outside the rule; the vdev and HIL tests go from 10 Hz to the rates of the boards where they stand for a bench case.
 - **Depends on:** SIM4a, SIM7 (D-82).
 - **Gate:** affected CI jobs.
-- **Acceptance:** the HIL parts on vdev and `host-integration` pass 10 times in a row under the load of the
+- **Acceptance:** the five HIL parts on vdev and `host-integration` pass 10 times in a row under the load of the
   [audit](audit-simulation.md#this-pc), delays of the host aside (D-81). A test halts vdev's process for 300 ms while it is armed: it stays armed. An injected loop stall still disarms in
   the time that the core sets. The HIL suite on vdev takes no longer than before.
 - **Notes from earlier phases:** SIM4a: the native `Queue::receive()` with a timeout of 0 sleeps for up to a timer tick on MinGW, so a pass of
   `core_cfg` there can take 15 ms when no command waits. `slow` in `host/vdev/src/config_task.cpp` measures real time, and `core_cfg` runs at normal priority on Windows.
+  SIM7: these HIL cases that stand for a bench case run at `VDEV_LOOP_HZ` (10 Hz) on vdev instead of the board's rate: `test_motor_real_no_motor`,
+  `test_motor_pool`, `test_h723_shared_timer`, `test_aux_bus_bench` and `test_model_parity`. So do vdev's own cases of the motor, servo, aux and IMU.
 - **Plan:** [phase-sim5.md](phase-sim5.md)
 
 ## SIM6 — Fault catalog
@@ -238,6 +240,9 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
 - **Notes from earlier phases:** SIM1d: `_conformance.py` gives the dropped phase D2 of `hil_automation` as the reason for skipping the full IMU
   checks. On vdev the checks run here; for a bare board the skip gets a new reason. SIM4a: in vdev's `CMakeLists.txt` `drivelink_link` stays the first library,
   because libdrivelink has another `drivelink/link.hpp`.
+- **Order:** the HIL cases wait for hw_tests T8 on `main` (D-67).
+- **Part 2** (the user's PC, `/bench-run`): the Windows build, then the changed cases and the parity case on the bare S3 and the bare H723 (D-68).
+- **Plan:** [phase-sim7.md](phase-sim7.md)
 
 ## SIM8 — The S3 image in QEMU
 
@@ -292,6 +297,10 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
 - **Gate:** affected CI jobs. No full bench run may be overdue.
 - **Acceptance:** as SIM9, for each area. S3-09 stays on the bench until HD-27 has a cause. The count over the baseline's PRs is compared with the 16 and 18 PRs of [design §14](design.md#14-effect-of-each-phase).
 - **Notes:** if the proofs exceed one PR, it splits by area.
+- **Notes from earlier phases:** SIM7: these have a HIL case on vdev, as both mains, that can fail for a fault: the cutoff, the duty cap and the pools of units of the motor and encoder
+  (`test_motor_real_no_motor`, `test_motor_pool`, `test_h723_shared_timer`), polarity, velocity, position and watchdog with a turning motor (`test_motor_real_vdev`), the servo
+  (`test_servo_vdev`), the bus masters without a device (`test_aux_bus_bench`), `link.aux` over the real `bus.spi` (`test_aux_spi_vdev`) and both IMU sensors (`test_imu_vdev`, `test_imu_noise_vdev`).
+  The rules of the models have native tests (`host-vdev-models`); a fault in a model proves nothing about the firmware.
 
 ## SIM12 — Aux in the simulation
 

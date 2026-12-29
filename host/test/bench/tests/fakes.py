@@ -1,7 +1,6 @@
 """Offline CLI models: saved and pending bench layouts, and a board with two OTA slots."""
 import hashlib
 from pathlib import Path
-import re
 
 import aux_bus_bench as bench
 from bench import Snapshot
@@ -16,15 +15,6 @@ def private_locks(directory):
     return {LOCK_ENV: str(root / 'bench.lock'), **{
         f'DRIVELINK_{name}_BENCH_LOCK': str(root / f'bench-{name.lower().replace("_", "-")}.lock')
         for name in ('H723', 'F411', 'AUX_PEER')}}
-
-
-def with_bare_roles(text):
-    """The example inventory with the H723's bare roles declared, on unconnected pins."""
-    start = text.index('# [boards.h723.harness.roles]')
-    commented = text[start:text.index('\n\n', start)]
-    declared = '\n'.join(line[2:] for line in commented.splitlines())
-    pins = re.findall(r'= ("P\w+")', declared)
-    return text.replace(commented, declared).replace('unconnected = []', f'unconnected = [{", ".join(pins)}]', 1)
 
 
 def held_locks(directory):

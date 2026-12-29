@@ -22,17 +22,13 @@
 #include "frame_faults.hpp"
 #include "link_port.hpp"
 #include "reporter.hpp"
-#include "aux_plant.hpp"
+#include "board_models.hpp"
+#include "motor_axes.hpp"
+#include "motor_plant.hpp"
 #include "pin_drive_sim.hpp"
 #include "bus_sim.hpp"
 #include "i2c_master_sim.hpp"
-#include "mod_bus/modules.hpp"
-#include "mod_imu_i2c/modules.hpp"
-#include "mod_aux_link/module.hpp"
-#include "mod_aux_link/types.hpp"
-#include "mod_mock/modules.hpp"
-#include "mod_motor/modules.hpp"
-#include "mod_servo/modules.hpp"
+#include "spi_master_sim.hpp"
 #include <algorithm>
 #include <array>
 #include <asio.hpp>
@@ -345,6 +341,7 @@ struct Server
     void boot(bool first = false)
     {
         shutDown();
+        vdev::models::newBoot();
         if (!first)
         {
             core_os::native::setResetWasCrash(false);
@@ -362,15 +359,9 @@ struct Server
         static core::SystemTypeStorage system_type; // one board per run
         config_values.system_type = &core::systemTypeFor(*board, system_type);
         if (test_setting) { config_values.system_type = &testSystemType(*config_values.system_type); }
-        static const std::array<const core::ModuleType *, 13> types{
-            mod_mock::kTypes[0], mod_mock::kTypes[1], mod_mock::kTypes[2],
-            mod_motor::kTypes[0], &mod_servo::kServoPwmType, &mod_bus::sim::kBusSimType,
-            &mod_bus::kI2cType, &mod_imu_i2c::kType,
-            &mod_aux_link::kAuxLinkType, mod_aux_link::kAuxTypes[0], mod_aux_link::kAuxTypes[1],
-            mod_aux_link::kAuxTypes[2], &mod_aux_link::kAuxCascadePidType};
         // By default the bench S3 (N16R8): octal PSRAM, both pin groups closed.
         core_os::native::setPsramMode(psram);
-        core = core::bringUp(store, config_values, types).core;
+        core = core::bringUp(store, config_values, vdev::models::moduleTypes()).core;
         if (!core || !core->start().ok())
         {
             throw std::runtime_error("core boot failed");
@@ -430,6 +421,8 @@ struct Server
     }
     // Whether no text is left. An action checks it before it runs, so one that vdev read only partly is refused.
     static bool atEnd(std::istream &in) {std::string rest;return !(in>>rest);}
+    // The last number of an action, which may be left out: `out` then keeps its value.
+    static bool lastNumber(std::istream &in, unsigned &out) {return (in>>std::ws).eof() || (number(in,out) && atEnd(in));}
     void scenario()
     {
         const auto now=core_os::nowUs();
@@ -445,6 +438,7 @@ struct Server
         scenario_sequence=sequence;scenario_action=action;
         auto outcome=setDrops(action,command);
         if(outcome==Outcome::Unknown) {outcome=i2cAction(action,command);}
+        if(outcome==Outcome::Unknown) {outcome=wiringAction(action,command);}
         if(outcome==Outcome::Unknown) {outcome=runAction(action,command);}
         scenario_waiting=outcome==Outcome::Later;
         if(!scenario_waiting) {answerScenario(outcome);}
@@ -482,6 +476,10 @@ struct Server
             float rate=0;
             return ranIf(command>>rate && atEnd(command) && std::isfinite(rate) && std::fabs(rate)<=20.F && vdev::i2c::setMotionRate(rate));
         }
+        if(action=="imu-noise") {
+            float scale=0;unsigned seed=1;
+            return ranIf(command>>scale && lastNumber(command,seed) && vdev::i2c::setNoise(scale,static_cast<uint16_t>(seed)));
+        }
         if(action=="i2c-fail") {
             unsigned unit=0,address=0,count=0;std::string kind;
             return ranIf(number(command,unit) && number(command,address) && command>>kind && (kind=="nack" || kind=="timeout") &&
@@ -498,6 +496,37 @@ struct Server
             return ranIf(number(command,unit) && command>>state && atEnd(command) && (state=="on" || state=="off") && vdev::i2c::hold(unit,state=="on"));
         }
         return Outcome::Unknown;
+    }
+    // What is wired to the main: motors with encoders, by the order in which they opened, and SPI auxes.
+    static Outcome wiringAction(std::string_view action, std::istream &command)
+    {
+        if(action=="motor-noise") {
+            unsigned counts=0,seed=1;
+            const bool valid=number(command,counts) && lastNumber(command,seed);
+            return ranIf(valid && vdev::models::setEncoderNoise(counts,static_cast<uint16_t>(seed)));
+        }
+        if(action=="spi-unplug" || action=="spi-replug") {
+            const bool plugged=action=="spi-replug";
+            std::string first;
+            if(!(command>>first)) {return Outcome::Refused;}
+            if(first=="all") {
+                if(!atEnd(command)) {return Outcome::Refused;}
+                vdev::spi::plugEveryAux(plugged);return Outcome::Ran;
+            }
+            std::istringstream digits(first);
+            unsigned unit=0,slot=0;
+            return ranIf(number(digits,unit) && number(command,slot) && atEnd(command) && vdev::spi::plugAux(unit,slot,plugged));
+        }
+        if(action!="motor-unplug" && action!="motor-replug") {return Outcome::Unknown;}
+        std::string which;
+        if(!(command>>which) || !atEnd(command)) {return Outcome::Refused;}
+        std::optional<size_t> k;
+        std::istringstream digits(which);
+        if(unsigned value=0;which!="all") {
+            if(!number(digits,value)) {return Outcome::Refused;}
+            k=value;
+        }
+        return ranIf(vdev::models::attachMotor(k,action=="motor-replug"));
     }
     Outcome runAction(std::string_view action, std::istream &command)
     {
@@ -1068,7 +1097,7 @@ int main(int argc, char **argv)
         s.test_setting=test_setting;
         s.link_trial_ms=link_trial_ms;
         s.board = board;
-        vdev::i2c::setBoard(*board);
+        vdev::models::setBoard(*board);
         s.wire_tx = core::factoryLink(*board).tx_pin;
         s.wire_rx = core::factoryLink(*board).rx_pin;
         // The board's base image: the generic S3 image, the one H723 image.
@@ -1137,8 +1166,8 @@ int main(int argc, char **argv)
             s.accept();
             std::cout << "READY tcp://127.0.0.1:" << s.acceptor.local_endpoint().port() << std::endl;
         }
-        // Moves the simulated auxes' encoders with their motors (bus.sim).
-        vdev::AuxPlant aux_plant;
+        // Moves the encoders with their motors: the main's own and the simulated auxes'.
+        vdev::models::MotorPlant plant;
         s.signals.async_wait(
             [&](auto ec, int)
             {

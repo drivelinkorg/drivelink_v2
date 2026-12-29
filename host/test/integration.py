@@ -45,6 +45,13 @@ def check_scenarios(path):
                                    ('wires 64 1', 'bad arguments'), ('imu-motion fast', 'bad arguments'),
                                    ('i2c-fail 0 0x28 nak 1', 'bad arguments'), ('i2c-unplug 0 0x30', 'bad arguments'),
                                    ('i2c-hold 8 on', 'bad arguments'), ('i2c-hold 0 on off', 'bad arguments'),
+                                   ('motor-unplug', 'bad arguments'), ('motor-unplug 32', 'bad arguments'),
+                                   ('motor-replug 0 1', 'bad arguments'), ('motor-noise 1001', 'bad arguments'),
+                                   ('motor-noise 5 x', 'bad arguments'), ('motor-noise 5 1 1', 'bad arguments'),
+                                   ('spi-unplug 2', 'bad arguments'), ('spi-unplug 1 0', 'bad arguments'),
+                                   ('spi-replug 2 4', 'bad arguments'), ('spi-replug all 1', 'bad arguments'),
+                                   ('imu-noise', 'bad arguments'), ('imu-noise 10.1', 'bad arguments'),
+                                   ('imu-noise -1', 'bad arguments'), ('imu-noise 1 2 3', 'bad arguments'),
                                    ('aux-outputs', 'bad arguments'), ('aux-outputs 77', 'bad arguments')):
                 try:
                     vdev.scenario(control, next(sequence), action)
@@ -52,6 +59,10 @@ def check_scenarios(path):
                     assert reason in str(error), (action, error)
                 else:
                     raise AssertionError(f'vdev confirmed the scenario {action!r}')
+
+            for action in ('motor-unplug all', 'motor-replug 0', 'motor-replug all', 'motor-noise 5', 'motor-noise 0 7',
+                           'spi-unplug 2 0', 'spi-replug 2 0', 'spi-unplug all', 'spi-replug all', 'imu-noise 0.5 7', 'imu-noise 0'):
+                vdev.scenario(control, next(sequence), action)
 
             vdev.scenario(control, next(sequence), 'slow 300')
             with RawConnection(vdev.endpoint) as raw:
@@ -402,33 +413,8 @@ def main():
         # state with --allow-crash, on the same transport.
         cli.endpoint = vdev.restart('--allow-crash', *(('--pty',) if cli.endpoint.startswith('serial://') else ()))
         motor_smoke(args.cli, cli.endpoint, stall_ms=2000)
-        # The vdev has no pins: the real-module path refuses before any
-        # change, whether the endpoint is TCP or (on Linux) a serial PTY.
-        refused = subprocess.run([sys.executable, str(Path(__file__).with_name('motor_smoke.py')), '--cli', str(args.cli),
-                                  '--endpoint', cli.endpoint, '--modules', 'real', '--no-motor', '--pwm-pin', '4',
-                                  '--dir-pin', '5', '--enc-a', '6', '--enc-b', '7'],
-                                 capture_output=True, text=True, timeout=30)
-        assert refused.returncode in (1, 2) and 'no configuration was changed' in refused.stderr, refused
-        assert 'Traceback' not in refused.stderr and 'PASS' not in refused.stdout, refused
         assert cli('types') and len(cli('instances')) == 2
         print('PASS CLI discovery, typed params, actions, status, diag, persistence, failed SAVE, crash recovery, locking and transports')
-    # The real imu.i2c on vdev's simulated sensors (imu_i2c I4), driven through
-    # the scenario file: both models, MPU6050 recovery and faults, and a missing sensor.
-    from imu_smoke import run as imu_smoke
-    with tempfile.TemporaryDirectory(prefix='drivelink-imu-') as tmp:
-        control = Path(tmp) / 'scenario'
-        control.write_text('', encoding='ascii')
-        with Vdev(args.vdev, '--scenario-file', control) as vdev:
-            sequence = itertools.count(1)
-
-            def scenario(action):
-                vdev.scenario(control, next(sequence), action)
-
-            imu_smoke(args.cli, vdev.endpoint, modules='sim', scenario=scenario)
-            imu_smoke(args.cli, vdev.endpoint, modules='sim', model='mpu6050', recovery=True, scenario=scenario)
-            for model in ('bno055', 'mpu6050'):
-                imu_smoke(args.cli, vdev.endpoint, modules='sim', model=model, missing_sensor=True, scenario=scenario)
-    print('PASS imu.i2c on the simulated sensors: both models, recovery, faults and a missing sensor')
     check_scenarios(args.vdev)
     # GET_INFO reports the image name and the pin groups PSRAM keeps closed.
     for psram, image, closed in (('quad', 'esp32s3-r8-xip', 2), ('none', 'esp32s3-r2-xip', 0),

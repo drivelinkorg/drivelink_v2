@@ -4,9 +4,9 @@ A virtual device: the firmware
 [core](../../firmware/components/core/README.md) and its command link on the native
 [core_os](../../firmware/components/core_os/README.md) backend, with mock
 modules ([mod_mock](../../firmware/components/mod_mock/README.md)), simulated
-aux controllers, and the real `bus.i2c` and `imu.i2c` over simulated I2C
-sensors ([i2c_sim](../../firmware/components/i2c_sim/README.md)). It has no
-other hardware drivers. Host integration, GUI, agent and ROS checks use it in
+aux controllers, and the real motor, encoder, servo, `bus.spi`, `bus.i2c` and
+`imu.i2c` modules over simulated hardware ([Models by board](#models-by-board)).
+Host integration, GUI, agent and ROS checks use it in
 place of a board.
 
 ## Run
@@ -59,7 +59,8 @@ python tools/dev.py vdev --reset                                 # remove all of
 
 ## Module types
 
-There is no host-specific module table. The
+vdev registers the types of the main-controller targets
+([module_catalog](../../firmware/components/module_catalog/README.md)) and `bus.sim`. The
 [target manifest](../../tools/handbook/target_types.yaml) records the expected
 factory list, and the host integration test checks the full list through
 `cli types` under both main-board profiles.
@@ -68,18 +69,28 @@ factory list, and the host integration test checks the full list through
 |---|---|
 | `actuator.mock`, `feedback.mock`, `fusion.mock` | `mod_mock`, with plant parameters: deadband, saturation, optional one-tick delay, seeded encoder noise |
 | `controller.cascade_pid` | The real controller |
-| `actuator.servo_pwm` | The real module over a simulated LEDC of 8 channels and 4 timers |
+| `actuator.pwm_dir`, `feedback.quadrature`, `actuator.servo_pwm` | The real modules; see [Models by board](#models-by-board) |
+| `bus.spi` | The real module; see [Simulated SPI auxes](#simulated-spi-auxes) |
 | `bus.i2c`, `imu.i2c` | The real modules; see [Simulated I2C sensors](#simulated-i2c-sensors) |
 | `bus.sim`, `link.aux`, `actuator.aux_pwm_dir`, `feedback.aux_quadrature`, `actuator.aux_servo_pwm`, `controller.aux_cascade_pid` | The real modules on simulated aux controllers; see [Aux controllers](#aux-controllers) |
-
-vdev does not register `actuator.pwm_dir`, `feedback.quadrature` or `bus.spi`.
-It links the shared motor logic for the aux types, so the factories of the first
-two exist and fail (`src/motor_hw_sim.cpp`).
 
 **Pin drive.** vdev records the drive level of each pin (`src/pin_drive_sim.cpp`). It writes a
 stderr line such as `vdev: pin 4 drive low` when a level isn't the pin's default or changes
 later, so a run with `auto` settings writes none. The reset line's lower default on the H723
 counts as a default of every pin there: a pin opened at `low` writes no line on that board.
+
+## Models by board
+
+The hardware below the real modules follows vdev's board (`--board`): the ESP32-S3's MCPWM, PCNT, LEDC, I2C and SPI
+units as ESP-IDF v5.5.2 and DriveLink's drivers hand them out, or the STM32H723's timers and buses. That covers which
+units and pins there are, who may share them, how a duty or a clock is rounded, and the driver's error codes.
+
+- [`src/model_rules.hpp`](src/model_rules.hpp) lists every rule with its source. `host/test/test_vdev_models.cpp` and
+  `test_vdev_spi.cpp` (CTest `host-vdev-models`) have a case for each.
+- On the H723 the motor and servo adapters, the pin lookup and the arithmetic are the firmware's own code; only the
+  registers below are simulated.
+- The HIL suite runs its bench cases on vdev as either main, and a parity case holds the models against the boards
+  ([cases on vdev](../test/hil/README.md#cases-on-vdev)).
 
 ## What runs
 
@@ -133,11 +144,9 @@ device.
   `ledc_timer` for each servo. A combined controller takes both `motor_unit` and
   `encoder_unit`.
 
-**Plant** (`src/aux_plant.cpp`, a 1 kHz thread):
+**Plant.** On each simulated aux the k-th encoder channel follows the k-th motor channel
+([Plant](#plant)):
 
-- On each simulated aux the k-th encoder channel follows the k-th motor channel,
-  as a first-order motor of 2880 counts/s at full duty (2 rev/s at
-  1440 counts/rev) and a 0.1 s time constant.
 - Channel order is the order the aux instances started, which is layout order. A
   channel the aux opened and then closed keeps its place.
 - A count the plant did not write (a freshly booted aux) restarts it from that
@@ -146,10 +155,39 @@ device.
   encoder follows that channel's own motor, and the aux's simulated control
   deadlines run between bus exchanges, so the same plant exercises the
   controller over a slower I2C connection.
-- Servo pulses have no plant.
 
 `host/test/aux_smoke.py` drives it end to end; the CTest `host-hil-vdev-aux` runs
 it.
+
+## Simulated SPI auxes
+
+Every chip select of the real `bus.spi` has an aux (`src/spi_master_sim.cpp`), attached from the start: the aux
+firmware's own common code on the aux board that goes with the main, since the link refuses any other
+(simulation/D-63).
+
+| Main (`--board`) | Aux board |
+|---|---|
+| `esp32s3_devkit` | `esp32s3_aux_devkit_spi` |
+| `weact_mini_stm32h723` | `weact_blackpill_f411_aux_spi` |
+
+- **Link.** Its node id is the number of the chip select, and it reports vdev's own firmware version, so the link
+  comes up. It listens in SPI mode 0.
+- **Bus.** Units, chip selects, the real clock and the driver errors are those of the board. A transfer takes its
+  bytes' time at that clock, after those queued before it.
+- `spi-unplug` takes an aux away: the bus then reads zeros. `spi-replug` brings a fresh one.
+
+## Plant
+
+`src/motor_plant.cpp`, a 1 kHz thread, turns every encoder with the motor that belongs to it, as a
+first-order motor of 2880 counts/s at full duty (2 rev/s at 1440 counts/rev) and a 0.1 s time constant.
+
+- **On the main's own pins** the k-th encoder follows the k-th motor, in the order in which they
+  opened. One that closes and opens again within a boot keeps its place.
+- **A motor's duty** is what its pins show: 0 while a force holds the output low, and backwards while
+  DIR is high.
+- `motor-unplug` detaches a motor from its encoder, whose count then stands still.
+- `motor-noise` makes the encoder readings of moving and resting motors jitter, here and on the auxes.
+- Servo pulses have no plant.
 
 ## Simulated I2C sensors
 
@@ -158,8 +196,8 @@ vdev runs the real `bus.i2c`
 ([mod_imu_i2c](../../firmware/components/mod_imu_i2c/README.md)) over its own
 I2C master (`src/i2c_master_sim.cpp`, imu_i2c/D-39).
 
-**Sensors.** Every `bus.i2c` unit it opens (units 0 to 7) hosts four, each with
-its own registers (imu_i2c/D-40):
+**Sensors.** Every I2C unit of the board (0 and 1 on the S3, 1 to 5 on the H723) hosts four, each
+with its own registers (imu_i2c/D-40):
 
 | Address | Sensor |
 |---|---|
@@ -168,7 +206,10 @@ its own registers (imu_i2c/D-40):
 | Any other | NACKs |
 
 - **Motion.** All of them follow one motion: a constant yaw of 0.1 rad/s about
-  +z, with gravity on +z and no noise. `imu-motion` changes the rate.
+  +z, with gravity on +z. `imu-motion` changes the rate.
+- **Noise.** None by default. `imu-noise` gives every sensor its own noise on gyro and accel, a constant gyro offset
+  and a slow drift of it, from the figures of its datasheet
+  ([i2c_sim](../../firmware/components/i2c_sim/README.md#noise)).
 - **Calibration.** The BNO055's levels read 0 until its offsets are written, as
   `calibration_apply` or a saved calibration at start does, then 3
   (imu_i2c/D-41).
@@ -178,10 +219,12 @@ its own registers (imu_i2c/D-40):
 
 **Bus behavior**
 
-- The pins `bus.i2c` opens are checked against vdev's board (`--board`), like
-  the core's own pin checks.
-- A NACK reaches `bus.i2c` as a transfer abort and a timeout as a timeout, with
-  the ESP32-S3 backend's error codes. A simulated timeout returns at once.
+- Units, pins and error codes are those of vdev's board (`--board`): on the H723 a pin must have the
+  function on the unit.
+- A NACK reaches `bus.i2c` as a transfer abort and a timeout as a timeout. Lines held low end a
+  transfer with an abort on the S3 and with a timeout and a unit reset on the H723. The latter is an
+  assumption: the driver reports an abort if the unit sees a lost arbitration instead. A simulated
+  timeout returns at once.
 - `bus_master::sleepMs` sleeps for real, and the sensors run on a monotonic
   process clock (the core's boot clock restarts at REBOOT). The BNO055 driver's
   400 ms start wait and its mode switches (19 ms into CONFIG, 7 ms out) take
@@ -251,10 +294,14 @@ vdev behaves normally.
 | `loop-stall LOOP MS` | Stall one tick of a running loop for 1..10000 ms (the bench stall, without its wire gate), so its sources age |
 | `stats` | Write `PATH.stats`: received prefix/value command-frame counts, fast DISARM, REBOOT, ACTION RUN, LINK_CONFIRM and PARAM SET request counts, configured command group IDs/loops/widths |
 | `imu-motion RATE` | Set the yaw rate of every simulated IMU to RATE rad/s (0 at rest, at most ±20); the yaw stays continuous |
+| `imu-noise SCALE [SEED]` | Noise, gyro offset and drift of every simulated IMU at SCALE times the figures of its datasheet (0 to 10; 0, the default, is off), the same for the same SEED (default 1) |
 | `i2c-fail UNIT ADDR nack\|timeout N` | Fail the next N (0 to 1000) transfers to ADDR on I2C unit UNIT with a NACK or a timeout; ADDR in decimal or `0x` hex |
 | `i2c-unplug UNIT ADDR`, `i2c-replug UNIT ADDR` | Unplug the sensor at ADDR (every transfer NACKs), or plug it back in: it powers on again, as a fresh sensor |
 | `imu-reset UNIT ADDR` | A spontaneous reset of the sensor at ADDR: an MPU6050 goes back to sleep, a BNO055 back to CONFIG with calibration levels 0 (it answers again 650 ms later) |
-| `i2c-hold UNIT on\|off` | Hold SDA low on unit UNIT: every transfer times out and the master reads SDA low; `bus.i2c`'s line clearing (nine clocks) frees it, as `off` does |
+| `i2c-hold UNIT on\|off` | Hold SDA low on unit UNIT: every transfer fails and the master reads SDA low; `bus.i2c`'s line clearing (nine clocks) frees it, as `off` does |
+| `motor-unplug K\|all`, `motor-replug K\|all` | Detach the K-th motor (from 0) on the main's own pins from its encoder, or attach it again. Works before a layout has the motor, and holds across REBOOT |
+| `motor-noise COUNTS [SEED]` | Put every encoder reading of the plant off by up to COUNTS (0 to 1000; 0 for exact counts), at random but the same for the same SEED (default 1) |
+| `spi-unplug UNIT SLOT\|all`, `spi-replug UNIT SLOT\|all` | Take the aux on chip select SLOT (0 to 3) of SPI unit UNIT away, or bring a fresh one; `all` in place of both numbers takes every one. Works before a layout has the bus, and holds across REBOOT |
 | `aux-outputs NODE` | Write the PWM magnitude and driver enable of each of the first two open simulated aux channels to `PATH.stats`, one channel per line |
 
 The `stats` counters let GUI tests prove they sent no input value frames and did
@@ -351,6 +398,9 @@ and the [host OTA campaign](../README.md#bare-board-regression).
 vdev cannot:
 
 - make a UART fail to open on a link;
+- recover or update an aux on `bus.spi` (`bus.sim` does both), or host an aux on `bus.i2c`;
+- free a held I2C line by itself, as ESP-IDF may on the S3 when it finds the bus busy; only `bus.i2c`'s line clearing does;
+- follow the H723's shorter time from an I2C call to the START: `kI2cCallToRequestUs` is one constant, the S3's;
 - establish ESP image execution, eFuse compatibility, flash timing or power-loss
   behavior;
 - exercise the Task WDT panic reset; a native BenchStall exercises only the

@@ -86,6 +86,7 @@ public:
     int16_t temperature = -521; ///< 35 °C
     /// When set, the samples follow it at the configured ranges, at 25 °C.
     const Motion *motion = nullptr;
+    uint32_t noise_id = 0; ///< whose noise this sensor has: another number, other noise
     /// When set, called before each sample with its time, to change the raw values above.
     std::function<void(int64_t at_us)> before_sample;
 

@@ -11087,7 +11087,8 @@
         "moduleType": "actuator.pwm_dir",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -11134,7 +11135,8 @@
         "moduleType": "actuator.pwm_dir",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -11161,7 +11163,8 @@
         "moduleType": "actuator.pwm_dir",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -11208,7 +11211,8 @@
         "moduleType": "actuator.pwm_dir",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -11234,7 +11238,8 @@
         "moduleType": "actuator.pwm_dir",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -11259,7 +11264,8 @@
         "moduleType": "actuator.pwm_dir",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -11285,7 +11291,8 @@
         "moduleType": "actuator.pwm_dir",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -11312,7 +11319,8 @@
         "moduleType": "actuator.pwm_dir",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -11339,7 +11347,8 @@
         "moduleType": "feedback.quadrature",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -11366,7 +11375,8 @@
         "moduleType": "feedback.quadrature",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -11392,7 +11402,8 @@
         "moduleType": "feedback.quadrature",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -11418,7 +11429,8 @@
         "moduleType": "feedback.quadrature",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -11444,7 +11456,8 @@
         "moduleType": "feedback.quadrature",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -11469,7 +11482,8 @@
         "moduleType": "feedback.quadrature",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -11495,7 +11509,8 @@
         "moduleType": "feedback.quadrature",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -11521,7 +11536,8 @@
         "moduleType": "feedback.quadrature",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -11548,7 +11564,8 @@
         "moduleType": "feedback.quadrature",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -15470,7 +15487,8 @@
         "moduleType": "bus.spi",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -15517,7 +15535,8 @@
         "moduleType": "bus.spi",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -15544,7 +15563,8 @@
         "moduleType": "bus.spi",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -15591,7 +15611,8 @@
         "moduleType": "bus.spi",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -15618,7 +15639,8 @@
         "moduleType": "bus.spi",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -15645,7 +15667,8 @@
         "moduleType": "bus.spi",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -15692,7 +15715,8 @@
         "moduleType": "bus.spi",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -15719,7 +15743,8 @@
         "moduleType": "bus.spi",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -15766,7 +15791,8 @@
         "moduleType": "bus.spi",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -15793,7 +15819,8 @@
         "moduleType": "bus.spi",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -15840,7 +15867,8 @@
         "moduleType": "bus.spi",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -15867,7 +15895,8 @@
         "moduleType": "bus.spi",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -15914,7 +15943,8 @@
         "moduleType": "bus.spi",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -15941,7 +15971,8 @@
         "moduleType": "bus.spi",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -15988,7 +16019,8 @@
         "moduleType": "bus.spi",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -16014,7 +16046,8 @@
         "moduleType": "bus.spi",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -16040,7 +16073,8 @@
         "moduleType": "bus.spi",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -16067,7 +16101,8 @@
         "moduleType": "bus.spi",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -18796,24 +18831,20 @@
             "name": "controller.cascade_pid"
           },
           {
-            "id": 35,
-            "name": "actuator.servo_pwm"
+            "id": 33,
+            "name": "actuator.pwm_dir"
           },
           {
-            "id": 66,
-            "name": "bus.sim"
-          },
-          {
-            "id": 65,
-            "name": "bus.i2c"
+            "id": 34,
+            "name": "feedback.quadrature"
           },
           {
             "id": 48,
             "name": "imu.i2c"
           },
           {
-            "id": 72,
-            "name": "link.aux"
+            "id": 35,
+            "name": "actuator.servo_pwm"
           },
           {
             "id": 36,
@@ -18830,6 +18861,22 @@
           {
             "id": 39,
             "name": "controller.aux_cascade_pid"
+          },
+          {
+            "id": 64,
+            "name": "bus.spi"
+          },
+          {
+            "id": 65,
+            "name": "bus.i2c"
+          },
+          {
+            "id": 72,
+            "name": "link.aux"
+          },
+          {
+            "id": 66,
+            "name": "bus.sim"
           }
         ],
         "moduleTypesSource": {

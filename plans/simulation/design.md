@@ -258,10 +258,15 @@ SIM7. vdev registers the list of `module_catalog` plus `bus.sim`, so a type miss
 
 - **`actuator.pwm_dir`, `feedback.quadrature`:** models behind `mod_motor::hw`. Which units exist, which outputs share a timer
   and at which frequency, the longest glitch filter and the error codes follow the board: MCPWM and PCNT, or TIM. The motor is
-  the first-order one of `aux_plant`, moved to a shared place, with seeded noise if a test asks for it.
+  the first-order one of `aux_plant`, moved to a shared place, with seeded noise if a test asks for it. The k-th open encoder follows
+  the k-th open motor.
 - **`bus.spi`:** a model behind the SPI seam that carries exchanges to a simulated aux, so `link.aux` also runs over the real bus module.
-- **Servo, I2C errors and the simulated aux** follow the chosen board as well (SF-04).
-- **IMU sensors** in `i2c_sim` get seeded noise and drift, off by default (SF-14), and the full IMU checks of the conformance suite run on vdev.
+  The aux is a real board of `hwcaps` that fits the main (D-63). ROM recovery and updates stay with `bus.sim`.
+- **Attached from the start:** motors and SPI auxes, until a scenario unplugs them (D-62).
+- **Servo and I2C errors** follow the chosen board as well (SF-04). `bus.sim` keeps its made-up aux board (D-63).
+- **IMU sensors** in `i2c_sim` get seeded noise and drift, off by default (SF-14), scaled by one factor on the figures of the datasheets (D-65),
+  and the full IMU checks run on vdev as cases of the HIL suite (D-66).
+- **Parity case:** the same expected values on vdev and on the bare boards (D-68).
 - **Rules, not calls.** A model refuses what the part refuses, with a source for each rule. PR-1 to PR-3 of the audit show why
   a model that only records calls isn't enough.
 

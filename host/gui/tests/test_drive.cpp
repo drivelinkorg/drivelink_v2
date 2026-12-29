@@ -1,5 +1,5 @@
 // Drive settings: what a pin's row says about its levels, the clock it follows,
-// and the rating warning, on snapshots made by hand (vdev has no bus.spi); then
+// and the rating warning, on snapshots made by hand; then
 // the rows of a servo and of an aux on vdev.
 #include "aux_fixture.hpp"
 #include <drivelink/protocol/gen/diag_codes.hpp>

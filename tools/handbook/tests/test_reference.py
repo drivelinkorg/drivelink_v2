@@ -31,7 +31,10 @@ class ReferenceTests(unittest.TestCase):
         self.assertTrue(all(row["targets"] == ["esp32s3", "stm32h723", "vdev"] for row in imu))
         spi = [row for row in settings["parameters"] if row["moduleType"] == "bus.spi"]
         self.assertTrue(spi)
-        self.assertTrue(all(row["targets"] == ["esp32s3", "stm32h723"] for row in spi))
+        self.assertTrue(all(row["targets"] == ["esp32s3", "stm32h723", "vdev"] for row in spi))
+        sim = [row for row in settings["parameters"] if row["moduleType"] == "bus.sim"]
+        self.assertTrue(sim)
+        self.assertTrue(all(row["targets"] == ["vdev"] for row in sim))
         self.assertEqual(rows["controller.cascade_pid", "actuator"]["ref"], "actuator")
         self.assertEqual(rows["imu.i2c", "bus"]["ref"], "bus.i2c")
         self.assertIn("Reference target `bus.i2c`.", markdown.settings_doc(settings))
