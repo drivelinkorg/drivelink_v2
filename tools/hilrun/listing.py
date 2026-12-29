@@ -11,7 +11,7 @@ from validation import config
 from .history import Case
 from .selection import FULL_ONLY_REASON, GENERIC, by_groups, case_id, images_of, is_wired
 
-VERSION = 1  # of the JSON
+VERSION = 2  # of the JSON
 OTHER_CHECKS = config.ROOT / 'host' / 'test' / 'hil' / 'other_checks.toml'
 EVERYTHING_TEXT = 'Every group with its full-only cases, and the cases marked generic on that image too'
 NEVER = Case()

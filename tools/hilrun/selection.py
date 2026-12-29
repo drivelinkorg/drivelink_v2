@@ -51,15 +51,12 @@ class Selection:
     only: str | None = None  # a pytest -k expression, applied when the cases are collected
     ids: frozenset[tuple[str, str]] | None = None
     full: bool = True  # the full-only cases run too; without it they are listed as not run (hw_tests/D-81)
-    without: frozenset[str] = frozenset()  # checklist IDs whose cases the rules for changed paths leave out
 
     def pick(self, cases):
         """The pairs of case and image, in the order of `cases`."""
         return [(case, image) for case in cases for image in images_of(case, self.kind) if self._holds(case, image)]
 
     def _holds(self, case, image):
-        if self.without.intersection(case['checklist']):
-            return False
         if self.ids is not None and (case['nodeid'], image) not in self.ids:
             return False
         if self.groups and case['group'] not in self.groups:

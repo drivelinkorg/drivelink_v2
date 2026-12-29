@@ -297,6 +297,8 @@ over all of them.
 ## Tools and packaging
 
 - [tools/dup/README.md](../tools/dup/README.md): the duplication gate.
+- [tools/faults/README.md](../tools/faults/README.md): the fault catalog, planted
+  faults that software tests must notice.
 - [tools/feedback/README.md](../tools/feedback/README.md): reporting problems
   outside the task, and the GitHub REST module.
 - [tools/gen/README.md](../tools/gen/README.md): the protocol generator.

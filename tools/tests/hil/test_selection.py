@@ -222,18 +222,31 @@ class RunSelectionTests(FolderTest):
         self.assertEqual((code, seen), (3, []))
         self.assertIn('not on the target of this run', out)
 
-    def test_changed_selects_by_the_rules_and_joins_only(self):
-        with patch.object(hil, 'collect', return_value=self.cases) as collect, \
-                patch('hilrun.changed.changed_files', return_value=['host/test/servo_smoke.py']) as files:
+    def test_changed_selects_by_id_and_only_narrows(self):
+        a, b = 'test_a.py::test_a', 'test_b.py::test_b'
+        cases = [case(a, boards=(S3, H723), checklist=['HIL-PROTOCOL']), case(b, image='bench', checklist=['HIL-CONFORMANCE']),
+                 case('test_c.py::test_c', checklist=['HIL-OTA'])]
+        with patch.object(hil, 'collected_cases', return_value=cases) as collected, \
+                patch('hilrun.changed.changed_files', return_value=['protocol/src/x.cpp']) as files:
             asked = list(hil.select(run_args(self.folder, EXAMPLE, groups=[], changed='main', worktree=True, only='x or y'),
-                                    [S3]))
+                                    [S3], lambda _: None))
         files.assert_called_once_with('main', worktree=True)
-        self.assertEqual(collect.call_args.args[1], '(test_servo) and (x or y)')
-        self.assertEqual(asked[0][2]['changed']['matched'], ['host/test/servo_smoke.py'])
+        # The rules see every case, and the run those that the expression leaves.
+        self.assertEqual([call.args for call in collected.call_args_list], [(None,), ('x or y',)])
+        self.assertEqual(asked[0][0], Selection(S3, only='x or y', ids=frozenset({(a, 'normal'), (b, 'bench')})))
+        self.assertEqual(asked[0][2]['changed']['areas'], {'Wire library': ['protocol/src/x.cpp']})
         with patch('hilrun.changed.changed_files', return_value=['docs/bench.md']):
             code, seen, out = self.start('s3', '--changed')
         self.assertEqual((code, seen), (0, []))
-        self.assertIn('nothing to run', out)
+        self.assertIn('s3: no case for 1 changed file since origin/main', out)
+
+    def test_a_run_of_changed_says_what_it_leaves_out(self):
+        self.cases = [case('test_a.py::test_a', checklist=['HIL-AUX-BARE'])]
+        with patch('hilrun.changed.changed_files', return_value=['firmware/components/mod_aux_link/src/engine.cpp']):
+            code, seen, out = self.start('s3', '--changed')
+        self.assertEqual((code, seen), (0, [(S3, [('test_a.py::test_a', 'normal')])]))
+        self.assertIn('  Aux link of the main: firmware/components/mod_aux_link/src/engine.cpp\n', out)
+        self.assertIn('  by hand: Main with a wired aux controller', out)
 
     def test_options_that_contradict_each_other_are_refused(self):
         for argv in (['s3', 'core', '--ids', 'x'], ['s3', 'core', '--changed'], ['s3', '--failed', '--ids', 'x'],

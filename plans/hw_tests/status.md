@@ -25,7 +25,7 @@ and importance ratings (1–10) of the agent workflow.
 | T8 | Shared cases on both mains, test depth | T5, T6 | 6 | 7 | in progress | |
 | T9a | Harness entries, wiring confirmation, fixture pin plan | T6 | 5 | 9 | planned | |
 | T9b | Pairs in the runner, traffic cases | T3, T9a | 7 | 9 | planned | |
-| T10a | Selection by case for the unwired cases of both mains | T6 | 5 | 9 | planned | |
+| T10a | Selection by case for the unwired cases of both mains | T6 | 6 | 9 | in progress | |
 | T10b | Selection for wired pairs, evidence pruning | T8, T9b, T10a | 4 | 5 | planned | |
 | T11 | Bench actions and the other aux cases | T9b | 7 | 8 | planned | |
 | T12 | S3 main pairs, powered path, end of the old aux script | T11, static_analysis:Q8 | 6 | 6 | planned | |

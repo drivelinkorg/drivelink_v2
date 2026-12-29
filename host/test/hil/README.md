@@ -205,6 +205,8 @@ lacks.
 - **New or moved cases:** run `python tools/hil.py ledger --write` and commit the
   counts. It refuses while an ID or a target is lost without a line in `[retired]`. A
   lower count shows in the diff only: say why in the PR.
+- **A new or renamed ID** also joins the [code areas](../../../tools/hilrun/README.md#code-areas) it checks.
+  `--changed` finds its case through them, and a test fails for an ID in none.
 - **A skipped case** (`@pytest.mark.skip`) proves nothing and doesn't count.
 - **A board gets a shared case:** delete its gap, then write the counts.
 - `tests/test_markers_unit.py` compares the ledger with the collected cases. With a made-up

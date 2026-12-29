@@ -230,14 +230,16 @@ both, and the PR shows both reports.
 
 1. **Board:** the path map in `tools/validation/checks.py`: a path that enters `fw-s3`,
    `fw-h723`, `aux-f411`, `aux-s3`, `fw-s3-hil-app` or `fixture` concerns that board.
-2. **Group:** one table from code areas to groups and cases, for all boards. A changed test
-   file selects the cases that import it. An unknown path below a board's build selects all
-   unwired groups of that board.
+2. **Cases:** one table of code areas, for all boards, names the cases of each area by their ledger IDs,
+   with its portable and its platform paths apart (D-79). Each main that a firmware path concerns also runs its
+   startup case. An unknown path in a board's build selects all unwired cases of that board. A changed test file
+   selects the cases that use it, found from the imports and script names in the source. Paths that differ between the S3
+   images repeat the selected cases marked `generic` on that image (D-82). [The README](../../tools/hilrun/README.md#code-areas) has the keys.
 3. **Shared code:** `host/cli/`, `host/libdrivelink/`, `host/test/bench/`, the harness files in
-   `host/test/hil/`, `tools/hil.py`, `tools/bench_fw.py`, `tools/h723_ota.py` and what they import
-   enter no firmware build. They concern every board, and the same table names their groups.
-4. **Report:** the selection, wired cases that would apply but have no confirmation, and paths
-   that no hardware test covers.
+   `host/test/hil/`, `tools/hil.py`, `tools/bench_fw.py` and what they import
+   enter no firmware build. They concern every board and select a short set of cases (D-78).
+4. **Report:** the selection by area, wired cases that would apply but have no confirmation, checks that are run by
+   hand, and paths that no hardware test covers.
 
 Checked against the old rules over the last 50 merged PRs (D-35).
 

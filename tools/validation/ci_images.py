@@ -18,7 +18,7 @@ CI_IMAGES = (
                    (('RELEASE', '26.04'), ('PROFILE', 'base')), ('amd64',), ('native-tests', 'apt-repo')),
     config.CiImage('image-host', 'host', 'ubuntu-26.04', 'ubuntu:26.04', 'tools/ci.Dockerfile',
                    (('RELEASE', '26.04'), ('PROFILE', 'host')), ('amd64', 'arm64'),
-                   ('host-linux-tests', 'linux-package', 'clang-tidy-host')),
+                   ('host-linux-tests', 'linux-package', 'clang-tidy-host', 'faults')),
     config.CiImage('image-agent-2604', 'agent', 'ubuntu-26.04', 'ubuntu:26.04', 'tools/ci.Dockerfile',
                    (('RELEASE', '26.04'), ('PROFILE', 'agent')), ('amd64',), ('agent',)),
     config.CiImage('image-agent-2404', 'agent', 'ubuntu-24.04', 'ubuntu:24.04', 'tools/ci.Dockerfile',
