@@ -196,6 +196,8 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
 - **Gate:** affected CI jobs.
 - **Acceptance:** native tests cover the Boot event, latched, record, cleared and counter messages, flags, a full queue, retries and
   every query. A fault planted in each of these fails a test. No firmware source changes.
+- **Notes from earlier phases:** SIM4a: vdev's reporter is `host/vdev/src/reporter.*`. It runs on vdev's main thread, sends through the device's `Link`,
+  and `Server::startLink()` registers its query handler. `slow` doesn't hold diagnostic queries.
 
 ## SIM5 — A clock that waits
 
@@ -206,6 +208,8 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
 - **Acceptance:** the four HIL parts on vdev and `host-integration` pass 10 times in a row under the load of the
   [audit](audit-simulation.md#this-pc). A test halts vdev's process for 300 ms while it is armed: it stays armed. An injected loop stall still disarms in
   the time that the core sets. The HIL suite on vdev takes no longer than before.
+- **Notes from earlier phases:** SIM4a: the native `Queue::receive()` with a timeout of 0 sleeps for up to a timer tick on MinGW, so a pass of
+  `core_cfg` there can take 15 ms when no command waits. `slow` in `host/vdev/src/config_task.cpp` measures real time, and `core_cfg` runs at normal priority on Windows.
 
 ## SIM6 — Fault catalog
 
@@ -229,7 +233,8 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
   and the full IMU checks for both sensors. Each rule of a model
   names its source and has a test that breaks it. A layout with `bus.spi`, `link.aux` and an aux motor reaches its target.
 - **Notes from earlier phases:** SIM1d: `_conformance.py` gives the dropped phase D2 of `hil_automation` as the reason for skipping the full IMU
-  checks. On vdev the checks run here; for a bare board the skip gets a new reason.
+  checks. On vdev the checks run here; for a bare board the skip gets a new reason. SIM4a: in vdev's `CMakeLists.txt` `drivelink_link` stays the first library,
+  because libdrivelink has another `drivelink/link.hpp`.
 
 ## SIM8 — The S3 image in QEMU
 
@@ -251,6 +256,7 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
 - **Acceptance:** `faults.py cover` finds no behavior of these cases without an entry, a Keep part aside, which is named. Every past defect in
   these areas has an entry or its reason. The user has seen the list of what stays unproven.
 - **Notes from earlier phases:** SIM6: `cover` counts behaviors (D-52). The cases of these areas are in `tools/faults/cases.yaml`, most without behaviors yet: break them down first.
+  SIM4a: the first entries of the area `safety` are the faults in `core_link.cpp` (PR-4 and PR-5).
 
 ## SIM10 — The new bench rule
 

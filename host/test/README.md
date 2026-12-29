@@ -66,7 +66,7 @@ runs them as the gate does.
 - **Helpers.** `ota_fixture.py` builds the non-executable OTA and aux images for vdev;
   never flash them. `ota_cli_failure.py` and `testgen_cli_failure.py` put a
   frame proxy in front of vdev to lose replies (`frame_proxy.py` reads the
-  frames). C++ tests share the scripted TCP peer (`peer.hpp`) and the model
+  frames). `raw_connection.py` sends vdev single frames that the CLI cannot send. C++ tests share the scripted TCP peer (`peer.hpp`) and the model
   type builders (`model_types.hpp`).
 - **Generated.** `tools/handbook/catalog.py` writes
   `handbook_module_types.json`, the module types `integration.py` expects vdev
