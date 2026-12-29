@@ -52,7 +52,7 @@ inline constexpr uint16_t kSpiMode = 0x0009;
 inline constexpr uint16_t kClockHz = 0x000A;
 /// param unit: The SPI unit serving sclk, mosi and miso, numbered as the board's MCU table names it.
 inline constexpr uint16_t kUnit = 0x000B;
-/// signal actual_clock_hz: The clock the SPI driver runs at, which can be below clock_hz. The auto drive levels follow it. 0: not known, on an ESP32-S3 bus with no CS wired.
+/// signal actual_clock_hz: The clock the SPI driver runs at. An ESP32-S3 takes the nearest rate, also above clock_hz; an STM32H723 never exceeds it. The auto drive levels follow it. 0: not known, on an ESP32-S3 bus with no CS wired.
 inline constexpr uint16_t kActualClockHz = 0x0100;
 
 namespace detail {
@@ -485,7 +485,7 @@ inline constexpr std::array<ItemDesc, 19> kItems{{
         .flags = flagBits(),
         .name = "actual_clock_hz",
         .unit = "Hz",
-        .description = "The clock the SPI driver runs at, which can be below clock_hz. The auto drive levels follow it. 0: not known, on an ESP32-S3 bus with no CS wired.",
+        .description = "The clock the SPI driver runs at. An ESP32-S3 takes the nearest rate, also above clock_hz; an STM32H723 never exceeds it. The auto drive levels follow it. 0: not known, on an ESP32-S3 bus with no CS wired.",
         .min_bits = 0x00000000,
         .max_bits = 0x00000000,
         .default_bits = 0x00000000,

@@ -158,10 +158,13 @@ an edge at either level; its CRC covers that.
 the real clock plus 26 µs, measured on the S3.
 
 **The real clock** (`Bus::actualClockHz()`, the signal `actual_clock_hz`) is the one the
-unit runs at, at or below `clock_hz`. The `auto` drive of the bus pins follows it
-(pin_drive/D-21). It is 0 while not known, on an S3 bus with no chip select, and `auto`
-then gives the default level. It is fixed from start on: `clock_hz` needs a restart, and
-nothing reopens the unit.
+unit runs at, which can differ from `clock_hz`. The STM32H723 never runs faster than asked.
+The ESP32-S3 takes the nearest rate that its divider makes, which can be higher: a board
+reports 7.272 MHz for 7 MHz, and by the source of ESP-IDF 5.5.2, 15 MHz gives 16 MHz and
+35 MHz gives 40 MHz. Set `clock_hz` so that the real clock suits the aux and its wiring.
+The `auto` drive of the bus pins follows the real clock (pin_drive/D-21). It is 0 while not
+known, on an S3 bus with no chip select, and `auto` then gives the default level. It is
+fixed from start on: `clock_hz` needs a restart, and nothing reopens the unit.
 
 | | ESP32-S3 | STM32H723 |
 |---|---|---|
