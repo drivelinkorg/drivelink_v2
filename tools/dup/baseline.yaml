@@ -738,12 +738,12 @@ groups:
     category: coincidental
     reason: "Each UART counter maps to its own diagnostic code and previous value."
   - kind: renamed
-    tokens: 71
+    tokens: 70
     files:
       - firmware/components/diag/backend/freertos/src/diag_reporter.cpp
-      - host/vdev/src/main.cpp
+      - host/vdev/src/reporter.cpp
     keys:
-      - "c02a1000a28b9193"
+      - "3521a967ead5e1ac"
     category: independent-implementation
     reason: "The vdev diagnostic reporter models coalescing independently of the FreeRTOS reporter and its TX retry behavior."
   - kind: renamed
@@ -2229,6 +2229,59 @@ groups:
       - "dac7b14dc84425e5"
     category: coincidental
     reason: "Tables from a clock-plan value to the LL driver's constant, one row per value and checked at compile time; the constants of each RCC or FLASH field are different names."
+  - kind: exact
+    tokens: 64
+    files:
+      - firmware/test/native/core_link_platform/core_link_platform_config.hpp
+      - host/vdev/src/core_link_platform_config.hpp
+    keys:
+      - "91430c1dd74d77fa"
+    category: independent-implementation
+    reason: "Each platform names its own CoreLink settings; vdev follows the boards and sets the bench crash at run time, the native tests choose what a test needs."
+  - kind: renamed
+    tokens: 62
+    files:
+      - firmware/test/native/tests/core_link_rig.hpp
+      - firmware/test/native/tests/core_link_rig.hpp
+    keys:
+      - "6d5e1c0aea8620fc"
+    category: coincidental
+    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
+  - kind: renamed
+    tokens: 50
+    files:
+      - firmware/test/native/tests/core_link_rig.hpp
+      - host/gui/backend/file_jobs.hpp
+      - host/gui/backend/tune_view.hpp
+    keys:
+      - "22b6d62399ff178a"
+      - "da0d42841840a4fd"
+    category: coincidental
+    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
+  - kind: renamed
+    tokens: 64
+    files:
+      - firmware/test/native/tests/core_link_rig.hpp
+      - host/gui/tests/test_support.hpp
+      - host/gui/tests/test_support.hpp
+      - host/gui/tests/test_support.hpp
+      - host/gui/tests/test_support.hpp
+    keys:
+      - "290082fbd6268077"
+      - "315f9577b692d227"
+      - "4462211d4142863b"
+      - "ae5806519e863466"
+    category: coincidental
+    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
+  - kind: renamed
+    tokens: 50
+    files:
+      - firmware/test/native/tests/core_link_rig.hpp
+      - host/vdev/src/link_port.hpp
+    keys:
+      - "7eee7b0eda670666"
+    category: coincidental
+    reason: "An include list; the files include what each needs."
   - kind: renamed
     tokens: 58
     files:
@@ -2295,14 +2348,137 @@ groups:
     category: independent-implementation
     reason: "Two implementations of the same bus_master I2C interface: the native tests' recording fake and vdev's simulated master (imu_i2c/D-39). The error mapping and the RAII close match because the interface does; each maps its own error codes."
   - kind: renamed
-    tokens: 63
+    tokens: 93
     files:
-      - firmware/test/native/tests/stm32_i2c_shim/stm32h7xx.h
-      - firmware/test/native/tests/stm32_usart_shim/stm32h7xx.h
+      - firmware/test/native/tests/stm32_f4_model/model.cpp
+      - firmware/test/native/tests/stm32_h7_model/model.cpp
     keys:
-      - "4999a6b92fc7e438"
+      - "2e06c44cbac1b29c"
+    category: disproportionate-cost
+    reason: "Each hook of a chip's register model finds its unit, checks its clock and calls the shared step (stm32_model/units.cpp) with that chip's state and rules. Sharing these lines too would take a template over both chips' blocks."
+  - kind: renamed
+    tokens: 54
+    files:
+      - firmware/test/native/tests/stm32_f4_model/model.cpp
+      - firmware/test/native/tests/stm32_h7_model/model.cpp
+    keys:
+      - "c703620bd43e6b99"
+    category: disproportionate-cost
+    reason: "Each hook of a chip's register model finds its unit, checks its clock and calls the shared step (stm32_model/units.cpp) with that chip's state and rules. Sharing these lines too would take a template over both chips' blocks."
+  - kind: renamed
+    tokens: 55
+    files:
+      - firmware/test/native/tests/stm32_f4_model/model.cpp
+      - firmware/test/native/tests/stm32_h7_model/model.cpp
+    keys:
+      - "e75ee0e9e30836cd"
+    category: disproportionate-cost
+    reason: "Each hook of a chip's register model finds its unit, checks its clock and calls the shared step (stm32_model/units.cpp) with that chip's state and rules. Sharing these lines too would take a template over both chips' blocks."
+  - kind: renamed
+    tokens: 56
+    files:
+      - firmware/test/native/tests/stm32_f4_model/stm32_device.h
+      - firmware/test/native/tests/stm32_f4_model/stm32_device.h
+    keys:
+      - "7bf25c5868c33ced"
     category: coincidental
-    reason: "The top of two register shims: the includes and the hook declarations of each shim's own registers. What they share is in stm32_irq_shim.hpp."
+    reason: "One offset check per register of a block; the register names are the content."
+  - kind: renamed
+    tokens: 92
+    files:
+      - firmware/test/native/tests/stm32_f4_model/stm32_device.h
+      - firmware/test/native/tests/stm32_f4_model/stm32_device.h
+    keys:
+      - "c429ef923e92dbd3"
+    category: coincidental
+    reason: "One offset check per register of a block; the register names are the content."
+  - kind: renamed
+    tokens: 82
+    files:
+      - firmware/test/native/tests/stm32_f4_model/stm32_device.h
+      - firmware/test/native/tests/stm32_f4_model/stm32_device.h
+      - firmware/test/native/tests/stm32_f4_model/stm32_device.h
+    keys:
+      - "45df66fd717e8595"
+      - "a9571e44f019fa97"
+    category: coincidental
+    reason: "One offset check per register of a block; the register names are the content."
+  - kind: renamed
+    tokens: 59
+    files:
+      - firmware/test/native/tests/stm32_h7_model/model.cpp
+      - firmware/test/native/tests/stm32_h7_model/model.cpp
+    keys:
+      - "05ecca9cdde318a6"
+    category: coincidental
+    reason: "Two units of one chip with the same first lines of a hook; what each register does differs."
+  - kind: renamed
+    tokens: 50
+    files:
+      - firmware/test/native/tests/stm32_h7_model/model.cpp
+      - firmware/test/native/tests/test_stm32_h7_rules.cpp
+    keys:
+      - "5b01d37d6a1d7d6d"
+    category: test-arrange
+    reason: "The rule test states the model's rule set itself, so that a wrong one in the model shows."
+  - kind: renamed
+    tokens: 65
+    files:
+      - firmware/test/native/tests/stm32_h7_model/stm32h7xx.h
+      - firmware/test/native/tests/stm32_h7_model/stm32h7xx.h
+    keys:
+      - "039299100d2b6b6f"
+    category: coincidental
+    reason: "A register list in the reference manual's order; the names are the content."
+  - kind: renamed
+    tokens: 58
+    files:
+      - firmware/test/native/tests/stm32_h7_model/stm32h7xx.h
+      - firmware/test/native/tests/stm32_h7_model/stm32h7xx.h
+    keys:
+      - "0c8dad936a659437"
+    category: coincidental
+    reason: "One declaration per register group of the model; the names are the content."
+  - kind: renamed
+    tokens: 54
+    files:
+      - firmware/test/native/tests/stm32_h7_model/stm32h7xx.h
+      - firmware/test/native/tests/stm32_h7_model/stm32h7xx.h
+    keys:
+      - "350080a7e9694204"
+    category: coincidental
+    reason: "A register list in the reference manual's order; the names are the content."
+  - kind: renamed
+    tokens: 50
+    files:
+      - firmware/test/native/tests/stm32_h7_model/stm32h7xx.h
+      - firmware/test/native/tests/stm32_h7_model/stm32h7xx.h
+    keys:
+      - "d38d21139dbade35"
+    category: coincidental
+    reason: "One declaration per register group of the model; the names are the content."
+  - kind: renamed
+    tokens: 54
+    files:
+      - firmware/test/native/tests/stm32_h7_model/stm32h7xx.h
+      - firmware/test/native/tests/stm32_h7_model/stm32h7xx.h
+    keys:
+      - "fd5eaa214b88970b"
+    category: coincidental
+    reason: "A register list in the reference manual's order; the names are the content."
+  - kind: renamed
+    tokens: 60
+    files:
+      - firmware/test/native/tests/stm32_h7_model/stm32h7xx.h
+      - firmware/test/native/tests/stm32_h7_model/stm32h7xx.h
+      - firmware/test/native/tests/stm32_h7_model/stm32h7xx.h
+      - firmware/test/native/tests/stm32_h7_model/stm32h7xx.h
+    keys:
+      - "98174e5e2cc01cc3"
+      - "9ca2ad36dca8b238"
+      - "d9f17150b6a1d6aa"
+    category: coincidental
+    reason: "A register list in the reference manual's order; the names are the content."
   - kind: renamed
     tokens: 108
     files:
@@ -2313,32 +2489,32 @@ groups:
     category: test-arrange
     reason: "Register-model test arrangement: fixtures, peripheral model and per-case exchanges that read best spelled out."
   - kind: renamed
+    tokens: 51
+    files:
+      - firmware/test/native/tests/stm32_i2c_v1_shim/stm32_i2c_slave/i2c_v1_regs.hpp
+      - firmware/test/native/tests/stm32_model/blocks.hpp
+    keys:
+      - "be587c3d8823e62a"
+    category: coincidental
+    reason: "A register list in the reference manual's order; the names are the content."
+  - kind: renamed
     tokens: 53
     files:
-      - firmware/test/native/tests/stm32_spi_shim/stm32h7xx.h
-      - firmware/test/native/tests/stm32_tim_shim/stm32h7xx.h
+      - firmware/test/native/tests/stm32_model/blocks.hpp
+      - firmware/test/native/tests/stm32_model/blocks.hpp
     keys:
-      - "fda981d31e83194d"
-    category: test-arrange
-    reason: "Each shim declares the registers its own driver test reads."
-  - kind: renamed
-    tokens: 60
-    files:
-      - firmware/test/native/tests/stm32_spi_shim/stm32h7xx.h
-      - firmware/test/native/tests/stm32_usart_shim/stm32h7xx.h
-    keys:
-      - "d6d1aeca839825d3"
+      - "4e3bed77ca9c09ef"
     category: coincidental
-    reason: "A run of register words: GPIO_TypeDef in the SPI shim, USART_TypeDef in the USART shim."
+    reason: "A register list in the reference manual's order; the names are the content."
   - kind: renamed
-    tokens: 80
+    tokens: 53
     files:
-      - firmware/test/native/tests/stm32_tim_shim/stm32h7xx.h
-      - firmware/test/native/tests/stm32_tim_shim/stm32h7xx.h
+      - firmware/test/native/tests/stm32_model/blocks.hpp
+      - firmware/test/native/tests/stm32_model/blocks.hpp
     keys:
-      - "91a20e8d8e4da157"
-    category: disproportionate-cost
-    reason: "GPIO_TypeDef of the SPI and TIM shims. BSRR calls the SPI test's model and is a plain word in the TIM one, so a shared struct would need a type parameter for one of its words; register layouts stay with their shim (X9a)."
+      - "d25ca17e4eb3d1d3"
+    category: coincidental
+    reason: "A register list in the reference manual's order; the names are the content."
   - kind: renamed
     tokens: 73
     files:
@@ -2665,6 +2841,35 @@ groups:
       - "ddd182daa5f0ad2d"
     category: test-arrange
     reason: "A link trial's transport and remaining time after a boot; the bounds are the case."
+  - kind: renamed
+    tokens: 56
+    files:
+      - firmware/test/native/tests/test_core_link_task.cpp
+      - host/libdrivelink/src/client.cpp
+    keys:
+      - "acc20fea21536b2d"
+    category: coincidental
+    reason: "A few field-by-field reads of different messages; each follows its own wire layout."
+  - kind: renamed
+    tokens: 59
+    files:
+      - firmware/test/native/tests/test_core_link_task.cpp
+      - host/libdrivelink/src/client.cpp
+    keys:
+      - "adb56127ad4902ee"
+    category: coincidental
+    reason: "A few field-by-field reads of different messages; each follows its own wire layout."
+  - kind: renamed
+    tokens: 54
+    files:
+      - firmware/test/native/tests/test_core_link_task.cpp
+      - protocol/src/aux_link/session.cpp
+      - protocol/src/aux_link/session.cpp
+    keys:
+      - "06e731321911ffea"
+      - "d640c45c53336336"
+    category: coincidental
+    reason: "A few field-by-field reads of different messages; each follows its own wire layout."
   - kind: exact
     tokens: 70
     files:
@@ -2724,7 +2929,9 @@ groups:
     files:
       - firmware/test/native/tests/test_core_safety.cpp
       - firmware/test/native/tests/test_core_safety.cpp
+      - host/vdev/src/main.cpp
     keys:
+      - "407adc59b1670fac"
       - "cc9db2ceb8e98a94"
     category: coincidental
     reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
@@ -2744,7 +2951,6 @@ groups:
       - host/ros/drivelink_hardware/test/harness.cpp
       - host/ros/drivelink_hardware/test/harness.cpp
       - host/ros/drivelink_hardware/test/test_integration.cpp
-      - host/vdev/src/main.cpp
     keys:
       - "33476ccf6c21e5b3"
       - "353cd2decabaafd2"
@@ -2753,7 +2959,6 @@ groups:
       - "50bb1a981b5194cd"
       - "54b5fbd9f2511747"
       - "72dc7fba8954c5ea"
-      - "92c7448461383922"
       - "972a0bfc66e67777"
       - "b5164f0d9d79398a"
       - "c8ad375ab742d955"
@@ -2777,7 +2982,7 @@ groups:
       - host/vdev/src/main.cpp
     keys:
       - "1619f8b596852855"
-      - "1c871d303b6fadf1"
+      - "1f910a33cb300b44"
       - "46318be14efae0a3"
       - "80c8cf0120ca5981"
       - "8d29692fd8070db8"
@@ -3435,15 +3640,6 @@ groups:
     category: coincidental
     reason: "A loop over a list of enum values: LED codes here, a fake device's refusal modes in the host test."
   - kind: renamed
-    tokens: 82
-    files:
-      - firmware/test/native/tests/test_stm32_f4_i2c_slave.cpp
-      - firmware/test/native/tests/test_stm32_f4_i2c_slave.cpp
-    keys:
-      - "1eca5bc7aed5c567"
-    category: test-arrange
-    reason: "Register-model test arrangement: fixtures, peripheral model and per-case exchanges that read best spelled out."
-  - kind: renamed
     tokens: 72
     files:
       - firmware/test/native/tests/test_stm32_f4_i2c_slave.cpp
@@ -3453,23 +3649,41 @@ groups:
     category: test-arrange
     reason: "Register-model test arrangement: fixtures, peripheral model and per-case exchanges that read best spelled out."
   - kind: renamed
-    tokens: 160
+    tokens: 53
     files:
-      - firmware/test/native/tests/test_stm32_f4_tim_driver.cpp
-      - firmware/test/native/tests/test_stm32_tim_driver.cpp
+      - firmware/test/native/tests/test_stm32_f4_rules.cpp
+      - firmware/test/native/tests/test_stm32_h7_rules.cpp
     keys:
-      - "20e7e4ea303d14ea"
+      - "cd7f9c9aef6101c2"
     category: test-arrange
-    reason: "The test unit table builder for the F4 register layout: the same fields as the H7 test's, pointing at the F4 RCC registers"
+    reason: "Each chip's rule test names its own model, rules and units."
   - kind: renamed
-    tokens: 182
+    tokens: 82
     files:
       - firmware/test/native/tests/test_stm32_f4_tim_driver.cpp
       - firmware/test/native/tests/test_stm32_tim_driver.cpp
     keys:
-      - "96d6a0f0a52abc67"
+      - "49f612cafdf83716"
     category: test-arrange
     reason: "The per-test fixture helpers (pin codes, register fields, fresh state) for the F4 register model, matching the H7 test's"
+  - kind: renamed
+    tokens: 100
+    files:
+      - firmware/test/native/tests/test_stm32_f4_tim_driver.cpp
+      - firmware/test/native/tests/test_stm32_tim_driver.cpp
+    keys:
+      - "c24bd622b526ba4d"
+    category: test-arrange
+    reason: "The per-test fixture helpers (pin codes, register fields, fresh state) for the F4 register model, matching the H7 test's"
+  - kind: renamed
+    tokens: 99
+    files:
+      - firmware/test/native/tests/test_stm32_f4_tim_driver.cpp
+      - firmware/test/native/tests/test_stm32_tim_driver.cpp
+    keys:
+      - "db93db3af5cad22c"
+    category: test-arrange
+    reason: "The test unit table builder for the F4 register layout: the same fields as the H7 test's, pointing at the F4 RCC registers"
   - kind: renamed
     tokens: 70
     files:
@@ -3820,15 +4034,6 @@ groups:
       - "fdbfb310a3e1ad0c"
     category: coincidental
     reason: "An include list (or a header's opening comment and includes); the files include what each needs."
-  - kind: renamed
-    tokens: 103
-    files:
-      - host/agent/src/agent.cpp
-      - host/vdev/src/main.cpp
-    keys:
-      - "4c2fb285dfd35597"
-    category: disproportionate-cost
-    reason: "Each feed loop copies socket bytes into its own Scanner, but each exits its own way (closing the connection, stopping on a closed flag, failing a probe with its own error); a shared loop would need a callback for every exit, in code under the threading rules."
   - kind: renamed
     tokens: 65
     files:
@@ -4667,15 +4872,6 @@ groups:
     category: coincidental
     reason: "Qt model and view declarations: each class keeps its own Role enum and overrides (code_duplication/D-39), so the lists match in shape only."
   - kind: renamed
-    tokens: 50
-    files:
-      - host/gui/backend/file_jobs.hpp
-      - host/gui/tests/test_support.hpp
-    keys:
-      - "c4eac99cbedacfe5"
-    category: coincidental
-    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
-  - kind: renamed
     tokens: 52
     files:
       - host/gui/backend/file_picker.hpp
@@ -4969,6 +5165,15 @@ groups:
       - host/gui/tests/test_backend.cpp
     keys:
       - "7420f17276852db6"
+    category: test-arrange
+    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
+  - kind: renamed
+    tokens: 66
+    files:
+      - host/gui/tests/test_backend.cpp
+      - host/gui/tests/test_backend.cpp
+    keys:
+      - "81a818817e9489d2"
     category: test-arrange
     reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: exact
@@ -5336,15 +5541,6 @@ groups:
     category: test-arrange
     reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: renamed
-    tokens: 103
-    files:
-      - host/gui/tests/test_support.hpp
-      - host/gui/tests/test_support.hpp
-    keys:
-      - "c49b76f6d360e93d"
-    category: coincidental
-    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
-  - kind: renamed
     tokens: 56
     files:
       - host/gui/tests/test_support.hpp
@@ -5649,7 +5845,7 @@ groups:
       - host/libdrivelink/src/session.cpp
       - host/vdev/src/main.cpp
     keys:
-      - "0c10229a851184ac"
+      - "f99672c7d05870ae"
     category: coincidental
     reason: "An include list (or a header's opening comment and includes); the files include what each needs."
   - kind: renamed
@@ -6304,15 +6500,6 @@ groups:
       - protocol/src/aux_link/session.cpp
     keys:
       - "01239acabc7d9466"
-    category: coincidental
-    reason: "Field-by-field reads or writes of different messages or structs; each line is its own field."
-  - kind: renamed
-    tokens: 52
-    files:
-      - protocol/src/aux_link/session.cpp
-      - protocol/src/aux_link/session.cpp
-    keys:
-      - "62abbae19e5c7003"
     category: coincidental
     reason: "Field-by-field reads or writes of different messages or structs; each line is its own field."
   - kind: renamed

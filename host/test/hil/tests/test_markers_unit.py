@@ -71,7 +71,8 @@ def test_a_new_main_gets_every_shared_case(cases):
 
 
 def test_a_file_for_one_board_holds_only_cases_about_its_capabilities(cases):
-    found = [case for case in cases if case['nodeid'].split('::')[0] in CAPABILITY_FILES]
+    found = [case for case in cases
+             if 'bench' in case['targets'] and case['nodeid'].split('::')[0] in CAPABILITY_FILES]
     assert {case['nodeid'].split('::')[0] for case in found} == CAPABILITY_FILES
     assert all(case['capabilities'] for case in found)
 

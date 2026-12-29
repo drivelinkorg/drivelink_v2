@@ -812,21 +812,26 @@ struct FoundItem
     uint8_t type = 0;
 };
 
-FoundItem findItem(drivelink::Client &client, const std::string &label, const std::string &item)
+drivelink::Instance findInstance(drivelink::Client &client, const std::string &label)
 {
     for (const auto &instance : client.instances())
     {
-        if (instance.label != label) { continue; }
-        for (const auto &descriptor : client.items(instance.type))
-        {
-            if (descriptor.name == item)
-            {
-                return {drivelink::Ref{instance.type, instance.instance, descriptor.id}, descriptor, instance.type};
-            }
-        }
-        throw std::runtime_error("the instance '" + label + "' has no item '" + item + "'");
+        if (instance.label == label) { return instance; }
     }
     throw std::runtime_error("the device has no instance labelled '" + label + "'");
+}
+
+FoundItem findItem(drivelink::Client &client, const std::string &label, const std::string &item)
+{
+    const auto instance = findInstance(client, label);
+    for (const auto &descriptor : client.items(instance.type))
+    {
+        if (descriptor.name == item)
+        {
+            return {drivelink::Ref{instance.type, instance.instance, descriptor.id}, descriptor, instance.type};
+        }
+    }
+    throw std::runtime_error("the instance '" + label + "' has no item '" + item + "'");
 }
 
 FoundItem findEnum(drivelink::Client &client, const std::string &label, const std::string &item)
@@ -848,6 +853,15 @@ uint32_t readBits(drivelink::Client &client, const FoundItem &found)
                                  std::to_string(int(result.result)) + ")");
     }
     return result.values[0];
+}
+
+void writeBits(drivelink::Client &client, const FoundItem &found, uint32_t bits)
+{
+    const auto result = client.set(std::span<const drivelink::Ref>(&found.ref, 1), std::span<const uint32_t>(&bits, 1));
+    if (result.result != 0 && result.result != 8)
+    {
+        throw std::runtime_error("SET was refused (result " + std::to_string(int(result.result)) + ")");
+    }
 }
 } // namespace
 
@@ -933,12 +947,42 @@ void Harness::setEnumParam(const std::string &label, const std::string &item, co
             if (e.name == entry) { value = e.value; }
         }
         if (!value) { throw std::runtime_error("the param has no entry '" + entry + "'"); }
-        const auto result = client.set(std::span<const drivelink::Ref>(&found.ref, 1),
-                                       std::span<const uint32_t>(&*value, 1));
-        if (result.result != 0 && result.result != 8)
+        writeBits(client, found, *value);
+    });
+}
+
+void Harness::setParam(const std::string &label, const std::string &item, double value)
+{
+    m_impl->withClient(*this, "setParam " + label + "." + item, [&](drivelink::Client &client) {
+        const FoundItem found = findItem(client, label, item);
+        switch (found.descriptor.value_type)
         {
-            throw std::runtime_error("SET was refused (result " + std::to_string(int(result.result)) + ")");
+        case drivelink::ValueType::F32: writeBits(client, found, std::bit_cast<uint32_t>(float(value))); break;
+        case drivelink::ValueType::I32: writeBits(client, found, uint32_t(int32_t(value))); break;
+        default: writeBits(client, found, uint32_t(value)); break;
         }
+    });
+}
+
+Harness::Diagnostic Harness::diagnostic(const std::string &label, const std::string &code)
+{
+    return m_impl->withClient(*this, "diagnostic " + label + "." + code, [&](drivelink::Client &client) {
+        const auto instance = findInstance(client, label);
+        std::optional<uint16_t> id;
+        for (const auto &c : client.codes())
+        {
+            if (c.source == instance.type && c.name == code) { id = c.code; }
+        }
+        if (!id) { throw std::runtime_error("the type of '" + label + "' has no code '" + code + "'"); }
+        for (const auto &entry : client.diagEntries())
+        {
+            if (entry.source == instance.type && entry.instance == instance.instance && entry.code == *id)
+            {
+                return Diagnostic{(entry.state & drivelink::DiagEntry::kOccurred) != 0,
+                                  (entry.state & drivelink::DiagEntry::kActive) != 0};
+            }
+        }
+        return Diagnostic{}; // no entry before the first occurrence
     });
 }
 

@@ -73,7 +73,8 @@ In `firmware/test/native/tests/`:
 
 - `test_stm32_usart_math.cpp`: every link rate at 120 MHz, the BRR limits, the
   HSI and CSI kernel clocks, and the ring.
-- `test_stm32_usart_driver.cpp`: the driver on a register model
-  (`stm32_usart_shim`) with a line model of both FIFOs. It covers the open checks
+- `test_stm32_usart_driver.cpp`: the driver on the
+  [H723 register model](../../../test/native/tests/stm32_model/README.md), which holds it to
+  RM0468's rules, with a line model of both FIFOs. It covers the open checks
   and register values, RX by threshold and by timeout, each error kind, RX ring
   overflow, the all-or-nothing TX and its refill, and close and reopen.

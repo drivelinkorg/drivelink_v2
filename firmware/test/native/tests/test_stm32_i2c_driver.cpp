@@ -1,7 +1,5 @@
-// The STM32 I2C v2 master on a register model (tests/stm32_i2c_shim) with a
-// byte-level bus and slave model: the model raises the ISR flags the
-// peripheral would, calls the driver's interrupt entry points and checks
-// that the driver serves each flag before the bus moves on.
+// The STM32 I2C v2 master on a register model (tests/stm32_h7_model) with a
+// byte-level bus and slave model (i2c_bus.hpp there).
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include "doctest.h"
 
@@ -12,204 +10,35 @@
 #include <string>
 #include <vector>
 
+#include "i2c_bus.hpp"
 #include "stm32_i2c/i2c_regs.hpp"
 #include "stm32_i2c/master.hpp"
 #include "stm32h7xx.h"
-
-namespace i2c_shim {
-RCC_TypeDef rcc;
-} // namespace i2c_shim
 
 namespace {
 
 using namespace stm32_i2c;
 using namespace stm32_i2c::regs;
+using namespace i2c_bus;
 
 // I2C1 and I2C2 on APB1, I2C4 on APB4, with the H723's bits and IRQ numbers.
-std::array<I2C_TypeDef, 3> units_regs;
+auto &units_regs = h7_model::chip.i2c;
 
 const std::array<UnitInfo, 3> &testUnits()
 {
     static const std::array<UnitInfo, 3> table{{
         {1, reinterpret_cast<uintptr_t>(&units_regs[0]), Bus::Apb1, 21, 31, 32},
         {2, reinterpret_cast<uintptr_t>(&units_regs[1]), Bus::Apb1, 22, 33, 34},
-        {4, reinterpret_cast<uintptr_t>(&units_regs[2]), Bus::Apb4, 7, 95, 96},
+        {4, reinterpret_cast<uintptr_t>(&units_regs[3]), Bus::Apb4, 7, 95, 96},
     }};
     return table;
 }
 
-struct StartLog {
-    uint8_t address = 0;
-    bool read = false;
-    uint32_t nbytes = 0;
-    bool reload = false;
-    bool autoend = false;
-    bool tx_preloaded = false; ///< a write phase found its first byte in TXDR (ES0491 §2.18.4)
-};
-
-/// The bus, the slave and the peripheral's sequencing for the unit under test.
-struct BusModel {
-    I2C_TypeDef *i2c = nullptr;
-    uint8_t unit = 0;
-
-    // The slave.
-    uint8_t slave_address = 0x28;
-    std::vector<uint8_t> received;   ///< bytes the slave acknowledged
-    std::vector<uint8_t> to_send;    ///< bytes the slave returns on reads
-    size_t send_pos = 0;
-    int nack_received_at = -1;       ///< NACK the data byte that would be received[this]
-    int stall_at = -1;               ///< the bus stops before the byte with this wire index
-    int berr_at = -1;                ///< a spurious BERR before the byte with this wire index
-    int arlo_at = -1;                ///< arbitration lost at the byte with this wire index
-
-    // The peripheral.
-    bool active = false;
-    bool address_phase = false;
-    bool reading = false;
-    uint32_t left = 0;
-    bool reload = false;
-    bool autoend = false;
-    bool stop_pending = false;
-    bool txdr_full = false;
-    uint8_t txdr = 0;
-    int wire_index = 0;
-
-    // What happened.
-    std::vector<StartLog> starts;
-    unsigned stops_requested = 0;
-    unsigned txdr_flushes = 0;
-    unsigned stopf_raised = 0;
-    unsigned irqs = 0;
-    bool notified = false;
-    unsigned waits = 0;
-    unsigned stray_wakes = 0;        ///< waits that end notified before the bus moves
-    bool complete_after_wait = false; ///< the next wait times out, then the transfer completes
-    std::string violation;
-};
-
-BusModel bus;
-int task_token = 0;
-
-I2C_TypeDef *ownerOf(const void *reg, size_t offset)
-{
-    return reinterpret_cast<I2C_TypeDef *>(const_cast<char *>(static_cast<const char *>(reg)) - offset);
-}
-
-bool pe() { return (bus.i2c->CR1.value & kCr1Pe) != 0U; }
-uint32_t &isr() { return bus.i2c->ISR.value; }
-
-void irq(bool error)
-{
-    ++bus.irqs;
-    if (error) {
-        stm32_i2c::errorIrq(bus.unit);
-    } else {
-        stm32_i2c::eventIrq(bus.unit);
-    }
-}
-
-void raise(uint32_t flags, bool error = false)
-{
-    isr() |= flags;
-    if ((flags & kIsrStopf) != 0U) { ++bus.stopf_raised; }
-    irq(error);
-}
-
-/// NACK: the master sends STOP by itself (RM0468).
-void nack()
-{
-    bus.active = false;
-    raise(kIsrNackf);
-    if ((isr() & kIsrNackf) != 0U) { bus.violation = "NACKF not cleared"; }
-    raise(kIsrStopf);
-}
-
-/// Move the bus until the master is notified, waits on the driver, or stalls.
-void run()
-{
-    for (int guard = 0; guard < 100'000 && !bus.notified && bus.violation.empty(); ++guard) {
-        if (!pe()) { return; }
-        if (bus.stall_at >= 0 && bus.wire_index >= bus.stall_at) { return; }
-        if (bus.stop_pending) {
-            bus.stop_pending = false;
-            bus.active = false;
-            raise(kIsrStopf);
-            continue;
-        }
-        if (!bus.active) { return; }
-        if (bus.address_phase) {
-            bus.address_phase = false;
-            if (bus.starts.back().address != bus.slave_address) { nack(); }
-            continue;
-        }
-        if (bus.left == 0U) {
-            if (bus.reload) {
-                raise(kIsrTcr);
-                if ((isr() & kIsrTcr) != 0U) { bus.violation = "TCR not served"; }
-            } else if (bus.autoend) {
-                bus.active = false;
-                raise(kIsrStopf);
-            } else {
-                bus.active = false;
-                raise(kIsrTc);
-                if ((isr() & kIsrTc) != 0U) { bus.violation = "TC not served"; }
-            }
-            continue;
-        }
-        if (bus.wire_index == bus.berr_at) { raise(kIsrBerr, true); }
-        if (bus.wire_index == bus.arlo_at) {
-            bus.active = false; // the other master has the bus; no STOP from us
-            raise(kIsrArlo, true);
-            return;
-        }
-        if (!bus.reading) {
-            if (!bus.txdr_full) {
-                raise(kIsrTxis | kIsrTxe);
-                if (!bus.txdr_full) {
-                    bus.violation = "TXIS not served";
-                    return;
-                }
-            }
-            const uint8_t byte = bus.txdr;
-            bus.txdr_full = false;
-            isr() |= kIsrTxe;
-            ++bus.wire_index;
-            --bus.left;
-            if (static_cast<int>(bus.received.size()) == bus.nack_received_at) {
-                nack();
-                continue;
-            }
-            bus.received.push_back(byte);
-        } else {
-            if ((isr() & kIsrRxne) != 0U) {
-                bus.violation = "RXNE not served";
-                return;
-            }
-            bus.i2c->RXDR.value = bus.send_pos < bus.to_send.size() ? bus.to_send[bus.send_pos++] : 0xFFU;
-            ++bus.wire_index;
-            --bus.left;
-            if (bus.left == 0U && bus.reload) {
-                // The last byte of a chunk and TCR in one interrupt.
-                raise(kIsrRxne | kIsrTcr);
-                if ((isr() & kIsrTcr) != 0U) { bus.violation = "TCR not served"; }
-            } else {
-                raise(kIsrRxne);
-            }
-            if ((isr() & kIsrRxne) != 0U) { bus.violation = "RXNE not served"; }
-        }
-    }
-}
-
 struct Fresh {
+    h7_model::Session session{&bus_link};
     Fresh()
     {
-        units_regs = {};
-        i2c_shim::rcc = RCC_TypeDef{};
-        irq_shim::state = {};
-        bus = BusModel{};
-        bus.i2c = &units_regs[0];
-        bus.unit = 1;
-        for (auto &regs : units_regs) { regs.ISR.value = kIsrTxe; }
+        connect(units_regs[0], 1);
         setClocks(120'000'000, 120'000'000);
     }
 };
@@ -227,135 +56,7 @@ std::vector<uint8_t> pattern(size_t len, uint8_t seed)
 
 } // namespace
 
-// -- the register model --------------------------------------------------------
-
-uint32_t i2c_shim::read(const void *reg, Reg which)
-{
-    switch (which) {
-    case Reg::Cr2: return ownerOf(reg, offsetof(I2C_TypeDef, CR2))->CR2.value;
-    case Reg::Isr: return ownerOf(reg, offsetof(I2C_TypeDef, ISR))->ISR.value;
-    case Reg::Icr: return 0;
-    case Reg::Rxdr: {
-        I2C_TypeDef *i2c = ownerOf(reg, offsetof(I2C_TypeDef, RXDR));
-        i2c->ISR.value &= ~kIsrRxne;
-        return i2c->RXDR.value;
-    }
-    case Reg::Txdr: return 0;
-    }
-    return 0;
-}
-
-void i2c_shim::writeCr1(void *reg, uint32_t value)
-{
-    I2C_TypeDef *i2c = ownerOf(reg, offsetof(I2C_TypeDef, CR1));
-    i2c->CR1.value = value;
-    if ((value & kCr1Pe) != 0U) { return; }
-    // RM0468's software reset: the transfer stops and the flags, BUSY too, take their reset values.
-    i2c->ISR.value = kIsrTxe;
-    if (i2c == bus.i2c) {
-        bus.active = false;
-        bus.stop_pending = false;
-        bus.txdr_full = false;
-    }
-}
-
-void i2c_shim::write(void *reg, Reg which, uint32_t value)
-{
-    switch (which) {
-    case Reg::Cr2: {
-        I2C_TypeDef *i2c = ownerOf(reg, offsetof(I2C_TypeDef, CR2));
-        i2c->CR2.value = value & ~(kCr2Start | kCr2Stop);
-        if (i2c != bus.i2c) { return; }
-        const uint32_t nbytes = (value & kCr2Nbytes) >> kCr2NbytesPos;
-        if ((value & kCr2Start) != 0U) {
-            // The model sets BUSY only for a stale one: the START then waits for a bus that never gets free.
-            if ((i2c->ISR.value & kIsrBusy) != 0U) { return; }
-            StartLog log;
-            log.address = static_cast<uint8_t>((value >> 1U) & 0x7FU);
-            log.read = (value & kCr2RdWrn) != 0U;
-            log.nbytes = nbytes;
-            log.reload = (value & kCr2Reload) != 0U;
-            log.autoend = (value & kCr2Autoend) != 0U;
-            log.tx_preloaded = !log.read && bus.txdr_full;
-            bus.starts.push_back(log);
-            bus.active = true;
-            bus.address_phase = true;
-            bus.reading = log.read;
-            bus.left = nbytes;
-            bus.reload = log.reload;
-            bus.autoend = log.autoend;
-            i2c->ISR.value &= ~kIsrTc;
-        } else if ((value & kCr2Stop) != 0U) {
-            ++bus.stops_requested;
-            bus.stop_pending = true;
-            i2c->ISR.value &= ~kIsrTc;
-        } else if ((i2c->ISR.value & kIsrTcr) != 0U) {
-            // Writing NBYTES clears TCR and goes on with the next chunk.
-            bus.left = nbytes;
-            bus.reload = (value & kCr2Reload) != 0U;
-            bus.autoend = (value & kCr2Autoend) != 0U;
-            i2c->ISR.value &= ~kIsrTcr;
-        }
-        return;
-    }
-    case Reg::Isr: {
-        I2C_TypeDef *i2c = ownerOf(reg, offsetof(I2C_TypeDef, ISR));
-        if ((value & kIsrTxe) != 0U) {
-            i2c->ISR.value |= kIsrTxe;
-            if (i2c == bus.i2c) {
-                bus.txdr_full = false;
-                ++bus.txdr_flushes;
-            }
-        }
-        return;
-    }
-    case Reg::Icr: {
-        I2C_TypeDef *i2c = ownerOf(reg, offsetof(I2C_TypeDef, ICR));
-        i2c->ISR.value &= ~(value & kIcrAll);
-        return;
-    }
-    case Reg::Rxdr: return;
-    case Reg::Txdr: {
-        I2C_TypeDef *i2c = ownerOf(reg, offsetof(I2C_TypeDef, TXDR));
-        i2c->TXDR.value = value & 0xFFU;
-        i2c->ISR.value &= ~(kIsrTxe | kIsrTxis);
-        if (i2c == bus.i2c) {
-            bus.txdr_full = true;
-            bus.txdr = static_cast<uint8_t>(value);
-        }
-        return;
-    }
-    }
-}
-
 std::span<const UnitInfo> stm32_i2c::units() noexcept { return testUnits(); }
-
-// -- the task notification, on the model ------------------------------------
-
-void *stm32_i2c::os::currentTask() noexcept { return &task_token; }
-void stm32_i2c::os::clearNotify() noexcept { bus.notified = false; }
-
-bool stm32_i2c::os::waitNotify(uint32_t) noexcept
-{
-    ++bus.waits;
-    if (bus.stray_wakes != 0U) {
-        --bus.stray_wakes;
-        return true;
-    }
-    run();
-    if (bus.complete_after_wait) {
-        bus.complete_after_wait = false;
-        return false; // the notification stays set, as the interrupt came after the wait
-    }
-    const bool got = bus.notified;
-    bus.notified = false;
-    return got;
-}
-
-void stm32_i2c::os::notifyFromIsr(void *task) noexcept
-{
-    if (task == &task_token) { bus.notified = true; }
-}
 
 // -- open and close ------------------------------------------------------------
 
@@ -366,8 +67,8 @@ TEST_CASE("stm32 i2c: open enables the unit, its interrupts at priority 6, and c
     REQUIRE(master.open(1) == kOk);
     CHECK(master.isOpen());
     CHECK(master.unit() == 1);
-    CHECK((i2c_shim::rcc.APB1LENR & (1U << 21)) != 0U);
-    CHECK((i2c_shim::rcc.APB1LRSTR & (1U << 21)) == 0U); // the reset pulse ended
+    CHECK((h7_model::chip.rcc.APB1LENR & (1U << 21)) != 0U);
+    CHECK((h7_model::chip.rcc.APB1LRSTR & (1U << 21)) == 0U); // the reset pulse ended
     CHECK(units_regs[0].CR1.value == (kCr1Interrupts | kCr1Pe));
     for (const int irq : {31, 32}) {
         CHECK(irq_shim::state.enabled[irq]);
@@ -383,11 +84,11 @@ TEST_CASE("stm32 i2c: open enables the unit, its interrupts at priority 6, and c
 
     master.close();
     CHECK_FALSE(master.isOpen());
-    CHECK((i2c_shim::rcc.APB1LENR & (1U << 21)) == 0U);
+    CHECK((h7_model::chip.rcc.APB1LENR & (1U << 21)) == 0U);
     CHECK(units_regs[0].CR1.value == 0U);
     CHECK_FALSE(irq_shim::state.enabled[31]);
     CHECK_FALSE(irq_shim::state.enabled[32]);
-    CHECK((i2c_shim::rcc.APB1LENR & (1U << 22)) != 0U); // I2C2 untouched
+    CHECK((h7_model::chip.rcc.APB1LENR & (1U << 22)) != 0U); // I2C2 untouched
     master.close(); // idempotent
     CHECK(other.open(1) == kErrBusy); // still holding I2C2
     Master third;
@@ -402,8 +103,8 @@ TEST_CASE("stm32 i2c: I2C4 sits on APB4 with its own kernel clock")
     CHECK(master.open(4) == kErrInvalidArg); // no kernel clock
     setClocks(120'000'000, 64'000'000);
     REQUIRE(master.open(4) == kOk);
-    CHECK((i2c_shim::rcc.APB4ENR & (1U << 7)) != 0U);
-    CHECK(i2c_shim::rcc.APB1LENR == 0U);
+    CHECK((h7_model::chip.rcc.APB4ENR & (1U << 7)) != 0U);
+    CHECK(h7_model::chip.rcc.APB1LENR == 0U);
     CHECK(clockHz(*findUnit(4)) == 64'000'000U);
     CHECK(irq_shim::state.priority[95] == 6U);
 }
@@ -449,7 +150,7 @@ TEST_CASE("stm32 i2c: TIMINGR is written with PE cleared, once per value")
     bus.to_send = {0xA0};
     std::array<uint8_t, 1> in{};
     REQUIRE(master.transfer(0x28, kTimingr, {}, in, 10) == kOk);
-    CHECK(units_regs[0].TIMINGR == kTimingr);
+    CHECK(units_regs[0].TIMINGR.value == kTimingr);
     CHECK((units_regs[0].CR1.value & kCr1Pe) != 0U);
     CHECK(units_regs[0].CR1.value == (kCr1Interrupts | kCr1Pe));
 }

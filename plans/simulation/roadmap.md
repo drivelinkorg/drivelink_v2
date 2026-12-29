@@ -186,6 +186,7 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
 - **Notes:** the largest change of the plan. If its planning finds over 4000 lines, it splits by TCP and PTY.
   PR #548 fixed #546 in vdev's present dispatch, and #543 in its reporter (SIM4b). `check_scenarios` in `host/test/integration.py`
   and the GUI's `disarmRacesDelayedArm` test the overtaken ARM and have to keep passing here.
+- **Plan:** [phase-sim4a.md](phase-sim4a.md)
 
 ### SIM4b
 
@@ -195,6 +196,8 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
 - **Gate:** affected CI jobs.
 - **Acceptance:** native tests cover the Boot event, latched, record, cleared and counter messages, flags, a full queue, retries and
   every query. A fault planted in each of these fails a test. No firmware source changes.
+- **Notes from earlier phases:** SIM4a: vdev's reporter is `host/vdev/src/reporter.*`. It runs on vdev's main thread, sends through the device's `Link`,
+  and `Server::startLink()` registers its query handler. `slow` doesn't hold diagnostic queries.
 
 ## SIM5 — A clock that waits
 
@@ -205,6 +208,8 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
 - **Acceptance:** the four HIL parts on vdev and `host-integration` pass 10 times in a row under the load of the
   [audit](audit-simulation.md#this-pc). A test halts vdev's process for 300 ms while it is armed: it stays armed. An injected loop stall still disarms in
   the time that the core sets. The HIL suite on vdev takes no longer than before.
+- **Notes from earlier phases:** SIM4a: the native `Queue::receive()` with a timeout of 0 sleeps for up to a timer tick on MinGW, so a pass of
+  `core_cfg` there can take 15 ms when no command waits. `slow` in `host/vdev/src/config_task.cpp` measures real time, and `core_cfg` runs at normal priority on Windows.
 
 ## SIM6 — Fault catalog
 
@@ -230,7 +235,8 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
   and the full IMU checks for both sensors. Each rule of a model
   names its source and has a test that breaks it. A layout with `bus.spi`, `link.aux` and an aux motor reaches its target.
 - **Notes from earlier phases:** SIM1d: `_conformance.py` gives the dropped phase D2 of `hil_automation` as the reason for skipping the full IMU
-  checks. On vdev the checks run here; for a bare board the skip gets a new reason.
+  checks. On vdev the checks run here; for a bare board the skip gets a new reason. SIM4a: in vdev's `CMakeLists.txt` `drivelink_link` stays the first library,
+  because libdrivelink has another `drivelink/link.hpp`.
 
 ## SIM8 — The S3 image in QEMU
 
@@ -253,6 +259,7 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
 - **Acceptance:** `faults.py cover` finds no behavior of these cases without an entry, a Keep part aside, which is named. Every past defect in
   these areas has an entry or its reason. The user has seen the list of what stays unproven.
 - **Notes from earlier phases:** SIM6: `cover` counts behaviors (D-52). The cases of these areas are in `tools/faults/cases.yaml`, most without behaviors yet: break them down first.
+  SIM4a: the first entries of the area `safety` are the faults in `core_link.cpp` (PR-4 and PR-5).
 
 ## SIM10 — The new bench rule
 
@@ -295,6 +302,7 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
 - **Gate:** affected CI jobs, the ROS job included.
 - **Acceptance:** each check of the two old cases has its counterpart, listed in the PR. A fault planted in the report of a lost link fails both tests.
 - **Notes:** hw_tests T12 removes the script's two cases after this phase.
+- **Plan:** [phase-sim12a.md](phase-sim12a.md). Both tests had an aux layout already; the plan adds what was missing on it (D-69).
 
 ### SIM12b
 
@@ -313,7 +321,8 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
   (`bus_master`, `motor_hw`, `servo_hw`; SF-08); a late poll in the NOR test (HD-10) and an encoder input that settles (HD-11).
 - **Depends on:** SIM6.
 - **Gate:** affected CI jobs.
-- **Acceptance:** PR-1 to PR-3 fail as catalog entries. Each rule names its section in the manual. The three joining files are compiled and run in a test.
+- **Plan:** [phase-sim13.md](phase-sim13.md).
+- **Acceptance:** PR-1 to PR-3 fail as catalog entries, PR-2 with a fault that breaks the manual's rule (D-74). Each rule names its section in the manual. The three joining files are compiled and run in a test.
 - **Notes:** code_duplication/D-58 keeps the four I2C masters apart; the shims may share rules, not the drivers.
 
 ## SIM14 — Renode, go or no-go
@@ -325,6 +334,10 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
 - **Acceptance:** a table for the user: lines of own models, days of work, false alarms, faults found of at least six planted in loader, flash and NOR code, and which of H7-R2 to H7-R4, H7-R6 and BX-09 could change class.
   **Go** needs at least four of the six found, no false alarm in 14 runs on fixed commits within the PR (D-45), and the user's yes to keep the models before the merge. Otherwise the
   code leaves the branch, and only the result merges.
+- **Notes from earlier phases:**
+  - SIM13: the rules with their RM0468 sections are in the [README of the register models](../../firmware/test/native/tests/stm32_model/README.md). Own Renode models of the DMA or OCTOSPI can be checked against
+    the same sections. The native model has no OCTOSPI, no flash controller and no boot.
+  - SIM13: the catalog's area `stm32` has a NOR fault (FC-STM32-04). Its test had polled in time until SIM13, because the fake flash stalled the wrong status read. See a planted fault fail before you count its test.
 
 ## SIM15 — Count again
 
