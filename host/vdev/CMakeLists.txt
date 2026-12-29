@@ -23,6 +23,7 @@ target_link_libraries(drivelink_native_core INTERFACE
 # The H723's models use the firmware's own code without registers: its motor and servo adapters,
 # the arithmetic of its drivers, its pin lookup and its clock plan.
 set(STM32 ${COMPONENTS}/../platforms/stm32)
+set(AUX ${CMAKE_CURRENT_LIST_DIR}/../../aux_controller/targets)
 foreach(driver tim spi_h7 i2c_v2)
     add_subdirectory(${STM32}/${driver} stm32_${driver})
 endforeach()
@@ -42,7 +43,8 @@ add_library(drivelink_vdev_models OBJECT
     ${COMPONENTS}/mod_aux_link/src/native/reset_line_native.cpp)
 target_include_directories(drivelink_vdev_models
     PUBLIC src ${COMPONENTS}/mod_aux_link/src/native ${STM32}/module_adapters/include
-    PRIVATE ${STM32}/gpio/include ${STM32}/boot/include ${STM32}/../../targets/stm32h723/config)
+    PRIVATE ${AUX}/esp32s3 ${AUX}/esp32s3/include ${AUX}/stm32f411 ${AUX}/stm32f411/include
+        ${STM32}/gpio/include ${STM32}/boot/include ${STM32}/../../targets/stm32h723/config)
 # These two define the same functions as the S3's models, which call them by these names for the H723.
 set_source_files_properties(${STM32}/module_adapters/src/motor_hw_stm32.cpp PROPERTIES
     COMPILE_DEFINITIONS "openPwmDir=openStm32PwmDir;openQuadrature=openStm32Quadrature")

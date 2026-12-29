@@ -11,17 +11,14 @@
 #include <limits>
 #include <memory>
 #include <optional>
-#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
-#include "board_models.hpp"
 #include "bus_master/gpio.hpp"
 #include "bus_master/i2c.hpp"
 #include "core_os/realtime.hpp"
-#include "drivelink/hwcaps/gen/boards.hpp"
 #include "i2c_master_sim.hpp"
 #include "mod_motor/hardware.hpp"
 #include "mod_servo/hardware.hpp"
@@ -32,35 +29,11 @@
 #include "motor_plant.hpp"
 #include "servo_hw_sim.hpp"
 #include "stm32_timers_sim.hpp"
+#include "vdev_model_support.hpp"
 
 namespace {
 
-namespace hw = drivelink::hwcaps;
-namespace models = vdev::models;
-
-const hw::Board &kS3 = hw::kBoardEsp32s3Devkit;
-const hw::Board &kH723 = hw::kBoardWeactMiniStm32h723;
-
-/// The rules that a case tests: each RULE_CASE adds its id when the program starts.
-std::set<std::string_view> &testedRules()
-{
-    static std::set<std::string_view> ids;
-    return ids;
-}
-
-// A test of the rule `id` of model_rules.hpp.
-#define RULE_CASE(id) RULE_CASE_AT(id, __LINE__)
-#define RULE_CASE_AT(id, line) RULE_CASE_LINE(id, line)
-#define RULE_CASE_LINE(id, line)                                                                                       \
-    const bool g_rule_##line = testedRules().insert(id).second;                                                        \
-    TEST_CASE("rule " id)
-
-// ESP-IDF's codes and the STM32 drivers' errno values, written out: a model's own table is not
-// what it is compared with.
-constexpr core_os::Err kEspInvalidArg = 0x102;
-constexpr core_os::Err kEspInvalidState = 0x103;
-constexpr core_os::Err kEinval = -22;
-constexpr core_os::Err kEbusy = -16;
+using namespace vdev_model_test;
 
 // H723 pins with their timer channels (RM0468's alternate functions; docs/bench.example.toml).
 constexpr uint8_t kPA0 = hw::stm32Pin('A', 0);   // TIM2 CH1
@@ -123,15 +96,6 @@ Encoder firstEncoder(const hw::Board &board) { return &board == &kH723 ? encoder
 Servo firstServo(const hw::Board &board)
 {
     return &board == &kH723 ? servo(2, hw::kNoUnit, kPB10) : servo(0, 0, 8);
-}
-
-/// A board that has just started.
-void start(const hw::Board &board)
-{
-    models::setBoard(board);
-    models::newBoot();
-    (void)models::attachMotor(std::nullopt, true);
-    (void)models::setEncoderNoise(0, 0);
 }
 
 } // namespace

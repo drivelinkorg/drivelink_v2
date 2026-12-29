@@ -1,8 +1,8 @@
 #pragma once
 
 // A simulated aux (native builds only): the aux firmware's common code (aux_common's LinkSlave)
-// with its bootloader (sim_aux_program.hpp) on a simulated board and HAL. bus.sim has one for
-// each node.
+// with its bootloader (sim_aux_program.hpp) on a simulated HAL. bus.sim has one for each node, on
+// a board of its own; vdev's bus.spi has one for each chip select, on a real board of hwcaps.
 
 #include <algorithm>
 #include <array>
@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string_view>
 
 #include "bus_sim.hpp"
@@ -26,15 +27,15 @@ namespace ac = drivelink::aux_common;
 namespace hw = drivelink::hwcaps;
 namespace link = drivelink::protocol::aux_link;
 
-inline constexpr std::array<uint8_t, 4> kSpiPins{35, 36, 37, 38};
-
-/// The simulated board with that transport.
+/// bus.sim's board with that transport, as hwcaps describes one and as its aux at `node_id` has it.
 const hw::Board &simHardware(link::Transport transport);
+ac::Board simBoard(link::Transport transport, uint8_t node_id);
 
 /// The simulated HAL: it keeps what the aux drives and what its encoders read.
 class SimHal final : public ac::Hal {
 public:
-    SimHal() = default;
+    /// `link_pins`: the board's own, whose drive level setPinDrive() sets. They outlive this.
+    explicit SimHal(std::span<const uint8_t> link_pins) : m_link_pins(link_pins) {}
 
     bool motorOpen(uint8_t channel, const ac::ResolvedChannel &resolved) override
     {
@@ -73,15 +74,14 @@ public:
     void setDriverEnable(bool on) override { m_enable.store(on); }
     void setPinDrive(uint8_t pin, const hw::DriveLevelDesc &level) override
     {
-        if (pin >= kFirstLinkPin && static_cast<size_t>(pin - kFirstLinkPin) < m_link_drives.size()) {
-            m_link_drives[pin - kFirstLinkPin].store(static_cast<uint8_t>(level.level));
+        if (const size_t i = linkPinIndex(pin); i < m_link_drives.size()) {
+            m_link_drives[i].store(static_cast<uint8_t>(level.level));
         }
     }
     uint8_t linkDrive(uint8_t pin) const
     {
-        return pin >= kFirstLinkPin && static_cast<size_t>(pin - kFirstLinkPin) < m_link_drives.size()
-                   ? m_link_drives[pin - kFirstLinkPin].load()
-                   : uint8_t{0};
+        const size_t i = linkPinIndex(pin);
+        return i < m_link_drives.size() ? m_link_drives[i].load() : uint8_t{0};
     }
     uint8_t readStraps() override { return 0; }
 
@@ -184,8 +184,15 @@ private:
 
     void close(uint8_t channel) { m_channels[channel].open.store(false); }
 
-    static constexpr uint8_t kFirstLinkPin = kSpiPins[0];
-    std::array<std::atomic<uint8_t>, kSpiPins.size()> m_link_drives{};
+    /// Its place among the link pins, or past the end for another pin.
+    size_t linkPinIndex(uint8_t pin) const
+    {
+        const auto found = std::ranges::find(m_link_pins, pin);
+        return found != m_link_pins.end() ? static_cast<size_t>(found - m_link_pins.begin()) : m_link_drives.size();
+    }
+
+    std::span<const uint8_t> m_link_pins;
+    std::array<std::atomic<uint8_t>, 4> m_link_drives{}; ///< an SPI link has the most pins, four
 
     std::array<Channel, link::kMaxChannels> m_channels{};
     std::atomic<bool> m_enable{false};
@@ -198,13 +205,16 @@ private:
 /// aux itself is built and removed in place, so present_mask changes never
 /// allocate in the loop.
 struct SimNode {
-    SimNode(link::Transport transport, uint8_t node_id, std::string_view version);
+    /// An aux on `aux_board` with this build's firmware version, whose images carry the name `image`.
+    /// Without `can_update` it takes no firmware update over its link.
+    SimNode(const ac::Board &aux_board, std::string_view image, bool can_update = true);
 
     ac::Board board;
     SimHal hal;
     SimAuxProgram program;
     std::optional<ac::LinkSlave> slave; ///< empty while the aux is absent (the loop's)
     std::atomic<bool> present{false};   ///< `slave` is there, for simChannel()
+    bool updatable;
     bool powered = false;  ///< its present_mask bit, as last applied (the loop's)
     bool nrst_low = false; ///< the node holds it in reset
     bool in_rom = false;   ///< it runs its ROM bootloader
@@ -219,6 +229,9 @@ struct SimNode {
     void serviceTimers(ac::LinkSlave &aux, ac::TimeUs now);
     /// Slices of bootloader flash work.
     void serviceFlash(ac::LinkSlave &aux, ac::TimeUs now);
+    /// One exchange, which started at `at_us`: `reply` gets what the aux had ready. False, with
+    /// `reply` untouched, while nobody answers.
+    bool exchange(std::span<const uint8_t> tx, std::span<uint8_t> reply, int64_t at_us);
     /// Off, or held in reset: nothing answers.
     void stop();
     /// Out of a reset (`power`: a power-up or NRST), into the ROM bootloader

@@ -13,6 +13,7 @@
 #include "drivelink/protocol/aux_link/channels.hpp"
 #include "i2c_sim/noise.hpp"
 #include "motor_axes.hpp"
+#include "spi_master_sim.hpp"
 
 namespace vdev::models {
 namespace {
@@ -84,53 +85,84 @@ void stepMain(double dt_s)
     }
 }
 
-/// On each simulated aux the k-th encoder follows the k-th motor, by channel class: a closed encoder still takes its
-/// motor, so the pairing does not shift when one fails to open.
+/// One simulated aux: how the plant reads and sets its channels. Its `index` picks its wheels.
+struct Aux {
+    size_t index;
+    bool (*channel)(uint8_t bus, uint8_t node, uint8_t channel, mod_bus::sim::SimChannelState &state);
+    bool (*set_encoder)(uint8_t bus, uint8_t node, uint8_t channel, int32_t count);
+    uint8_t bus;
+    uint8_t node;
+};
+
+constexpr size_t kSimAuxes = kFirstNode.size() * kNodesPerFraming;
+constexpr size_t kAuxes = kSimAuxes + size_t{spi::kMaxUnits} * spi::kSlots;
+
+/// The k-th encoder of an aux follows its k-th motor, by channel class: a closed encoder still takes its motor, so the
+/// pairing does not shift when one fails to open.
+void stepAux(const Aux &aux, double dt_s)
+{
+    static std::array<std::array<Wheel, kChannels>, kAuxes> wheels{}; // fixed storage
+    std::array<mod_bus::sim::SimChannelState, kChannels> ch{};
+    if (!aux.channel(aux.bus, aux.node, 0, ch[0])) {
+        return; // no such aux
+    }
+    for (uint8_t c = 1; c < kChannels; ++c) {
+        (void)aux.channel(aux.bus, aux.node, c, ch[c]);
+    }
+    size_t motor = 0;
+    for (uint8_t c = 0; c < kChannels; ++c) {
+        const auto cls = static_cast<ChannelClass>(ch[c].cls);
+        if (cls != ChannelClass::Encoder && cls != ChannelClass::ClosedLoop) {
+            continue;
+        }
+        size_t paired = c;
+        if (cls == ChannelClass::Encoder) {
+            while (motor < kChannels && ch[motor].cls != static_cast<uint8_t>(ChannelClass::Motor)) {
+                ++motor;
+            }
+            paired = motor;
+            if (motor < kChannels) {
+                ++motor;
+            }
+        }
+        if (!ch[c].open) {
+            continue;
+        }
+        double duty = 0;
+        if (paired < kChannels && ch[paired].open) {
+            duty = static_cast<double>(ch[paired].motor_magnitude) / 32767.0;
+            duty = ch[paired].motor_reverse ? -duty : duty;
+        }
+        Wheel &wheel = wheels[aux.index][c];
+        wheel.follow(ch[c].encoder_count);
+        const auto source = static_cast<uint32_t>(kMaxAxes + aux.index * kChannels + c);
+        const auto count = static_cast<int32_t>(wheel.turn(duty, dt_s) + noiseOf(source, wheel.samples++));
+        wheel.written = count;
+        (void)aux.set_encoder(aux.bus, aux.node, c, count);
+    }
+}
+
 void stepAuxes(double dt_s)
 {
-    // Indexed by framing, node and channel: fixed storage.
-    static std::array<std::array<std::array<Wheel, kChannels>, kNodesPerFraming>, 2> wheels{};
-    for (size_t framing = 0; framing < kFirstNode.size(); ++framing) {
+    size_t index = 0;
+    for (const uint8_t first : kFirstNode) {
         for (uint8_t n = 0; n < kNodesPerFraming; ++n) {
-            const auto node = static_cast<uint8_t>(kFirstNode[framing] + n);
-            std::array<mod_bus::sim::SimChannelState, kChannels> ch{};
-            if (!mod_bus::sim::simChannel(node, 0, ch[0])) {
-                continue; // no such aux (absent, or no bus.sim running)
-            }
-            for (uint8_t c = 1; c < kChannels; ++c) {
-                (void)mod_bus::sim::simChannel(node, c, ch[c]);
-            }
-            size_t motor = 0;
-            for (uint8_t c = 0; c < kChannels; ++c) {
-                const auto cls = static_cast<ChannelClass>(ch[c].cls);
-                if (cls != ChannelClass::Encoder && cls != ChannelClass::ClosedLoop) {
-                    continue;
-                }
-                size_t paired = c;
-                if (cls == ChannelClass::Encoder) {
-                    while (motor < kChannels && ch[motor].cls != static_cast<uint8_t>(ChannelClass::Motor)) {
-                        ++motor;
-                    }
-                    paired = motor;
-                    if (motor < kChannels) {
-                        ++motor;
-                    }
-                }
-                if (!ch[c].open) {
-                    continue;
-                }
-                double duty = 0;
-                if (paired < kChannels && ch[paired].open) {
-                    duty = static_cast<double>(ch[paired].motor_magnitude) / 32767.0;
-                    duty = ch[paired].motor_reverse ? -duty : duty;
-                }
-                Wheel &wheel = wheels[framing][n][c];
-                wheel.follow(ch[c].encoder_count);
-                const auto source = static_cast<uint32_t>(kMaxAxes + (framing * kNodesPerFraming + n) * kChannels + c);
-                const int64_t count = wheel.turn(duty, dt_s) + noiseOf(source, wheel.samples++);
-                wheel.written = static_cast<int32_t>(count);
-                (void)mod_bus::sim::setSimEncoder(node, c, static_cast<int32_t>(count));
-            }
+            stepAux({.index = index++,
+                     .channel = [](uint8_t, uint8_t node, uint8_t channel, mod_bus::sim::SimChannelState &state) {
+                         return mod_bus::sim::simChannel(node, channel, state);
+                     },
+                     .set_encoder = [](uint8_t, uint8_t node, uint8_t channel, int32_t count) {
+                         return mod_bus::sim::setSimEncoder(node, channel, count);
+                     },
+                     .bus = 0,
+                     .node = static_cast<uint8_t>(first + n)},
+                    dt_s);
+        }
+    }
+    for (uint8_t unit = 0; unit < spi::kMaxUnits; ++unit) {
+        for (uint8_t slot = 0; slot < spi::kSlots; ++slot) {
+            stepAux({.index = index++, .channel = spi::simChannel, .set_encoder = spi::setSimEncoder, .bus = unit, .node = slot},
+                    dt_s);
         }
     }
 }

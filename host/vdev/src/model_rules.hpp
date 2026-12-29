@@ -111,6 +111,37 @@ inline constexpr std::array kModelRules{
               "stm32/bus_master/src/i2c.cpp; stm32/i2c_v2/src/master.cpp"},
     ModelRule{"H723-I2C-CLEAR", "The lines can only be cleared with the controller closed: -16",
               "stm32/bus_master/src/i2c.cpp"},
+    // -- bus.spi
+    ModelRule{"S3-SPI-UNIT",
+              "Units 2 and 3, each with one owner: a taken one is ESP_ERR_INVALID_STATE. Unit 2 has six chip selects, "
+              "of which bus.spi uses four, and unit 3 three",
+              "bus_master_idf/src/spi.cpp; spi_common.c, soc_caps.h"},
+    ModelRule{"S3-SPI-REFUSE",
+              "ESP_ERR_INVALID_ARG for another unit, too many chip selects, a bad pin, or a clock of 0 or above 80 MHz, "
+              "which only the chip select's turn finds",
+              "bus_master_idf/src/spi.cpp; spi_common.c, spi_master.c"},
+    ModelRule{"S3-SPI-CLOCK",
+              "80 MHz / (pre * n) nearest to the asked rate, which can be above it, in whole kHz; known from the first "
+              "chip select on",
+              "bus_master_idf/src/spi.cpp; spi_master.c, spi_ll.h (spi_ll_master_cal_clock)"},
+    ModelRule{"S3-SPI-TRANSFER",
+              "Pending until its bytes have gone at the real clock. One for each chip select: another is refused "
+              "without an error until the result is read. One at a time on the unit",
+              "bus_master_idf/src/spi.cpp; spi_master.c"},
+    ModelRule{"H723-SPI-UNIT",
+              "Units 1 to 5, each with one owner: -16 for a taken one, or for a master already open; two open at once, "
+              "a third is -12",
+              "stm32/bus_master/src/spi.cpp; stm32/spi_h7/src/master.cpp"},
+    ModelRule{"H723-SPI-REFUSE",
+              "-22 for another unit, more than four chip selects, a pin without the function on the unit, a clock "
+              "below what /256 gives, a used slot or a mode above 3; -16 for a chip select pin used twice",
+              "stm32/bus_master/src/spi.cpp; stm32/spi_h7/src/master.cpp"},
+    ModelRule{"H723-SPI-CLOCK", "80 MHz divided by a power of two from 2 to 256, not above the asked rate; known from open()",
+              "stm32/spi_h7/src/spi_math.cpp; stm32h723/config/target_config.hpp"},
+    ModelRule{"H723-SPI-TRANSFER",
+              "Pending until its bytes have gone at the real clock. One for each chip select: another is refused "
+              "without an error until it has ended. One at a time on the unit, in the order of queue()",
+              "stm32/spi_h7/src/master.cpp"},
 };
 
 } // namespace vdev::models

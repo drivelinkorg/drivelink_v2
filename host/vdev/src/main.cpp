@@ -25,6 +25,7 @@
 #include "pin_drive_sim.hpp"
 #include "bus_sim.hpp"
 #include "i2c_master_sim.hpp"
+#include "spi_master_sim.hpp"
 #include <algorithm>
 #include <array>
 #include <asio.hpp>
@@ -602,7 +603,7 @@ struct Server
         scenario_sequence=sequence;
         auto outcome=setDrops(action,command);
         if(outcome==Outcome::Unknown) {outcome=i2cAction(action,command);}
-        if(outcome==Outcome::Unknown) {outcome=motorAction(action,command);}
+        if(outcome==Outcome::Unknown) {outcome=wiringAction(action,command);}
         if(outcome==Outcome::Unknown) {outcome=runAction(action,command);}
         std::ostringstream answer;
         answer<<(outcome==Outcome::Ran?"SCENARIO ":"REFUSED ")<<sequence<<' '<<action
@@ -662,13 +663,17 @@ struct Server
         }
         return Outcome::Unknown;
     }
-    // The motors and encoders on the main's own pins, by the order in which they opened.
-    static Outcome motorAction(std::string_view action, std::istream &command)
+    // What is wired to the main: motors with encoders, by the order in which they opened, and SPI auxes.
+    static Outcome wiringAction(std::string_view action, std::istream &command)
     {
         if(action=="motor-noise") {
             unsigned counts=0,seed=1;
             const bool valid=number(command,counts) && lastNumber(command,seed);
             return ranIf(valid && vdev::models::setEncoderNoise(counts,static_cast<uint16_t>(seed)));
+        }
+        if(action=="spi-unplug" || action=="spi-replug") {
+            unsigned unit=0,slot=0;
+            return ranIf(number(command,unit) && number(command,slot) && atEnd(command) && vdev::spi::plugAux(unit,slot,action=="spi-replug"));
         }
         if(action!="motor-unplug" && action!="motor-replug") {return Outcome::Unknown;}
         std::string which;

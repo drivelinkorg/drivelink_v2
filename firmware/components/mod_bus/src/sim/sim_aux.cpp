@@ -1,5 +1,8 @@
 #include "sim_aux.hpp"
 
+#include <cstdio>
+
+#include "core_os/boot_info.hpp"
 #include "drivelink/aux_common/identity.hpp"
 
 namespace mod_bus::sim {
@@ -11,9 +14,13 @@ constexpr unsigned kMaxControlDeadlinesPerPoll = 64;
 /// Slices of bootloader flash work per tick: the real one's loop runs freely
 /// between exchanges.
 constexpr unsigned kMaxFlashPollsPerTick = 16;
+/// The simulated aux's delay from an exchange's start to its handling (and
+/// its encoder sample).
+constexpr uint32_t kProcDelayUs = 50;
 
 // ---- The simulated board -------------------------------------------------------
 
+constexpr std::array<uint8_t, 4> kSpiPins{35, 36, 37, 38};
 constexpr std::array<uint8_t, 2> kI2cPins{35, 36};
 constexpr auto kPins = [] {
     std::array<hw::PinDesc, kLastPin - kFirstPin + 1U + 5U> pins{};
@@ -57,6 +64,23 @@ constexpr hw::Board kSimI2c{.id = static_cast<hw::BoardId>(0xF011), .mcu = &kSim
                             .link_transport = hw::LinkTransport::I2cSlave, .hash = 0xF0110001,
                             .link_pins = kI2cLinkPins};
 
+/// This build's firmware version, which every simulated aux runs too.
+std::array<char, 24> versionText()
+{
+    const core_os::FirmwareVersion version = core_os::firmwareVersion();
+    std::array<char, 24> text{};
+    std::snprintf(text.data(), text.size(), "%u.%u.%u", unsigned{version.major}, unsigned{version.minor},
+                  unsigned{version.patch});
+    return text;
+}
+
+} // namespace
+
+const hw::Board &simHardware(link::Transport transport)
+{
+    return transport == link::Transport::Spi ? kSimSpi : kSimI2c;
+}
+
 ac::Board simBoard(link::Transport transport, uint8_t node_id)
 {
     ac::Board b;
@@ -74,17 +98,11 @@ ac::Board simBoard(link::Transport transport, uint8_t node_id)
     return b;
 }
 
-} // namespace
-
-const hw::Board &simHardware(link::Transport transport)
-{
-    return transport == link::Transport::Spi ? kSimSpi : kSimI2c;
-}
-
-SimNode::SimNode(link::Transport transport, uint8_t node_id, std::string_view version)
-    : board(simBoard(transport, node_id)),
-      program(static_cast<uint8_t>(board.hardware->mcu->kind), static_cast<uint16_t>(board.hardware->id),
-              transport == link::Transport::Spi ? "sim_spi" : "sim_i2c", version)
+SimNode::SimNode(const ac::Board &aux_board, std::string_view image, bool can_update)
+    : board(aux_board), hal(board.transport_pins),
+      program(static_cast<uint8_t>(board.hardware->mcu->kind), static_cast<uint16_t>(board.hardware->id), image,
+              versionText().data()),
+      updatable(can_update)
 {
 }
 
@@ -118,6 +136,22 @@ void SimNode::serviceFlash(ac::LinkSlave &aux, ac::TimeUs now)
     }
 }
 
+bool SimNode::exchange(std::span<const uint8_t> tx, std::span<uint8_t> reply, int64_t at_us)
+{
+    if (!slave) { return false; }
+    const ac::TimeUs start = auxTime(at_us);
+    serviceTimers(*slave, start);
+    // The reply was prepared before this exchange: read it first. Past the
+    // prepared bytes SPI clocks zeros and I2C reads filler.
+    const ac::PreparedReply prepared = slave->preparedReply();
+    const size_t n = std::min(prepared.tx.size(), reply.size());
+    std::copy_n(prepared.tx.begin(), n, reply.begin());
+    std::ranges::fill(reply.subspan(n), board.transport == link::Transport::Spi ? uint8_t{0} : uint8_t{0xFF});
+    slave->onTransfer(tx.first(std::min(tx.size(), prepared.rx_capacity)), start, true, start + kProcDelayUs);
+    serviced_us = start + kProcDelayUs;
+    return true;
+}
+
 void SimNode::stop()
 {
     present.store(false);
@@ -148,16 +182,16 @@ void SimNode::boot(bool boot0, int64_t now_us, bool power)
     id.fw_minor = version.minor;
     id.fw_patch = version.patch;
     id.build_id = 0x51A0C0DEU;
-    id.mcu = link::McuKind::Esp32s3;
+    id.mcu = static_cast<link::McuKind>(board.hardware->mcu->kind);
     id.unique_id_len = 2;
     id.unique_id = {0x51, board.node_id_base};
     id.session_id = static_cast<uint16_t>((board.node_id_base << 8U) | (boots & 0xFFU));
     present.store(false);
     hal.reset();
     slave.reset();
-    slave.emplace(board, id, hal, &program.handler());
+    ac::LinkSlave &aux = slave.emplace(board, id, hal, updatable ? &program.handler() : nullptr);
     serviced_us = auxTime(now_us);
-    (void)slave->init(serviced_us);
+    (void)aux.init(serviced_us);
     present.store(true);
 }
 

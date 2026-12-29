@@ -1,7 +1,7 @@
 #pragma once
 
 // vdev's plant (README.md, "Plant"): it turns every encoder with the motor that belongs to it, on
-// the main's own pins and on each simulated aux of bus.sim. It runs on its own thread and
+// the main's own pins and on each simulated aux of bus.sim and bus.spi. It runs on its own thread and
 // only uses what any thread but a loop's tick may call.
 
 #include <cstddef>

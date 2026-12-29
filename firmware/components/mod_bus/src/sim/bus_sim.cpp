@@ -11,11 +11,9 @@
 #include <algorithm>
 #include <array>
 #include <mutex>
-#include <cstdio>
 #include <memory>
 
 #include "core/instance.hpp"
-#include "core_os/boot_info.hpp"
 #include "core_os/clock.hpp"
 #include "drivelink/aux_common/board.hpp"
 #include "drivelink/aux_common/link_slave.hpp"
@@ -34,9 +32,6 @@ enum class SimTransport : uint8_t { Spi = 1, I2c = 2 };
 
 constexpr size_t kMaxNodes = 16;
 constexpr uint8_t kI2cFirstNode = 0x08;
-/// The simulated aux's delay from an exchange's start to its handling (and
-/// its encoder sample).
-constexpr uint32_t kProcDelayUs = 50;
 
 class BusSim;
 
@@ -186,11 +181,8 @@ public:
         if (index < 0 || m_nodes[static_cast<size_t>(index)]) {
             return false;
         }
-        const core_os::FirmwareVersion version = core_os::firmwareVersion();
-        std::array<char, 24> text{};
-        std::snprintf(text.data(), text.size(), "%u.%u.%u", unsigned{version.major}, unsigned{version.minor},
-                      unsigned{version.patch});
-        auto node = std::make_unique<SimNode>(transportOf(framing()), node_id, text.data());
+        auto node = std::make_unique<SimNode>(simBoard(transportOf(framing()), node_id),
+                                              framing() == Framing::Spi ? "sim_spi" : "sim_i2c");
         if (ac::checkBoard(node->board) != ac::BoardError::None) {
             return false;
         }
@@ -232,30 +224,15 @@ public:
             m_loss_acc -= 1000U;
             ++m_dropped;
         }
-        if (dropped || !node.slave) {
+        node.status = ExchangeStatus::Done;
+        if (dropped || !node.exchange(tx, std::span(node.rx).first(rx_len), now)) {
             // Nobody answers: SPI clocks zeros; an I2C address is not acknowledged.
             std::fill_n(node.rx.begin(), rx_len, uint8_t{0});
-            node.status = spi ? ExchangeStatus::Done : ExchangeStatus::Failed;
             if (!spi) {
+                node.status = ExchangeStatus::Failed;
                 node.rx_len = 0;
             }
-            return true;
         }
-
-        ac::LinkSlave &slave = *node.slave;
-        const ac::TimeUs start = auxTime(now);
-        node.serviceTimers(slave, start);
-        // The reply was prepared before this exchange: read it first. Past the
-        // prepared bytes SPI clocks zeros and I2C reads filler.
-        const ac::PreparedReply prepared = slave.preparedReply();
-        const size_t n = std::min(prepared.tx.size(), rx_len);
-        std::copy_n(prepared.tx.begin(), n, node.rx.begin());
-        std::fill(node.rx.begin() + static_cast<std::ptrdiff_t>(n),
-                  node.rx.begin() + static_cast<std::ptrdiff_t>(rx_len), spi ? uint8_t{0} : uint8_t{0xFF});
-        const size_t received = std::min(tx.size(), prepared.rx_capacity);
-        slave.onTransfer(tx.first(received), start, true, start + kProcDelayUs);
-        node.serviced_us = start + kProcDelayUs;
-        node.status = ExchangeStatus::Done;
         return true;
     }
 

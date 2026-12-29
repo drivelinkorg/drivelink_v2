@@ -1682,6 +1682,24 @@ groups:
     category: independent-implementation
     reason: "The STM32 I2C bus and the native tests' recording fake implement one bus_master interface (imu_i2c/D-39), which fixes the signature and the optional counts; the bus clears the counts and transfers, the fake returns scripted ones."
   - kind: renamed
+    tokens: 56
+    files:
+      - firmware/platforms/stm32/bus_master/src/spi.cpp
+      - host/vdev/src/spi_master_sim.cpp
+    keys:
+      - "73757f9a48b9e382"
+    category: independent-implementation
+    reason: "vdev's model of the same interface: it follows the driver's checks in their order, and does the transfers itself"
+  - kind: renamed
+    tokens: 71
+    files:
+      - firmware/platforms/stm32/bus_master/src/spi.cpp
+      - host/vdev/src/spi_master_sim.cpp
+    keys:
+      - "d80a3c03776192b0"
+    category: independent-implementation
+    reason: "vdev's model of the same interface: it follows the driver's checks in their order, and does the transfers itself"
+  - kind: renamed
     tokens: 93
     files:
       - firmware/platforms/stm32/core_os/include/stm32_core_os/crash_report.hpp
@@ -2875,6 +2893,15 @@ groups:
     category: coincidental
     reason: "Two fakes at different layers: FakeTransport implements the link's transport, FakeUsbController models the USB core with packets, SOF and SDIS. Only the queue and hook methods the interface dictates match."
   - kind: renamed
+    tokens: 65
+    files:
+      - firmware/test/native/tests/test_firmware_link.cpp
+      - firmware/test/native/tests/test_usb_lifecycle.cpp
+    keys:
+      - "769b43cef9230a4c"
+    category: coincidental
+    reason: "Standard includes at the top of two threaded tests."
+  - kind: renamed
     tokens: 51
     files:
       - firmware/test/native/tests/test_firmware_link.cpp
@@ -2911,14 +2938,12 @@ groups:
     category: coincidental
     reason: "Two fakes at different layers: FakeTransport implements the link's transport, FakeUsbController models the USB core with packets, SOF and SDIS. Only the queue and hook methods the interface dictates match."
   - kind: renamed
-    tokens: 65
+    tokens: 60
     files:
       - firmware/test/native/tests/test_firmware_link.cpp
-      - firmware/test/native/tests/test_usb_lifecycle.cpp
       - host/test/test_vdev_models.cpp
     keys:
-      - "6a4a865143460688"
-      - "769b43cef9230a4c"
+      - "5624b67387d2f828"
     category: coincidental
     reason: "The include lists of test programs"
   - kind: renamed

@@ -17,9 +17,11 @@ add_test(NAME host-unit COMMAND host_tests)
 set_property(TEST host-unit APPEND PROPERTY ENVIRONMENT "DRIVELINK_TEST_PLANNING=$<TARGET_FILE_DIR:drivelink-cli>/planning.json")
 set_tests_properties(host-unit PROPERTIES TIMEOUT 90)
 # vdev's hardware models. A program of its own: host_tests links stand-ins for the same seams.
-add_executable(vdev_model_tests test_vdev_models.cpp)
+add_executable(vdev_model_tests test_vdev_models.cpp test_vdev_spi.cpp)
 drivelink_warnings(vdev_model_tests)
 target_include_directories(vdev_model_tests SYSTEM PRIVATE ../../firmware/test/native/third_party/doctest)
+# The module tests' manually scheduled core (module_test_support.hpp).
+target_include_directories(vdev_model_tests PRIVATE ../../firmware/test/native/tests)
 target_link_libraries(vdev_model_tests PRIVATE drivelink_vdev_models)
 add_test(NAME host-vdev-models COMMAND vdev_model_tests)
 set_tests_properties(host-vdev-models PROPERTIES TIMEOUT 60)
