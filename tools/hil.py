@@ -1028,6 +1028,8 @@ def start_long_run(args, plan, events):
 def run_board(args, selection, cases, asked, events):
     """Run one board under its lock and return the report."""
     lock = BenchLock(board_lock_path(selection.kind, args.lock_path))
+    if getattr(args, 'parallel_clock', False):
+        asked = {**asked, 'parallel_clock': True}
     asked = dict(target=adapter(selection.kind).target, board_kind=selection.kind, groups=list(args.groups),
                  filters=dict(only=args.only, generic=args.generic, long=args.long, **asked), confirm_pins=args.confirm_pins,
                  attended=args.attended, client=args.client)

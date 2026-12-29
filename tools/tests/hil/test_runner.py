@@ -295,7 +295,7 @@ class HilTest(unittest.TestCase):
         fix_lock = self.run / 'real-fixture.lock'
         self.args.confirm_pins = True
         self.args.inventory = inv_path
-        run = self.new_run('measured', cases=[c for c in real_cases() if c['checklist'] == ['C2B-PICO']])
+        run = self.new_run('measured', cases=[c for c in real_cases() if c['checklist'] == ['HIL-FIXTURE-PICO']])
         (self.run / 'cli.exe').touch()
 
         def fake_build(mode, logfile, image=None):

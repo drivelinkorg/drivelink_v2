@@ -46,7 +46,7 @@ class AreaTests(unittest.TestCase):
     def test_an_area_selects_its_cases_and_the_start_of_each_main(self):
         servo = CORE + 'mod_servo/src/servo_pwm.cpp'
         self.assertEqual(ids(servo), {'HIL-CORE-SMOKE', 'HIL-SAFETY', 'S5-1-FUNCTION', 'S5-1-POOL'})
-        self.assertEqual(ids(servo, wired=True), {'S5-2', 'C2B-DISARM', 'C2B-WATCHDOG'})
+        self.assertEqual(ids(servo, wired=True), {'HIL-FIXTURE-SERVO', 'HIL-FIXTURE-DISARM', 'HIL-FIXTURE-WATCHDOG'})
         self.assertEqual(ids(servo, kind=H723), {'HIL-H723-CDC', 'HIL-SAFETY', 'HIL-H723-SHARED', 'S5-1-FUNCTION'})
         for path in (CORE + 'mod_imu_i2c/src/module.cpp', 'vendor/xio_fusion/Fusion/FusionAhrs.c'):
             self.assertEqual(ids(path), {'HIL-CORE-SMOKE', 'HIL-IMU-MISSING'})
@@ -104,10 +104,11 @@ class AreaTests(unittest.TestCase):
         self.assertLessEqual({'HIL-H723-INSTALL-RESET', 'HIL-H723-ROLLBACK-RESET', 'HIL-H723-UNCONFIRMED-ROLLBACK'},
                              ids(H723_TARGET + 'app/main.cpp', kind=H723, wired=True))
         for name in ('motor_hal/src/esp_motor.cpp', 'module_adapters_idf/src/motor_hw_idf.cpp', 'servo_hal/src/esp_servo.cpp'):
-            self.assertLessEqual({'C2B-DISARM', 'C2B-WATCHDOG'}, ids(IDF + name, wired=True))
+            self.assertLessEqual({'HIL-FIXTURE-DISARM', 'HIL-FIXTURE-WATCHDOG'}, ids(IDF + name, wired=True))
 
     def test_the_usb_driver_of_the_fixture_is_the_fixtures(self):
-        for kind, wanted in ((S3, 'C2B-PICO'), (H723, 'M10B-PICO')):
+        wanted = 'HIL-FIXTURE-PICO'
+        for kind in (S3, H723):
             found = change('vendor/tinyusb/src/portable/raspberrypi/rp2040/dcd_rp2040.c', kind=kind)
             self.assertEqual(list(found.areas), ['Fixture'])
             self.assertIn(wanted, ids(*found.files, kind=kind, wired=True))
@@ -128,7 +129,7 @@ class AreaTests(unittest.TestCase):
         for path in (CORE + 'core/src/safety.cpp', 'protocol/defs/diag_codes.yaml'):
             for kind in (S3, H723):
                 self.assertLessEqual(cases, ids(path, kind=kind))
-            self.assertEqual(ids(path, kind=H723, wired=True), {'M10B-DISARM', 'M10B-WATCHDOG'})
+            self.assertEqual(ids(path, kind=H723, wired=True), {'HIL-FIXTURE-DISARM', 'HIL-FIXTURE-WATCHDOG'})
         for path in (H723_TARGET + 'bootloader/main.cpp', CORE + 'fw_update/src/engine.cpp', STM32 + 'flash/src/internal_flash.cpp'):
             self.assertEqual(ids(path, kind=H723, wired=True), RECOVERY)
             self.assertLessEqual({'HIL-SAFE-MODE', 'HIL-OTA'}, ids(path, kind=H723))
@@ -145,8 +146,8 @@ class AreaTests(unittest.TestCase):
 
     def test_the_fixture_selects_the_cases_it_measures(self):
         for path in ('fixture/src/capture_hw.cpp', 'host/test/bench/fixture.py'):
-            self.assertLessEqual({'C2B-PICO', 'C2B-PWM', 'C2B-RESET'}, ids(path, wired=True))
-            self.assertLessEqual({'M10B-PICO', 'M10B-ENCODER', 'HIL-H723-FIXTURE-QUAL'}, ids(path, kind=H723, wired=True))
+            self.assertLessEqual({'HIL-FIXTURE-PICO', 'HIL-FIXTURE-PWM', 'C2B-RESET'}, ids(path, wired=True))
+            self.assertLessEqual({'HIL-FIXTURE-PICO', 'HIL-FIXTURE-ENCODER', 'HIL-H723-FIXTURE-QUAL'}, ids(path, kind=H723, wired=True))
             self.assertEqual((ids(path), ids(path, kind=H723)), (set(), set()))
 
     def test_shared_host_and_harness_code_selects_the_short_set_on_both_mains(self):
@@ -193,7 +194,8 @@ class Issue512Tests(unittest.TestCase):
         self.assertEqual(ids(path, kind=H723), {'HIL-H723-CDC', 'HIL-SAFE-MODE', 'HIL-SAFETY', 'HIL-SAFETY-BENCH',
                                                'HIL-WATCHDOG', 'HIL-CORE-LAYOUT', 'HIL-SOURCES', 'HIL-PROTOCOL'})
         self.assertEqual(ids(path, kind=H723, wired=True),
-                         {name for found in real_cases() for name in found['checklist'] if name.startswith('M10B')})
+                         {name for found in real_cases() for name in found['checklist']
+                          if name.startswith('HIL-FIXTURE-') or name == 'M10B-SHARED-FORCE'})
 
     def test_a_script_outside_the_runner_selects_no_case_but_its_check_by_hand(self):
         for name in ('h723_uart_bench', 'pin_drive_bench', 'ros_command_check'):

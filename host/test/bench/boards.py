@@ -29,7 +29,7 @@ from .fixture import (
 )
 from .inventory import RESERVED_GPIOS, PortUnavailable
 from .lock import board_lock_path
-from .measured_fixture import FixtureProfile, open_uart_client, open_usb_client
+from .measured_fixture import SAFETY_PWM_HZ, FixtureProfile, open_uart_client, open_usb_client
 
 DEFAULT_KIND = 'esp32s3'  # the main of an inventory or a record that names no kind
 
@@ -317,9 +317,10 @@ class WeActH723(Board):
     fixture_profile = FixtureProfile(
         pwm_chan=H723_CAP_PWM, dir_chan=H723_CAP_DIR, servo_chan=H723_CAP_SERVO,
         extra_pwm_chan=H723_CAP_PWMB, quad_pins=(14, 15), quad_target=TARGET_H723,
-        # A 10 µs request caps at about 3.73 µs of guaranteed rejection.
+        # The encoder checks TIM1 rollover (multi_controller/D-157), and a 10 µs filter request
+        # caps at about 3.73 µs of guaranteed rejection.
         encoder_reject_hz=800_000, encoder_pass_hz=250_000, encoder_filter_caps=True,
-        safety_cadence_hz=5000, compare_target_clock=True, stop_signals=True, full_self_qualification=True,
+        safety_cadence_hz=SAFETY_PWM_HZ, compare_target_clock=True, stop_signals=True, full_self_qualification=True,
     )
     logical_slot = True
     keeps_port = False

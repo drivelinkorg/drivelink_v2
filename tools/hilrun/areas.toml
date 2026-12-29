@@ -159,7 +159,7 @@ about = "What serves the host on a main: commands, streams, events, time and the
 cases = [
     "HIL-SAFETY", "HIL-SAFE-MODE", "HIL-SAFETY-BENCH", "HIL-WATCHDOG", "HIL-PROTOCOL", "HIL-SOURCES", "HIL-LINK-RATE",
     "HIL-CAPTURE-MOCK", "HIL-TESTGEN-MOCK", "HIL-CLOCK", "HIL-OTA", "HIL-H723-UNCONFIRMED-ROLLBACK",
-    "HIL-STACK-NORMAL", "C2B-RESET", "C2B-DISARM", "C2B-WATCHDOG", "M10B-DISARM", "M10B-WATCHDOG",
+    "HIL-STACK-NORMAL", "C2B-RESET", "HIL-FIXTURE-DISARM", "HIL-FIXTURE-WATCHDOG",
 ]
 portable = ["firmware/components/core/include/core/core_link.hpp"]
 platform = [
@@ -174,8 +174,7 @@ name = "Core safety"
 about = "Arming, disarming, the loops with their monitor, the commands, and the crash record"
 cases = [
     "HIL-SAFETY", "HIL-SAFE-MODE", "HIL-SAFETY-BENCH", "HIL-WATCHDOG", "HIL-LOOP-ATTRIBUTION", "HIL-MOTOR-STALL",
-    "HIL-STACK-NORMAL", "HIL-STACK-BENCH", "C2B-RESET", "C2B-DISARM", "C2B-WATCHDOG", "M10B-DISARM",
-    "M10B-WATCHDOG",
+    "HIL-STACK-NORMAL", "HIL-STACK-BENCH", "C2B-RESET", "HIL-FIXTURE-DISARM", "HIL-FIXTURE-WATCHDOG",
 ]
 portable = [
     "firmware/components/core/src/safety.cpp",
@@ -299,7 +298,7 @@ about = "What wakes the loops of the H723"
 boards = ["h723"]
 cases = [
     "HIL-SAFETY", "HIL-SAFETY-BENCH", "HIL-WATCHDOG", "HIL-LOOP-ATTRIBUTION", "HIL-CLOCK", "HIL-STACK-NORMAL",
-    "HIL-H723-STARTUP-WATCHDOG", "M10B-DISARM", "M10B-WATCHDOG",
+    "HIL-H723-STARTUP-WATCHDOG", "HIL-FIXTURE-DISARM", "HIL-FIXTURE-WATCHDOG",
 ]
 platform = [
     "firmware/platforms/stm32/core_os/include/stm32_core_os/timer_queue.hpp",
@@ -313,8 +312,8 @@ name = "H723 watchdog and startup"
 about = "Watchdog, faults, crash record and the start of the H723 app"
 boards = ["h723"]
 cases = [
-    "HIL-SAFETY", "HIL-SAFE-MODE", "HIL-SAFETY-BENCH", "HIL-WATCHDOG", "HIL-LOOP-ATTRIBUTION", "M10B-DISARM",
-    "M10B-WATCHDOG", "HIL-H723-STARTUP-WATCHDOG", "HIL-H723-STARTUP-HOLD", "HIL-H723-SELFTEST",
+    "HIL-SAFETY", "HIL-SAFE-MODE", "HIL-SAFETY-BENCH", "HIL-WATCHDOG", "HIL-LOOP-ATTRIBUTION", "HIL-FIXTURE-DISARM",
+    "HIL-FIXTURE-WATCHDOG", "HIL-H723-STARTUP-WATCHDOG", "HIL-H723-STARTUP-HOLD", "HIL-H723-SELFTEST",
     "HIL-H723-FIXTURE-QUAL", "HIL-H723-INSTALL-RESET", "HIL-H723-ROLLBACK-RESET", "HIL-H723-UNCONFIRMED-ROLLBACK",
     "HIL-STACK-NORMAL",
 ]
@@ -338,9 +337,8 @@ platform = [
 name = "Motor cutoff"
 about = "When a motor output is forced off, and the S3's motor driver"
 cases = [
-    "HIL-SAFETY", "HIL-MOTOR-MOCK", "HIL-MOTOR-FUNCTION", "HIL-MOTOR-POOL", "C2B-PWM",
-    "C2B-REVERSAL", "C2B-ENCODER", "M10B-PWM", "M10B-REVERSAL", "M10B-ENCODER", "C2B-DISARM", "C2B-WATCHDOG",
-    "M10B-DISARM", "M10B-WATCHDOG",
+    "HIL-SAFETY", "HIL-MOTOR-MOCK", "HIL-MOTOR-FUNCTION", "HIL-MOTOR-POOL", "HIL-FIXTURE-PWM", "HIL-FIXTURE-REVERSAL",
+    "HIL-FIXTURE-ENCODER", "HIL-FIXTURE-DISARM", "HIL-FIXTURE-WATCHDOG",
 ]
 portable = [
     "firmware/components/mod_motor/src/pwm_dir.cpp",
@@ -355,8 +353,8 @@ platform = [
 name = "Servo cutoff"
 about = "When a servo output is released or parked, and the S3's servo driver"
 cases = [
-    "HIL-SAFETY", "S5-1-FUNCTION", "S5-1-POOL", "HIL-H723-SHARED", "S5-2", "M10B-SERVO", "C2B-DISARM", "C2B-WATCHDOG",
-    "M10B-DISARM", "M10B-WATCHDOG",
+    "HIL-SAFETY", "S5-1-FUNCTION", "S5-1-POOL", "HIL-H723-SHARED", "HIL-FIXTURE-SERVO", "HIL-FIXTURE-DISARM",
+    "HIL-FIXTURE-WATCHDOG",
 ]
 portable = [
     "firmware/components/mod_servo/src/servo_pwm.cpp",
@@ -452,8 +450,7 @@ name = "OS layer"
 about = "Tasks, locks, clocks and timers over FreeRTOS"
 cases = [
     "HIL-CLOCK", "HIL-STACK-NORMAL", "HIL-STACK-BENCH", "HIL-LOOP-ATTRIBUTION", "HIL-WATCHDOG", "HIL-SAFETY",
-    "HIL-SAFE-MODE", "C2B-CROSS-CLOCK",
-    "M10B-CROSS-CLOCK",
+    "HIL-SAFE-MODE", "HIL-FIXTURE-CROSS-CLOCK",
 ]
 portable = ["firmware/components/core_os/", "firmware/components/os_base/", "firmware/components/rtos_util/"]
 platform = [
@@ -494,8 +491,8 @@ name = "Fixture"
 about = "The Pico fixture, its USB driver and its client"
 every_main = true
 cases = [
-    "C2B-PICO", "C2B-PWM", "C2B-REVERSAL", "C2B-ENCODER", "C2B-CROSS-CLOCK", "C2B-RESET", "M10B-PICO", "M10B-PWM",
-    "M10B-REVERSAL", "M10B-ENCODER", "M10B-CROSS-CLOCK", "HIL-H723-FIXTURE-QUAL",
+    "HIL-FIXTURE-PICO", "HIL-FIXTURE-PWM", "HIL-FIXTURE-REVERSAL", "HIL-FIXTURE-ENCODER", "HIL-FIXTURE-CROSS-CLOCK",
+    "C2B-RESET", "HIL-H723-FIXTURE-QUAL",
 ]
 platform = ["fixture/", "host/test/bench/fixture.py", "vendor/tinyusb/src/portable/raspberrypi/"]
 
@@ -503,7 +500,7 @@ platform = ["fixture/", "host/test/bench/fixture.py", "vendor/tinyusb/src/portab
 name = "USB library"
 about = "TinyUSB, in the H723 and in the fixture"
 every_main = true
-cases = ["HIL-H723-CDC", "C2B-PICO", "M10B-PICO"]
+cases = ["HIL-H723-CDC", "HIL-FIXTURE-PICO"]
 platform = ["vendor/tinyusb/"]
 
 [[area]]
@@ -525,8 +522,8 @@ platform = [
 name = "Motor"
 about = "Motor and encoder modules, the cascade, and the S3's encoder driver"
 cases = [
-    "HIL-MOTOR-MOCK", "HIL-MOTOR-FUNCTION", "HIL-MOTOR-POOL", "C2B-PWM", "C2B-REVERSAL",
-    "C2B-ENCODER", "M10B-PWM", "M10B-REVERSAL", "M10B-ENCODER",
+    "HIL-MOTOR-MOCK", "HIL-MOTOR-FUNCTION", "HIL-MOTOR-POOL", "HIL-FIXTURE-PWM", "HIL-FIXTURE-REVERSAL",
+    "HIL-FIXTURE-ENCODER",
 ]
 portable = [
     "firmware/components/mod_motor/",
@@ -541,16 +538,16 @@ platform = [
 [[area]]
 name = "Servo"
 about = "The servo module"
-cases = ["S5-1-FUNCTION", "S5-1-POOL", "HIL-H723-SHARED", "S5-2", "M10B-SERVO"]
+cases = ["S5-1-FUNCTION", "S5-1-POOL", "HIL-H723-SHARED", "HIL-FIXTURE-SERVO"]
 portable = ["firmware/components/mod_servo/"]
 
 [[area]]
 name = "STM32 timers and pins"
 about = "Timers, GPIO and the module adapters of the H723"
 cases = [
-    "HIL-MOTOR-FUNCTION", "S5-1-FUNCTION", "HIL-CONFORMANCE-GPIO", "HIL-H723-SHARED", "M10B-PWM", "M10B-SERVO",
-    "M10B-SHARED-FORCE", "M10B-REVERSAL",
-    "M10B-DISARM", "M10B-WATCHDOG", "M10B-ENCODER",
+    "HIL-MOTOR-FUNCTION", "S5-1-FUNCTION", "HIL-CONFORMANCE-GPIO", "HIL-H723-SHARED", "HIL-FIXTURE-PWM",
+    "HIL-FIXTURE-SERVO", "M10B-SHARED-FORCE", "HIL-FIXTURE-REVERSAL", "HIL-FIXTURE-DISARM", "HIL-FIXTURE-WATCHDOG",
+    "HIL-FIXTURE-ENCODER",
 ]
 platform = [
     "firmware/platforms/stm32/tim/",

@@ -12,6 +12,8 @@ from .wait import wait_until
 if TYPE_CHECKING:
     from smoke_core_firmware import Client
 
+SAFETY_PWM_HZ = 5000
+
 
 @dataclass(frozen=True)
 class FixtureProfile:

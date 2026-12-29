@@ -1,9 +1,4 @@
-"""The measurements both boards make with the RP2350 fixture (test_fixture.py and test_h723_fixture.py).
-
-Each test file describes its board once, as a `Board`: the pins and timer units it sets, the Pico
-capture channels its signals are on and how it opens the protocol port. The test cases keep their
-own markers, tolerances and verdicts where the boards differ.
-"""
+"""Measurements for the shared RP2350 fixture cases in test_fixture.py."""
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
@@ -30,7 +25,7 @@ from bench.fixture import (
     verify_bracketed_clock,
     verify_host_clock,
 )
-from bench.measured_fixture import FixtureProfile
+from bench.measured_fixture import SAFETY_PWM_HZ, FixtureProfile
 from hil._helpers import UART_COMM_DIR
 
 if str(UART_COMM_DIR) not in sys.path:
@@ -43,7 +38,6 @@ if TYPE_CHECKING:
 
 PID, PWM_DIR, QUAD, SERVO, MOCK_FB = 0x20, 0x21, 0x22, 0x23, 113
 PWM_DIR_UNIT, QUAD_UNIT, SERVO_DISARM_MODE, HOLD_PARK = 6, 9, 10, 1
-SAFETY_PWM_HZ = 5000
 
 
 @dataclass(frozen=True)
