@@ -10,11 +10,7 @@
 #include "core_link_platform.hpp"
 #include "core_os/boot_info.hpp"
 #include "core_os/device_identity.hpp"
-#include "core_os/diag_sink.hpp"
 #include "core_os/native_file.hpp"
-#include "core_os/native_diag.hpp"
-#include "diag.hpp"
-#include "diag_table.hpp"
 
 namespace
 {
@@ -61,24 +57,3 @@ void prepareRebootToLoader()
 std::array<uint8_t, 2> sampleCpuLoad(int64_t) { return {255, 255}; } // unavailable
 
 } // namespace core::platform
-
-namespace diag
-{
-
-void count(Code code, uint32_t n, uint8_t instance) { core_os::countDiag(code, n, instance); }
-
-uint8_t activeErrorCount()
-{
-    const auto &slots = core_os::native::diagTable();
-    unsigned n = 0;
-    for (size_t i = 0; i < detail::kRuntimeSlots; ++i)
-    {
-        if (slots.allocated(i) && (slots.read(i).state & 2) && kCodeTable[slots.codeSlot(i)].severity == Severity::Error)
-        {
-            ++n;
-        }
-    }
-    return static_cast<uint8_t>(n);
-}
-
-} // namespace diag

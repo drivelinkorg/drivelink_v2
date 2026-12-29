@@ -13,6 +13,7 @@
 #endif
 
 #include "core/loop.hpp"
+#include "core_link_platform_config.hpp"
 #include "core_os/clock.hpp"
 #include "core_os/native_boot.hpp"
 #include "core_os/native_task.hpp"
@@ -112,7 +113,9 @@ void ConfigTask::arrived(unsigned commands, unsigned saves)
             (void)m_changed.wait_for(lock, kPassTakesCommand, [this] { return !m_in_pass; });
             m_arriving = false;
         }
-        m_waiting.insert(m_waiting.end(), commands, Clock::now());
+        // CoreLink's queue refuses what is over its depth, so that waits for nothing.
+        const auto room = core::platform::kCommandQueueDepth - std::min(m_waiting.size(), core::platform::kCommandQueueDepth);
+        m_waiting.insert(m_waiting.end(), std::min<size_t>(commands, room), Clock::now());
         m_saves += saves;
     }
     m_changed.notify_all();

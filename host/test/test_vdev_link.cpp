@@ -232,10 +232,10 @@ TEST_CASE("vdev link port: a full send buffer blocks the link until a write has 
     CHECK(p.port.take().empty()); // one write at a time
     CHECK(t.drain(1) == Result::Timeout);
     CHECK(ready == 0);
-    p.port.sent(true);
+    p.port.sent(LinkPort::kSendBytes);
     CHECK(ready == 1);
     CHECK(p.port.take().size() == 1);
-    p.port.sent(true);
+    p.port.sent(1);
     CHECK(t.drain(0) == Result::Ok);
     // A lost frame counts as written.
     p.loses = true;
@@ -256,7 +256,7 @@ TEST_CASE("vdev link port: a lost client keeps its connection until the next one
         CHECK(p.port.take().size() == 5);
         p.port.lose();
         auto drained = std::async(std::launch::async, [&] { return t.drain(10000); });
-        p.port.sent(true);
+        p.port.sent(5);
         CHECK(drained.get() == Result::Ok);
     }
     SUBCASE("before a reply got out")
@@ -269,8 +269,30 @@ TEST_CASE("vdev link port: a lost client keeps its connection until the next one
         CHECK(p.port.take().size() == 5);
         p.port.lose();
         CHECK(t.drain(0) == Result::Timeout);
-        p.port.sent(false);
+        p.port.sent(4);
         CHECK(t.drain(0) == Result::Io);
+    }
+    SUBCASE("while a status sample behind the reply was going out")
+    {
+        Bytes status(p::frameSize(1));
+        status[p::kStartLen] = defs::msg::kStatusStream;
+        REQUIRE(t.writeFor(token, status) == WriteStatus::Accepted);
+        CHECK(p.port.take().size() == 5 + status.size());
+        p.port.lose();
+        CHECK(t.drain(0) == Result::Timeout);
+        p.port.sent(5 + 3);
+        CHECK(t.drain(0) == Result::Ok);
+    }
+    SUBCASE("with a status sample behind the reply that never went out")
+    {
+        CHECK(p.port.take().size() == 5);
+        Bytes status(p::frameSize(1));
+        status[p::kStartLen] = defs::msg::kStatusStream;
+        REQUIRE(t.writeFor(token, status) == WriteStatus::Accepted);
+        p.port.lose();
+        CHECK(t.drain(0) == Result::Timeout); // the reply is still on its way
+        p.port.sent(5);
+        CHECK(t.drain(0) == Result::Ok);
     }
     CHECK(t.connection() == token);
     CHECK_FALSE(t.isOpen(token));
@@ -313,6 +335,21 @@ TEST_CASE("vdev link port: reading pauses while the device takes nothing in")
     CHECK(p.port.hasRoom(2048));
 }
 
+TEST_CASE("vdev link port: a reboot loses what the device had not taken in, also on a permanent link")
+{
+    Port p;
+    p.port.open(false);
+    p.port.received(Bytes{1, 2, 3});
+    p.port.lose();
+    p.port.interrupt(true);
+    p.transport.reset();
+    p.port.interrupt(false);
+    const auto next = p.port.transport();
+    p.port.open(false);
+    Bytes in(8);
+    CHECK(next->readFor(next->connection(), in) == 0);
+}
+
 TEST_CASE("vdev link port: the device's Link answers over it, and ends without waiting")
 {
     Port p;
@@ -325,7 +362,7 @@ TEST_CASE("vdev link port: the device's Link answers over it, and ends without w
             const auto part = p.port.take();
             out.insert(out.end(), part.begin(), part.end());
             if (part.empty()) { std::this_thread::sleep_for(1ms); }
-            else { p.port.sent(true); }
+            else { p.port.sent(part.size()); }
         }
         return out;
     };

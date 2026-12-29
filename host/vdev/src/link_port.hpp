@@ -8,12 +8,14 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <span>
 #include <vector>
 
 #include "drivelink/link.hpp"
+#include "drivelink/protocol/framing.hpp"
 
 namespace vdev
 {
@@ -22,9 +24,9 @@ class LinkPort
 {
 public:
     static constexpr size_t kReceiveBytes = 16384;
-    /// Two frames of the largest size, as little as keeps streams flowing: with a PTY that nobody
+    /// Two frames of the largest size and no more, as little as keeps streams flowing: with a PTY that nobody
     /// reads, these bytes come out before the reply to the next client's first request.
-    static constexpr size_t kSendBytes = 2048;
+    static constexpr size_t kSendBytes = 2 * drivelink::protocol::frameSize(drivelink::protocol::kMaxPayload);
 
     /// `attention`: the main thread should call its service function. From any thread, under no
     /// lock. `loses`: whether a frame that the Link sends gets lost; from the Link's TX worker.
@@ -55,14 +57,17 @@ public:
     void received(std::span<const uint8_t> bytes);
     /// What to write next; empty if there is nothing or a write is still running. Ends with sent().
     std::vector<uint8_t> take();
-    /// The write of the bytes that take() gave has ended.
-    void sent(bool all);
-    /// While interrupted, no worker waits for a byte or gets one out, so that a Link can end.
+    /// The write of the bytes that take() gave has ended, with the first `written` of them out.
+    void sent(size_t written);
+    /// While interrupted, no worker waits long for a byte or gets one out, so that a Link can end. What it
+    /// has not taken in by the end of that is lost, as in a reset.
     void interrupt(bool on);
 
 private:
     class Transport;
     using Connection = drivelink::link::Connection;
+    static constexpr uint64_t kNoneLost = std::numeric_limits<uint64_t>::max();
+
 
     const Hooks m_hooks;
     mutable std::mutex m_mutex;
@@ -74,7 +79,11 @@ private:
     bool m_open = false;
     bool m_interrupted = false;
     bool m_receiver_waits = false;  ///< the RX worker is waiting, done with all it has read
-    bool m_unsent = false;          ///< this connection ended with bytes that didn't get out
+    // Places in the stream of all bytes that the links have sent through this port.
+    uint64_t m_accepted = 0;        ///< the end of all that a Link has written
+    uint64_t m_ended = 0;           ///< up to here every byte has got out or is lost; m_writing follows
+    uint64_t m_reply_end = 0;       ///< the end of the last frame that isn't a stream sample
+    uint64_t m_lost_from = kNoneLost; ///< the first byte of this connection that didn't get out
     bool m_wants_settled = false;
     size_t m_wants_room = 0;
     drivelink::link::ByteTransport::TxReadyCallback m_tx_ready = nullptr;

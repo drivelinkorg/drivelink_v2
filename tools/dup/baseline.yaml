@@ -2274,6 +2274,15 @@ groups:
     category: coincidental
     reason: "An include list (or a header's opening comment and includes); the files include what each needs."
   - kind: renamed
+    tokens: 50
+    files:
+      - firmware/test/native/tests/core_link_rig.hpp
+      - host/vdev/src/link_port.hpp
+    keys:
+      - "7eee7b0eda670666"
+    category: coincidental
+    reason: "An include list; the files include what each needs."
+  - kind: renamed
     tokens: 58
     files:
       - firmware/test/native/tests/core_test_modules.hpp

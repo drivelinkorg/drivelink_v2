@@ -3,6 +3,7 @@
 #include <string_view>
 
 #include "build_info.hpp"
+#include "diag.hpp"
 #include "core_os/boot_info.hpp"
 #include "core_os/clock.hpp"
 #include "diag_protocol.hpp"
@@ -29,7 +30,7 @@ void Reporter::record(const core_os::native::RecordedReport &r)
         ++m_dropped;
         return;
     }
-    m_records[(m_head + m_count) % m_records.size()] = {r, static_cast<uint64_t>(core_os::nowUs())};
+    m_records[(m_head + m_count) % m_records.size()] = Record{r, static_cast<uint64_t>(core_os::nowUs())};
     ++m_count;
 }
 
@@ -89,10 +90,10 @@ void Reporter::sendLatched(int64_t now)
 // The next recorded event. Called with m_mutex held.
 void Reporter::sendRecorded()
 {
-    if (m_count == 0) { return; }
-    const auto &r = m_records[m_head];
-    const auto &v = r.report;
-    const dp::RecordEvent ev{r.timestamp,
+    const auto &oldest = m_records[m_head];
+    if (m_count == 0 || !oldest) { return; }
+    const auto &v = oldest->report;
+    const dp::RecordEvent ev{oldest->timestamp,
                              static_cast<uint8_t>(v.code.severity),
                              static_cast<uint8_t>(v.code.source),
                              v.instance,
@@ -187,3 +188,25 @@ std::vector<uint8_t> Reporter::answer(std::span<const uint8_t> query, const core
 }
 
 } // namespace vdev
+
+// What CoreLink needs of the device's diag component.
+namespace diag
+{
+
+void count(Code code, uint32_t n, uint8_t instance) { core_os::countDiag(code, n, instance); }
+
+uint8_t activeErrorCount()
+{
+    const auto &slots = core_os::native::diagTable();
+    unsigned n = 0;
+    for (size_t i = 0; i < detail::kRuntimeSlots; ++i)
+    {
+        if (slots.allocated(i) && (slots.read(i).state & 2) && kCodeTable[slots.codeSlot(i)].severity == Severity::Error)
+        {
+            ++n;
+        }
+    }
+    return static_cast<uint8_t>(n);
+}
+
+} // namespace diag

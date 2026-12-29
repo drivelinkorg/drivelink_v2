@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <memory>
 #include <span>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -105,12 +106,17 @@ struct Rig : module_test::CoreRig {
         io->send(msg::kDisarm, systemRequest(SystemOp::Disarm, 0));
         REQUIRE(io->response(0));
     }
-    /// Take every command buffer of the link; the transport must be blocked.
+    /// Take every command buffer of the link; the transport must be blocked. The TX worker gives the buffer
+    /// of the last frame back a moment after that frame is out.
     void fillCommandBuffers() const
     {
         const std::array<uint8_t, 1> byte{0xEE};
+        const auto give_up = std::chrono::steady_clock::now() + std::chrono::seconds(10);
         size_t taken = 0;
-        while (link->sendEvent(msg::kDiagEvent, byte.data(), byte.size()) == drivelink::link::Result::Ok) { ++taken; }
+        while (taken < linkConfig().command_depth && std::chrono::steady_clock::now() < give_up) {
+            if (link->sendEvent(msg::kDiagEvent, byte.data(), byte.size()) == drivelink::link::Result::Ok) { ++taken; }
+            else { std::this_thread::sleep_for(std::chrono::milliseconds(1)); }
+        }
         REQUIRE(taken == linkConfig().command_depth);
     }
     /// The status a second later than the last one.
@@ -230,6 +236,7 @@ TEST_CASE("CoreLink gives up a reply that the congested link never takes, and co
     CHECK(core_os::native::rebootCount() == 0);
     // The next command isn't affected.
     rig.io->block(false);
+    REQUIRE(rig.link->waitTxIdle(10'000) == drivelink::link::Result::Ok); // the answer to a DISARM isn't retried
     rig.queued(SystemOp::GetInfo, 2);
     Rig::run();
     CHECK(responds(rig.io->response(2), Status::success()));

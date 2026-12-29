@@ -6,6 +6,17 @@
 
 namespace vdev
 {
+namespace
+{
+constexpr std::chrono::milliseconds kInterruptedPoll{5};
+
+bool isStreamFrame(std::span<const uint8_t> frame)
+{
+    namespace p = drivelink::protocol;
+    return frame.size() >= p::kOverhead && p::isStream(frame[p::kStartLen]);
+}
+} // namespace
+
 using drivelink::link::ReceiveEvent;
 using drivelink::link::Result;
 using drivelink::link::WriteStatus;
@@ -35,6 +46,12 @@ public:
     {
         std::unique_lock lock(m_port.m_mutex);
         const auto ready = [this] { return !m_port.m_input.empty() || m_port.m_interrupted; };
+        if (m_port.m_interrupted)
+        {
+            // The worker comes back until its Link stops it: don't let it spin.
+            m_port.m_changed.wait_for(lock, kInterruptedPoll);
+            return ReceiveEvent::Wake;
+        }
         if (ready()) { return ReceiveEvent::Wake; }
         m_port.m_receiver_waits = true;
         if (std::exchange(m_port.m_wants_settled, false))
@@ -74,6 +91,8 @@ public:
             // Asked only once the frame has its place: a frame that is written again counts once.
             if (m_port.m_hooks.loses(bytes)) { return WriteStatus::Accepted; }
             m_port.m_output.insert(m_port.m_output.end(), bytes.begin(), bytes.end());
+            m_port.m_accepted += bytes.size();
+            if (!isStreamFrame(bytes)) { m_port.m_reply_end = m_port.m_accepted; }
         }
         m_port.m_hooks.attention();
         return WriteStatus::Accepted;
@@ -81,12 +100,14 @@ public:
     Result drain(uint32_t timeout_ms) override
     {
         std::unique_lock lock(m_port.m_mutex);
-        const auto empty = [this] { return m_port.m_output.empty() && m_port.m_writing == 0; };
-        const bool ended = m_port.m_changed.wait_for(lock, std::chrono::milliseconds(timeout_ms),
-                                                     [&] { return empty() || m_port.m_interrupted; });
-        if (!ended) { return Result::Timeout; }
-        // A client may close as soon as it has read a reply: what got out, got out.
-        return empty() && !m_port.m_unsent ? Result::Ok : Result::Io;
+        // A client may close as soon as it has read a reply. So only the frames up to the last reply or
+        // event count: a stream sample behind it that gets lost takes nothing back.
+        const auto end = m_port.m_reply_end;
+        const auto out = [this, end] { return m_port.m_ended >= end; };
+        const bool finished = m_port.m_changed.wait_for(lock, std::chrono::milliseconds(timeout_ms),
+                                                        [&] { return out() || m_port.m_interrupted; });
+        if (!finished) { return Result::Timeout; }
+        return out() && m_port.m_lost_from >= end ? Result::Ok : Result::Io;
     }
 
 private:
@@ -103,7 +124,8 @@ void LinkPort::open(bool new_connection)
         m_input.clear();
         m_output.clear();
         m_writing = 0;
-        m_unsent = false;
+        m_ended = m_accepted;
+        m_lost_from = kNoneLost;
         m_wants_settled = false;
         m_wants_room = 0;
         m_open = true;
@@ -116,8 +138,9 @@ void LinkPort::lose()
     {
         std::lock_guard lock(m_mutex);
         m_open = false;
-        m_unsent = m_unsent || !m_output.empty();
+        if (!m_output.empty()) { m_lost_from = std::min(m_lost_from, m_accepted - m_output.size()); }
         m_output.clear();
+        if (m_writing == 0) { m_ended = m_accepted; }
         m_wants_room = 0;
     }
     m_changed.notify_all();
@@ -163,14 +186,16 @@ std::vector<uint8_t> LinkPort::take()
     return std::exchange(m_output, {});
 }
 
-void LinkPort::sent(bool all)
+void LinkPort::sent(size_t written)
 {
     drivelink::link::ByteTransport::TxReadyCallback ready = nullptr;
     void *ctx = nullptr;
     {
         std::lock_guard lock(m_mutex);
+        if (written < m_writing) { m_lost_from = std::min(m_lost_from, m_ended + written); }
+        // Once the client is gone, nothing follows this write.
+        m_ended = m_open ? m_ended + m_writing : m_accepted;
         m_writing = 0;
-        m_unsent = m_unsent || !all;
         ready = m_tx_ready;
         ctx = m_tx_ready_ctx;
     }
@@ -184,6 +209,7 @@ void LinkPort::interrupt(bool on)
     {
         std::lock_guard lock(m_mutex);
         m_interrupted = on;
+        if (!on) { m_input.clear(); }
     }
     m_changed.notify_all();
 }

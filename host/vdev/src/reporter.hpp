@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -55,8 +56,7 @@ private:
     std::array<uint32_t, 254> m_last{}; ///< the counters as last sent
 
     std::mutex m_mutex; ///< the records, which any task adds to
-    // NOLINTNEXTLINE(bugprone-invalid-enum-default-initialization): m_count says which records are written; only those are read
-    std::array<Record, 128> m_records{};
+    std::array<std::optional<Record>, 128> m_records; ///< a ring, in place: the loops add to it
     size_t m_head = 0, m_count = 0;
     uint32_t m_dropped = 0;
 };

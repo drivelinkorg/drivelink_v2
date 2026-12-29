@@ -637,7 +637,11 @@ struct Server
                                   {
                                       return;
                                   }
-                                  if (!peer || peer->closed)
+                                  if (releasing && pending_peer)
+                                  {
+                                      next->close(); // one waits already for the device to end the last one's work
+                                  }
+                                  else if (!peer || peer->closed)
                                   {
                                       pending_timer.cancel();
                                       if (pending_peer)
@@ -843,7 +847,7 @@ void Peer::write()
     }
     if (!linkPasses())
     {
-        server.port.sent(true); // but nobody can read it
+        server.port.sent(bytes->size()); // but nobody can read it
         return;
     }
     writing = true;
@@ -858,7 +862,7 @@ void Peer::write()
         self->writing = false;
         // The client can read the reply and close before this runs. A reply
         // that got out whole takes effect all the same, as on a device.
-        self->server.port.sent(!ec && sent == bytes->size());
+        self->server.port.sent(sent);
         if (ec)
         {
             self->close();
