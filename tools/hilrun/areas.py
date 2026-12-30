@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, fields
+import datetime
 import functools
 from pathlib import Path
 import re
@@ -17,6 +18,14 @@ EVERY_CHECK = ('tools/setup_linux.sh', *checks.VALIDATE_INPUTS)
 
 
 @dataclass(frozen=True)
+class Free:
+    """The user's yes to change the portable code of an area without a bench run (simulation/D-24)."""
+    since: datetime.date
+    pr: int  # the PR that records the yes
+    proofs: tuple[str, ...]  # the files of tools/faults/catalog whose entries stand in for the bench
+
+
+@dataclass(frozen=True)
 class Area:
     """Paths and the checklist IDs of the cases about them. An area without cases gives a reason."""
     name: str
@@ -28,6 +37,8 @@ class Area:
     boards: tuple[str, ...] = ()  # the only mains it concerns, where the CI map is coarser
     by_hand: tuple[str, ...] = ()  # checks of other_checks.toml, by their `path`
     every_main: bool = False  # it concerns every main, whatever a firmware build reads
+    safety: bool = False  # it holds boot, update or safety code, so it is never free
+    free: Free | None = None  # without it, every change needs the cases
 
     @property
     def paths(self):
@@ -71,6 +82,15 @@ def _strings(where, value):
     return tuple(value)
 
 
+def _free(name, value):
+    if not isinstance(value, dict) or set(value) != {'since', 'pr', 'proofs'}:
+        raise ValueError(f'{name}: `free` holds since, pr and proofs')
+    proofs = _strings(f'{name}: proofs', value['proofs'])
+    if type(value['since']) is not datetime.date or type(value['pr']) is not int or value['pr'] < 1 or not proofs:
+        raise ValueError(f'{name}: `free` needs a date, the number of a PR and at least one proof')
+    return Free(value['since'], value['pr'], proofs)
+
+
 def _area(row):
     name = row.get('name')
     if not isinstance(name, str) or not name:
@@ -81,15 +101,20 @@ def _area(row):
         raise ValueError(f'{name}: unknown key {", ".join(sorted(unknown))}')
     values = {key: _strings(f'{name}: {key}', value) if kinds[key].startswith('tuple') else value
               for key, value in row.items()}
+    if 'free' in values:
+        values['free'] = _free(name, values['free'])
     area = Area(**{'about': '', **values})
     if not all(isinstance(text, str) for text in (area.about, area.reason)) or not area.about:
         raise ValueError(f'{name}: `about` says what the area is, and `reason` is a text')
-    if not isinstance(area.every_main, bool):
-        raise ValueError(f'{name}: `every_main` is true or false')
+    for key in ('every_main', 'safety'):
+        if not isinstance(getattr(area, key), bool):
+            raise ValueError(f'{name}: `{key}` is true or false')
     if bool(area.cases) == bool(area.reason):
         raise ValueError(f'{name}: name its cases, or give the reason why it has none')
     if not area.paths:
         raise ValueError(f'{name}: it holds no path')
+    if area.free and (area.safety or not area.portable):
+        raise ValueError(f'{name}: it can\'t be free, since it holds {"safety" if area.safety else "no portable"} code')
     if set(area.boards) - set(BUILDS):
         raise ValueError(f'{name}: `boards` are {", ".join(BUILDS)}')
     return area

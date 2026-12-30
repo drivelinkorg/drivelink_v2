@@ -1,8 +1,8 @@
 # The hardware cases that software tests are meant to take over, for `python tools/faults.py cover`.
 #
-# areas: each area with what it holds. `cover AREA` says what is left there.
+# areas: each file of the catalog with what its entries are about.
 # cases: each case of the bench by its ID in plans/hw_tests/test-inventory.md, with
-#   areas      the areas whose changes the case is about
+#   id         its ID in host/test/hil/coverage.toml. tools/hilrun/areas.toml says which areas need it
 #   node       the pytest case
 #   behaviors  a short name and a sentence for each behavior the case checks; null while nobody
 #              has gone through the case, and {} if the whole case stays on hardware
@@ -13,12 +13,12 @@ areas:
   imu: IMU (mod_imu_i2c, imu_fusion and the vendored filter).
   wire: Wire library (protocol/).
   catalog: Module catalog (module_catalog).
-  stm32: STM32 drivers and the code that joins them to the buses and modules (firmware/platforms/stm32). Their cases of the bench (H7, F4) are not in this file yet.
-  safety: Boot, update and safety. Only the cases that a change to the areas above selects today are listed here, not every case of this area.
+  stm32: STM32 drivers and the code that joins them to the buses and modules (firmware/platforms/stm32).
+  safety: Boot, update and safety.
 
 cases:
   S3-01:
-    areas: [core]
+    id: HIL-CORE-SMOKE
     node: host/test/hil/test_core.py::test_hardware_smoke
     behaviors:
       discovery: The device lists its module types, their items and its diagnostic codes.
@@ -36,7 +36,7 @@ cases:
       - what: SAVE and the reload after a real reset.
         why: The storage is ESP-IDF's NVS on the board's flash.
   S3-02:
-    areas: [wire]
+    id: HIL-PROTOCOL
     node: host/test/hil/test_core.py::test_smoke_protocol_firmware
     behaviors:
       diag-info: GetInfo is answered with the version, the number of the request and the result.
@@ -48,7 +48,7 @@ cases:
       - what: The answers come from the board's real tasks within their stacks.
         why: The stacks are those of ESP-IDF's build.
   S3-03:
-    areas: [core]
+    id: HIL-CORE-LAYOUT
     node: host/test/hil/test_core.py::test_smoke_core_firmware
     behaviors:
       crash-refused: The normal image refuses BenchCrash.
@@ -63,7 +63,7 @@ cases:
       - what: SAVE and the reload after a real reset.
         why: The storage is ESP-IDF's NVS on the board's flash.
   S3-04:
-    areas: [safety]
+    id: HIL-SAFETY
     node: host/test/hil/test_core.py::test_smoke_safety_firmware
     behaviors:
       limit-too-low: SET on a limit is refused when the layout already needs more.
@@ -78,7 +78,7 @@ cases:
       watchdog-rearm: After the command timeout ARM works without ACK_FAULT.
       stall-refused: The normal image refuses BenchStall.
   S3-05:
-    areas: [core]
+    id: HIL-SOURCES
     node: host/test/hil/test_core.py::test_smoke_sources_firmware
     behaviors:
       same-loop: A source in the same loop is read in the same tick, with age 0.
@@ -88,7 +88,7 @@ cases:
       - what: The longest tick and the overruns with 0 and with 16 linked values.
         why: The time is that of the board's two cores.
   S3-06:
-    areas: [core]
+    id: HIL-IDENTITY
     node: host/test/hil/test_identity.py::test_identity
     behaviors:
       device-id: The device reports its own ID of 1 to 16 bytes, and the ID stays the same through renames and reboots.
@@ -105,7 +105,7 @@ cases:
       - what: SAVE and the reload after a real reset.
         why: The storage is the board's flash.
   S3-07:
-    areas: [core]
+    id: HIL-CAPTURE-MOCK
     node: host/test/hil/test_capture.py::test_capture_mock
     behaviors:
       # The case also reads an unfinished capture. The host library refuses that, before the device is asked.
@@ -130,7 +130,7 @@ cases:
       - what: The capture memory is larger than the fallback without PSRAM.
         why: The memory is the board's.
   S3-08:
-    areas: [core]
+    id: HIL-TESTGEN-MOCK
     node: host/test/hil/test_testgen.py::test_testgen_mock
     behaviors:
       idle-stop: STOP without a run is accepted and changes nothing.
@@ -148,7 +148,7 @@ cases:
       - what: While generating at 1 kHz no control tick is missed, overruns or takes longer than its period.
         why: The time is that of the board's processor.
   S3-14:
-    areas: [imu]
+    id: HIL-IMU-MISSING
     node: host/test/hil/test_imu.py::test_imu_missing_sensor
     behaviors:
       failed-instance: The IMU instance is Failed after the boot.
@@ -158,7 +158,7 @@ cases:
       - what: The I2C bus starts and runs without a device on it, and reports the sensor as absent.
         why: ESP-IDF's I2C driver and the open lines of the board decide that.
   S3-16:
-    areas: [core, wire, catalog]
+    id: HIL-CONFORMANCE
     node: host/test/hil/test_conformance.py::test_conformance_pinless
     behaviors: &conformance
       registered: Every type of the catalog is registered.
@@ -179,14 +179,14 @@ cases:
       - what: SAVE and the reload after a real reset.
         why: The storage is the board's flash.
   S3-19:
-    areas: [core]
+    id: HIL-STACK-NORMAL
     node: host/test/hil/test_loop_affinity.py::test_stacks
     behaviors: {}
     keep:
       - what: Loops run on the core they are given, and their stacks keep the reserve.
         why: Both are measured on ESP-IDF's scheduler with the image of the board.
   S3-20:
-    areas: [safety]
+    id: HIL-LINK-RATE
     node: host/test/hil/test_link.py::test_link_rate_trial
     behaviors:
       trial: A saved link rate runs as a trial after the reboot.
@@ -195,7 +195,7 @@ cases:
       - what: The UART runs at the new rate.
         why: The rate is that of the board's UART and its USB adapter.
   S3-23:
-    areas: [safety]
+    id: HIL-SAFE-MODE
     node: host/test/hil/test_core.py::test_smoke_core_safe_mode
     behaviors:
       # The case runs the whole of S3-03 first. Its behaviors are listed there.
@@ -208,7 +208,7 @@ cases:
       - what: Safe mode leaves the layout in the flash as it is.
         why: The storage is ESP-IDF's NVS on the board's flash.
   S3-24:
-    areas: [safety]
+    id: HIL-SAFETY-BENCH
     node: host/test/hil/test_core.py::test_smoke_safety_bench
     behaviors:
       realtime-stall: A stall of the real-time loop disarms with a fault and the reason LoopStalled, while the loop still hangs.
@@ -220,14 +220,14 @@ cases:
       - what: BenchCrash ends in a panic, and the next boot returns its record.
         why: The panic handler, the reset and the memory that survives it are the chip's.
   S3-27:
-    areas: [core]
+    id: HIL-STACK-BENCH
     node: host/test/hil/test_loop_affinity.py::test_stacks_bench
     behaviors: {}
     keep:
       - what: The stacks of the bench image keep the reserve.
         why: They are measured on ESP-IDF's scheduler with the image of the board.
   S3-29:
-    areas: [imu, core]
+    id: HIL-MODEL-PARITY
     node: host/test/hil/test_model_parity.py::test_model_parity
     behaviors:
       imu-stage: An IMU that isn't there fails with the stage at which it first reads the sensor.
@@ -235,7 +235,7 @@ cases:
       - what: The SPI clocks and the encoder's glitch filter have the values that ESP-IDF chooses, and an absent IMU fails with the error code of its I2C driver.
         why: The drivers of the chip decide these values. On vdev they come from models, which are compared with the board here.
   H7-04:
-    areas: [core, wire, catalog]
+    id: HIL-CONFORMANCE
     node: host/test/hil/test_conformance.py::test_conformance_pinless
     behaviors: *conformance
     keep:

@@ -11,13 +11,14 @@ import subprocess
 from bench.boards import DEFAULT_KIND, adapter
 from validation import state
 
-from . import areas
+from . import areas, free
 from .listing import other_checks
 from .selection import GENERIC, Selection, images_of, is_wired
 from .uses import BENCH, HIL, RAW, Uses, holds, is_test_file
 
 TEST_FILES = 'Test files'  # stands in the report beside the areas, as does the next
 NO_AREA = 'No area'
+FIRMWARE = 'firmware/'
 
 
 @dataclass
@@ -31,17 +32,20 @@ class Changed:
     areas: dict[str, list[str]] = field(default_factory=dict)  # the files of each area that selected cases
     uncovered: list[str] = field(default_factory=list)  # in a firmware build or a bench script, but in no case
     by_hand: list[str] = field(default_factory=list)  # paths of other_checks.toml
+    free: dict[str, str] = field(default_factory=dict)  # the paths that need no hardware test, with the reason
     notes: list[str] = field(default_factory=list)
     reason: str = ''
 
     def to_dict(self):
         return {name: getattr(self, name) for name in (
-            'base', 'worktree', 'files', 'areas', 'uncovered', 'by_hand', 'notes', 'reason')}
+            'base', 'worktree', 'files', 'areas', 'free', 'uncovered', 'by_hand', 'notes', 'reason')}
 
     def lines(self):
         """The report as text, after a line for the reason."""
         table, hand = areas.load(), {check['path']: check for check in other_checks()}
         found = [f'{self.board}: {self.reason}', *(f'  {name}: {", ".join(paths)}' for name, paths in self.areas.items())]
+        for why in dict.fromkeys(self.free.values()):
+            found.append(f'  free ({why}): {", ".join(path for path, reason in self.free.items() if reason == why)}')
         for path in self.uncovered:
             area = table.find(path)
             why = area.reason if area and area.reason else 'no case of this main uses it'
@@ -70,14 +74,16 @@ def changed_files(base, *, worktree=False):
     return sorted(paths)
 
 
-def _paths(base, worktree):
+def _read_git(base, worktree):
+    """The changed paths, and the judge that knows both sides of them."""
     try:
-        return changed_files(base, worktree=worktree)
+        paths = changed_files(base, worktree=worktree)
+        return paths, free.judge(base, paths, worktree=worktree)
     except (OSError, subprocess.CalledProcessError) as exc:
         detail = getattr(exc, 'stderr', b'') or b''
         if isinstance(detail, (bytes, bytearray)):
             detail = detail.decode('utf-8', 'replace')
-        raise RuntimeError(f'git diff failed: {detail.strip() or exc}; name the groups instead') from exc
+        raise RuntimeError(f'git failed: {detail.strip() or exc}; name the groups instead') from exc
 
 
 class _Rules:
@@ -105,17 +111,23 @@ class _Rules:
         return [case for case in self.cases if set(ids) & set(case['checklist'])]
 
     def path(self, path):
-        area, kind = self.table.find(path), self.found.kind
+        area = self.table.find(path)
         if path in self.checks:
             self._by_hand([path])
         if is_test_file(path):
             self._test_file(path, area)
-        elif area is None and kind in areas.mains_that_build(path):
-            self._take(NO_AREA, path, [case for case in self.cases if not is_wired(case)])
-            self.found.notes.append(f'{path} is in a firmware build but in no area of tools/hilrun/areas.toml: '
-                                    'every unwired case of this main is selected')
+        elif area is None:
+            self._unknown(path, areas.mains_that_build(path))
         if area is not None:
             self._area(path, area)
+
+    def _unknown(self, path, builds):
+        """A path that no area holds: doubt selects every unwired case of a main that may be built from it."""
+        if self.found.kind in builds or not builds and path.startswith(FIRMWARE):
+            where = 'a firmware build' if builds else FIRMWARE
+            self._take(NO_AREA, path, [case for case in self.cases if not is_wired(case)])
+            self.found.notes.append(f'{path} is in {where} but in no area of tools/hilrun/areas.toml: '
+                                    'every unwired case of this main is selected')
 
     def _area(self, path, area):
         kind, builds = self.found.kind, areas.mains_that_build(path)
@@ -171,15 +183,23 @@ def _reason(found, pairs):
     return f'{_count(len(pairs), "case")} on {images} for {since}' + (f', {wired} wired' if wired else '')
 
 
-def select_changed(base, cases, *, worktree=False, files=None, kind=DEFAULT_KIND, uses=None):
+def select_changed(base, cases, *, worktree=False, files=None, kind=DEFAULT_KIND, uses=None, judge=None):
     """The cases of one main, among the collected `cases`, that the paths changed since `base` need.
 
-    A failing git diff raises RuntimeError: guessing could hide a needed run.
+    A failing git raises RuntimeError: guessing could hide a needed run. With `files` in place of git's paths,
+    nothing is free without a `judge`.
     """
-    paths = sorted(set(files)) if files is not None else _paths(base, worktree)
+    if files is None:
+        paths, judge = _read_git(base, worktree)
+    else:
+        paths = sorted(set(files))
     found = Changed(kind, base, bool(worktree), paths)
     rules = _Rules(found, cases, uses or Uses())
     counted = [path for path in paths if not areas.matches(path, rules.table.ignored)]
+    if judge is not None:
+        found.notes += judge.notes
+        found.free = {path: why for path in counted if (why := judge.why(path))}
+        counted = [path for path in counted if path not in found.free]
     for path in counted:
         rules.path(path)
     rules.generic(counted)
