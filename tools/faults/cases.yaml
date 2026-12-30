@@ -25,7 +25,7 @@ cases:
       pending: Instances that were added and their new values are in the pending layout only, until SAVE and a reboot. SET on them answers PendingReboot.
       new-loop: A loop that was added runs after the reboot at the rate it was given.
       live-rate: The rate of a running loop changes at once, and REBOOT with a clean layout keeps what was saved.
-      disarmed-output: An actuator that is told to move while the device is disarmed applies 0.
+      # That the mock actuator stays at 0 while disarmed is not listed: the mock does that itself. S3-04 has the core's part.
       action-blob: An action returns the bytes it was given.
       status-loops: STATUS counts the overruns of every loop, also of one that was added.
       diagnostics: The device answers what its diagnostic state is, and lists its entries.
@@ -53,7 +53,7 @@ cases:
       paging: Types, items and codes come in pages that lead to the end, each with whole records.
       pending: LIST shows added instances in the pending layout, and SET on one answers PendingReboot.
       save-reboot: SAVE and a reboot make the pending layout the active one.
-      disarmed-output: Mocks that are told to move while the device is disarmed return 0.
+      # That the mock actuator stays at 0 while disarmed is not listed: the mock does that itself. S3-04 has the core's part.
       action-blob: An action returns the bytes it was given.
       status-stream: STATUS arrives by itself, with its version and one overrun counter for each loop.
       remove: Removed instances are gone after SAVE and a reboot.

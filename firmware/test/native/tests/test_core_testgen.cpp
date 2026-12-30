@@ -108,6 +108,8 @@ TEST_CASE("Testgen completion holds the last emitted value and events fence rest
     CHECK(f.g().stageStart(f.cfg,other).ok()); CHECK(other!=f.run);
     CHECK(f.g().complete(0,0).detail==core::Detail::Withdrawn);
     REQUIRE(f.g().stageStop(0).ok()); f.tick(f.now+11000); REQUIRE(f.g().complete(0,0).ok());
+    uint8_t loop; core::TestgenSnapshot none; CHECK_FALSE(f.g().takeDone(loop,none)); // STOP without a run: no event
+    CHECK(f.snap().reason==Reason::Completed);
     CHECK(core_os::realtimeViolations()==violations);
 }
 TEST_CASE("Testgen repeats by device time and an overrun does not slow the waveform") {
@@ -148,6 +150,15 @@ TEST_CASE("Testgen binds runs to arm generation, including a rapid disarm and re
     CHECK(f.snap().reason==Reason::Disarmed);
     REQUIRE(f.c.arm().ok()); f.c.loop(0).runTick(1);
     CHECK(f.value()==0); f.doneEvent(Reason::Disarmed); CHECK_FALSE(f.g().running());
+}
+TEST_CASE("Testgen does not feed the command watchdog") {
+    Generator f; REQUIRE(f.g().stageStart(f.cfg,f.run).ok()); f.c.loop(0).runTick(1); REQUIRE(f.g().complete(0,0).ok());
+    const auto base=core_os::nowUs(); f.c.monitor(base);
+    f.c.loop(0).runTick(1); f.c.loop(1).runTick(1); // both loops go on
+    REQUIRE(f.g().running()); f.c.monitor(base+200001);
+    CHECK(f.c.armStatus()==core::ArmStatus::Disarmed);
+    CHECK(f.c.lastDisarmReason()==core::DisarmReason::Watchdog);
+    f.c.loop(0).runTick(1); f.doneEvent(Reason::Disarmed);
 }
 TEST_CASE("Testgen capture trigger belongs to the loop and consumes the next due sample") {
     Generator f; core::CaptureTrigger trigger{core::CaptureTriggerKind::TestgenStart,{},core::CaptureEdge::Rising,0};
