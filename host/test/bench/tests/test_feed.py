@@ -92,6 +92,22 @@ class LoopTest(unittest.TestCase):
         io.slew(.5, 'slew', 1.)
         self.assertLess(io.feed.longest, .5)
 
+    def test_a_second_loop_in_the_same_arm_keeps_an_earlier_gap(self):
+        io = self.io()
+        io.cli('arm')
+        with io.feed.loop():
+            io.command([.5])
+            self.clock.sleep(1.5)
+            io.command([.5])
+        with self.assertRaisesRegex(Disarmed, r'command loop: Watchdog.*without a command 1\.\d\d s'):
+            with io.feed.loop():
+                io.command([.5])
+                io.feed.require_armed()
+        io.cli('arm')
+        with io.feed.loop():
+            io.command([.5])
+        self.assertLess(io.feed.longest, .5)
+
     def test_a_failure_before_the_watchdog_time_keeps_its_error(self):
         # The board disarms only while the failure is looked into.
         def slow_status(command, *_):

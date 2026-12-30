@@ -5,7 +5,6 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
-#include <chrono>
 #include <cmath>
 #include <cstdint>
 
@@ -13,6 +12,7 @@
 #include "drivelink/protocol/aux_link/channels.hpp"
 #include "i2c_sim/noise.hpp"
 #include "motor_axes.hpp"
+#include "rtos_native/device_clock.hpp"
 #include "spi_master_sim.hpp"
 
 namespace vdev::models {
@@ -206,7 +206,11 @@ int32_t encoderNoise(size_t k, uint64_t sample)
     return turns ? noiseOf(static_cast<uint32_t>(k), sample) : 0;
 }
 
-MotorPlant::MotorPlant() : m_thread([this] { run(); }) {}
+MotorPlant::MotorPlant()
+{
+    rtos_util::native::startHolder(m_schedule, kPeriodUs, true);
+    m_thread = std::thread([this] { run(); });
+}
 
 MotorPlant::~MotorPlant()
 {
@@ -220,17 +224,18 @@ MotorPlant::~MotorPlant()
 
 void MotorPlant::run()
 {
-    auto last = std::chrono::steady_clock::now();
+    core_os::detail::preemptOthers(); // the clock waits for it, so it is as urgent as a loop
     const auto stopped = [this] {
         std::unique_lock lock(m_mutex);
-        return m_wake.waitUntil(lock, std::chrono::steady_clock::now() + std::chrono::milliseconds(1),
-                                [this] { return m_stop; });
+        return m_wake.waitUntil(lock, m_schedule.nextUs(), [this] { return m_stop; });
     };
     while (!stopped()) {
-        const auto now = std::chrono::steady_clock::now();
-        stepPlant(std::chrono::duration<double>(now - last).count());
-        last = now;
+        const uint32_t periods = rtos_util::native::beginBody(m_schedule);
+        if (periods == 0U) { continue; }
+        stepPlant(1e-6 * kPeriodUs * periods);
+        rtos_util::native::endBody(m_schedule);
     }
+    rtos_util::native::stopHolder(m_schedule);
 }
 
 } // namespace vdev::models

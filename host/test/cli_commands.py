@@ -181,8 +181,7 @@ def testgen_wait(cli):
     pid = f"{PID}:{cli('add', PID, 'pid', 0)['instance']}"
     motor_id = (MOCK_ACT << 8) | motor
     cli('set', f'{MOCK_FB}:{encoder}:1={motor_id}', f'{pid}:1={motor_id}', f'{pid}:2={(MOCK_FB << 8) | encoder}')
-    # 10 Hz: STATUS then nearly always tells the end before the event does. At the default
-    # 1000 Hz a pause of 8 ms on a busy PC also counts as a stalled loop and disarms.
+    # 10 Hz: STATUS then nearly always tells the end before the event does.
     cli('set', '0:0:4=1000', '5:0:1=10', '5:1:1=10')
     cli.reboot()
     cli('cmd-config', 0, 0, f'{pid}:514')

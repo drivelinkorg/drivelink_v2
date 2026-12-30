@@ -1,14 +1,12 @@
 // vdev's implementation of the bus_master symbols bus.i2c links
 // (imu_i2c/D-39): an I2C master whose units each reach their own i2c_sim bus with the
-// four simulated sensors, the pin checks for vdev's board, and real sleeps.
+// four simulated sensors, the pin checks for vdev's board, and sleeps in device time.
 // Units, refusals and error codes follow the chosen board (model_rules.hpp).
 #include "i2c_master_sim.hpp"
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <mutex>
-#include <thread>
 #include <utility>
 
 #include "board_models.hpp"
@@ -20,6 +18,7 @@
 #include "i2c_sim/bus.hpp"
 #include "i2c_sim/motion.hpp"
 #include "i2c_sim/mpu6050.hpp"
+#include "rtos_native/device_clock.hpp"
 #include "stm32_i2c/timing.hpp"
 #include "stm32_module_adapters/adapters.hpp"
 #include "target_config.hpp"
@@ -30,12 +29,12 @@ using vdev::models::errors;
 using vdev::models::Family;
 using vdev::models::family;
 
-/// The sensors' time: monotonic for the whole process. The core's boot clock
-/// restarts at REBOOT, and the sensors keep running through it.
+/// The sensors' time: device time, monotonic for the whole process. The core's boot
+/// clock restarts at REBOOT, and the sensors keep running through it.
 int64_t sensorClock()
 {
-    static const auto start = std::chrono::steady_clock::now();
-    return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - start).count();
+    static const int64_t start = rtos_util::native::deviceUs();
+    return rtos_util::native::deviceUs() - start;
 }
 
 struct Unit {
@@ -185,13 +184,8 @@ bool validOutputPin(uint8_t pin) { return vdev::models::outputPin(pin); }
 core_os::Err invalidPinError() { return errors().invalid_arg; }
 core_os::Err unavailablePortError() { return errors().port_unavailable; }
 
-void sleepMs(uint32_t ms)
-{
-    // A minimum, as the sensors enforce their wait times: on Windows one sleep
-    // can return a little early.
-    const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
-    while (std::chrono::steady_clock::now() < until) { std::this_thread::sleep_until(until); }
-}
+// A minimum, as the sensors enforce their wait times.
+void sleepMs(uint32_t ms) { rtos_util::native::sleepFor(int64_t{ms} * 1000); }
 
 // The S3 backend's figure, for both boards: a constant can't follow --board, and vdev has no wire.
 const int64_t kI2cCallToRequestUs = 33;

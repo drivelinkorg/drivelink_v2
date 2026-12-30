@@ -267,12 +267,12 @@ exceptions:
     reason: core_os builds on the clock, mutex, event and TaskTimer below it
   - from: core_os
     to: rtos_util
-    headers: [task_platform.hpp]
-    reason: The task statistics read the core that a task is pinned to
+    headers: [task_platform.hpp, rtos_native/clock_rule.hpp]
+    reason: The task statistics read the core that a task is pinned to. Native periodic tasks hold the device time
   - from: os_base
     to: rtos_util
-    headers: [tick_util.hpp]
-    reason: TaskTimer wakes a StoppableTask, and Event rounds its timeout to ticks
+    headers: [tick_util.hpp, rtos_native/device_clock.hpp]
+    reason: TaskTimer wakes a StoppableTask, and Event rounds its timeout to ticks. The native clock is the device time
   # Layer 3
   - from: diag
     to: link

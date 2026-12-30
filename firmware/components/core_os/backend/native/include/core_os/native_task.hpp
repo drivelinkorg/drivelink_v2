@@ -27,6 +27,7 @@ using TaskWrapper = void (*)(void *ctx, TickFn body, void *body_ctx, uint32_t el
 /// Tasks started as `name` from now on run inside `wrapper`; null ends that. For a task that
 /// a component owns privately (CoreLink's core_cfg in the vdev). One name at a time. Call it
 /// from the thread that starts the tasks; `ctx` must outlive the wrapped ones. `name` is kept.
+/// A wrapped task isn't a loop, and the clock doesn't wait for it (setClockWaits()).
 void wrapPeriodicTask(const char *name, TaskWrapper wrapper, void *ctx);
 // Capture memory: the capacity a later Core reports, and one failing allocation.
 void setCaptureCapacity(size_t bytes);

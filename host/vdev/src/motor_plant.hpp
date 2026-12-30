@@ -11,6 +11,7 @@
 #include <thread>
 
 #include "core_os/detail/timed_wait.hpp"
+#include "rtos_native/clock_rule.hpp"
 
 namespace vdev::models {
 
@@ -41,7 +42,7 @@ inline constexpr uint32_t kMaxNoiseCounts = 1000;
 /// The noise of reading `sample` of the main's k-th encoder. Lock-free.
 int32_t encoderNoise(size_t k, uint64_t sample);
 
-/// Runs stepPlant() every millisecond.
+/// Runs stepPlant() every millisecond of device time, which waits for it as for a loop.
 class MotorPlant {
 public:
     MotorPlant();
@@ -50,11 +51,13 @@ public:
     MotorPlant &operator=(const MotorPlant &) = delete;
 
 private:
+    static constexpr uint32_t kPeriodUs = 1000;
     void run();
 
     std::mutex m_mutex; ///< guards m_stop
     core_os::detail::TimedWait m_wake;
     bool m_stop = false;
+    rtos_util::native::ClockHolder m_schedule;
     std::thread m_thread;
 };
 

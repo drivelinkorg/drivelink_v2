@@ -3,16 +3,9 @@
 #include "core_os/event.hpp"
 #include "core_os/mutex.hpp"
 #include "core_os/realtime.hpp"
-
-#include <chrono>
+#include "rtos_native/device_clock.hpp"
 
 namespace core_os {
-
-namespace {
-
-using Clock = std::chrono::steady_clock;
-
-} // namespace
 
 // -- Mutex ---------------------------------------------------------------------
 
@@ -56,8 +49,9 @@ bool Event::wait(uint32_t timeout_us)
     recordRealtimeViolation();
     std::unique_lock<std::mutex> lock(m_state.mutex);
     if (!m_state.set && timeout_us > 0U) {
-        (void)m_state.wake.waitUntil(lock, Clock::now() + std::chrono::microseconds(timeout_us),
-                                     [this] { return m_state.set; });
+        const int64_t deadline = rtos_util::native::deviceUs() + timeout_us;
+        const rtos_util::native::WaitInBody in_body(deadline);
+        (void)m_state.wake.waitUntil(lock, deadline, [this] { return m_state.set; });
     }
     const bool was_set = m_state.set;
     m_state.set = false;

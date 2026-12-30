@@ -7,7 +7,8 @@ are in [firmware/CLAUDE.md](../../CLAUDE.md#real-time-and-lifecycle-constraints)
   semaphores, with task creation from the platform
   ([ESP-IDF](../../platforms/esp_idf/README.md#rtos_util),
   [STM32](../../platforms/stm32/core_os/README.md)).
-- The [native backend](backend/native/) uses desktop threads, for the native tests and vdev.
+- The [native backend](backend/native/) uses desktop threads, and has the
+  [device time](#device-time-in-the-native-backend) of the native tests and vdev.
 - It is the lowest of the OS components and depends on no other one. The clock,
   mutex, event and `TaskTimer` on top of these tasks are in
   [os_base](../os_base/README.md).
@@ -38,11 +39,35 @@ Owns one task with a cooperative stop and a real join, so a task is never delete
 | Call | Native behavior |
 |---|---|
 | `xQueueCreateStatic`, `xQueueSend`, `xQueuePeek`, `xQueueReceive` | A FIFO on the caller's storage. Only a timeout of 0; another one asserts |
-| `ulTaskNotifyTake` | Waits for the notification of the `StoppableTask` that runs the calling thread, and asserts elsewhere. One notification can be pending, so it returns 0 or 1 |
-| `vTaskDelay` | Sleeps |
+| `ulTaskNotifyTake` | Waits in device time for the notification of the `StoppableTask` that runs the calling thread, and asserts elsewhere. One notification can be pending, so it returns 0 or 1 |
+| `vTaskDelay` | Sleeps in device time |
 
 `configTICK_RATE_HZ` is 100, as on every target. A tick is 10 ms here and in `rtos_util`'s native `Tick` 1 ms.
 
 ## Ticks ([`tick_util.hpp`](backend/freertos/include/tick_util.hpp))
 
 `msToTicksCeil(ms)` rounds up, so any `ms > 0` waits at least one tick. `pdMS_TO_TICKS` rounds down, and with the 10 ms tick any value below 10 ms becomes no wait at all.
+
+## Device time in the native backend
+
+[`device_clock.hpp`](backend/native/include/rtos_native/device_clock.hpp) gives the time that the native
+backends of this component, [os_base](../os_base/README.md) and [core_os](../core_os/README.md) read and wait on. It
+is the PC's steady clock, unless the clock waits (`setClockWaits(true)`; vdev does, the native tests don't). Then
+the periodic tasks and timers that start hold it (simulation/D-35), so a pause of the PC is slower time and not a missed period:
+
+- **Limit.** Device time stops at the earliest next deadline of a holder. While that body runs, time
+  goes on by a quarter of its period at the most, so a pause in its middle isn't a long tick, which a bus's
+  [loop budget](../mod_bus/README.md#loop-budget) would count as overload. A holder that stops has no limit.
+- **After a pause** time catches up 20 ms at the most, in one jump, and drops the rest, so device time can fall behind the PC's for good.
+- **A timed wait in a body** lets time go on until the wait ends. The periods that go by count, as on a device.
+- **A body that spins on the clock** (5000 reads in a row of a time that it holds itself) is released until it ends
+  (simulation/D-80). An injected stall does that, and the monitor has to see it.
+- **A body that hangs** without reading the clock (an endless loop, a lock whose owner sleeps in device time) stops
+  time for all. The threads that wait for held time count how long, and release it after 3 s (simulation/D-85). A look
+  counts 20 ms at the most, so a halted process isn't taken for a hang.
+- **A body's run time** reads as a quarter of its period at the most, unless it waits, spins or hangs. A tick that
+  only computes for too long is therefore never over its budget here.
+- **A task wrapped by `wrapPeriodicTask()`** and a one-shot timer hold nothing, and wait in device time.
+
+The rule itself is [`clock_rule.hpp`](backend/native/include/rtos_native/clock_rule.hpp), without threads. A thread that waits for a
+held deadline is woken when a limit moves, and looks again after 1 ms in any case.

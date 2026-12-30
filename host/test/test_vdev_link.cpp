@@ -329,6 +329,16 @@ TEST_CASE("vdev link port: a lost client keeps its connection until the next one
         p.port.sent(5);
         CHECK(t.drain(0) == Result::Ok);
     }
+    SUBCASE("with an event behind the reply that never went out")
+    {
+        CHECK(p.port.take().size() == 5);
+        REQUIRE(t.writeFor(token, frame(defs::msg::kDiagEvent, Bytes(17))) == WriteStatus::Accepted);
+        CHECK(t.drain(0) == Result::Timeout);
+        p.port.sent(5);
+        CHECK(t.drain(0) == Result::Timeout); // an open connection still gets the event
+        p.port.lose();
+        CHECK(t.drain(0) == Result::Ok);
+    }
     CHECK(t.connection() == token);
     CHECK_FALSE(t.isOpen(token));
     CHECK(t.writeFor(token, Bytes(1)) == WriteStatus::Invalidated);

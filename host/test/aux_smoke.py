@@ -23,7 +23,7 @@ import sys
 
 from bench import Device, Vdev, is_vdev, preflight, preserve_layout, wait_until
 from bench.layout import add_modules
-from motor_smoke import Groups, MOTOR_RESTORED, VDEV_LOOP_HZ, set_rates, track_velocity
+from motor_smoke import Groups, MOTOR_RESTORED, set_rates, track_velocity
 
 PID, BUS_SIM, LINK, MOTOR, ENCODER, SERVO = 0x20, 0x42, 0x48, 0x24, 0x25, 0x26
 AUX_PID = 0x27
@@ -86,7 +86,7 @@ def diag_active(cli, source, code, instance):
     return False
 
 
-def run(cli_path, endpoint, loop_rate=VDEV_LOOP_HZ, bus_of=SimBus):
+def run(cli_path, endpoint, loop_rate=1000, bus_of=SimBus):
     """`bus_of(cli)` gives the bus with its aux: `SimBus`, or one with the same members."""
     cli = Device(cli_path, endpoint)
     info, snapshot = preflight(cli)
@@ -129,18 +129,19 @@ def run(cli_path, endpoint, loop_rate=VDEV_LOOP_HZ, bus_of=SimBus):
 
         cli('arm')
         start = io.sample()[0]
-        samples = io.drive([.3, 0, 0, .5], 1.5)
-        assert samples[-1][0] > start + 200, ('the aux encoder follows the aux motor', start, samples[-3:])
-        assert abs(samples[-1][2] - .3) < 1e-4, samples[-1]
         pulse = 1500 + .5 / (math.pi / 2) * 500
-        assert abs(samples[-1][3] - pulse) < 1.5, ('the servo pulse', samples[-1])
+        with io.feed.loop():  # the checks too: a watchdog disarm shows in the last samples
+            samples = io.drive([.3, 0, 0, .5], 1.5)
+            assert samples[-1][0] > start + 200, ('the aux encoder follows the aux motor', start, samples[-3:])
+            assert abs(samples[-1][2] - .3) < 1e-4, samples[-1]
+            assert abs(samples[-1][3] - pulse) < 1.5, ('the servo pulse', samples[-1])
         io.command()
         cli('set', f'{p}:16=1')  # velocity mode
-        velocity = io.drive([0, 2, 0, .5], 4)
-        tail = velocity[-5:]
-        assert tail and abs(sum(s[1] for s in tail) / len(tail) - 2) < .4, (
-            'a velocity loop through the aux', tail, cli('diag-entries'))
-        assert all(s[4] == CYCLIC and not s[7] for s in tail), ('raw motor stays released on a cyclic link', tail)
+        with io.feed.loop():
+            tail = io.drive([0, 2, 0, .5], 4)[-5:]
+            assert tail and abs(sum(s[1] for s in tail) / len(tail) - 2) < .4, (
+                'a velocity loop through the aux', tail, cli('diag-entries'))
+            assert all(s[4] == CYCLIC and not s[7] for s in tail), ('raw motor stays released on a cyclic link', tail)
         print('PASS open loop, velocity loop and servo through the aux', flush=True)
 
         # The aux vanishes while armed.
@@ -169,7 +170,7 @@ def run(cli_path, endpoint, loop_rate=VDEV_LOOP_HZ, bus_of=SimBus):
         print('PASS aux gone: LinkLost disarmed, LinkDown blocked ARM; back: cyclic and ARM again', flush=True)
 
 
-def run_closed_loop(cli_path, endpoint, loop_rate=VDEV_LOOP_HZ):
+def run_closed_loop(cli_path, endpoint, loop_rate=1000):
     cli = Device(cli_path, endpoint)
     info, snapshot = preflight(cli)
     assert is_vdev(info)
@@ -226,7 +227,7 @@ def main():
     ap.add_argument('--cli', required=True)
     ap.add_argument('--endpoint', help='a running vdev (tcp://...)')
     ap.add_argument('--vdev', help='spawn an isolated drivelink-vdev binary for this run')
-    ap.add_argument('--loop-rate', type=int, default=VDEV_LOOP_HZ,
+    ap.add_argument('--loop-rate', type=int, default=1000,
                     help='loop 0 rate in Hz (default %(default)s)')
     args = ap.parse_args()
     if bool(args.endpoint) == bool(args.vdev):

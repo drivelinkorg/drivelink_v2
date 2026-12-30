@@ -67,7 +67,7 @@ bool environmentFlag(const char *name)
     return value != nullptr && std::string_view(value) == "1";
 }
 #ifdef _WIN32
-// Native loops wait on steady-clock deadlines. Request process-local 1 ms
+// Native loops wait on deadlines of the PC's clock. Request process-local 1 ms
 // waits rather than relying on the desktop/runner's coarse default quantum.
 // Keep this alive outside Server so all core threads stop before release.
 struct TimerResolution
@@ -972,7 +972,7 @@ int main(int argc, char **argv)
         p::DeviceId device_id;
         const hw::Board *board = &hw::kBoardEsp32s3Devkit;
         bool pty = false, bench = false;
-        bool safe_mode=false, test_setting = false;
+        bool safe_mode=false, test_setting = false, pc_clock = false;
         uint32_t link_trial_ms = 0;
         std::filesystem::path scenario_file;
         int64_t fail_after = -1;
@@ -1022,6 +1022,7 @@ int main(int argc, char **argv)
             else if(arg=="--scenario-file") {scenario_file=value();}
             else if(arg=="--safe-mode") {safe_mode=true;}
             else if(arg=="--test-setting") {test_setting=true;}
+            else if(arg=="--pc-clock") {pc_clock=true;}
             else if(arg=="--link-trial-ms") {link_trial_ms=drivelink::parseUnsigned(value(),120000);}
             else if (arg == "--image")
             {
@@ -1045,7 +1046,7 @@ int main(int argc, char **argv)
             {
                 std::cout << "drivelink-vdev [--state DIR] [--port PORT | --pty] [--allow-crash] "
                              "[--board ID] [--device-id HEX] [--fail-writes-after N] [--scenario-file PATH] [--safe-mode] [--test-setting] "
-                             "[--link-trial-ms N] [--image NAME] [--psram none|quad|octal|not-found]\n";
+                             "[--link-trial-ms N] [--image NAME] [--psram none|quad|octal|not-found] [--pc-clock]\n";
                 return 0;
             }
             else
@@ -1081,6 +1082,7 @@ int main(int argc, char **argv)
         }
 #endif
         core::platform::kBenchCrash = bench;
+        core_os::native::setClockWaits(!pc_clock);
         Server s(environmentFlag("DRIVELINK_VDEV_TEST_TRACE"));
         s.scenario_file=scenario_file;
         s.test_setting=test_setting;

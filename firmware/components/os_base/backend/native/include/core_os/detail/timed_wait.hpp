@@ -7,6 +7,8 @@
 #include <condition_variable>
 #include <mutex>
 
+#include "rtos_native/device_clock.hpp"
+
 namespace core_os::detail {
 
 /// A condition variable for one waiter whose deadlines are kept to about 1 ms.
@@ -25,23 +27,25 @@ public:
     /// Wake the waiter. Change what it waits for under the mutex first.
     void notify();
 
-    /// Wait until `ready()` or `deadline`. `lock` is held around `ready()` and
-    /// on return. @return ready()
+    /// Wait until `ready()` or the device time `deadline_us`. `lock` is held around
+    /// `ready()` and on return. @return ready()
     template <class Ready>
-    bool waitUntil(std::unique_lock<std::mutex> &lock, std::chrono::steady_clock::time_point deadline, Ready ready)
+    bool waitUntil(std::unique_lock<std::mutex> &lock, int64_t deadline_us, Ready ready)
     {
         while (!ready()) {
-            if (std::chrono::steady_clock::now() >= deadline) {
+            const rtos_util::native::DeadlineWatch watch(
+                deadline_us, [](void *self) { static_cast<TimedWait *>(self)->notify(); }, this);
+            if (watch.pcTime().count() == 0) {
                 return false;
             }
-            waitOnce(lock, deadline);
+            waitOnce(lock, watch.pcTime());
         }
         return true;
     }
 
 private:
-    /// Return after a notification, at `deadline` or spuriously.
-    void waitOnce(std::unique_lock<std::mutex> &lock, std::chrono::steady_clock::time_point deadline);
+    /// Return after a notification, after `at_most` or spuriously.
+    void waitOnce(std::unique_lock<std::mutex> &lock, std::chrono::microseconds at_most);
 
 #ifdef _WIN32
     void *m_event = nullptr; ///< auto-reset: a notification before the wait is kept

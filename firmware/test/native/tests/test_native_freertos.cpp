@@ -13,6 +13,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
+#include "rtos_native/device_clock.hpp"
 #include "stoppable_task.hpp"
 #include "tick_util.hpp"
 
@@ -183,4 +184,50 @@ TEST_CASE("Native FreeRTOS task: stop() ends a wait")
     REQUIRE(waits.get_future().wait_for(kHangGuard) == std::future_status::ready);
     auto stopped = std::async(std::launch::async, [&] { task.stop(); });
     CHECK(stopped.wait_for(kHangGuard) == std::future_status::ready);
+}
+
+TEST_CASE("Native FreeRTOS task: vTaskDelay and ulTaskNotifyTake wait in device time")
+{
+    struct ClockWaits {
+        ClockWaits() { rtos_util::native::setClockWaits(true); }
+        ~ClockWaits() { rtos_util::native::setClockWaits(false); }
+    };
+    struct Holder {
+        rtos_util::native::ClockHolder holder;
+        bool active = true;
+        Holder() { rtos_util::native::startHolder(holder, 5'000, true); }
+        void release()
+        {
+            if (active) {
+                active = false;
+                rtos_util::native::stopHolder(holder);
+            }
+        }
+        ~Holder() { release(); }
+    };
+    const ClockWaits waits;
+    Holder holder;
+    std::atomic<int> ended{0};
+    std::promise<void> delay_done, notify_done;
+    auto delay_future = delay_done.get_future();
+    auto notify_future = notify_done.get_future();
+    rtos_util::StoppableTask delay_task, notify_task;
+    start(delay_task, [&] {
+        vTaskDelay(3);
+        ++ended;
+        delay_done.set_value();
+    });
+    start(notify_task, [&] {
+        CHECK(ulTaskNotifyTake(pdTRUE, 3) == 0U);
+        ++ended;
+        notify_done.set_value();
+    });
+    std::this_thread::sleep_for(80ms);
+    CHECK(ended.load() == 0);
+    holder.release();
+    REQUIRE(delay_future.wait_for(kHangGuard) == std::future_status::ready);
+    REQUIRE(notify_future.wait_for(kHangGuard) == std::future_status::ready);
+    delay_task.stop();
+    notify_task.stop();
+    CHECK(ended.load() == 2);
 }

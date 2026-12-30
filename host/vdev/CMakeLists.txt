@@ -11,7 +11,6 @@ if(NOT TARGET drivelink_aux_bootloader)
     add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/../../aux_controller/bootloader aux_bootloader)
 endif()
 if(NOT TARGET drivelink_link)
-    add_subdirectory(${COMPONENTS}/rtos_util rtos_util)
     add_subdirectory(${COMPONENTS}/link link)
 endif()
 

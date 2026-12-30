@@ -31,6 +31,7 @@ drivelink-vdev [--state DIR] [--port PORT | --pty] [--board ID] [--device-id HEX
 | `--allow-crash` | Enables the core's bench-only crash and BenchStall operations (default off) |
 | `--fail-writes-after N` | Fails persistent KV writes after N successful operations, for save and recovery tests |
 | `--test-setting` | Adds one test-only `reboot_required` system param, `test.setting` (0:0:32512, u16, 1..100, default 10), for the pending-settings tests |
+| `--pc-clock` | Runs on the PC's clock, which doesn't wait for the loops; see [Desktop timing](#desktop-timing) |
 | `--scenario-file PATH`, `--safe-mode` | GUI test controls; see [Scenario controls](#scenario-controls) |
 
 None of these options affect hardware firmware.
@@ -182,7 +183,7 @@ firmware's own common code on the aux board that goes with the main, since the l
 
 ## Plant
 
-`src/motor_plant.cpp`, a 1 kHz thread, turns every encoder with the motor that belongs to it, as a
+`src/motor_plant.cpp`, a 1 kHz thread that vdev's time waits for, turns every encoder with the motor that belongs to it, as a
 first-order motor of 2880 counts/s at full duty (2 rev/s at 1440 counts/rev) and a 0.1 s time constant.
 
 - **On the main's own pins** the k-th encoder follows the k-th motor, in the order in which they
@@ -229,10 +230,10 @@ with its own registers (imu_i2c/D-40):
   transfer with an abort on the S3 and with a timeout and a unit reset on the H723. The latter is an
   assumption: the driver reports an abort if the unit sees a lost arbitration instead. A simulated
   timeout returns at once.
-- `bus_master::sleepMs` sleeps for real, and the sensors run on a monotonic
-  process clock (the core's boot clock restarts at REBOOT). The BNO055 driver's
-  400 ms start wait and its mode switches (19 ms into CONFIG, 7 ms out) take
-  real time: each BNO055 instance adds about half a second to a boot.
+- `bus_master::sleepMs` and the sensors run on vdev's [device time](#desktop-timing), which goes on across a
+  REBOOT (the core's boot clock restarts there). The BNO055 driver's
+  400 ms start wait and its mode switches (19 ms into CONFIG, 7 ms out)
+  pass in it: each BNO055 instance adds about half a second to a boot.
 
 ## Transport
 
@@ -390,17 +391,25 @@ and the [host OTA campaign](../README.md#bare-board-regression).
 
 - **Timer.** On Windows, vdev requests 1 ms timer resolution before starting the
   core and releases it after all core threads stop; startup fails if Windows
-  refuses. The loops, the safety monitor and the aux plant wait on
+  refuses. The loops, the safety monitor and the plant wait on
   high-resolution timers of their own
   ([native backend](../../firmware/components/core_os/README.md#scheduling-and-callback-lifetime)),
   so a loop runs at its set rate up to 1 kHz. Scheduling is still not real-time;
   period accounting, overruns and all control and safety rules are the core's.
-- **Jitter.** Native scheduling jitters more than a board. The safety monitor
-  disarms when a loop misses three periods plus 5 ms, and a busy PC can pause
-  vdev for over 100 ms.
-- **Test rates.** Tests that stay armed for seconds therefore run every loop at
-  10 Hz (a 305 ms limit). Host integration runs testgen at 50 Hz, and
-  deterministic native tests cover exact timing.
+- **A clock that waits.** A busy PC can pause vdev for over 100 ms, and the safety monitor disarms when a
+  loop misses three periods plus 5 ms. vdev's time therefore stops at the next deadline of a loop, the
+  monitor or the [plant](#plant) until that body has started
+  ([rule](../../firmware/components/rtos_util/README.md#device-time-in-the-native-backend)). A pause is slower
+  time, not a stall, and the overrun counters stay at 0. A pause past 20 ms leaves vdev's time behind the PC's for good.
+  A shorter one is caught up in a jump. On a busy PC about one time ping in a hundred has such a jump inside, so
+  the device seems to take longer than the whole round trip and the host's clock model refuses the sample.
+- **What still counts as late.** `loop-stall`, BenchStall and a loop's own waits. The command watchdog runs in
+  vdev's time, so a host program that is late while vdev runs on time still lets it expire. A loop that hangs
+  without reading the clock stops vdev's time for 3 s; then it goes on, and the monitor disarms.
+- **What doesn't.** A tick that only computes for long: its run time reads as a quarter of its period at the most, so
+  `LoopOverBudget` needs a tick that waits or stalls.
+- **On the PC's time:** the sockets, `slow` and the test trace's durations. `--pc-clock` puts all of vdev there.
+- **Test rates.** The HIL cases run at the rates of the boards. Deterministic native tests cover exact timing.
 
 ## Limits
 
