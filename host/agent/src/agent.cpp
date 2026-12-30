@@ -4,6 +4,7 @@
 #include "history.hpp"
 #include "lease.hpp"
 #include "lookup.hpp"
+#include "pacer.hpp"
 #include "version.hpp"
 #include "drivelink/agent.hpp"
 #include "drivelink/client.hpp"
@@ -43,6 +44,14 @@ constexpr size_t kStreamQueueLimit = size_t{256} * 1024; // drop stream frames a
 constexpr size_t kQueueLimit = size_t{4} * 1024 * 1024;  // close a client that falls this far behind
 constexpr unsigned kClientInflight = 32;         // forwarded requests per client (DISARM exempt)
 constexpr auto kCloseDeadline = std::chrono::milliseconds(1000); // flush time for a Closing event
+// Core requests at a device at a time (DISARM and the few that the Session's own services send come on top).
+// The device's command queue holds 8 and refuses more, whoever sent them; half of it loses no throughput.
+constexpr size_t kDeviceWindow = 4;
+// The Session has room for so many requests of any kind, and for one DISARM more.
+constexpr size_t kSessionRequests = 128;
+// Diag queries at a device at a time. The rest of the Session's room is for the core requests above, the
+// Session's own services and DISARMs, so diag queries never cost another client's request its place.
+constexpr size_t kDeviceDiag = 96;
 // Shutdown: how long the DISARMs, the closing clients and the devices still
 // opening may take. Inside the service's TimeoutStopSec (deploy/), whatever the
 // request timeout is.
@@ -170,6 +179,29 @@ struct Connection : std::enable_shared_from_this<Connection>
     void finishClose();
 };
 
+// A core request to a device, of a client or of the agent itself.
+struct DeviceRequest
+{
+    uint8_t family = 0, op = 0;
+    Bytes body;
+    // Runs on the agent thread: the device's answer, or an Error, also when the request never left the agent.
+    // Not when the link changed meanwhile.
+    Completion<Reply> done;
+    // Asked again when its turn comes: the detail of the Busy that refuses it now, or nullopt to send it.
+    std::function<std::optional<defs::Detail>()> refusal = {};
+    std::chrono::steady_clock::time_point expires = {}; // refused if it still waits then
+    bool own = false;                                   // the agent's: answered or given up by `expires`, wherever it is
+    bool isArm() const
+    {
+        return family == static_cast<uint8_t>(defs::Family::System) && op == static_cast<uint8_t>(defs::SystemOp::Arm);
+    }
+    bool isCommandGroup() const
+    {
+        return family == static_cast<uint8_t>(defs::Family::Group) &&
+               (op == static_cast<uint8_t>(defs::GroupOp::CmdConfig) || op == static_cast<uint8_t>(defs::GroupOp::CmdClear));
+    }
+};
+
 struct Device
 {
     Agent::Impl &agent;
@@ -187,7 +219,11 @@ struct Device
     GroupMap groups;
     std::array<std::set<uint8_t>, 2> clearing; // per Kind: slots with an agent CLEAR in flight
     std::set<std::shared_ptr<Connection>> clients;
-    asio::steady_timer retry, maintenance, clock_timer, reboot_timer, liveness_timer;
+    using Requests = Pacer<std::shared_ptr<DeviceRequest>>;
+    Requests requests{kDeviceWindow};
+    bool expiry_set = false; // expiry_timer runs, for the request that has waited longest
+    size_t diag_inflight = 0;
+    asio::steady_timer expiry_timer, retry, maintenance, clock_timer, reboot_timer, liveness_timer;
     std::thread connector;
     // The Session the connector is setting up, so shutdown can cancel it.
     std::mutex opening_mutex;
@@ -222,7 +258,7 @@ struct Device
     ClockModel clock_sent;
 
     Device(Agent::Impl &a, DeviceConfig c)
-        : agent(a), config(std::move(c)), retry(a.io), maintenance(a.io), clock_timer(a.io), reboot_timer(a.io),
+        : agent(a), config(std::move(c)), expiry_timer(a.io), retry(a.io), maintenance(a.io), clock_timer(a.io), reboot_timer(a.io),
           liveness_timer(a.io), history(a.config.history_size) {}
     ~Device() { if (connector.joinable()) { connector.join(); } }
     void open();
@@ -249,11 +285,18 @@ struct Device
     // not and also after a Boot, while the link is the same.
     unsigned clearDirty(Kind kind, const std::function<void()> &done = {});
     void scheduleMaintenance();
+    // Every core request but DISARM goes through here: at once while the device has room, else in its owner's turn.
+    void submit(ClientId owner, DeviceRequest request);
+    void sendWaiting();
+    void expireWaiting(); // refuses what has waited for the request timeout, and comes back for the next
+    // Takes out the waiting requests that match(owner, request) and fails them with `why`: the device never saw them.
+    template <class Match> void withdraw(const Error &why, Match match);
+    void failUnsent(std::shared_ptr<DeviceRequest> request, Error why);
     // Forwarding: completions run on the agent thread.
     // false: refused locally (answered Busy) without reaching the device.
-    // `after` runs on completion (answered or not) while the link is the same.
+    // `after` runs on completion (answered or not) while the link is the same; `refusal` as in DeviceRequest.
     bool forwardCore(const std::shared_ptr<Connection> &c, uint8_t seq, uint8_t family, uint8_t op, Bytes body,
-                     std::function<void()> after = {});
+                     std::function<std::optional<defs::Detail>()> refusal = {}, std::function<void()> after = {});
     void forwardArm(const std::shared_ptr<Connection> &c, uint8_t seq, uint8_t family, uint8_t op, Bytes body);
     void forwardDiag(const std::shared_ptr<Connection> &c, uint8_t seq, uint8_t op, Bytes body);
     void groupOp(const std::shared_ptr<Connection> &c, uint8_t seq, uint8_t op, Bytes body);
@@ -282,14 +325,18 @@ struct Device
 
 namespace
 {
-// A request that failed before it could reach the device (queue full, IDs
-// exhausted, link already gone) is answered Busy; a timeout stays unanswered,
+// A request that failed before it could reach the device (withdrawn while it
+// waited, IDs exhausted, link already gone) is answered Busy; a timeout stays unanswered,
 // and so does a refusal of a device that now runs another core version.
 bool localFailure(const Error &e) { return !e.outcome_unknown && !e.peer_version && e.kind != ErrorKind::Timeout; }
 
-// The detail of that Busy. The Session cancels an unsent ARM when a DISARM passes it: DisarmRaced, as the
-// device answers an ARM that a DISARM overtook. The agent cancels no request itself.
-defs::Detail localDetail(const Error &e) { return e.kind == ErrorKind::Cancelled ? defs::Detail::DisarmRaced : defs::Detail::None; }
+// The detail of that Busy. The agent and the Session cancel an unsent ARM when a DISARM passes it, and nothing
+// else: DisarmRaced, as the device answers an ARM that a DISARM overtook. Rejected names the agent's own refusal.
+defs::Detail localDetail(const Error &e)
+{
+    if (e.kind == ErrorKind::Cancelled) { return defs::Detail::DisarmRaced; }
+    return e.kind == ErrorKind::Rejected ? static_cast<defs::Detail>(e.detail) : defs::Detail::None;
+}
 } // namespace
 
 // ---------------------------------------------------------------- Connection ----
@@ -583,7 +630,10 @@ void Connection::deviceFrame(const p::Scanner::Frame &f)
                 refuse(defs::Result::Busy, defs::Detail::LeaseRequired);
                 return;
             }
-            d->forwardCore(self, seq, family, op, std::move(body));
+            d->forwardCore(self, seq, family, op, std::move(body), [d, client_id = id]() -> std::optional<defs::Detail> {
+                if (d->lease.mayExclusive(client_id, d->arm && d->arm->armed())) { return std::nullopt; }
+                return defs::Detail::LeaseRequired;
+            });
             return;
         case Route::CmdGroup:
             if (!d->lease.mayCommand(id))
@@ -625,7 +675,7 @@ void Device::open()
     options.last_baud = last_baud;
     options.detect_timeout = kDetectTimeout;
     options.timeout = agent.config.request_timeout;
-    options.request_capacity = 128;
+    options.request_capacity = kSessionRequests;
     options.event_capacity = 4096;
     options.observe_streams = true;
     options.retire_quarantine = std::max(std::chrono::milliseconds(30000), 10 * agent.config.request_timeout);
@@ -735,6 +785,10 @@ void Device::connected(std::shared_ptr<Session> s, const DeviceInfo &info, const
 // on every open and close of the link.
 void Device::resetGroupsAndLease(uint8_t subscriptions, uint8_t commands)
 {
+    requests.reset();
+    expiry_timer.cancel();
+    expiry_set = false;
+    diag_inflight = 0;
     groups.reset(subscriptions, commands);
     ++map_generation;
     for (auto &set : clearing) { set.clear(); }
@@ -910,6 +964,9 @@ void Device::boot()
     // The device lost every group: all slots are free again.
     log("device " + config.alias + " rebooted");
     reboot_timer.cancel();
+    // What waited was meant for the device as it was, an ARM above all.
+    withdraw(Error(ErrorKind::Connection, "the device rebooted before the request was sent"),
+             [](ClientId, const DeviceRequest &) { return true; });
     groups.reset(groups.subs(), groups.cmds());
     ++map_generation;
     for (auto &set : clearing) { set.clear(); }
@@ -931,25 +988,21 @@ void Device::refreshPools()
     {
         body.insert(body.end(), {defs::kSystemTypeId, 0, static_cast<uint8_t>(item), static_cast<uint8_t>(item >> 8)});
     }
-    try
-    {
-        session->asyncRequest(static_cast<uint8_t>(defs::Family::Param), static_cast<uint8_t>(defs::ParamOp::Get), std::move(body),
-            [this, link_id = link, gen = map_generation](std::expected<Reply, Error> r) {
-                // A later Boot or reconnect reads its own.
-                if (link != link_id || gen != map_generation) { return; }
-                p::wire::Reader reader(r ? r->body.data() : nullptr, r ? r->body.size() : 0);
-                const auto count = reader.readU8();
-                const auto subs = reader.readU32Le(), cmds = reader.readU32Le();
-                if (!r || !accepted(r->result) || count != 2 || !reader.done() || subs > defs::kSubGroupChannelCount ||
-                    cmds > defs::kCmdGroupChannelCount)
-                {
-                    log("device " + config.alias + ": the group limits could not be read after the reboot; keeping the old ones");
-                    return;
-                }
-                groups.resize(static_cast<uint8_t>(subs), static_cast<uint8_t>(cmds));
-            });
-    }
-    catch (const Error &) { log("device " + config.alias + ": busy after the reboot; keeping the old group limits"); }
+    submit(Requests::kAgent, {static_cast<uint8_t>(defs::Family::Param), static_cast<uint8_t>(defs::ParamOp::Get), std::move(body),
+        [this, link_id = link, gen = map_generation](std::expected<Reply, Error> r) {
+            // A later Boot or reconnect reads its own.
+            if (link != link_id || gen != map_generation) { return; }
+            p::wire::Reader reader(r ? r->body.data() : nullptr, r ? r->body.size() : 0);
+            const auto count = reader.readU8();
+            const auto subs = reader.readU32Le(), cmds = reader.readU32Le();
+            if (!r || !accepted(r->result) || count != 2 || !reader.done() || subs > defs::kSubGroupChannelCount ||
+                cmds > defs::kCmdGroupChannelCount)
+            {
+                log("device " + config.alias + ": the group limits could not be read after the reboot; keeping the old ones");
+                return;
+            }
+            groups.resize(static_cast<uint8_t>(subs), static_cast<uint8_t>(cmds));
+        }});
 }
 
 void Device::refreshIdentity(bool after_boot)
@@ -1062,24 +1115,101 @@ unsigned Device::clearDirty(Kind kind, const std::function<void()> &done)
     {
         if (in_flight.contains(slot)) { continue; }
         in_flight.insert(slot);
-        try
-        {
-            session->asyncRequest(static_cast<uint8_t>(defs::Family::Group), static_cast<uint8_t>(op), Bytes{slot},
-                [this, slot, kind, done, gen = map_generation, link_id = link](std::expected<Reply, Error> reply) {
-                    if (link != link_id) { return; }
-                    if (gen == map_generation)
-                    {
-                        clearing[static_cast<size_t>(kind)].erase(slot);
-                        // A failed CLEAR leaves the slot Dirty: maintenance retries it.
-                        if (reply && accepted(reply->result)) { groups.cleaned(slot, kind); }
-                    }
-                    if (done) { done(); }
-                });
-            ++sent;
-        }
-        catch (const Error &) { in_flight.erase(slot); }
+        submit(Requests::kAgent, {static_cast<uint8_t>(defs::Family::Group), static_cast<uint8_t>(op), Bytes{slot},
+            [this, slot, kind, done, gen = map_generation, link_id = link](std::expected<Reply, Error> reply) {
+                if (link != link_id) { return; }
+                if (gen == map_generation)
+                {
+                    clearing[static_cast<size_t>(kind)].erase(slot);
+                    // A failed CLEAR leaves the slot Dirty: maintenance retries it.
+                    if (reply && accepted(reply->result)) { groups.cleaned(slot, kind); }
+                }
+                if (done) { done(); }
+            }});
+        ++sent;
     }
     return sent;
+}
+
+void Device::submit(ClientId owner, DeviceRequest request)
+{
+    request.expires = std::chrono::steady_clock::now() + agent.config.request_timeout;
+    request.own = owner == Requests::kAgent;
+    requests.push(owner, std::make_shared<DeviceRequest>(std::move(request)));
+    sendWaiting();
+    // Every request waits equally long, so a timer that runs already is due first.
+    if (!expiry_set) { expireWaiting(); }
+}
+
+void Device::expireWaiting()
+{
+    using Time = std::chrono::steady_clock::time_point;
+    const auto now = std::chrono::steady_clock::now();
+    auto next = Time::max();
+    withdraw(Error(ErrorKind::Connection, "the request waited too long"), [now, &next](ClientId, const DeviceRequest &r) {
+        if (r.expires <= now) { return true; }
+        next = std::min(next, r.expires);
+        return false;
+    });
+    expiry_set = next != Time::max();
+    if (!expiry_set) { return; }
+    expiry_timer.expires_at(next);
+    expiry_timer.async_wait([this, link_id = link](auto ec) {
+        if (!ec && link == link_id) { expireWaiting(); }
+    });
+}
+
+void Device::sendWaiting()
+{
+    while (session)
+    {
+        auto next = requests.next();
+        if (!next) { return; }
+        auto request = std::move(*next);
+        if (const auto refusal = request->refusal ? request->refusal() : std::nullopt)
+        {
+            requests.done();
+            failUnsent(std::move(request), Error(ErrorKind::Rejected, "refused by the agent", u8(defs::Result::Busy), u8(*refusal)));
+            continue;
+        }
+        // Not to a device that rebooted since the last Boot event: what waited was not meant for it.
+        RequestLimits limits{.generation = generation};
+        if (request->own)
+        {
+            // Its wait counts too, so a lease handoff takes no longer than docs/protocol/agent.md says.
+            using namespace std::chrono;
+            limits.timeout = std::max(milliseconds(1), ceil<milliseconds>(request->expires - steady_clock::now()));
+        }
+        // A client repeats its reads itself. Repeated here, a lost reply would keep its place at the device for longer.
+        else { limits.retry = false; }
+        try
+        {
+            session->asyncRequest(request->family, request->op, std::move(request->body),
+                [this, request, link_id = link](std::expected<Reply, Error> reply) {
+                    if (link != link_id) { return; }
+                    requests.done();
+                    request->done(std::move(reply));
+                    sendWaiting();
+                }, limits);
+        }
+        catch (const Error &e)
+        {
+            requests.done();
+            failUnsent(std::move(request), Error(ErrorKind::Connection, e.what()));
+        }
+    }
+}
+
+template <class Match> void Device::withdraw(const Error &why, Match match)
+{
+    auto taken = requests.withdraw([&match](ClientId owner, const std::shared_ptr<DeviceRequest> &r) { return match(owner, *r); });
+    for (auto &request : taken) { failUnsent(std::move(request), why); }
+}
+
+// Later, as every other completion: the caller may be in the middle of a lease end or a close.
+void Device::failUnsent(std::shared_ptr<DeviceRequest> request, Error why)
+{
+    asio::post(agent.io, [request = std::move(request), why = std::move(why)] { request->done(std::unexpected(why)); });
 }
 
 bool Device::commandSlotsLeft() const
@@ -1090,6 +1220,10 @@ bool Device::commandSlotsLeft() const
 void Device::release(const std::shared_ptr<Connection> &c)
 {
     clients.erase(c);
+    // As on the device, which executes no command of a closed connection. It also keeps the CLEARs of the
+    // client's slots behind everything the client sent.
+    withdraw(Error(ErrorKind::Connection, "the client left"),
+             [id = c->id](ClientId owner, const DeviceRequest &) { return owner == id; });
     groups.release(c->id);
     switch (lease.leave(c->id))
     {
@@ -1107,7 +1241,12 @@ void Device::forwardArm(const std::shared_ptr<Connection> &c, uint8_t seq, uint8
 {
     const auto client_id = c->id;
     end.armSent();
-    const bool sent = forwardCore(c, seq, family, op, std::move(body), [this, client_id] {
+    const auto refusal = [this, client_id]() -> std::optional<defs::Detail> {
+        if (!lease.mayCommand(client_id)) { return defs::Detail::LeaseRequired; }
+        if (commandSlotsLeft()) { return defs::Detail::None; }
+        return std::nullopt;
+    };
+    const bool sent = forwardCore(c, seq, family, op, std::move(body), refusal, [this, client_id] {
         if (!lease.mayCommand(client_id))
         {
             // The lease ended while this ARM was in flight: it may have landed
@@ -1127,16 +1266,15 @@ void Device::forwardArm(const std::shared_ptr<Connection> &c, uint8_t seq, uint8
 }
 
 bool Device::forwardCore(const std::shared_ptr<Connection> &c, uint8_t seq, uint8_t family, uint8_t op, Bytes body,
-                         std::function<void()> after)
+                         std::function<std::optional<defs::Detail>()> refusal, std::function<void()> after)
 {
     if (c->inflight >= kClientInflight)
     {
         c->send(msg::kCoreResponse, coreReply(seq, family, op, u8(defs::Result::Busy), u8(defs::Detail::None)));
         return false;
     }
-    try
-    {
-        session->asyncRequest(family, op, std::move(body),
+    ++c->inflight;
+    submit(c->id, {family, op, std::move(body),
             [this, weak = std::weak_ptr<Connection>(c), seq, family, op, after = std::move(after), link_id = link](std::expected<Reply, Error> reply) {
                 if (link != link_id) { return; }
                 if (after) { after(); }
@@ -1166,16 +1304,9 @@ bool Device::forwardCore(const std::shared_ptr<Connection> &c, uint8_t seq, uint
                     client->send(msg::kCoreResponse, coreReply(seq, family, op, u8(defs::Result::Busy), u8(localDetail(reply.error()))));
                 }
                 // A timeout stays unanswered: the client's own timeout applies.
-            });
-        ++c->inflight;
-        return true;
-    }
-    catch (const Error &)
-    {
-        // The device link's queue is full: refuse without reaching the device.
-        c->send(msg::kCoreResponse, coreReply(seq, family, op, u8(defs::Result::Busy), u8(defs::Detail::None)));
-        return false;
-    }
+            },
+            std::move(refusal)});
+    return true;
 }
 
 void Device::disarm(const std::shared_ptr<Connection> &c, uint8_t seq, uint8_t family, uint8_t op)
@@ -1236,6 +1367,8 @@ bool Device::sendDisarm(const std::vector<Waiter> &waiters)
             if (w.done) { w.done(); }
         }
     };
+    // Before anything else, admitted or not: no ARM from before a DISARM may follow it.
+    withdraw(Error(ErrorKind::Cancelled, "ARM withdrawn by a DISARM"), [](ClientId, const DeviceRequest &r) { return r.isArm(); });
     try
     {
         // The Session's DISARM path: fast-path MSG_TYPE, its own admission
@@ -1328,6 +1461,9 @@ void Device::endLease(ClientId old)
 {
     // The old holder's holder-only frames stopped at lease.take/release/leave.
     // Its command slots become Dirty: nobody else may bind them until cleared.
+    // Those still waiting go too, or one could configure its slot after the CLEAR.
+    withdraw(Error(ErrorKind::Rejected, "the lease ended", u8(defs::Result::Busy), u8(defs::Detail::LeaseRequired)),
+             [old](ClientId owner, const DeviceRequest &r) { return owner == old && r.isCommandGroup(); });
     groups.release(old, Kind::Cmd);
     const auto serial = ++lease_serial;
     end.start();
@@ -1433,7 +1569,7 @@ void Device::scheduleClock()
 void Device::forwardDiag(const std::shared_ptr<Connection> &c, uint8_t seq, uint8_t op, Bytes body)
 {
     constexpr uint8_t kDiagVersion = p::diag_wire::kVersion;
-    if (c->inflight >= kClientInflight)
+    if (c->inflight >= kClientInflight || diag_inflight >= kDeviceDiag)
     {
         c->send(msg::kDiagQueryResponse, Bytes{kDiagVersion, seq, op, u8(defs::Result::Busy)});
         return;
@@ -1443,6 +1579,7 @@ void Device::forwardDiag(const std::shared_ptr<Connection> &c, uint8_t seq, uint
         session->asyncDiagRequest(op, std::move(body),
             [weak = std::weak_ptr<Connection>(c), seq, op, this, link_id = link](std::expected<Bytes, Error> reply) {
                 if (link != link_id) { return; }
+                --diag_inflight;
                 if (reply) { heard(); }
                 auto client = weak.lock();
                 if (!client) { return; }
@@ -1455,6 +1592,7 @@ void Device::forwardDiag(const std::shared_ptr<Connection> &c, uint8_t seq, uint
                 client->send(msg::kDiagQueryResponse, out);
             });
         ++c->inflight;
+        ++diag_inflight;
     }
     catch (const Error &)
     {
@@ -1504,9 +1642,16 @@ void Device::groupOp(const std::shared_ptr<Connection> &c, uint8_t seq, uint8_t 
     body[0] = *slot;
     const bool clearing_op = gop == defs::GroupOp::SubClear || gop == defs::GroupOp::CmdClear;
     const auto serial = groups.slot(*slot, kind).serial;
-    try
+    std::function<std::optional<defs::Detail>()> refusal;
+    if (command)
     {
-        session->asyncRequest(family, op, std::move(body),
+        refusal = [this, client_id = c->id]() -> std::optional<defs::Detail> {
+            if (lease.mayCommand(client_id)) { return std::nullopt; }
+            return defs::Detail::LeaseRequired;
+        };
+    }
+    ++c->inflight;
+    submit(c->id, {family, op, std::move(body),
             [this, weak = std::weak_ptr<Connection>(c), seq, op, vid, s = *slot, serial, clearing_op, kind, channel_first,
              gen = map_generation, link_id = link](std::expected<Reply, Error> r) {
                 if (link != link_id) { return; }
@@ -1515,8 +1660,10 @@ void Device::groupOp(const std::shared_ptr<Connection> &c, uint8_t seq, uint8_t 
                 const bool ok = acc && r->body.size() == 2;
                 if (gen == map_generation)
                 {
-                    // A malformed accepted reply is uncertain, as an unanswered one is.
-                    groups.finish(s, serial, ok, ok ? r->body[0] : 0, clearing_op && ok, !r || (acc && !ok), kind);
+                    // A malformed accepted reply is uncertain, as an unanswered one is. A request that never
+                    // reached the device is not.
+                    const bool uncertain = r ? acc && !ok : !localFailure(r.error());
+                    groups.finish(s, serial, ok, ok ? r->body[0] : 0, clearing_op && ok, uncertain, kind);
                 }
                 else if (acc && !clearing_op && session && r->generation == session->generation())
                 {
@@ -1530,20 +1677,14 @@ void Device::groupOp(const std::shared_ptr<Connection> &c, uint8_t seq, uint8_t 
                 --client->inflight;
                 if (!r)
                 {
-                    if (localFailure(r.error())) { client->send(msg::kCoreResponse, coreReply(seq, static_cast<uint8_t>(defs::Family::Group), op, u8(defs::Result::Busy), u8(defs::Detail::None))); }
+                    if (localFailure(r.error())) { client->send(msg::kCoreResponse, coreReply(seq, static_cast<uint8_t>(defs::Family::Group), op, u8(defs::Result::Busy), u8(localDetail(r.error())))); }
                     return;
                 }
                 Bytes b = r->body;
                 if (ok) { b[1] = static_cast<uint8_t>(channel_first + vid); }
                 client->send(msg::kCoreResponse, coreReply(seq, static_cast<uint8_t>(defs::Family::Group), op, r->result, r->detail, b));
-            });
-        ++c->inflight;
-    }
-    catch (const Error &)
-    {
-        groups.finish(*slot, serial, false, 0, false, false, kind);
-        reply(defs::Result::Busy, defs::Detail::None);
-    }
+            },
+            std::move(refusal)});
 }
 
 void Device::commandFrame(const std::shared_ptr<Connection> &c, uint8_t vid, std::span<const uint8_t> payload)
@@ -1594,15 +1735,8 @@ struct ListJob : std::enable_shared_from_this<ListJob>
         const auto c = client.lock();
         if (!c || c->closing() || c->device != &device) { return; }
         cursor = at;
-        try
-        {
-            device.session->asyncRequest(family, op, Bytes{static_cast<uint8_t>(cursor), static_cast<uint8_t>(cursor >> 8)},
-                [self = shared_from_this()](std::expected<Reply, Error> r) { self->page(std::move(r)); });
-        }
-        catch (const Error &)
-        {
-            answer(u8(defs::Result::Busy), u8(defs::Detail::None));
-        }
+        device.submit(c->id, {family, op, Bytes{static_cast<uint8_t>(cursor), static_cast<uint8_t>(cursor >> 8)},
+            [self = shared_from_this()](std::expected<Reply, Error> r) { self->page(std::move(r)); }});
     }
     void page(std::expected<Reply, Error> r)
     {
