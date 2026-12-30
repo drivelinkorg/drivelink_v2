@@ -123,7 +123,8 @@ public: read the [rules](docs/agent-workflow.md#feedback) before filing.
 
 - Follow the [bench instructions](docs/bench.md) for bare-board checks. When
   firmware behavior on the device changes (not for comments, docs or a new descriptor hash
-  alone), a PR runs the cases that `python tools/hil.py list --changed` selects for its paths.
+  alone), a PR runs the cases that `python tools/hil.py list --changed` selects for its paths,
+  and the checks it names by hand.
   It needs none if every firmware file it changes is
   [free](docs/development.md#when-a-pr-needs-a-bench-run); any doubt keeps the run. Only the
   user frees an area. Restore the configuration afterwards.

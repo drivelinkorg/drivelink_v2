@@ -25,7 +25,7 @@ import test_events as stream
 
 S3, H723 = 'esp32s3', 'h723'
 A, B, W = 'test_a.py::test_a', 'test_b.py::test_b', 'test_w.py::test_w'
-DUE = full_bench.Status(full_bench.Run(datetime.date(2026, 12, 20), '1' * 40), (12, 34), datetime.date(2026, 12, 24))
+DUE = full_bench.Status(full_bench.Run(datetime.date(2026, 12, 20), '1' * 40), ('#12', '#34'), datetime.date(2026, 12, 24))
 OLD, NEW, GONE = '1' * 40, '2' * 40, '3' * 40
 RECORDED = Path(__file__).with_name('list.json')
 

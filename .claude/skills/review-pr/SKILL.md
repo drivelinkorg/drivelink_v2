@@ -68,7 +68,8 @@ a finding you can't show.
 - **Bench.** A PR that changes firmware without a run meets the
   [rule](../../../docs/development.md#when-a-pr-needs-a-bench-run): run `python tools/hil.py list --changed` on it, and
   check by hand the lines it names under rule 3 and the comparison under rule 4. A run that is missing is
-  blocking. An area gets `free` only with the user's yes, its proofs, and no full bench run due. Runs logged in `plans/hardware-log.md` with evidence paths.
+  blocking. A new file in a free area that holds boot, update or safety code belongs in a `safety` area of
+  `tools/hilrun/areas.toml`. An area gets `free` only with the user's yes, its proofs, and no full bench run due. Runs logged in `plans/hardware-log.md` with evidence paths.
   Deferred checks as files in `plans/hardware-checks/` with pass criteria and,
   if one will run them, a named phase; the file of a passed check deleted. Fixes after the bench are named as not
   rerun.

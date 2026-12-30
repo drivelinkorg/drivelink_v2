@@ -5,15 +5,17 @@ Here and not in hil-unit, which a change of the firmware doesn't select. It need
 from pathlib import Path
 import subprocess
 import sys
+from types import SimpleNamespace
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from hilrun import areas
+from hilrun import areas, free
 from hilrun.uses import is_test_file
 from validation import config
 
 CORE, IDF, STM32 = 'firmware/components/', 'firmware/platforms/esp_idf/', 'firmware/platforms/stm32/'
 S3, H723, AUX = 'firmware/targets/esp32s3/', 'firmware/targets/stm32h723/', 'aux_controller/'
+SETTINGS = ('system', 'link.aux', 'actuator.pwm_dir', 'actuator.servo_pwm', 'actuator.aux_pwm_dir', 'actuator.aux_servo_pwm')
 # Boot, update and safety code (plans/simulation/audit-hardware-tests.md section 3, with the additions of
 # simulation/D-24): it always needs its bench cases, so each file lies in an area with `safety`.
 SAFETY = [
@@ -50,6 +52,10 @@ SAFETY = [
         'watchdog', 'channel_bank', 'link_slave', 'program_handler')),
     f'{AUX}bootloader/', f'{AUX}runtime/', f'{AUX}targets/',
     'protocol/defs/diag_codes.yaml', 'protocol/include/drivelink/protocol/gen/diag_codes.hpp',
+    # Settings that decide when outputs stop (simulation/D-97).
+    f'{CORE}core/include/core/core_config.hpp',
+    *(f'protocol/defs/{name}.yaml' for name in SETTINGS),
+    *(f'protocol/include/drivelink/protocol/gen/type_{name.replace(".", "_")}.hpp' for name in SETTINGS),
 ]
 
 
@@ -93,6 +99,58 @@ class HilAreasTest(unittest.TestCase):
         for pattern in self.table.generic:
             with self.subTest(pattern):
                 self.assertTrue('esp32s3' in areas.mains_that_build(pattern) or pattern.startswith('tools/'))
+
+
+class FreeBuildFilesTest(unittest.TestCase):
+    """hilrun.free over the real build files, with the four areas of SIM10 free."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tree = free.Tree(None)
+        table, row = cls.tree.read(free.TABLE), 'free = { since = 2026-12-30, pr = 1, proofs = ["x"] }\n'
+        for name in ('Core services', 'IMU', 'Wire library', 'Catalog and mocks'):
+            start = table.index('\n', table.index(f'name = "{name}"')) + 1
+            if next(area for area in areas.load().areas if area.name == name).free is None:
+                table = table[:start] + row + table[start:]
+        cls.files = {free.TABLE: table}
+
+    def why(self, path, *pairs):
+        text = self.tree.read(path)
+        for old, new in pairs:
+            self.assertIn(old, text)
+            text = text.replace(old, new)
+
+        def side(changes):
+            return SimpleNamespace(files=self.tree.files, read=lambda name: changes.get(name) or self.tree.read(name))
+        return free.Judge(side(self.files), side({**self.files, path: text})).why(path)
+
+    def test_the_build_file_of_the_h723(self):
+        target = 'firmware/targets/stm32h723/CMakeLists.txt'
+        self.assertIsNotNone(self.why(target, ('    "${_components}/mod_imu_i2c/src/publisher.cpp"\n', '')))
+        self.assertIsNotNone(self.why(target, ('PUBLIC drivelink_core drivelink_imu_fusion', 'PUBLIC drivelink_core')))
+        self.assertIsNone(self.why(target, ('    "${_components}/mod_servo/src/servo_pwm.cpp"\n', '')))
+        self.assertIsNone(self.why(target, ('watchdog.cpp', 'watchdog_off.cpp')))
+        self.assertIsNone(self.why(target, ('-Os -g3', '-O2 -g3')))
+        # Free code in the loader, and a component that moves before the compile options.
+        self.assertIsNone(self.why(target, ('    drivelink_fw_update\n', '    drivelink_fw_update\n    drivelink_imu_fusion\n')))
+        self.assertIsNone(self.why(target, ('    bootloader/main.cpp\n', '    bootloader/main.cpp\n    "${_components}/core/src/value.cpp"\n')))
+        fusion = 'add_subdirectory("${_components}/imu_fusion" "${CMAKE_CURRENT_BINARY_DIR}/imu_fusion")\n'
+        link = 'add_subdirectory("${_components}/link" "${CMAKE_CURRENT_BINARY_DIR}/link")\n'
+        self.assertIsNone(self.why(target, (fusion, ''), (link, fusion.replace('${_components}', '${DRIVELINK_ROOT}/firmware/components') + link)))
+
+    def test_the_components(self):
+        catalog = 'firmware/components/module_catalog/CMakeLists.txt'
+        self.assertIsNotNone(self.why(catalog, (' mod_imu_i2c ', ' '), (' drivelink_mod_imu_i2c ', ' ')))
+        self.assertIsNone(self.why(catalog, (' mod_servo ', ' ')))
+        self.assertIsNone(self.why('firmware/components/fw_update/CMakeLists.txt',
+                                   ('add_library(', 'add_library(x STATIC "../core/src/value.cpp")\nadd_library(')))
+        self.assertIsNotNone(self.why('firmware/components/core/CMakeLists.txt', ('    "src/value.cpp"\n', '')))
+        self.assertIsNone(self.why('firmware/components/core/CMakeLists.txt', ('    "src/safety.cpp"\n', '')))
+
+    def test_the_diagnostic_codes(self):
+        self.assertIsNotNone(self.why(free.CODES, ('A running loop heartbeat stopped', 'The heartbeat of a loop stopped')))
+        self.assertIsNone(self.why(free.CODES, ('name: LoopStalled, severity: error, kind: latched, disarms: true',
+                                                'name: LoopStalled, severity: error, kind: latched')))
 
 
 if __name__ == '__main__':

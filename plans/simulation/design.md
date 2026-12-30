@@ -377,7 +377,7 @@ The safety net of D-3. It is neither scheduled nor a release gate (hw_tests/D-4,
   `hil.py list` shows the same. The job finds the last full run from its row in the hardware log, which names the commit.
 - **Passed** means that every selected case passed on one commit of `main`, a rerun as the runner allows it included. If a case fails, the run
   isn't a full one: the count goes on, and no further area gets free until the case has passed on a later commit. An area whose own case failed goes back (D-41).
-- **After a defect** (D-41): file it, find the PR among those listed, and set the area to `bench` in the table. It gets free
+- **After a defect** (D-41): file it, find the PR among those listed, and remove the area's `free` key in the table. It gets free
   again with a fix, a software test, a catalog entry and the user's yes. Two within 30 firmware PRs: the user reviews the rule.
 - **First run:** Part 2 of SIM10, before the first area is free. It is the only bench run that the plan needs.
 

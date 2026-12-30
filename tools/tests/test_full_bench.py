@@ -92,8 +92,13 @@ class CountTests(unittest.TestCase):
         self.merge('protocol/defs/diag_codes.yaml', 'vendor/freertos_kernel/tasks.c')  # 6
         self.log = self.log.replace('# Hardware log', '# The hardware log')
         self.merge(FIRMWARE, full_bench.LOG)                                      # 7: another edit of the log is no row
-        self.commit({FIRMWARE: 'direct'}, 'a commit without a PR')
-        self.assertEqual(self.status().skipped, (1, 4, 6, 7))
+        self.log = self.log.replace('| x | pass |', '| y | pass |')
+        self.merge(FIRMWARE, full_bench.LOG)                                      # 8: a corrected row is no new one
+        self.commit({FIRMWARE: 'squashed'}, 'Some fix (#77)')
+        self.commit({FIRMWARE: 'named'}, 'Undo (#77) in part (#78)')
+        self.commit({'docs/x.md': 'squashed'}, 'Some text (#79)')
+        pushed = self.commit({FIRMWARE: 'pushed'}, 'A commit without a PR')
+        self.assertEqual(self.status().skipped, ('#1', '#4', '#6', '#7', '#8', '#77', '#78', pushed[:8]))
         commits = full_bench.main_commits('main')
         self.assertIn(self.git('rev-parse', 'main^'), commits)
         self.assertNotIn(self.git('rev-parse', 'pr1'), commits)
@@ -102,7 +107,7 @@ class CountTests(unittest.TestCase):
         self.assertEqual((self.status().last, self.status().due), (None, False))
         self.merge(FIRMWARE)
         found = self.status()
-        self.assertEqual((found.last, found.skipped, found.due), (None, (1,), True))
+        self.assertEqual((found.last, found.skipped, found.due), (None, ('#1',), True))
         self.assertIn('None has passed yet, and 1 merged PR skipped the bench', found.text)
 
     def test_a_full_run_starts_the_count_again_from_the_commit_it_tested(self):
@@ -111,7 +116,7 @@ class CountTests(unittest.TestCase):
         self.merge(FIRMWARE)     # merged after the run's commit and before its row
         self.merge('docs/x.md', row=self.full_run(tested))
         found = self.status()
-        self.assertEqual((found.last, found.skipped, found.due), (Run(DAY, tested), (3,), False))
+        self.assertEqual((found.last, found.skipped, found.due), (Run(DAY, tested), ('#3',), False))
         self.assertIn('It is due with 10, or on 2027-01-15', found.text)
 
     def test_a_failed_full_run_changes_nothing(self):
@@ -120,7 +125,7 @@ class CountTests(unittest.TestCase):
         self.merge('docs/y.md', row=self.full_run(tested, verdict='fail'))
         self.merge('docs/z.md', row='| 2027-01-01 | HIL s3 everything | x, aaaaaaa | fail (1 fail, 67 pass) |')
         self.assertEqual(self.status().last.commit, self.start)
-        self.assertEqual(self.status().skipped, (1,))
+        self.assertEqual(self.status().skipped, ('#1',))
 
     def test_the_newest_run_counts(self):
         rows = '\n'.join(self.full_run(letter * 40, day) for letter, day in (('c', '2027-01-03'), ('b', '2027-01-03'), ('d', '2027-01-02')))
@@ -133,7 +138,7 @@ class CountTests(unittest.TestCase):
 
 class DueTests(unittest.TestCase):
     def due(self, prs, days):
-        return Status(Run(DAY, COMMIT), tuple(range(prs)), DAY + datetime.timedelta(days=days)).due
+        return Status(Run(DAY, COMMIT), tuple(map(str, range(prs))), DAY + datetime.timedelta(days=days)).due
 
     def test_ten_prs_or_fourteen_days_with_one(self):
         self.assertEqual([self.due(9, 0), self.due(10, 0), self.due(1, 13), self.due(1, 14), self.due(0, 14), self.due(0, 400)],
@@ -202,7 +207,7 @@ class IssueTests(unittest.TestCase):
 
     def test_the_first_night_opens_the_issue(self):
         github = FakeGitHub()
-        self.assertEqual(self.paths(github, Status(None, (7,), DAY)), ['issues'])
+        self.assertEqual(self.paths(github, Status(None, ('#7',), DAY)), ['issues'])
         opened = github.calls[0][1]
         self.assertEqual((opened['title'], opened['labels']), (tool.TITLE, ['full-bench']))
         self.assertIn('- #7\n', opened['body'])
@@ -212,9 +217,9 @@ class IssueTests(unittest.TestCase):
         github = FakeGitHub('')
         edit, both = ['issues/5'], ['issues/5/comments', 'issues/5']
         for status, paths in (
-                (Status(first, (1,), DAY), edit), (Status(first, (1,), self.LATER), both), (Status(first, (1, 2), self.LATER), edit),
-                (Status(second, (), self.LATER), edit), (Status(second, tuple(range(10)), self.LATER), both),
-                (Status(second, tuple(range(11)), self.LATER), edit)):
+                (Status(first, ('#1',), DAY), edit), (Status(first, ('#1',), self.LATER), both), (Status(first, ('#1', '#2'), self.LATER), edit),
+                (Status(second, (), self.LATER), edit), (Status(second, tuple(map(str, range(10))), self.LATER), both),
+                (Status(second, tuple(map(str, range(11))), self.LATER), edit)):
             with self.subTest(status.text):
                 self.assertEqual(self.paths(github, status), paths)
                 self.assertIn(status.text, github.issue['body'])

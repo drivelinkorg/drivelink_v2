@@ -123,10 +123,10 @@ class FakeTree:
         return self.contents.get(path)
 
 
-def judge(head=(), base=()):
+def judge(head=(), base=(), tip=None):
     """The judge of a change: `base` and `head` hold what differs from FILES, None for no file."""
     before, after = {**FILES, **dict(base)}, {**FILES, **dict(base), **dict(head)}
-    return free.Judge(FakeTree(before), FakeTree(after))
+    return free.Judge(FakeTree(before), FakeTree(after), tip and FakeTree({**FILES, **tip}))
 
 
 def edited(path, *pairs):
@@ -162,6 +162,12 @@ class PathTests(unittest.TestCase):
         back = AREAS.replace('free = {', '# {', 1)
         self.assertIsNone(judge({path: 'x', free.TABLE: back}).why(path))
         self.assertIsNotNone(judge({free.TABLE: back}).why('protocol/defs/imu.yaml'))
+
+    def test_an_area_that_went_back_on_the_base_branch_is_no_longer_free(self):
+        path = IMU + 'src/imu.cpp'
+        self.assertIsNotNone(judge({path: 'x'}, tip={path: 'y'}).why(path))
+        self.assertIsNone(judge({path: 'x'}, tip={free.TABLE: AREAS.replace('free = {', '# {', 1)}).why(path))
+        self.assertIsNone(judge({path: 'x'}, tip={free.TABLE: AREAS.replace('free = {', '# {')}).why(path))
 
     def test_a_table_that_cant_be_read_frees_nothing_and_says_so(self):
         found = judge(base={free.TABLE: 'suites = 1'}, head={free.TABLE: AREAS})
@@ -255,6 +261,29 @@ class BuildFileTests(unittest.TestCase):
             with self.subTest(path=path, pairs=pairs):
                 self.assertIsNone(self.why(path, *pairs))
 
+    def test_a_name_that_moved_keeps_the_run(self):
+        folder = 'add_subdirectory("${_components}/imu" "${CMAKE_CURRENT_BINARY_DIR}/imu")\n'
+        for path, *pairs in (
+                (H723, ('add_compile_options(-Os)\n' + folder, folder + 'add_compile_options(-Os)\n')),
+                (CATALOG, ('PUBLIC drivelink_core PRIVATE drivelink_motor drivelink_imu)', 'PUBLIC drivelink_core drivelink_imu PRIVATE drivelink_motor)')),
+                (CATALOG, ('PUBLIC drivelink_core PRIVATE drivelink_motor drivelink_imu)', 'PUBLIC drivelink_core drivelink::imu PRIVATE drivelink_motor)')),
+                (IMU + 'CMakeLists.txt', ('"src/imu.cpp" "${_fusion}/Ahrs.c"', '"${_fusion}/Ahrs.c" "src/imu.cpp"'))):
+            with self.subTest(pairs=pairs):
+                self.assertIsNone(self.why(path, *pairs))
+
+    def test_nothing_is_added_to_a_loader_or_to_a_safety_component(self):
+        loader = {'firmware/targets/stm32h723/bootloader/main.cpp': ''}
+        text = FILES[H723] + 'set(more bootloader/main.cpp)\nadd_executable(loader ${more})\ntarget_link_libraries(loader PRIVATE x)\n'
+        base = {**loader, H723: text.replace('${more}', 'bootloader/main.cpp ${more}').replace('set(more bootloader/main.cpp', 'set(more a.cpp')}
+        for old, new in (('PRIVATE x', 'PRIVATE x drivelink_imu'), ('add_executable(loader', 'add_executable(loader "${_components}/imu/src/imu.cpp"'),
+                         ('set(more', 'set(more "${_components}/imu/src/imu.cpp"')):
+            with self.subTest(new):
+                self.assertIsNone(judge({H723: base[H723].replace(old, new)}, base).why(H723))
+        path = 'firmware/platforms/stm32/iwdg/CMakeLists.txt'
+        table = AREAS.replace('platform = ["firmware/targets', 'platform = ["firmware/platforms/stm32/iwdg/", "firmware/targets')
+        base = {free.TABLE: table, path: 'add_library(iwdg STATIC iwdg.cpp)\ntarget_link_libraries(iwdg PUBLIC y)\n'}
+        self.assertIsNone(judge({path: base[path].replace('PUBLIC y', 'PUBLIC y drivelink_imu')}, base).why(path))
+
     def test_a_new_or_deleted_build_file_keeps_the_run(self):
         path = IMU + 'CMakeLists.txt'
         self.assertIsNone(judge({path: FILES[path]}, {path: None}).why(path))
@@ -266,6 +295,10 @@ class BuildFileTests(unittest.TestCase):
         for extra in ({IMU + 'backend/x.cpp': ''}, {IMU + 'Kconfig': ''},
                       edited(IMU + 'CMakeLists.txt', ('"src/imu.cpp"', '"src/imu.cpp" "../motor/src/motor.cpp"')),
                       edited(IMU + 'CMakeLists.txt', ('"src/imu.cpp"', '"src/imu.cpp" "${WHERE}/x.cpp"')),
+                      # Sources that the reader can't see.
+                      edited(IMU + 'CMakeLists.txt', ('if(ESP', 'list(APPEND imu_sources "../motor/src/motor.cpp")\nif(ESP')),
+                      edited(IMU + 'CMakeLists.txt', ('SRCS ${imu_sources}', 'SRCS ${imu_sources} ${more}')),
+                      edited(IMU + 'CMakeLists.txt', ('SRCS ${imu_sources}', 'SRC_DIRS ../motor SRCS ${imu_sources}')),
                       {'firmware/platforms/esp_idf/imu/CMakeLists.txt': 'add_library(drivelink_imu STATIC "x.cpp")'}):
             with self.subTest(extra):
                 self.assertIsNone(self.why(CATALOG, *gone, base=extra))
@@ -311,53 +344,6 @@ class SelectionTests(unittest.TestCase):
     def test_the_other_paths_keep_their_cases(self):
         found = self.select({IMU + 'src/imu.cpp': 'x', MOTOR + 'src/motor.cpp': 'x'})
         self.assertEqual((list(found.areas), list(found.free)), (['Motor'], [IMU + 'src/imu.cpp']))
-
-
-class RepositoryTests(unittest.TestCase):
-    """The real build files with the four areas of SIM10 free."""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.tree = free.Tree(None)
-        table, row = cls.tree.read(free.TABLE), 'free = { since = 2026-12-30, pr = 1, proofs = ["x"] }\n'
-        for name in ('Core services', 'IMU', 'Wire library', 'Catalog and mocks'):
-            start = table.index('\n', table.index(f'name = "{name}"')) + 1
-            if next(area for area in areas.load().areas if area.name == name).free is None:
-                table = table[:start] + row + table[start:]
-        cls.files = {free.TABLE: table}
-
-    def why(self, path, *pairs):
-        text = self.tree.read(path)
-        for old, new in pairs:
-            self.assertIn(old, text)
-            text = text.replace(old, new)
-
-        def side(changes):
-            tree = FakeTree({})
-            tree.files = self.tree.files
-            tree.read = lambda name: changes.get(name) or self.tree.read(name)
-            return tree
-        return free.Judge(side(self.files), side({**self.files, path: text})).why(path)
-
-    def test_the_build_file_of_the_h723(self):
-        target = 'firmware/targets/stm32h723/CMakeLists.txt'
-        self.assertIsNotNone(self.why(target, ('    "${_components}/mod_imu_i2c/src/publisher.cpp"\n', '')))
-        self.assertIsNotNone(self.why(target, ('PUBLIC drivelink_core drivelink_imu_fusion', 'PUBLIC drivelink_core')))
-        self.assertIsNone(self.why(target, ('    "${_components}/mod_servo/src/servo_pwm.cpp"\n', '')))
-        self.assertIsNone(self.why(target, ('watchdog.cpp', 'watchdog_off.cpp')))
-        self.assertIsNone(self.why(target, ('-Os -g3', '-O2 -g3')))
-
-    def test_the_components(self):
-        catalog = 'firmware/components/module_catalog/CMakeLists.txt'
-        self.assertIsNotNone(self.why(catalog, (' mod_imu_i2c ', ' '), (' drivelink_mod_imu_i2c ', ' ')))
-        self.assertIsNone(self.why(catalog, (' mod_servo ', ' ')))
-        self.assertIsNotNone(self.why('firmware/components/core/CMakeLists.txt', ('    "src/value.cpp"\n', '')))
-        self.assertIsNone(self.why('firmware/components/core/CMakeLists.txt', ('    "src/safety.cpp"\n', '')))
-
-    def test_the_diagnostic_codes(self):
-        self.assertIsNotNone(self.why(free.CODES, ('A running loop heartbeat stopped', 'The heartbeat of a loop stopped')))
-        self.assertIsNone(self.why(free.CODES, ('name: LoopStalled, severity: error, kind: latched, disarms: true',
-                                                'name: LoopStalled, severity: error, kind: latched')))
 
 
 if __name__ == '__main__':

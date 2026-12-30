@@ -30,7 +30,7 @@ def body(status):
     lines = [status.text, '', 'How to do it: [docs/bench.md](../blob/main/docs/bench.md#full-bench-run-on-main). '
                               'A nightly job rewrites this text (`tools/full_bench.py`).']
     if status.skipped:
-        lines += ['', 'Merged without a bench run:', '', *(f'- #{number}' for number in status.skipped)]
+        lines += ['', 'Merged without a bench run:', '', *(f'- {name}' for name in status.skipped)]
     if status.due:
         lines += ['', marker(status)]
     return '\n'.join(lines) + '\n'
@@ -81,7 +81,7 @@ def main(argv=None, github=None):
             return 0
         status = full_bench.status(today())
         if args.command == 'status':
-            print('\n'.join([status.text, *(f'  #{number}' for number in status.skipped)]))
+            print('\n'.join([status.text, *(f'  {name}' for name in status.skipped)]))
             return 0
         print(issue(github or (GitHub() if args.post else None), status, args.post), file=sys.stderr)
     except (GitHubError, RuntimeError, OSError, ValueError) as error:

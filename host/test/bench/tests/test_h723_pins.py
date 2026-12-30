@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[4]
 
 
 def vendor_mcu():
-    """The H723's definition as text (the hil-unit job has no PyYAML) and vendor_pins(encoder_timers)."""
+    """The H723's definition as text (the bench library needs no PyYAML) and vendor_pins(encoder_timers)."""
     sys.path.insert(0, str(ROOT / 'tools'))
     try:
         from hwcaps.stm32_xml import parse_stm32_mcu

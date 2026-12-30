@@ -35,7 +35,6 @@ put a narrow area before the folder around it.
 | `boards` | The only mains it concerns, where the CI map is coarser |
 | `by_hand` | Checks of [other_checks.toml](../../host/test/hil/other_checks.toml) to name in the report, by their `path` |
 | `every_main` | `true` for code that concerns every main, whatever a build reads: the shared harness (hw_tests/D-78) and the fixture |
-
 | `safety` | `true` for boot, update or safety code. It can never be free |
 | `free` | `{ since, pr, proofs }`: its portable code needs [no hardware test](#free-areas) in a PR. Without the key it does |
 
@@ -67,12 +66,15 @@ free = { since = 2027-01-05, pr = 594, proofs = ["tools/faults/catalog/core.yaml
 `since` is the day of the user's yes, `pr` the PR that holds it, and `proofs` are the files
 of the [fault catalog](../faults/README.md) whose entries stand in for the bench.
 
-- **Both sides must agree:** a path is free only if the table of the base commit and that of the branch say so
-  (simulation/D-93).
+- **Both sides must agree:** a path is free only if the table where the branch began, that of the base branch now
+  and that of the branch say so (simulation/D-93). An area that went back on `main` keeps the run on every branch.
 - **`diag_codes.yaml` and its header** are free unless a code that disarms or blocks arming is new, gone or
   different.
 - **A `CMakeLists.txt`** is free if it is the same on both sides once the names of free code are taken out
-  (simulation/D-91). A name that can't be resolved keeps the run.
+  (simulation/D-91). A name that can't be resolved or that moved keeps the run. So does a name in a loader's target
+  or in the build file of a component with safety code.
+- **A new file** in a folder of a free area is free at once. If it holds boot, update or safety code, put it into a
+  `safety` area in the same PR. The review looks for that.
 - **To free an area,** the user says yes, no full bench run is due, and `python tools/faults.py cover "<area>"` shows no
   open behavior. `faults.py check` fails when a free area loses a proof (simulation/D-96).
 - **To take it back,** remove the key ([after a defect](../../docs/bench.md#full-bench-run-on-main)).

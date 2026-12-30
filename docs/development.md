@@ -544,7 +544,7 @@ board or opens a serial port. How the code is laid out:
 |---|---|---|
 | `gen` | `--check` of every generator (protocol, vendor manifest, `hwcaps`, handbook references, `version.py`, GUI theme, third-party notices of the GUI, the four firmwares and the CLI and agent packages), `protocol.py`, and the rules that read the whole tree (`tools/tests/repo/code`): decision IDs, the guide marker, QML packages, partition tables | The Python that runs the script |
 | `tools` | The tests of the scripts, generators and this validator, through [`tools/unit_tests.py`](#generated-files). Selected by `tools/`, `.github/` and the other files those tests read | As `gen` |
-| `hil-unit` | Offline bench library, HIL pytest harness and runner tests | Python with pytest |
+| `hil-unit` | Offline bench library, HIL pytest harness and runner tests | Python with pytest and PyYAML |
 | `vscode` | The [test panel's extension](#hardware-tests-in-the-testing-panel): its types, its tests in Node, and one in a real VS Code against a fake runner. Selected by a change to it or to the runner's recorded list and events | Node 22 and `npm --prefix .vscode/extensions/drivelink-tests ci`; it downloads VS Code itself, into `build/vscode-test/`. Without a screen also `xvfb-run` |
 | `docs` | [Agent docs](#the-docs-check): links, symlinks, READMEs, index, decision IDs, Windows device names | Python with PyYAML |
 | `dup` | The duplication tool's tests (`tools/tests/dup`, with a real-jscpd integration test), then the [duplication gate](#duplication-gate-toolsduppy). Selected by a change to any file jscpd scans | jscpd 5.4.4 (`dup.jscpd`): `pip install -r tools/requirements-dev.txt` on Windows, `tools/setup_linux.sh dup` on Linux; Python with PyYAML |
@@ -948,7 +948,8 @@ an optional `--only` run.
 ### When a PR needs a bench run
 
 When firmware behavior on the device changes, a PR runs the cases that `python tools/hil.py list --changed`
-selects for its paths. Comments, docs or a new descriptor hash alone need no run.
+selects for its paths, and the checks by hand that it names. For a file that it shows as not covered, the PR says
+which check would show a fault, or that none can. Comments, docs or a new descriptor hash alone need no run.
 
 It also needs **no bench run** when each changed firmware file is one of these (simulation/D-3, simulation/D-43).
 A firmware file is any file that a build of a main or aux image reads, `vendor/`, `cmake/`, definitions and
@@ -957,7 +958,7 @@ generated files included.
 1. A source or definition file with portable code of an area marked `free`, outside the boot, update and safety
    code.
 2. An existing build file of a component or target in which only names were added or removed, and each name stands
-   for code under 1.
+   for code under 1. A name that moved is neither. A loader, or a component with safety code, takes no name.
 3. A line in a target's `main.cpp` or build file that only registers modules or hands over board data, where the
    code that it names falls under 1.
 4. Any file, if [`tools/compare_code.py`](#comparing-firmware-code-toolscompare_codepy) shows equal code for every
@@ -969,7 +970,8 @@ generated files included.
   a new build file, and vendored code other than the Fusion filter.
 - **Boot, update and safety code** is never free: the areas with `safety = true` in
   [areas.toml](../tools/hilrun/README.md#code-areas), and the `disarms` and `blocks_arm` flags of
-  `protocol/defs/diag_codes.yaml` with the code that raises them.
+  `protocol/defs/diag_codes.yaml`. The settings that decide when outputs stop count too, such as the watchdog limits
+  and the duty caps (simulation/D-97).
 - **Only the user frees an area,** in a PR with its proofs, and not while a full bench run is due
   ([free areas](../tools/hilrun/README.md#free-areas)). A PR can't free its own code (simulation/D-93).
 - **Without a run,** the PR quotes what `list --changed` printed and merges on CI alone. The user can ask for a run on
@@ -1687,7 +1689,7 @@ list.
 | `native-tests` | `gen`, `native`, `aux-native` in the `base` image (`ubuntu:26.04`) |
 | `tools-linux`, `tools-windows` | `tools` on `ubuntu-latest` and `windows-2025`, with Python 3.12 and PyYAML |
 | `docs` | `docs` on `ubuntu-latest` with Python 3.12 and PyYAML. The `gen` run in `native-tests` checks the whole tree's decision IDs and README rules, so a bare ID in code or a new component without a README fails there |
-| `hil-unit` | `hil-unit` on `ubuntu-latest` with Python 3.12 and pytest |
+| `hil-unit` | `hil-unit` on `ubuntu-latest` with Python 3.12, pytest and PyYAML |
 | `vscode` | `vscode` on `ubuntu-latest` with Python 3.12, Node 22 and the runner's `xvfb-run`. It caches VS Code by its version; only `main` saves that cache |
 | `dup` | `dup` on `ubuntu-latest` with Python 3.12 and the PyYAML and jscpd pins of `tools/requirements-dev.txt`. Appends `summary.md` to the job summary and uploads the reports as `dup-reports`, also when the gate fails |
 | `lint` | `lint` on `ubuntu-latest` with Python 3.12 and `pip install -r tools/requirements-lint.txt` |

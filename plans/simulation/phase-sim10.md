@@ -80,7 +80,7 @@ say so (D-93), and it is one of these:
 | B0 | H723 and fixture connected. `C:/hil/bench.local.toml` replaced by the new layout of `bench.t9a.toml`, the old one kept. The user's yes to the harness | `doctor.py --for bench` and `status --all` read both mains and the fixture |
 | B1 | `run s3 everything` and `run h723 everything`, on one clean commit of `main` in a worktree of its own (about 75 min) | Every case passed, a rerun as the runner allows it included |
 | B2 | `run all --changed` on the PR, which changes the runner (about 10 min) | Pass |
-| B3 | `full_bench.py record`. The user's yes for each of the four areas, with what the area gives up (`faults.py cover`). Then `free` for those | `status` names the run. `faults.py check` passes |
+| B3 | `full_bench.py record`. The user's yes for each of the four areas, with what the area gives up (`faults.py cover`). Then `free` for those | `record` writes the row, which `status` names once it is on `main`. `faults.py check` passes |
 
 - **No main and aux pair runs** (D-94). The row says so.
 - **If a case fails in B1,** the run isn't a full one (design §12): find the cause first. No area gets free until the case has passed on a later commit of `main`.

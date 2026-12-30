@@ -426,7 +426,7 @@ starts it. It is no release gate (hw_tests/D-4).
 
 **When it is due** (simulation/D-40): 10 merged PRs skipped the bench since the last one, or 14 days passed and at
 least one did. A PR counts if it changed a file of a main or aux image and added no row to the hardware log
-(simulation/D-92). `python tools/full_bench.py status` and `hil.py list` show the count. Each night
+(simulation/D-92), however it was merged. A commit pushed without a PR counts as one. `python tools/full_bench.py status` and `hil.py list` show the count. Each night
 `.github/workflows/full-bench.yml` writes it to the open issue labelled `full-bench`, with one comment when a run
 becomes due (simulation/D-95).
 

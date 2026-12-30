@@ -154,6 +154,53 @@ platform = [
     "vendor/stm32f4xx_hal_driver/",
 ]
 
+# ---- Settings that decide when outputs stop: the limits and defaults of the watchdogs, the waits of ARM, the caps and the
+# fallbacks of motors and servos. Definitions else are wire code, so they come first (simulation/D-97).
+
+[[area]]
+name = "Core settings"
+about = "The settings of the core and the system: watchdog, stop gate, safe mode, capacity and link"
+safety = true
+cases = [
+    "HIL-SAFETY", "HIL-SAFE-MODE", "HIL-WATCHDOG", "HIL-PROTOCOL", "HIL-CONFORMANCE", "HIL-CORE-LAYOUT", "HIL-SOURCES",
+    "HIL-CAPTURE-MOCK", "HIL-LINK-RATE", "HIL-STACK-NORMAL", "HIL-STACK-BENCH", "C2B-WATCHDOG", "M10B-WATCHDOG",
+]
+portable = [
+    "firmware/components/core/include/core/core_config.hpp",
+    "protocol/defs/system.yaml",
+    "protocol/include/drivelink/protocol/gen/type_system.hpp",
+]
+
+[[area]]
+name = "Output settings"
+about = "The settings of the motor and servo outputs of a main"
+safety = true
+cases = [
+    "HIL-SAFETY", "HIL-PROTOCOL", "HIL-CONFORMANCE", "HIL-MOTOR-FUNCTION", "S5-1-FUNCTION", "C2B-PWM", "M10B-PWM",
+    "M10B-SERVO", "C2B-DISARM", "M10B-DISARM",
+]
+portable = [
+    "protocol/defs/actuator.pwm_dir.yaml",
+    "protocol/defs/actuator.servo_pwm.yaml",
+    "protocol/include/drivelink/protocol/gen/type_actuator_pwm_dir.hpp",
+    "protocol/include/drivelink/protocol/gen/type_actuator_servo_pwm.hpp",
+]
+
+[[area]]
+name = "Aux settings"
+about = "The settings of the aux link and of the outputs on an aux: its watchdog, caps and fallbacks"
+safety = true
+cases = ["HIL-AUX-BARE", "HIL-PROTOCOL", "HIL-CONFORMANCE"]
+by_hand = ["host/test/aux_hil_bench.py"]
+portable = [
+    "protocol/defs/link.aux.yaml",
+    "protocol/defs/actuator.aux_pwm_dir.yaml",
+    "protocol/defs/actuator.aux_servo_pwm.yaml",
+    "protocol/include/drivelink/protocol/gen/type_link_aux.hpp",
+    "protocol/include/drivelink/protocol/gen/type_actuator_aux_pwm_dir.hpp",
+    "protocol/include/drivelink/protocol/gen/type_actuator_aux_servo_pwm.hpp",
+]
+
 # ---- Boot, update and safety code: the list of simulation/D-24, by files. Its aux files are in the two areas above.
 
 [[area]]

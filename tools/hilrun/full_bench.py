@@ -17,8 +17,8 @@ STEP = 'Full bench run'
 MOST_PRS = 10
 MOST_DAYS = 14
 _ROW = re.compile(rf'^\| (\d{{4}}-\d\d-\d\d) \| {STEP} \| `([0-9a-f]{{40}})` .*\| pass', re.M)
-_MERGE = re.compile(r'Merge pull request #(\d+) ')
-_LOG_ROW = re.compile(r'^\+\| \d{4}-\d\d-\d\d \|', re.M)
+_NUMBER = re.compile(r'^Merge pull request (#\d+) |\((#\d+)\)$')
+_LOG_ROW = re.compile(r'^([+-])\| \d{4}-\d\d-\d\d \|', re.M)
 
 
 @dataclass(frozen=True)
@@ -31,7 +31,7 @@ class Run:
 @dataclass(frozen=True)
 class Status:
     last: Run | None
-    skipped: tuple[int, ...]  # the PRs merged since then that changed the firmware without a run, oldest first
+    skipped: tuple[str, ...]  # the PRs merged since then that changed the firmware without a run, oldest first: `#12`
     today: datetime.date
 
     @property
@@ -68,21 +68,27 @@ def _git(*args):
         raise RuntimeError(f'git {args[0]} failed: {exc.stderr.decode("utf-8", "replace").strip()}') from exc
 
 
+def _adds_a_row(sha):
+    """Whether a commit of main adds a row to the hardware log. An edited row is taken out and put in again."""
+    signs = _LOG_ROW.findall(_git('diff', '-U0', f'{sha}^1', sha, '--', LOG))
+    return signs.count('+') > signs.count('-')
+
+
 def skipped_since(commit, main=MAIN):
-    """The PRs merged into main after a commit that change a main or aux image and log no hardware run, oldest first."""
+    """What reached main after a commit, changed a main or aux image and logged no hardware run, oldest first.
+
+    One entry for each commit of main: the number of its PR however it was merged, or the commit where no PR is named.
+    """
     found = []
-    merges = _git('log', '--first-parent', '--merges', '--diff-merges=first-parent', '--no-renames', '--name-only',
-                  '--reverse', '--format=%x01%H %s', f'{commit}..{main}')
-    for merge in merges.split('\x01')[1:]:
-        subject, *paths = merge.strip().split('\n')
-        number = _MERGE.search(subject)
-        if number is None or not any(areas.in_an_image(path) for path in paths if path):
-            continue
-        sha = subject.split()[0]
-        if LOG in paths and _LOG_ROW.search(_git('diff', '-U0', f'{sha}^1', sha, '--', LOG)):
-            continue
-        found.append(int(number[1]))
-    return tuple(found)
+    commits = _git('log', '--first-parent', '--diff-merges=first-parent', '--no-renames', '--name-only', '--reverse',
+                   '--format=%x01%H %s', f'{commit}..{main}')
+    for entry in commits.split('\x01')[1:]:
+        subject, *paths = entry.strip().split('\n')
+        sha, _, title = subject.partition(' ')
+        if any(areas.in_an_image(path) for path in paths if path) and not (LOG in paths and _adds_a_row(sha)):
+            number = _NUMBER.search(title)
+            found.append(number[1] or number[2] if number else sha[:8])
+    return tuple(dict.fromkeys(found))
 
 
 def status(today, main=MAIN):

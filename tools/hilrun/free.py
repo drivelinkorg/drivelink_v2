@@ -1,6 +1,7 @@
 """Which changed paths need no hardware test: the portable code of the areas marked `free` (simulation/D-24).
 
-A path is free if both the table of the base and that of the change say so (simulation/D-93). Doubt keeps the cases.
+A path is free if the table of the base branch, at its tip and where the change began, and that of the change all say so
+(simulation/D-93). Doubt keeps the cases.
 """
 from __future__ import annotations
 
@@ -8,12 +9,10 @@ import functools
 import posixpath
 import re
 
-from genlib.unique_yaml import UniqueKeyLoader
 from validation import config, state
-import yaml
 
 from . import areas
-from .cmake_names import COMPONENT, FOLDER, LIBRARY, SOURCE, BuildFile
+from .cmake_names import COMPONENT, FOLDER, LIBRARY, SOURCE, BuildFile, only_names_differ
 
 TABLE = 'tools/hilrun/areas.toml'
 SOURCES = ('.c', '.cc', '.cpp', '.h', '.hpp', '.inc')
@@ -48,7 +47,13 @@ class Tree:
 
 def stopping_codes(text):
     """The codes that disarm or block ARM, with everything about them that the firmware acts on."""
-    data = yaml.load(text, Loader=UniqueKeyLoader)
+    # Here, so that no command of hil.py needs PyYAML for a run or a recovery.
+    from genlib.unique_yaml import UniqueKeyLoader
+    import yaml
+    try:
+        data = yaml.load(text, Loader=UniqueKeyLoader)
+    except yaml.YAMLError as exc:
+        raise ValueError(str(exc)) from exc
     numbers = data['sources']  # without those of the module types, which have their own files
     return {(code['source'], numbers.get(code['source']), code['code']): (
         [bool(code.get(flag)) for flag in FLAGS], code['severity'], code['kind'], bool(code.get('clears')),
@@ -104,35 +109,49 @@ class _Names:
         return bool(places) and name not in seen and all(
             self.library_is_free(other, (*seen, name)) if other else self.folder_is_free(folder) for folder, other in places)
 
-    def is_named(self, build_file, kind, text):
-        """Whether a word of a build file names free code."""
+    def _real_name(self, library):
+        """The library behind another name for it."""
+        for _ in range(10):
+            others = {other for _, other in self.libraries.get(library, [])}
+            if len(others) != 1 or None in others:
+                break
+            library = others.pop()
+        return library
+
+    def identify(self, build_file, kind, text):
+        """What a word of a build file stands for if that is free code, or None."""
         if kind == LIBRARY:
-            return self.library_is_free(text)
+            return (kind, self._real_name(text)) if self.library_is_free(text) else None
         if kind == COMPONENT:
             folders = [folder for folder in self.build_files if posixpath.basename(folder) == text]
-            return bool(folders) and all(map(self.folder_is_free, folders))
+            return (kind, text) if folders and all(map(self.folder_is_free, folders)) else None
         path = build_file.path(text)
         if kind == FOLDER:
-            return path is not None and self.folder_is_free(path)
-        return kind == SOURCE and path in self.tree.files and path.endswith(SOURCES) and self.is_free(path)
+            free = path is not None and self.folder_is_free(path)
+        else:
+            free = kind == SOURCE and path in self.tree.files and path.endswith(SOURCES) and self.is_free(path)
+        return (kind, path) if free else None
 
-    def without_free_names(self, path):
+    def parts(self, path):
         build_file = self.parsed(posixpath.dirname(path))
-        return build_file.without(functools.partial(self.is_named, build_file))
+        return build_file.parts(functools.partial(self.identify, build_file))
 
 
 class Judge:
     """Says of each changed path why it needs no hardware test, if so."""
 
-    def __init__(self, base, head):
-        self.base, self.head, self.notes = base, head, []
+    def __init__(self, base, head, tip=None):
+        """`base` is where the change began, and `tip` what its base branch holds now, if that is another commit."""
+        self.base, self.head, self.tip, self.notes = base, head, tip, []
         self.tables = self._tables()
         self.names = [_Names(tree, self._code) for tree in (base, head)] if self.tables else []
 
     def _tables(self):
-        """The tables of both sides, or none if one of them frees nothing."""
+        """The tables of all sides, or none if one of them frees nothing."""
         found = []
-        for side, tree in (('base', self.base), ('change', self.head)):
+        for side, tree in (('base', self.base), ('base branch now', self.tip), ('change', self.head)):
+            if tree is None:
+                continue
             try:
                 found.append(areas.parse(tree.read(TABLE) or ''))
             except ValueError as exc:
@@ -173,21 +192,25 @@ class Judge:
         try:
             before, after = ((stopping_codes(tree.read(CODES)), stopping_entries(tree.read(CODES_HEADER)))
                              for tree in (self.base, self.head))
-        except (yaml.YAMLError, ValueError, KeyError, TypeError, AttributeError):
+        except (ImportError, ValueError, KeyError, TypeError, AttributeError):
             return None
         return f'{area.name}, and no code that disarms or blocks ARM changed' if before == after else None
 
     def _build_file(self, path):
         if any(path not in tree.files for tree in (self.base, self.head)):
             return None
+        # A component with safety code gets no other code without a run. The file of a target also lists the rest.
+        if '/targets/' not in path and any((area := table.find(path)) and area.safety for table in self.tables):
+            return None
         try:
-            before, after = (names.without_free_names(path) for names in self.names)
+            before, after = (names.parts(path) for names in self.names)
         except ValueError:
             return None
-        return 'only names of free code changed' if before == after else None
+        return 'only names of free code changed' if only_names_differ(before, after) else None
 
 
 def judge(base, *, worktree=False):
     """The judge of what changed between the merge base with `base` and HEAD, or the working tree."""
-    start = state.git('merge-base', base, 'HEAD').decode().strip()
-    return Judge(Tree(start), Tree(None if worktree else 'HEAD'))
+    start, tip = (state.git(*args).decode().strip() for args in (
+        ('merge-base', base, 'HEAD'), ('rev-parse', '--verify', f'{base}^{{commit}}')))
+    return Judge(Tree(start), Tree(None if worktree else 'HEAD'), None if tip == start else Tree(tip))

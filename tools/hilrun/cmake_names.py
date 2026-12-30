@@ -80,6 +80,7 @@ class BuildFile:
         self.commands = commands(text)
         self.variables = self._variables()
         self.source_lists = self._source_lists()
+        self.loaders = self._loaders()
 
     def _variables(self):
         """The variables that one command sets to one text, and that no other command names."""
@@ -134,8 +135,34 @@ class BuildFile:
 
     def sources(self):
         """The path of each source that the file lists, None for one that can't be worked out."""
-        return [self.path(command.words[index].text) for command in self.commands for index in range(len(command.words))
-                if self.kind(command, index) == SOURCE and '.' in command.words[index].text]
+        found = []
+        for command in self.commands:
+            found += [None] * sum(word.text == 'SRC_DIRS' for word in command.words)
+            for index, word in enumerate(command.words):
+                if _WHOLE_VARIABLE.fullmatch(word.text):
+                    if _kind(command, index) == SOURCE and not self._is_read(word.text[2:-1]):
+                        found.append(None)
+                elif self.kind(command, index) == SOURCE and any(char in word.text for char in '.$'):
+                    found.append(self.path(word.text))
+        return found
+
+    def _is_read(self, name):
+        """Whether `sources` sees all of a list: only `set` fills it, and it holds nothing but sources."""
+        naming = [command for command in self.commands if any(word.text == name for word in command.words)]
+        return name in self.source_lists and bool(naming) and all(
+            command.name == 'set' and command.words[0].text == name for command in naming)
+
+    def _in_a_loader(self, command):
+        """Whether a command belongs to a target with bootloader code, or fills a list of its sources."""
+        return bool(command.words) and command.words[0].text in self.loaders
+
+    def _loaders(self):
+        """The targets that have a source in a folder `bootloader`, and the variables that their commands use."""
+        targets = {command.words[0].text for command in self.commands for index in range(1, len(command.words))
+                   if _kind(command, index) == SOURCE and '/bootloader/' in f'/{self.path(command.words[index].text)}'}
+        used = {name for command in self.commands if command.words and command.words[0].text in targets
+                for word in command.words for name in _VARIABLE.findall(word.text)}
+        return targets | used
 
     def libraries(self):
         """{library: the library that it is another name for, or None}, of those that the file adds."""
@@ -146,22 +173,57 @@ class BuildFile:
                 found[texts[0]] = texts[2] if len(texts) == 3 and texts[1] == 'ALIAS' else None
         return found
 
-    def without(self, named):
-        """The words of the file without those for which `named(kind, text)` is true."""
-        left = []
+    def parts(self, identify):
+        """The file as a row of (name, None) and (None, other text). `identify(kind, text)` gives a name, or None."""
+        found = []
         for command in self.commands:
-            if command.name == 'add_subdirectory' and self._is_plain_folder(command, named):
+            fixed = self._in_a_loader(command)
+            folder = None if fixed else self._plain_folder(command, identify)
+            if folder is not None:
+                found.append((folder, None))
                 continue
-            left.append((command.name, tuple(
-                word for index, word in enumerate(command.words)
-                if self.kind(command, index) is None or not named(self.kind(command, index), word.text))))
-        return left
+            found.append((None, ('(', command.name)))
+            for index, word in enumerate(command.words):
+                kind = None if fixed else self.kind(command, index)
+                name = None if kind is None else identify(kind, word.text)
+                found.append((name, None if name else word))
+            found.append((None, ')'))
+        return found
 
-    def _is_plain_folder(self, command, named):
-        """A folder with at most its build folder: an option such as EXCLUDE_FROM_ALL stays a word."""
+    def _plain_folder(self, command, identify):
+        """The name of a folder with at most its build folder: an option such as EXCLUDE_FROM_ALL makes it other text."""
         words = [word.text for word in command.words]
-        return (len(words) in (1, 2) and all(word.startswith('${CMAKE_CURRENT_BINARY_DIR}/') for word in words[1:])
-                and named(FOLDER, words[0]))
+        if (command.name == 'add_subdirectory' and len(words) in (1, 2)
+                and all(word.startswith('${CMAKE_CURRENT_BINARY_DIR}/') for word in words[1:])):
+            return identify(FOLDER, words[0])
+        return None
+
+
+def only_names_differ(before, after):
+    """Whether two rows of `parts` differ only in names that were added or removed. A name that moved is neither."""
+    (fixed, slots), (new_fixed, new_slots) = _slots(before), _slots(after)
+    if fixed != new_fixed:
+        return False
+    removed, added = set(), set()
+    for old, new in zip(slots, new_slots, strict=True):
+        gone, come = Counter(old) - Counter(new), Counter(new) - Counter(old)
+        if [name for name in old if name not in gone] != [name for name in new if name not in come]:
+            return False
+        removed |= set(gone)
+        added |= set(come)
+    return not removed & added
+
+
+def _slots(parts):
+    """The other text of a row, and the names between two pieces of it."""
+    fixed, slots = [], [[]]
+    for name, text in parts:
+        if name is None:
+            fixed.append(text)
+            slots.append([])
+        else:
+            slots[-1].append(name)
+    return fixed, slots
 
 
 def _kind(command, index):
