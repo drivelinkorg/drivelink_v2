@@ -430,16 +430,16 @@ QMLLINT_TARGET = 'drivelink_gui_style_qmllint'
 def plan_host_linux(jobs):
     probe = toolchains.linux_probe()
     if probe is None:
-        env = toolchains.ccache_env()
+        env = toolchains.debuggable(toolchains.ccache_env())
         steps = plan_host('linux', 'linux', jobs, env=env)
         lint = config.Step('qmllint', ['cmake', '--build', '--preset', 'linux', '--target', QMLLINT_TARGET],
                            config.ROOT / 'host/superbuild', env, kind='test')
         return [*steps[:2], lint, *steps[2:]]
     # From Windows the Linux build runs in WSL. Both the `src` symlink and the
     # build dir live under ~/.cache/drivelink/<worktree_key>/ (Linux fs, outside
-    # /tmp), so CCACHE_BASEDIR shares hits across worktrees with no rename locks.
+    # /tmp), so CCACHE_BASEDIR makes the paths alike in every worktree with no rename locks.
     wsl, env, home, wt_cache, wsl_ccache = probe
-    env = toolchains.wsl_cache_env(env, home, basedir=wt_cache, ccache=wsl_ccache)
+    env = toolchains.debuggable(toolchains.wsl_cache_env(env, home, basedir=wt_cache, ccache=wsl_ccache))
     src = f'{wt_cache}/src'
     build = f'{wt_cache}/host-linux'
     deps = env['DRIVELINK_DEPS_CACHE']
@@ -464,12 +464,12 @@ def no_gui_build(jobs, probe, *targets):
     that runs where the build did."""
     superbuild = config.ROOT / HOST_SUPERBUILD
     if probe is None:
-        env, source = toolchains.ccache_env(), []
+        env, source = toolchains.debuggable(toolchains.ccache_env()), []
         build = str(superbuild / 'build/linux-no-gui')
     else:
         # As host-linux: the WSL build directory is on the Linux filesystem.
         wsl, env, home, wt_cache, wsl_ccache = probe
-        env = toolchains.wsl_cache_env(env, home, basedir=wt_cache, ccache=wsl_ccache)
+        env = toolchains.debuggable(toolchains.wsl_cache_env(env, home, basedir=wt_cache, ccache=wsl_ccache))
         build = f'{wt_cache}/agent'
         source = ['-S', f'{wt_cache}/src/{HOST_SUPERBUILD}', '-B', build]
 

@@ -936,13 +936,14 @@ class HostProject(Project):
         return Path(properties.get('WORKING_DIRECTORY') or self.build_dir), env
 
     def hil_command(self, test):
-        """(CTest name, command) of the part of the HIL suite that runs the test's file, narrowed to the case."""
+        """(CTest name, command) of the part of the HIL suite that runs the test's file, narrowed to the case.
+        A part with --vdev-board repeats cases on another board, so the one with vdev's default board counts."""
         file = self.copy.tree / test.file
         found = {}
         for name, words in self.ctest.items():
             holders = (file, *file.parents)
             ignored = [Path(word.removeprefix('--ignore=')) for word in words if word.startswith('--ignore=')]
-            if 'pytest' not in words or 'vdev' not in words or set(ignored) & set(holders):
+            if 'pytest' not in words or 'vdev' not in words or '--vdev-board' in words or set(ignored) & set(holders):
                 continue
             paths = [word for word in words if Path(word) in holders]
             if paths:
@@ -993,6 +994,7 @@ def make_project(copy, runs, jobs):
         configure, build, _ = plan(jobs)
         return Project(copy, runs, configure, build)
     env = plans.qt_kit_env() if config.WINDOWS else toolchains.ccache_env()
+    env.setdefault('CCACHE_NOHASHDIR', '1')  # nobody debugs the copy, so it shares the checkout's objects
     options = ['-DDRIVELINK_BUILD_GUI=OFF', f'-DPython3_EXECUTABLE={config.python()}']
     configure = plans.host_configure('windows-mingw' if config.WINDOWS else 'linux', env, options, HostProject.FOLDER)
     build = config.Step('build', ['cmake', '--build', HostProject.FOLDER, '--parallel', jobs], env=env, kind='build')

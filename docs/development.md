@@ -349,6 +349,8 @@ need the C/C++ extension and no board, and build their program first (simulation
   name it and the entries put it first on the program's `PATH`. UCRT64's gdb comes from
   `pacman -S mingw-w64-ucrt-x86_64-gdb`, which the setup doesn't install. On Linux gdb comes
   from `PATH` and nothing has to be set. `python tools/doctor.py --for debug` checks both.
+  `--write-debug` and `--write-jtag` don't write to a settings file with comments, which they
+  would drop: they print the settings to add.
 - **The debug builds** are separate: `python tools/dev.py native debug-build` and
   `aux-native debug-build`. The normal test build has no debug information.
 - **The case's name** is part of it, and empty means every case. Write `?`, which stands for
@@ -364,10 +366,10 @@ need the C/C++ extension and no board, and build their program first (simulation
   ([persistence and crashes](../host/vdev/README.md#persistence-and-crashes)). The kept
   state starts in safe mode after three in a row, each within 30 s of its start. Leave it with
   the CLI's `exit-safe-mode`, or remove the state with `python tools/dev.py vdev --reset --board ID`.
-- **A breakpoint in vdev that doesn't bind** in a second worktree: ccache took the object
-  from the first one, with its source paths. Set `CCACHE_RECACHE=1`, run
-  `cmake --build <build folder> --target clean` and `python tools/dev.py host build
-  drivelink-vdev`. The native debug builds share no objects with other worktrees.
+- **Worktrees:** the host's Debug builds and the native debug builds take no objects from
+  another worktree through [ccache](#caches), because those name its source paths and no
+  breakpoint would bind. A host build folder from before this rule can still hold some: run
+  `cmake --build <build folder> --target clean` once, then build again.
 
 ### Hardware tests in the Testing panel
 
@@ -794,6 +796,10 @@ changes. `--force` runs it anyway.
   `CCACHE_MAXSIZE` (`20G` locally, also for the WSL cache), so worktrees share
   objects (`%LOCALAPPDATA%/drivelink/ccache` on Windows,
   `~/.cache/drivelink/ccache` in WSL and Linux).
+  - The Debug builds of the host (`host-win`, `host-linux`, `agent`, `qemu-s3`, `dev.py host`
+    and `devenv.py host`) leave out `CCACHE_NOHASHDIR` outside CI, so that
+    [breakpoints bind](#debugging-vdev-and-the-native-tests). The first such build in a new worktree compiles
+    everything; building the same worktree again still hits the cache.
   - Windows discovers the pinned DriveLink ccache and accepts the cache
     override. For Windows IDF checks, `validate.py` puts it ahead of IDF's own on
     `PATH` and points it at the same folder. IDF's own
