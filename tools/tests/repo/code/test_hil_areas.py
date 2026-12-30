@@ -59,13 +59,21 @@ SAFETY = [
 ]
 
 
+def tracked_files():
+    # CI's containers run as root over the runner user's checkout (test_code.py, GitAgreementTest).
+    listed = subprocess.run(['git', '-c', f'safe.directory={config.ROOT.as_posix()}', 'ls-files', '-z'],
+                            cwd=config.ROOT, capture_output=True, check=True)
+    return [path for path in listed.stdout.decode('utf-8').split('\0') if path]
+
+
+def read(path):
+    return (config.ROOT / path).read_text(encoding='utf-8')
+
+
 class HilAreasTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        # CI's containers run as root over the runner user's checkout (test_code.py, GitAgreementTest).
-        listed = subprocess.run(['git', '-c', f'safe.directory={config.ROOT.as_posix()}', 'ls-files', '-z'],
-                                cwd=config.ROOT, capture_output=True, check=True)
-        cls.files = [path for path in listed.stdout.decode('utf-8').split('\0') if path]
+        cls.files = tracked_files()
         cls.table = areas.load()
 
     def test_every_firmware_file_has_an_area(self):
@@ -106,8 +114,8 @@ class FreeBuildFilesTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.tree = free.Tree(None)
-        table, row = cls.tree.read(free.TABLE), 'free = { since = 2026-12-30, pr = 1, proofs = ["x"] }\n'
+        cls.tracked = set(tracked_files())
+        table, row = read(free.TABLE), 'free = { since = 2026-12-30, pr = 1, proofs = ["x"] }\n'
         for name in ('Core services', 'IMU', 'Wire library', 'Catalog and mocks'):
             start = table.index('\n', table.index(f'name = "{name}"')) + 1
             if next(area for area in areas.load().areas if area.name == name).free is None:
@@ -115,13 +123,13 @@ class FreeBuildFilesTest(unittest.TestCase):
         cls.files = {free.TABLE: table}
 
     def why(self, path, *pairs):
-        text = self.tree.read(path)
+        text = read(path)
         for old, new in pairs:
             self.assertIn(old, text)
             text = text.replace(old, new)
 
         def side(changes):
-            return SimpleNamespace(files=self.tree.files, read=lambda name: changes.get(name) or self.tree.read(name))
+            return SimpleNamespace(files=self.tracked, read=lambda name: changes.get(name) or read(name))
         return free.Judge(side(self.files), side({**self.files, path: text})).why(path)
 
     def test_the_build_file_of_the_h723(self):

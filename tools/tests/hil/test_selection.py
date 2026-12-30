@@ -129,6 +129,7 @@ class IdTests(FolderTest):
                 self.ids(text + '\n')
 
 
+@patch('hilrun.free.judge', new=lambda base, worktree: None)  # it reads the base from Git, which a shallow checkout lacks
 class RunSelectionTests(FolderTest):
     """`hil.run` down to the boards it would run, without a lock or a board."""
 
