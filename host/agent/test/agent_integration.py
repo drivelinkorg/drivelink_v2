@@ -2117,7 +2117,7 @@ def scenario_Z_disarm_withdraws_arm(ctx):
             holder, other = RawClient('tz-holder', 'stuck'), RawClient('tz-other', 'stuck')
             result, detail, _ = holder.lease_take()
             expect(result == R_OK, 'LeaseTake', result=result, detail=detail)
-            # A stopped device reads nothing: 27 KB of requests fill its PTY, which takes 17 KB.
+            # A stopped device answers nothing, so the requests past the first four wait in the agent.
             vdev.p.send_signal(signal.SIGSTOP)
             for _ in range(30):
                 holder.send(T_CORE_COMMAND, bytes([CORE_PROTOCOL_VERSION, holder._next(), FAM_SYSTEM, 1]) + bytes(900))
@@ -2134,6 +2134,117 @@ def scenario_Z_disarm_withdraws_arm(ctx):
     finally:
         vdev.kill()    # paused: it can't react to SIGTERM
     return "an ARM that another client's DISARM withdraws from the agent's queue is answered Busy/DisarmRaced"
+
+
+def scenario_AA_busy_client(ctx):
+    # The device queues 8 commands and refuses the next. A client with as many requests in flight
+    # as the agent allows costs nobody a refusal: neither another client nor itself.
+    settle(ctx)
+    flood, other = RawClient('taa-flood'), RawClient('taa-other')
+    refused, answered, open_ = collections.Counter(), 0, 0
+    try:
+        for _ in range(200):
+            while open_ < 32:
+                flood.send(T_CORE_COMMAND, bytes([CORE_PROTOCOL_VERSION, flood._next(), FAM_GROUP, OP_LIST, 0, 0]))
+                open_ += 1
+            result, detail, _ = other.request(FAM_SYSTEM, 1)
+            if result != R_OK:
+                refused['other', result, detail] += 1
+            flood.pump(0)
+            replies = flood.frames[T_CORE_RESPONSE]
+            while replies:
+                reply = replies.popleft()
+                open_ -= 1
+                answered += 1
+                if reply[4] != R_OK:
+                    refused['flood', reply[4], reply[5]] += 1
+        expect(not refused, 'no request is refused', refused=dict(refused), answered=answered)
+        expect(answered >= 200, 'the busy client kept the device busy', answered=answered)
+    finally:
+        flood.close()
+        other.close()
+    return f'200 requests beside a client with 32 in flight ({answered} answered): none refused'
+
+
+def scenario_AB_waiting_requests_withdrawn(ctx):
+    # Requests that wait in the agent while the device answers nothing: what a lease end, a
+    # closed connection or a Boot makes stale never reaches the device.
+    vdev, url = start_vdev('vdev-wait', ctx['vdev'], ctx['tmp'] / 'wait')
+    relay = Relay(url)
+    clients = []
+
+    def is_op(family, op):
+        return lambda kind, payload: kind == T_CORE_COMMAND and payload[2:4] == bytes([family, op])
+
+    def command(client, family, op, body=b''):
+        seq = client._next()
+        client.send(T_CORE_COMMAND, bytes([CORE_PROTOCOL_VERSION, seq, family, op]) + body)
+        return seq
+
+    def fill(client):
+        """The device stops answering with all the requests it may have at a time."""
+        relay.hold = True
+        since = time.monotonic()
+        for _ in range(8):
+            command(client, FAM_SYSTEM, 1)
+        client.agent_request(OP_TIME_PING)    # once it is answered, the agent has handled them
+        relay.wait_sent(is_op(FAM_SYSTEM, 1), since, 5, 'the first requests')
+        time.sleep(0.2)
+        sent = len(relay.sent(is_op(FAM_SYSTEM, 1), since))
+        expect(sent == 4, 'four requests are at the device, the others wait', sent=sent)
+
+    def refusal(client, seq):
+        reply = client.take(T_CORE_RESPONSE, 5, lambda f: f[1] == seq)
+        return reply[4], reply[5]
+
+    def connect(name):
+        clients.append(RawClient(name, 'wait'))
+        return clients[-1]
+
+    try:
+        with own_agent(ctx, 'wait', '--device', f'wait={relay.url}', '--request-timeout-ms', '20000'):
+            wait_devices(lambda d: d['wait']['online'], 'wait online')
+            holder = connect('tab-holder')
+            result, detail, _ = holder.lease_take()
+            expect(result == R_OK, 'LeaseTake', result=result, detail=detail)
+            fill(holder)
+            config = command(holder, FAM_GROUP, OP_CMD_CONFIG, bytes([0, 0, 1]) + struct.pack('<BBH', *ctx['cmd_ref']))
+            arm = command(holder, FAM_SYSTEM, OP_ARM)
+            result, detail, _ = holder.lease_release()
+            expect(result == R_OK, 'LeaseRelease', result=result, detail=detail)
+            expect(refusal(holder, config) == (R_BUSY, D_LEASE_REQUIRED), 'the waiting CMD_CONFIG is refused')
+            expect(refusal(holder, arm) == (R_BUSY, D_DISARM_RACED), "the lease end's DISARM withdraws the waiting ARM")
+            relay.hold = False
+            expect(holder.request(FAM_SYSTEM, 1)[0] == R_OK, 'the device answers again')
+
+            leaver = connect('tab-leaver')
+            fill(leaver)
+            command(leaver, FAM_GROUP, OP_SUB_CONFIG, struct.pack('<BBHBBBH', 0, 0, 10, 1, 5, 0, 256))
+            leaver.agent_request(OP_TIME_PING)
+            leaver.close()
+            wait_devices(lambda d: d['wait']['clients'] == 1, 'the client to leave')
+            relay.hold = False
+            expect(holder.request(FAM_SYSTEM, 1)[0] == R_OK, 'the device answers the client that stayed')
+
+            result, detail, _ = holder.lease_take()
+            expect(result == R_OK, 'the second LeaseTake', result=result, detail=detail)
+            fill(holder)
+            arm = command(holder, FAM_SYSTEM, OP_ARM)
+            holder.agent_request(OP_TIME_PING)
+            relay.boot()
+            expect(refusal(holder, arm) == (R_BUSY, 0), 'a Boot withdraws the waiting ARM')
+            relay.hold = False
+            expect(holder.request(FAM_SYSTEM, 1)[0] == R_OK, 'the device answers after the Boot')
+            for name, match in (('ARM', is_op(FAM_SYSTEM, OP_ARM)), ('CMD_CONFIG', is_op(FAM_GROUP, OP_CMD_CONFIG)),
+                                ('SUB_CONFIG', is_op(FAM_GROUP, OP_SUB_CONFIG))):
+                expect(not relay.sent(match), f'the device never saw the withdrawn {name}')
+    finally:
+        relay.hold = False
+        for client in clients:
+            client.close()
+        relay.close()
+        vdev.stop()
+    return 'a lease end, a closed connection and a Boot withdraw what still waits in the agent'
 
 
 def scenario_9_device_clean_after_agent(ctx):

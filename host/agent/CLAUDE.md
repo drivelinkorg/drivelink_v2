@@ -12,8 +12,12 @@ See the [README](README.md) and the
   and map generations.
 - Never close a connection inline while iterating clients.
 - Never wait for a device's reply on the agent thread, shutdown included.
-- Keep routing, the group map, LIST, the lease, device lookup and history pure
-  (`groups.cpp`, `lease.cpp`, `lookup.cpp`, `history.cpp`) with unit tests.
+- Keep routing, the group map, LIST, the lease, request pacing, device lookup and
+  history pure (`groups.cpp`, `lease.cpp`, `pacer.hpp`, `lookup.cpp`, `history.cpp`)
+  with unit tests.
+- Send core requests through `Device::submit`, never straight to the Session: the
+  device's command queue is short. Only DISARM and the Session's own services go past it.
+  Withdraw what waits when a lease end, a Boot or a closed connection makes it stale.
 - Agent clients ping the agent, never the device, and compose its ClockModel.
 
 ## Safety and the lease

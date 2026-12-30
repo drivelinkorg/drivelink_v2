@@ -41,6 +41,7 @@ is outside it: a change to discovery alone doesn't bump the version.
 | Connections including those before their Hello | 128 | the new connection is closed at once |
 | Connections per device | 16 | Hello answers `NoMemory/Capacity` |
 | Forwarded requests in flight per connection | 32, DISARM excepted | answered `Busy/None` (a diag query: result Busy) |
+| Core requests at a device at a time | 4, DISARM excepted | the next ones wait in the agent ("Requests to the device") |
 | Replies a connection is behind on | 4 MiB | the connection is closed |
 | Stream frames queued for a connection | 256 KiB | further stream frames are dropped |
 
@@ -295,13 +296,26 @@ Frames from the client:
 | anything else | Dropped and counted. |
 
 When the device does not answer, the client gets no reply either and its own
-timeout applies; a mutation stays uncertain, as on a direct link. When the
-agent's queue toward the device is full, a request is answered `Busy/None` (a
-diag query: result Busy) without reaching the device. An ARM that still waits in
-that queue when a DISARM passes it, from any client or the agent's own (such as
-at the end of a lease), is withdrawn and answered `Busy/DisarmRaced`, as the
-device answers an ARM that a DISARM overtook ([core.md](core.md#arm)); like
-there, a client never repeats it by itself.
+timeout applies; a mutation stays uncertain, as on a direct link.
+
+**Requests to the device.** A device queues few core commands and refuses the
+next one with `Busy/StagingBusy`, whoever sent it. So the agent keeps at most 4 at
+a device and lets the others wait. The waiting clients take turns, one request
+each; one client's requests keep their order, and the agent's own (such as the
+CLEARs of a client that left) go first. DISARM never waits here, and diag queries
+don't use the device's command queue.
+
+A waiting request that has become stale is withdrawn: the device never sees it, so
+its outcome is certain.
+
+| Withdrawn when | Which | Answer |
+|---|---|---|
+| a DISARM passes it, from any client or the agent's own (such as at the end of a lease) | ARM | `Busy/DisarmRaced`, as the device answers an ARM that a DISARM overtook ([core.md](core.md#arm)); like there, a client never repeats it by itself |
+| the client's lease ends | `CMD_CONFIG`, `CMD_CLEAR` | `Busy/LeaseRequired` |
+| its turn comes and the lease rules no longer allow it | ARM, `CMD_CONFIG`, `CMD_CLEAR`, exclusive operations | `Busy/LeaseRequired` |
+| the device reboots | all | `Busy/None` |
+| it has waited for the agent's request timeout | all | `Busy/None` |
+| its connection closes | all | none |
 
 The agent logs its counts of dropped frames, by cause and only when there are
 any: a client's when its connection closes, a device's when it goes offline or

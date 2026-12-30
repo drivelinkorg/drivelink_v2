@@ -21,7 +21,7 @@ target_link_libraries(drivelink-agent PRIVATE drivelink_agent_core)
 install(TARGETS drivelink-agent RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 
 if(BUILD_TESTING)
-  add_executable(agent_tests test/test_main.cpp test/test_config.cpp test/test_groups.cpp test/test_lease.cpp test/test_lookup.cpp test/test_mdns.cpp test/test_ports.cpp)
+  add_executable(agent_tests test/test_main.cpp test/test_config.cpp test/test_groups.cpp test/test_lease.cpp test/test_lookup.cpp test/test_mdns.cpp test/test_pacer.cpp test/test_ports.cpp)
   drivelink_warnings(agent_tests)
   target_include_directories(agent_tests SYSTEM PRIVATE ../../firmware/test/native/third_party/doctest)
   target_link_libraries(agent_tests PRIVATE drivelink_agent_core)

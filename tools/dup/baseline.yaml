@@ -4004,15 +4004,6 @@ groups:
     category: coincidental
     reason: "Declarations of different functions with the same parameter shapes."
   - kind: renamed
-    tokens: 66
-    files:
-      - host/agent/src/agent.cpp
-      - host/agent/src/agent.cpp
-    keys:
-      - "e2d2224d03e6532e"
-    category: coincidental
-    reason: "Two route cases, each with its own lease check, refusal detail and forward call; the refusal is already shared in refuse()."
-  - kind: renamed
     tokens: 61
     files:
       - host/agent/src/agent.cpp
