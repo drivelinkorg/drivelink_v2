@@ -528,8 +528,8 @@ def _refuse_foreign(dev, apply, calibrate):
     def hook(command):
         if command[0] == 'action':
             model = next(values[102] for (type_id, _), values in dev._saved_values.items() if type_id == 0x30)
-            foreign, detail = (apply, conf.DETAIL_WRONG_MODEL) if model else (calibrate, conf.DETAIL_UNKNOWN_REF)
-            dev.action_outcomes = {(0x30, foreign): (5, {'result': conf.RESULT_INVALID_ARGUMENT, 'detail': detail})}
+            foreign = apply if model else calibrate
+            dev.action_outcomes = {(0x30, foreign): (5, {'result': conf.RESULT_INVALID_ARGUMENT, 'detail': conf.DETAIL_WRONG_MODEL})}
     dev.hook = hook
 
 
@@ -542,7 +542,7 @@ def test_the_imu_runs_once_for_each_sensor_with_its_own_calibration() -> None:
     rows = {row['variant']: row for row in summary['tested'] if row['name'] == 'imu.i2c'}
     assert {name: row['actions_executed'] for name, row in rows.items()} == {
         'mpu6050': ['calibration_apply(refused:1/75)', 'calibrate_gyro_bias(ok)'],
-        'bno055': ['calibration_apply(ok)', 'calibrate_gyro_bias(refused:1/1)']}
+        'bno055': ['calibration_apply(ok)', 'calibrate_gyro_bias(refused:1/75)']}
     assert {command[2] for command in dev.calls if command[0] == 'add' and command[1] == 0x30} == {
         'conf_48_mpu6050', 'conf_48_bno055'}
     conf.check_accounting(summary)
