@@ -5427,15 +5427,6 @@ groups:
       - "528d652784d2bb19"
     category: coincidental
     reason: "Two include lists."
-  - kind: renamed
-    tokens: 61
-    files:
-      - host/gui/tests/test_monitor.cpp
-      - host/gui/tests/test_monitor.cpp
-    keys:
-      - "3c6fd6fa94d9b594"
-    category: test-arrange
-    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: exact
     tokens: 61
     files:
