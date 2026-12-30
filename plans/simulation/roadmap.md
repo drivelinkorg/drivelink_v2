@@ -298,7 +298,7 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
     The safety list is the areas "Core link", "Core safety", "H723 loop timing", "H723 build", "S3 update", "H723 loader", "H723 watchdog and startup", "Motor cutoff" and "Servo cutoff",
     with the aux's part in "Aux link of the main" and "Aux firmware". Aux update service and codec are in "Aux link of the main".
   - SIM9: what a case shows beside its entries is its `keep` in `tools/faults/cases.yaml`; `faults.py cover AREA` prints it. An area that becomes free gives up exactly these parts until the next full bench run.
-    The full bench run is also the first one on a board of the raw smokes since their scripts learned to speak to vdev (`firmware/test/uart_comm/`).
+    The full bench run is also the first one on a board of the raw smokes since their scripts learned to speak to vdev (`firmware/test/uart_comm/`), and of the stricter S3-20, which reboots once more.
     HD-13 has no entry: only the H723's build refuses its stack frame, so the firmware jobs are its proof.
 
 ## SIM11 — Proofs for the other portable code
@@ -313,8 +313,8 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
   (`test_motor_real_no_motor`, `test_motor_pool`, `test_h723_shared_timer`), polarity, velocity, position and watchdog with a turning motor (`test_motor_real_vdev`), the servo
   (`test_servo_vdev`), the bus masters without a device (`test_aux_bus_bench`), `link.aux` over the real `bus.spi` (`test_aux_spi_vdev`) and both IMU sensors (`test_imu_vdev`, `test_imu_noise_vdev`).
   The rules of the models have native tests (`host-vdev-models`); a fault in a model proves nothing about the firmware.
-  SIM9: try each fault once against the body of the hardware case that its entry covers, on vdev. 14 of 79 passed unseen there at first: the case asked only for the device's answer,
-  the host library refused before the device did, or a second barrier or a mock hid the fault. Such an entry gets another fault, or an empty `covers` with the reason. Run the cases of several faulty
+  SIM9: try each fault once against the body of the hardware case that its entry covers, on vdev. 16 of 81 passed unseen there at first: the case asked only for the device's answer,
+  the host library refused before the device did, or a second barrier or a mock hid the fault. In S3-20 the case itself was too lenient. Such an entry gets another fault or a stricter case, or an empty `covers` with the reason. Run the cases of several faulty
   vdevs at the same time; only the builds have to follow each other.
 
 ## SIM12 — Aux in the simulation

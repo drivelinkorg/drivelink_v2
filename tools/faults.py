@@ -820,6 +820,8 @@ def junit_result(text, code, case):
             return ASSERTION, one_line(message)
         place = trace[-1].removesuffix(': AssertionError').replace('\\', '/').rpartition('/')[2]
         code_line = next((line[1:] for line in reversed(trace) if line.startswith('>')), message)
+        if code_line.lstrip().startswith('raise '):  # the message says more
+            code_line = message
         return ASSERTION, one_line(f'{place}: {one_line(code_line)}')
     return (PASSED, '') if code == 0 else (ERROR, f'the case passed, but the exit code is {code}')
 

@@ -218,6 +218,7 @@ public:
         while(!m_done.load()) { groups.receiveCommand(0,payload,101);m_frames.fetch_add(1);std::this_thread::yield(); }
     }) { while(m_frames.load()==0) { std::this_thread::yield(); } }
     ~FrameStream() { stop(); }
+    unsigned frames() const { return m_frames.load(); }
     void stop() { m_done.store(true);if(m_thread.joinable()) { m_thread.join(); } }
 private:
     std::atomic<bool> m_done{false};
@@ -243,9 +244,18 @@ TEST_CASE("A clear isn't refused because a command frame holds the group for a m
     Groups f;
     FrameStream rx(f.g());
     // The group is empty, so a clear needs no loop, and only the frames can stand in its way.
-    int refused=0;
-    for(int i=0;i<2000;++i) { refused+=f.g().clear(cmd,0).ok()?0:1; }
+    // Clear until enough frames came meanwhile: the scheduler can leave the other thread out for a while.
+    constexpr unsigned kFrames=20'000;
+    const auto first=rx.frames();
+    const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(20);
+    int refused=0,clears=0;
+    while(rx.frames()-first<kFrames && std::chrono::steady_clock::now()<deadline) {
+        refused+=f.g().clear(cmd,0).ok()?0:1;
+        if(++clears%256==0) { std::this_thread::yield(); } // for a machine with one CPU to spare
+    }
+    const auto came=rx.frames()-first;
     rx.stop();
+    REQUIRE(came>=kFrames);
     CHECK(refused<=10); // a frame that the scheduler stopped halfway may hold it for longer than the wait
 }
 TEST_CASE("Group RX and telemetry slots remain coherent under concurrent use") {

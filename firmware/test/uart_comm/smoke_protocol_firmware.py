@@ -15,7 +15,7 @@ the firmware must speak:
   - diag      GetEntries(0) -> response on 0x63 (the diag task's largest stack use)
   - time ping host request 0x02 -> stamped response 0x42, independent v1
 
-Exit code 0 when every check passes. Read task stack high-water marks over
+Exit code 0 when every check passes. A wrong answer ends in an AssertionError, a missing one doesn't. Read task stack high-water marks over
 the link (`drivelink-cli task-stats`).
 """
 
@@ -47,7 +47,8 @@ def wait_for(proto: UartCommProto, msg_type: int, seq: int | None, timeout: floa
             return payload
 
 
-def check(name: str, ok: bool, detail: str) -> bool:
+def check(name: str, ok: bool | None, detail: str) -> bool | None:
+    """`ok` is None if no answer came."""
     print(f"[{'PASS' if ok else 'FAIL'}] {name}: {detail}")
     return ok
 
@@ -61,15 +62,16 @@ def main(argv=None) -> int:
         # through the adapter's DTR/RTS lines), and a command sent while it boots is
         # lost. connect() repeats GET_INFO until the board answers.
         client.connect()
-        passed = run_checks(client.proto)
+        results = run_checks(client.proto)
     finally:
         client.close()
-    print("smoke test:", "PASS" if passed else "FAIL")
-    return 0 if passed else 1
+    print("smoke test:", "PASS" if all(results) else "FAIL")
+    assert False not in results, "a wrong answer"
+    return 0 if all(results) else 1
 
 
-def run_checks(proto: UartCommProto) -> bool:
-    results: list[bool] = []
+def run_checks(proto: UartCommProto) -> list[bool | None]:
+    results: list[bool | None] = []
 
     # diag GetInfo: version, seq, subcommand GetInfo.
     proto.send_command(DIAG_QUERY, bytes([DIAG_VERSION, 0x31, 0x01]))
@@ -80,7 +82,7 @@ def run_checks(proto: UartCommProto) -> bool:
                              f"version {p[0]}, result {p[3] if len(p) > 3 else '?'}, "
                              f"{len(p)} bytes"))
     except TimeoutError as exc:
-        results.append(check("diag GetInfo", False, str(exc)))
+        results.append(check("diag GetInfo", None, str(exc)))
 
     # diag GetEntries from slot 0: version, seq, subcommand GetEntries, start.
     proto.send_command(DIAG_QUERY, bytes([DIAG_VERSION, 0x34, 0x02, 0x00]))
@@ -91,7 +93,7 @@ def run_checks(proto: UartCommProto) -> bool:
                              f"version {p[0]}, result {p[3] if len(p) > 3 else '?'}, "
                              f"total {p[4] if len(p) > 4 else '?'}, {len(p)} bytes"))
     except TimeoutError as exc:
-        results.append(check("diag GetEntries", False, str(exc)))
+        results.append(check("diag GetEntries", None, str(exc)))
 
     # Neither invalid request may generate a time reply. The next reply must
     # belong to the valid request; then exercise ordinary diag/ping pool reuse.
@@ -106,9 +108,9 @@ def run_checks(proto: UartCommProto) -> bool:
             ok = version == TIME_VERSION and ident == 0x7132 and tx >= rx > 0
         results.append(check('time ping', ok, f'{len(p)} bytes, RX/TX order and CRC'))
     except TimeoutError as exc:
-        results.append(check('time ping', False, str(exc)))
+        results.append(check('time ping', None, str(exc)))
 
-    return all(results)
+    return results
 
 
 if __name__ == "__main__":

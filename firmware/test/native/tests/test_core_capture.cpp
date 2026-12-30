@@ -120,6 +120,7 @@ TEST_CASE("A manual capture records pre-trigger history around a forced trigger"
     s = cap.snapshot();
     REQUIRE(s.state == CaptureState::Done);
     CHECK(core_os::realtimeViolations() == before); // recording never allocates
+    CHECK(cap.trigger().detail == core::Detail::WrongState); // over
     CHECK(s.recorded == 5);
     CHECK(s.trigger_index == 2);
     CHECK(s.period_us == 1000);

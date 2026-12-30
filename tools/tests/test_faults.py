@@ -552,6 +552,11 @@ class JunitReportTest(unittest.TestCase):
                 self.assertEqual(faults.junit_result(junit_report(failure(message, file=file)), 1, 'test_name'),
                                  ('assertion', "name_smoke.py:12: assert name == 'saved'"))
 
+    def test_a_raised_assertion_shows_its_message(self):
+        text = failure('AssertionError: smoke.py ended').replace("assert name == 'saved'", 'raise script_error(name)')
+        self.assertEqual(faults.junit_result(junit_report(text), 1, 'test_name'),
+                         ('assertion', 'name_smoke.py:12: AssertionError: smoke.py ended'))
+
     def test_another_exception_is_none(self):
         for text in (failure('RuntimeError: AssertionError: quoted', 'RuntimeError'), failure('Failed: told', 'Failed')):
             self.assertEqual(self.kind(junit_report(text)), 'exception')

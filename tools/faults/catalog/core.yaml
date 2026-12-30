@@ -358,7 +358,7 @@ entries:
       - runs: native
         file: firmware/test/native/tests/test_core_commands.cpp
         case: SET_NAME validates the entire request before applying and GET_INFO exposes identity
-    covers: [S3-06/name-limits]
+    covers: [S3-06/name-control]
     history: none
     history_reason: No defect of the check of a name is recorded.
   - id: FC-CORE-23
@@ -404,7 +404,7 @@ entries:
       - runs: native
         file: firmware/test/native/tests/test_core_capture.cpp
         case: Capture CONFIG validates everything before changing the capture
-    covers: [S3-07/wrong-state]
+    covers: [S3-07/unconfigured]
     history: none
     history_reason: No defect of the states of a capture is recorded.
   - id: FC-CORE-26
@@ -774,10 +774,6 @@ entries:
       - runs: native
         file: firmware/test/native/tests/test_diag_protocol.cpp
         case: diag GetEntries body and response framing
-      - runs: vdev
-        file: host/test/hil/test_core.py
-        case: test_smoke_protocol_firmware
-        body: [firmware/test/uart_comm/smoke_protocol_firmware.py]
     covers: [S3-02/diag-info, S3-02/diag-entries]
     history: none
     history_reason: No defect of the head of an answer is recorded.
@@ -939,7 +935,7 @@ entries:
       - runs: native
         file: firmware/test/native/tests/test_core_value.cpp
         case: "checkValue: u8 must fit, then is clamped to min/max"
-    covers: [S3-16/clamp, H7-04/clamp]
+    covers: [S3-16/clamp-high, H7-04/clamp-high]
     history: none
     history_reason: No defect of the limits is recorded.
   - id: FC-CORE-61
@@ -969,7 +965,8 @@ entries:
       - runs: native
         file: firmware/test/native/tests/test_core_layout.cpp
         case: "Layout: pins must be allowed and unique; 0xFF claims nothing"
-    covers: [S3-16/gpio, H7-04/gpio]
+    covers: []
+    covers_reason: On a board S3-16 leaves out every type with pins. S3-17 tests them, and no area here selects it.
     history: none
     history_reason: No defect of reserved pins is recorded.
   - id: FC-CORE-63
@@ -1163,3 +1160,98 @@ entries:
     covers: [S3-04/limit-too-low]
     history: none
     history_reason: No defect of the limits is recorded.
+  - id: FC-CORE-76
+    behavior: An armed capture takes no new configuration.
+    fault:
+      file: firmware/components/core/src/capture_service.cpp
+      old: return s == CaptureState::Armed || s == CaptureState::Triggered;
+      new: return s == CaptureState::Triggered;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_capture.cpp
+        case: A manual capture records pre-trigger history around a forced trigger
+    covers: [S3-07/armed-config]
+    history: none
+    history_reason: No defect of the states of a capture is recorded.
+  - id: FC-CORE-77
+    behavior: TRIGGER is refused once a capture has ended.
+    fault:
+      file: firmware/components/core/src/capture_service.cpp
+      old: "!= CaptureState::Armed) { return wrongState(); }"
+      new: "== CaptureState::Idle) { return wrongState(); }"
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_capture.cpp
+        case: A manual capture records pre-trigger history around a forced trigger
+    covers: [S3-07/late-trigger]
+    history: none
+    history_reason: No defect of the states of a capture is recorded.
+  - id: FC-CORE-78
+    behavior: A value below the lowest is set to the lowest.
+    fault:
+      file: firmware/components/core/src/value.cpp
+      old: |2-
+        v < item.min_bits) {
+                return item.min_bits;
+      new: |2-
+        v < item.min_bits) {
+                return item.default_bits;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_value.cpp
+        case: "checkValue: u8 must fit, then is clamped to min/max"
+    covers: [S3-16/clamp-low, H7-04/clamp-low]
+    history: none
+    history_reason: No defect of the limits is recorded.
+  - id: FC-CORE-79
+    behavior: A device name can have 16 bytes.
+    fault:
+      file: protocol/include/drivelink/protocol/identity_codec.hpp
+      old: n > kDeviceNameBytes
+      new: n >= kDeviceNameBytes
+    tests:
+      - runs: native
+        file: protocol/test/test_wire_codec.cpp
+        case: Device names validate Unicode scalars and exact byte limits
+    covers: [S3-06/name-lengths]
+    history: none
+    history_reason: No defect of the length of a name is recorded.
+  - id: FC-CORE-80
+    behavior: A device name of 17 bytes is refused.
+    fault:
+      file: protocol/include/drivelink/protocol/identity_codec.hpp
+      old: if (name.size() > kDeviceNameBytes) { return false; }
+      new: if (name.size() > kDeviceNameBytes + 1U) { return false; }
+    tests:
+      - runs: native
+        file: protocol/test/test_wire_codec.cpp
+        case: Device names validate Unicode scalars and exact byte limits
+    covers: [S3-06/name-too-long]
+    history: none
+    history_reason: No defect of the length of a name is recorded.
+  - id: FC-CORE-81
+    behavior: SAVE without a pending layout writes the values that run.
+    fault:
+      file: firmware/components/core/src/core.cpp
+      old: "[&r](size_t k) { return r.shadow[k]; }"
+      new: "[&r](size_t k) { return r.desc->items[k].default_bits; }"
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_persistence.cpp
+        case: "Persistence: SAVE, then a reboot loads the same values"
+    covers: [S3-01/live-rate-saved]
+    history: none
+    history_reason: No defect of the values that SAVE writes is recorded.
+  - id: FC-CORE-82
+    behavior: An action needs no storage, so it keeps no instance from starting.
+    fault:
+      file: firmware/components/core/src/core.cpp
+      old: if (record.desc->items[i].kind != defs::ItemKind::Action && !record.bindings[i].bound) {
+      new: if (!record.bindings[i].bound) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_commands.cpp
+        case: Mock actions run through loop and paused handoffs after save and reboot
+    covers: [S3-16/starts, H7-04/starts]
+    history: none
+    history_reason: No defect of an instance that did not start is recorded.

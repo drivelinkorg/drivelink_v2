@@ -29,30 +29,6 @@ entries:
     covers_reason: The hardware case of this area, S3-14, only tests an absent sensor.
     history: none
     history_reason: No defect of this wait is recorded.
-  - id: FC-IMU-03
-    behavior: A sensor that doesn't answer fails its own instance, not the bus it is on.
-    fault:
-      file: firmware/components/core/src/core.cpp
-      old: |2-
-                createObject(record);
-            }
-        }
-      new: |2-
-                createObject(record);
-                if (record.state != InstanceState::Running) {
-                    for (const RefLink &link : refLinks(entries, i)) {
-                        if (link.target != kNoEntry) { records[link.target]->state = InstanceState::DependencyMissing; }
-                    }
-                }
-            }
-        }
-    tests:
-      - runs: native
-        file: firmware/test/native/tests/test_imu_mpu6050.cpp
-        case: "mpu6050: a missing sensor fails stage 5 with arg1 0"
-    covers: [S3-14/bus-running]
-    history: none
-    history_reason: No defect of a bus that went with its sensor is recorded.
   - id: FC-IMU-04
     behavior: An IMU without its sensor is reported as failed.
     fault:
@@ -280,3 +256,18 @@ entries:
     covers_reason: The hardware case of this area, S3-14, only tests an absent sensor.
     history: none
     history_reason: No defect of the heading is recorded.
+  - id: FC-IMU-19
+    behavior: The BNO055 refuses the MPU6050's calibrate_gyro_bias with the reason WrongModel.
+    fault:
+      file: firmware/components/mod_imu_i2c/src/bno055/model.cpp
+      old: core::Detail::WrongModel); // imu_i2c/D-4
+      new: core::Detail::UnknownRef); // imu_i2c/D-4
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_imu_modules.cpp
+        case: "BNO055: calibrate_gyro_bias answers WrongModel with no bus transfer"
+    covers: []
+    covers_reason: On a board S3-16 leaves out the IMU, whose bus needs pins.
+    history:
+      - defect: The BNO055 refused the action as an unknown one.
+        issue: 579

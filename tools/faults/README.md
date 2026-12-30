@@ -131,7 +131,6 @@ each night. What selects them and what to do when an entry is red:
 - The tests run against fakes and simulations. Whether those behave like the hardware is shown by the comparisons of
   [the design](../../plans/simulation/design.md), not here.
 - `held` was true for the code of that run. The nightly run finds the entries that lost their hold since.
-
 - The builds are those of the PC. What only a build for the chip refuses, such as a stack frame over 1,024 bytes, can't
   be an entry; the firmware jobs show it.
 
@@ -143,6 +142,8 @@ each night. What selects them and what to do when an entry is red:
   `wrong failure`. Turn the condition around instead of taking it out.
 - **A race needs a test that counts.** A test that tries again until it works hides the defect. Run the two sides against each other
   many times and limit the failures (FC-CORE-66).
+- **A raw smoke counts by its own verdict.** The case fails with an assertion only if the script ended in an `AssertionError`
+  (`run_uart_comm_script`), and its message is what the run shows.
 - **A mock can hide a fault** by doing the same thing itself. The mock actuator goes to 0 on a disarm, so the core's own part
   needs another test (FC-SAFETY-09).
 - **A fault that no test notices** is a missing test: write it in the same change.

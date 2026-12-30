@@ -12,7 +12,7 @@ import pytest
 
 from bench.boards import ADAPTERS, adapter
 from bench.layout import Snapshot
-from hil import test_core
+from hil import _helpers, test_core
 import hil.test_uart_comm  # noqa: F401  (puts firmware/test/uart_comm on the path)
 from hil.tests.raw_board import UID, Board, Clock, Port, PortGone, list_ports
 import protocol
@@ -290,6 +290,45 @@ def test_the_cases_pass_the_board_to_the_smokes(monkeypatch, kind):
         ('smoke_sources_firmware.py', *link, '--pairs', str(board.source_pairs), '--report', 'smoke_sources.json')]
     assert saved == [[(112, 'safety_mock')], [(112, 'f3b_motor'), (113, 'f3b_encoder'), (115, 'f3b_fusion')],
                      [(112, 'safety_mock')]]
+
+
+@BOTH
+def test_on_vdev_the_smokes_get_its_address(monkeypatch, kind):
+    calls = []
+    monkeypatch.setattr(test_core, 'run_uart_comm_script', lambda *args, timeout: calls.append(args))
+    monkeypatch.setattr(test_core, 'run_saving_smoke',
+                        lambda bench, device, modules, *args: test_core.run_smoke(bench, device, *args))
+    board = adapter(kind)
+    context = SimpleNamespace(target='vdev', board=board, inventory=SimpleNamespace(main=SimpleNamespace(device_id=UID)))
+    vdev = SimpleNamespace(endpoint='tcp://127.0.0.1:5', reboot=lambda save: None)
+    test_core.test_smoke_protocol_firmware(context, vdev)
+    test_core.test_smoke_safety_bench(context, vdev)
+    test_core.test_smoke_sources_firmware(context, vdev, SimpleNamespace(path=lambda name: name))
+    link = board.raw_args(vdev.endpoint, UID)
+    assert calls == [
+        ('smoke_protocol_firmware.py', *link),
+        ('smoke_safety_firmware.py', *link, '--bench', '--no-crash'),
+        ('smoke_sources_firmware.py', *link, '--pairs', str(board.source_pairs), '--report', 'smoke_sources.json',
+         '--seconds', '5')]
+
+
+@pytest.mark.parametrize('end, raised, reason', (
+    ('assert x\nAssertionError: (1, 2)\nmore', AssertionError, 'AssertionError: (1, 2)'),
+    ('wait()\nTimeoutError: AssertionError', RuntimeError, 'TimeoutError: AssertionError'),
+    (None, RuntimeError, 'no traceback')))
+def test_only_a_failed_check_of_a_smoke_is_an_assertion(end, raised, reason):
+    trace = 'Traceback (most recent call last):\n  File "smoke.py", line 3, in <module>\n    '
+    first = trace + 'x\nAssertionError: an earlier one\n\nDuring handling of the above exception\n\n'
+    error = _helpers.script_error('smoke.py', 1, 'a warning' if end is None else first + trace + end)
+    assert type(error) is raised and str(error) == f'smoke.py ended with exit code 1: {reason}'
+
+
+@BOTH
+def test_a_wrong_answer_ends_the_protocol_smoke_in_an_assertion(bench, monkeypatch, kind):
+    rig = bench(kind)
+    monkeypatch.setattr(rig.protocol, 'run_checks', lambda proto: [True, False, None])
+    with pytest.raises(AssertionError, match='a wrong answer'):
+        rig.protocol.main(rig.args())
 
 
 @BOTH
