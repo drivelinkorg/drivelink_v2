@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 from contextlib import nullcontext
 import importlib
+import socket
 import sys
 from types import SimpleNamespace
 
@@ -137,6 +138,26 @@ def test_another_boards_port_is_never_opened(bench, monkeypatch):
     assert not rig.opened
 
 
+def test_a_vdev_that_does_not_reboot_fails():
+    with socket.create_server(('127.0.0.1', 0)) as server:
+        port = importlib.import_module('smoke_core_firmware').TcpPort(f'tcp://127.0.0.1:{server.getsockname()[1]}', .01)
+        peer, _ = server.accept()
+        peer.sendall(b'status')
+        with pytest.raises(TimeoutError, match='did not reboot'):
+            port.wait_closed(.1)
+        assert port.read(16) == b''
+        peer.close()
+        port.wait_closed(5)
+        port.close()
+
+
+@pytest.mark.parametrize('args', (('--no-crash',), ('--bench', '--wdt', '--no-crash')))
+def test_the_crash_is_left_out_of_a_bench_run_only(bench, args):
+    rig = bench('esp32s3')
+    with pytest.raises(AssertionError, match='--no-crash requires'):
+        rig.safety.main(rig.args(*args))
+
+
 # -- crashes --------------------------------------------------------------------------------------
 
 
@@ -252,20 +273,23 @@ def test_the_cases_pass_the_board_to_the_smokes(monkeypatch, kind):
     monkeypatch.setattr(test_core, 'preserve_layout',
                         lambda device, info, snapshot: saved.append(snapshot.temporary) or nullcontext())
     board = adapter(kind)
-    context = SimpleNamespace(protocol_port='COM99', board=board,
+    context = SimpleNamespace(target='bench', protocol_port='COM99', board=board,
                               inventory=SimpleNamespace(main=SimpleNamespace(device_id=UID)))
     test_core.test_smoke_safety_wdt(context, None)
     test_core.test_smoke_core_safe_mode(context, None)
-    test_core.test_smoke_protocol_firmware(context)
-    test_core.test_smoke_sources_firmware(context, SimpleNamespace(path=lambda name: name))
+    test_core.test_smoke_safety_bench(context, None)
+    test_core.test_smoke_protocol_firmware(context, None)
+    test_core.test_smoke_sources_firmware(context, None, SimpleNamespace(path=lambda name: name))
     link = board.raw_args('COM99', UID)
     assert link[:2] == (['--port', 'COM99'] if board.keeps_port else ['--uid', UID])
     assert calls == [
         ('smoke_safety_firmware.py', *link, '--bench', '--wdt', *board.crash_args()),
         ('smoke_core_firmware.py', *link, '--safe-mode'),
+        ('smoke_safety_firmware.py', *link, '--bench', *board.crash_args()),
         ('smoke_protocol_firmware.py', *link),
         ('smoke_sources_firmware.py', *link, '--pairs', str(board.source_pairs), '--report', 'smoke_sources.json')]
-    assert saved == [[(112, 'safety_mock')], [(112, 'f3b_motor'), (113, 'f3b_encoder'), (115, 'f3b_fusion')]]
+    assert saved == [[(112, 'safety_mock')], [(112, 'f3b_motor'), (113, 'f3b_encoder'), (115, 'f3b_fusion')],
+                     [(112, 'safety_mock')]]
 
 
 @BOTH

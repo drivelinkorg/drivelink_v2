@@ -75,10 +75,13 @@ def main(argv=None):
                     help='the record of a watchdog reset names a task and has no PC')
     ap.add_argument('--bench', action='store_true')
     ap.add_argument('--wdt', action='store_true')
+    ap.add_argument('--no-crash', action='store_true',
+                    help='with --bench: leave out the BenchCrash and its record, for vdev, which ends at a crash')
     ap.add_argument('--any-core', action='store_true', help='run the real-time control loop with automatic initial placement')
     ap.add_argument('--stack-wait', type=float, default=0, help='disarmed seconds before cleanup for stack observation')
     args = ap.parse_args(argv)
     assert not args.wdt or args.bench, '--wdt requires --bench'
+    assert not args.no_crash or args.bench and not args.wdt, '--no-crash requires --bench and refuses --wdt'
     c = Client(args)
     motor = None
     settings = None
@@ -187,7 +190,7 @@ def main(argv=None):
                 record = decode_crash_record(c.request(1, 14))
                 check_watchdog(record, args.watchdog_names_task)
                 print('PASS Task WDT reboot and crash record over the link', record, flush=True)
-            else:
+            elif not args.no_crash:
                 c.request(1, 3, msg_type=0x03)
                 c.crash(2)
                 record = decode_crash_record(c.request(1, 14))
@@ -199,7 +202,7 @@ def main(argv=None):
             time.sleep(args.stack_wait)
     finally:
         if motor is not None:
-            if c.uid is not None:
+            if not c.keeps_port:
                 # A failure may have come with a reset, which leaves a handle that no longer works.
                 c.close()
                 c.connect()
