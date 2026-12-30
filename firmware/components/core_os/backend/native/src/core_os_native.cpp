@@ -1,7 +1,6 @@
 // core_os, native backend: PeriodicTask and capture memory. The diag sink is
 // diag's (diag/backend/native). Built by firmware/test/native and the vdev.
 
-#include <chrono>
 #include <cstdint>
 #include <cstdlib>
 #include <map>
@@ -24,7 +23,7 @@ namespace {
 
 constexpr Err kNativeError = -1;
 
-using Clock = std::chrono::steady_clock;
+namespace clock = rtos_util::native;
 
 std::atomic<int32_t> s_start_after{-1};
 std::atomic<int32_t> s_period_after{-1};
@@ -161,35 +160,32 @@ Err PeriodicTask::start(const char *name, uint32_t stack_bytes, uint8_t priority
     }
 
     detail::PeriodicTaskState *state = &m_state;
+    clock::startHolder(m_state.schedule, period_us, !wrapped);
     m_state.thread = std::thread([state]() {
         detail::preemptOthers();
-        auto period = std::chrono::microseconds(state->period_us.load());
-        Clock::time_point next = Clock::now() + period;
         std::unique_lock<std::mutex> lock(state->mutex);
         while (!state->stop) {
-            state->wake.waitUntil(lock, next, [state] { return state->stop || state->period_changed; });
+            state->wake.waitUntil(lock, state->schedule.nextUs(),
+                                  [state] { return state->stop || state->period_changed; });
             if (state->stop) {
                 break;
             }
             if (state->period_changed) {
                 // Restart the timer at the new period, as esp_timer_restart does.
                 state->period_changed = false;
-                period = std::chrono::microseconds(state->period_us.load());
-                next = Clock::now() + period;
+                clock::restartHolder(state->schedule, state->period_us.load());
                 continue;
             }
-            const Clock::time_point now = Clock::now();
-            if (now < next) {
-                continue; // spurious wake-up
+            const uint32_t elapsed = clock::beginBody(state->schedule);
+            if (elapsed == 0U) {
+                continue;
             }
-            // Catch-up count: every deadline that went by since the last call.
-            const auto late = now - next;
-            const uint32_t elapsed = 1U + static_cast<uint32_t>(late / period);
-            next += period * elapsed;
             lock.unlock();
             runBody(*state, elapsed);
+            clock::endBody(state->schedule);
             lock.lock();
         }
+        clock::stopHolder(state->schedule);
     });
     return kOk;
 }

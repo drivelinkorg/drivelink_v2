@@ -349,12 +349,14 @@ need the C/C++ extension and no board, and build their program first (simulation
   name it and the entries put it first on the program's `PATH`. UCRT64's gdb comes from
   `pacman -S mingw-w64-ucrt-x86_64-gdb`, which the setup doesn't install. On Linux gdb comes
   from `PATH` and nothing has to be set. `python tools/doctor.py --for debug` checks both.
+  `--write-debug` and `--write-jtag` don't write to a settings file with comments, which they
+  would drop: they print the settings to add.
 - **The debug builds** are separate: `python tools/dev.py native debug-build` and
   `aux-native debug-build`. The normal test build has no debug information.
 - **The case's name** is part of it, and empty means every case. Write `?`, which stands for
   any character, in place of a comma: doctest reads a comma as the start of a second
-  pattern. (`\,` works too where no shell takes the backslash.) `native_tests` holds every case but those of the STM32 driver programs and
-  `host_allocation_tests`.
+  pattern. (`\,` works too where no shell takes the backslash.) `native_tests` holds every case but those of the STM32 driver programs,
+  `diag_reporter_tests` and `host_allocation_tests`.
 - **An armed vdev disarms at a breakpoint.** The stop makes the control loops late, so the
   safety monitor disarms. Arm again afterwards.
 - **`dev.py scenario --board ID`** reaches the vdev under the debugger. While it is stopped
@@ -364,10 +366,10 @@ need the C/C++ extension and no board, and build their program first (simulation
   ([persistence and crashes](../host/vdev/README.md#persistence-and-crashes)). The kept
   state starts in safe mode after three in a row, each within 30 s of its start. Leave it with
   the CLI's `exit-safe-mode`, or remove the state with `python tools/dev.py vdev --reset --board ID`.
-- **A breakpoint in vdev that doesn't bind** in a second worktree: ccache took the object
-  from the first one, with its source paths. Set `CCACHE_RECACHE=1`, run
-  `cmake --build <build folder> --target clean` and `python tools/dev.py host build
-  drivelink-vdev`. The native debug builds share no objects with other worktrees.
+- **Worktrees:** the host's Debug builds and the native debug builds take no objects from
+  another worktree through [ccache](#caches), because those name its source paths and no
+  breakpoint would bind. A host build folder from before this rule can still hold some: run
+  `cmake --build <build folder> --target clean` once, then build again.
 
 ### Hardware tests in the Testing panel
 
@@ -794,6 +796,10 @@ changes. `--force` runs it anyway.
   `CCACHE_MAXSIZE` (`20G` locally, also for the WSL cache), so worktrees share
   objects (`%LOCALAPPDATA%/drivelink/ccache` on Windows,
   `~/.cache/drivelink/ccache` in WSL and Linux).
+  - The Debug builds of the host (`host-win`, `host-linux`, `agent`, `qemu-s3`, `dev.py host`
+    and `devenv.py host`) leave out `CCACHE_NOHASHDIR` outside CI, so that
+    [breakpoints bind](#debugging-vdev-and-the-native-tests). The first such build in a new worktree compiles
+    everything; building the same worktree again still hits the cache.
   - Windows discovers the pinned DriveLink ccache and accepts the cache
     override. For Windows IDF checks, `validate.py` puts it ahead of IDF's own on
     `PATH` and points it at the same folder. IDF's own
@@ -1874,7 +1880,7 @@ python tools/validate.py --only faults-all    # the whole catalog, as each night
 
 | CTest | Covers |
 |---|---|
-| `host-hil-vdev-aux`, `-motor`, `-signals`, `-core`, `-h723` (`host/test/hil/`) | The HIL suite against vdev, in parts that run beside each other; `-core` holds every file that no other part names (`host/test/CMakeLists.txt`), and `-h723` the cases that depend on the board, on vdev as an H723. `test_identity.py` covers CLI Unicode and byte limits, SAVE, reboot, REVERT, the immutable device id, and an armed rename with a mock actuator through `async_probe` |
+| `host-hil-vdev-aux`, `-motor`, `-signals`, `-core`, `-h723`, `-h723-motor` (`host/test/hil/`) | The HIL suite against vdev, in parts that run beside each other; `-core` holds every file that no other part names (`host/test/CMakeLists.txt`), and `-h723` and `-h723-motor` the cases that depend on the board, on vdev as an H723. `test_identity.py` covers CLI Unicode and byte limits, SAVE, reboot, REVERT, the immutable device id, and an armed rename with a mock actuator through `async_probe` |
 | `host-concurrency` | Single and batched typed admission racing close. Transport cancellation runs outside operation-owner locks, to avoid an I/O-join lock cycle. This is stress coverage, not a forced scheduling interleaving. On MinGW, `test_thread_exit.cpp` fills thread storage as libgcc frees it and fails if a service thread's exit reads it |
 | `host-async` | A separate real-vdev consumer of the async API |
 | `host-link` | The link trial and the baud auto-detection of `libdrivelink` (`link_probe`) against vdev: over TCP, and on Linux also over a PTY, where vdev drops the traffic of every other rate and of moved wires, and where a lost first frame or read must cost less than the 1 s command watchdog |

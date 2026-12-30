@@ -39,7 +39,6 @@ INVALID_SOURCE_REF = 0xFF000001
 RESULT_INVALID_ARGUMENT = 1
 RESULT_BUSY = 5
 RESULT_NOT_ARMED = 7
-DETAIL_UNKNOWN_REF = 1
 DETAIL_UNKNOWN_TYPE = 2
 DETAIL_READ_ONLY = 7
 DETAIL_GPIO_NOT_ALLOWED = 24
@@ -123,7 +122,7 @@ class Variant:
 VARIANTS: dict[str, tuple[Variant, ...]] = {
     'imu.i2c': (
         Variant('mpu6050', {'model': 1, 'address': 0x68, 'mpu6050.sample_rate_div': 39}, {'calibration_apply': DETAIL_WRONG_MODEL}),
-        Variant('bno055', {'model': 0, 'address': 0x28}, {'calibrate_gyro_bias': DETAIL_UNKNOWN_REF}),
+        Variant('bno055', {'model': 0, 'address': 0x28}, {'calibrate_gyro_bias': DETAIL_WRONG_MODEL}),
     ),
 }
 

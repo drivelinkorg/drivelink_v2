@@ -9,6 +9,8 @@ cmake_minimum_required(VERSION 3.20)
 #   - time v1, diag and its slot table, the PID and the velocity estimator
 #   - the production CoreLink on the native Link, with test platform hooks
 #     (core_link_platform/)
+#   - the production diagnostics reporter on it, in diag_reporter_tests
+#     (diag_platform/)
 #   - the aux link node (mod_aux_link) and bus.sim (mod_bus), against the aux
 #     firmware's common code (aux_controller/common) and its test support
 # Non-core sources may include the sdkconfig shim (shim/sdkconfig.h). The core
@@ -119,6 +121,7 @@ set(TEST_SOURCES
     tests/test_core_safety.cpp
     tests/test_configurable_loops.cpp
     tests/test_core_os.cpp
+    tests/test_device_clock.cpp
     tests/test_core_registry.cpp
     tests/test_core_bind.cpp
     tests/test_core_value.cpp
@@ -201,7 +204,6 @@ add_subdirectory(${STM32_PLATFORM_DIR}/spi_v1_slave ${CMAKE_CURRENT_BINARY_DIR}/
 add_subdirectory(${STM32_PLATFORM_DIR}/i2c_v1_slave ${CMAKE_CURRENT_BINARY_DIR}/stm32_i2c_slave)
 add_subdirectory(${STM32_PLATFORM_DIR}/usart ${CMAKE_CURRENT_BINARY_DIR}/stm32_usart)
 
-add_subdirectory(${COMPONENTS_DIR}/rtos_util ${CMAKE_CURRENT_BINARY_DIR}/rtos_util)
 add_subdirectory(${COMPONENTS_DIR}/core_os/backend/littlefs ${CMAKE_CURRENT_BINARY_DIR}/lfs_kv)
 add_subdirectory(${COMPONENTS_DIR}/link ${CMAKE_CURRENT_BINARY_DIR}/link)
 add_subdirectory(${FIXTURE_DIR}/common ${CMAKE_CURRENT_BINARY_DIR}/fixture_common)
@@ -214,7 +216,7 @@ add_executable(native_tests ${TEST_SOURCES} ${GEN_FIXTURE_HEADERS}
     ${COMPONENTS_DIR}/core/backend/freertos/src/core_link.cpp
     core_link_platform/core_link_platform_native.cpp)
 target_link_libraries(native_tests PRIVATE
-    drivelink::hwcaps drivelink::aux_test_support drivelink_core drivelink_diag drivelink_mod_mock drivelink_module_catalog
+    drivelink::hwcaps drivelink::aux_test_support drivelink_core drivelink_diag drivelink_diag_recording drivelink_mod_mock drivelink_module_catalog
     drivelink_mod_motor drivelink_mod_servo drivelink_mod_imu_i2c drivelink_mod_aux_link
     drivelink_bus_master drivelink_mod_bus drivelink_bus_sim drivelink_i2c_sim drivelink_link drivelink_rtos_util
     drivelink::aux_bootloader drivelink_fw_update drivelink_stm32_boot drivelink_stm32_nor drivelink_stm32_usb drivelink_stm32_tim_math drivelink_stm32_iwdg_math drivelink_stm32_i2c_timing drivelink_stm32_spi_math drivelink_stm32_slave_buffers drivelink_stm32_usart_math
@@ -516,3 +518,26 @@ target_include_directories(stm32_usart_driver_tests SYSTEM PRIVATE third_party/d
 target_link_libraries(stm32_usart_driver_tests PRIVATE drivelink_stm32_usart_math)
 drivelink_warnings(stm32_usart_driver_tests)
 add_test(NAME stm32_usart_driver_tests COMMAND stm32_usart_driver_tests)
+
+# The device's diagnostics backend (diag's shared FreeRTOS code) on the native Link, over the FreeRTOS
+# names of rtos_util's native backend. A program of its own: native_tests records diagnostics instead.
+add_executable(diag_reporter_tests
+    tests/test_main.cpp
+    tests/test_diag_reporter.cpp
+    tests/test_diag_restart.cpp
+    tests/test_native_freertos.cpp
+    diag_platform/diag_platform_native.cpp
+)
+target_link_libraries(diag_reporter_tests PRIVATE drivelink_diag_device drivelink_core drivelink_link)
+target_include_directories(drivelink_diag_device PRIVATE diag_platform)
+target_include_directories(diag_reporter_tests PRIVATE
+    core_link_platform
+    diag_platform
+    tests
+    ${COMPONENTS_DIR}/diag/priv_include
+    ${COMPONENTS_DIR}/diag/backend/freertos/src)
+target_include_directories(diag_reporter_tests SYSTEM PRIVATE third_party/doctest)
+target_link_options(diag_reporter_tests PRIVATE -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc)
+drivelink_warnings(diag_reporter_tests)
+add_test(NAME diag_reporter_tests COMMAND diag_reporter_tests)
+set_tests_properties(diag_reporter_tests PROPERTIES TIMEOUT 120)

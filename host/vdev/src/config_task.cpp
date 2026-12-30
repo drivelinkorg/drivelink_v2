@@ -32,8 +32,7 @@ int64_t microseconds(std::chrono::steady_clock::duration time)
     return std::chrono::duration_cast<std::chrono::microseconds>(time).count();
 }
 
-// A pass takes its command first, so one that has run this long takes none any more. On MinGW it can look
-// for one for a whole timer tick (15.6 ms), because a condition variable sleeps there also with a timeout of 0.
+// A pass takes its command first, so one that has run this long takes none any more.
 constexpr std::chrono::milliseconds kPassTakesCommand{50};
 
 // The native backend runs every periodic task at a priority above all others on Windows. The command

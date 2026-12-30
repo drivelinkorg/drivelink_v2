@@ -26,20 +26,30 @@ class CommandFeed:
     def __init__(self, cli):
         self.cli = cli
         self.last = None  # when the last command was sent
-        self.longest = 0.  # seconds between two commands of the current loop
+        self._armed_at = getattr(cli, 'armed_at', None)
+        self.longest = 0.  # seconds between two commands of the current arming
+
+    def _sync_arm(self):
+        armed_at = getattr(self.cli, 'armed_at', None)
+        if armed_at != self._armed_at:
+            self._armed_at = armed_at
+            self.longest = 0.
 
     def gap(self):
         """Seconds since the last command, or since ARM if that came later: the watchdog starts there too."""
-        starts = [start for start in (self.last, getattr(self.cli, 'armed_at', None)) if start is not None]
+        self._sync_arm()
+        starts = [start for start in (self.last, self._armed_at) if start is not None]
         return time.monotonic() - max(starts) if starts else 0.
 
     def sent(self):
-        self.longest = max(self.longest, self.gap())
+        gap = self.gap()
+        self.longest = max(self.longest, gap)
         self.last = time.monotonic()
 
     def disarm(self):
         """None while the board is armed, else its disarm and whether the watchdog had cause for it."""
-        longest = max(self.longest, self.gap())  # before the CLI call below adds to it
+        gap = self.gap()  # before the CLI call below adds to it
+        longest = max(self.longest, gap)
         recent = list(getattr(self.cli, 'recent', ()))
         short = is_serial(getattr(self.cli, 'endpoint', None) or '')
         status = self.cli(*(('--timeout-ms', LOOP_REQUEST_TIMEOUT_MS) if short else ()), 'status')
@@ -62,7 +72,7 @@ class CommandFeed:
         That is one after more than the watchdog's time without a command. Any other
         failure stays what it is, with a disarm as a note.
         """
-        self.longest = 0.
+        self._sync_arm()
         try:
             yield
         except Disarmed:

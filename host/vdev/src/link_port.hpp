@@ -82,7 +82,8 @@ private:
     // Places in the stream of all bytes that the links have sent through this port.
     uint64_t m_accepted = 0;        ///< the end of all that a Link has written
     uint64_t m_ended = 0;           ///< up to here every byte has got out or is lost; m_writing follows
-    uint64_t m_reply_end = 0;       ///< the end of the last frame that isn't a stream sample
+    uint64_t m_drain_end = 0;       ///< the end of the last frame that isn't a stream sample
+    uint64_t m_reply_end = 0;       ///< the end of the last one that isn't an event either
     uint64_t m_lost_from = kNoneLost; ///< the first byte of this connection that didn't get out
     bool m_wants_settled = false;
     size_t m_wants_room = 0;

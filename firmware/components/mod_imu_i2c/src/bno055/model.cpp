@@ -4,6 +4,7 @@
 #include "core_os/clock.hpp"
 #include "core_os/diag_sink.hpp"
 #include "drivelink/protocol/gen/diag_codes.hpp"
+#include "drivelink/protocol/gen/type_imu_i2c.hpp"
 
 namespace mod_imu_i2c::bno055 {
 namespace {
@@ -37,6 +38,9 @@ ReadOutcome Bno055::readSample(const TickInfo &, Sample &out)
 
 core::Status Bno055::runAction(uint16_t id, const core::ActionArgs &in, core::ActionOut &out)
 {
+    if (id == drivelink::protocol::defs::imu_i2c::kCalibrateGyroBias) {
+        return core::Status::fail(core::Result::InvalidArgument, core::Detail::WrongModel); // imu_i2c/D-4, imu_i2c/D-33
+    }
     Calibration cal;
     core_os::Err err = 0;
     if (id == kCalibrationWrite) {

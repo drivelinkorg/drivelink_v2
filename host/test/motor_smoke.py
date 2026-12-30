@@ -62,14 +62,11 @@ PWM_FREQS = [5000, 10000, 20000, 33000, 50000, 100000]
 # A controller that settles at the wrong speed or position passes through the
 # right one on its way: let the speed settle, then require the result to last.
 SETTLE_S, HOLD_S = 5, 1
-# A busy PC can pause vdev for longer than the 65 ms that a 50 Hz loop may miss
-# before the safety monitor disarms. 10 Hz allows 305 ms on every loop.
-VDEV_LOOP_HZ = 10
 
 
 def set_rates(cli, info, loop_rate):
-    rates = [f"5:{loop['id']}:1={loop_rate if loop['id'] == 0 else VDEV_LOOP_HZ if is_vdev(info) else loop['rate_hz']}"
-             for loop in info['loops']]
+    """Loop 0 runs at `loop_rate`, the others at the rate they have."""
+    rates = [f"5:{loop['id']}:1={loop_rate if loop['id'] == 0 else loop['rate_hz']}" for loop in info['loops']]
     cli('set', *rates, '0:0:4=1000')
 
 
@@ -320,12 +317,11 @@ def repeat_boots(cli, pid, motor, loop_rate, trace, boots):
     assert not failures, ('boots failed before or while tracking', failures)
 
 
-def run(cli_path, endpoint, loop_rate=None, report=None, stack_wait=0, stall_ms=0, boots=0, cli=None,
+def run(cli_path, endpoint, loop_rate=50, report=None, stack_wait=0, stall_ms=0, boots=0, cli=None,
         status_during_stall=True):
     """`boots`: only repeat the start and the velocity check, on that many boots. `cli` as in `run_real`."""
     cli = cli or Device(cli_path, endpoint)
     info, snapshot = preflight(cli, stall_ms=stall_ms)
-    loop_rate = loop_rate or (VDEV_LOOP_HZ if is_vdev(info) else 50)
     snapshot.temporary = list(MOCK_MOTOR_LAYOUT)
     trace = []
     with preserve_layout(cli, info, snapshot, message=MOTOR_RESTORED):
@@ -333,7 +329,6 @@ def run(cli_path, endpoint, loop_rate=None, report=None, stack_wait=0, stall_ms=
         cli.reboot()
         assert cli('get', f'{pid}:1', f'{pid}:2')['typed_values'] == [(MOCK_ACT << 8) | motor, (MOCK_FB << 8) | encoder]
         set_rates(cli, info, loop_rate)
-        # Gains that are stable at VDEV_LOOP_HZ too.
         cli('set', f'{pid}:32=0.02', f'{pid}:33=0.3', f'{pid}:48=1.5', f'{pid}:49=0.5',
             f'{pid}:17=0.4', f'{pid}:18=4')
         cli.reboot()
@@ -407,7 +402,7 @@ def run_real(cli_path, endpoint, a, cli=None):
     """`cli`: a connected device instead of one on `endpoint`, for a board whose port changes at a reboot."""
     cli = cli or Device(cli_path, endpoint)
     info, snapshot = preflight(cli, stall_ms=a.stall_ms if a.stall else 0)
-    a.loop_rate = a.loop_rate or (VDEV_LOOP_HZ if is_vdev(info) else 1000)
+    a.loop_rate = a.loop_rate or 1000
     snapshot.temporary = list(REAL_MOTOR_LAYOUT)
     created, trace = [], []
     with preserve_layout(cli, info, snapshot, message=MOTOR_RESTORED):
@@ -475,8 +470,8 @@ def run_motor(cli, io, a, pid, bounded):
     # Polarity first, in open loop at a small duty: positive duty must count up.
     # A reversed encoder would make every closed loop run away.
     start = io.sample()[7]
-    io.drive([a.probe_duty, 0, 0], .6, bounded)
-    moved = io.sample()[7] - start
+    samples = io.drive([a.probe_duty, 0, 0], .6, bounded)
+    moved = samples[-1][7] - start
     io.drive([0, 0, 0], .4, bounded)
     assert moved > 0, (f'positive duty moved the encoder by {moved} counts: check wiring, '
                        'or set --invert-encoder (or --invert-motor); nothing ran closed-loop')
@@ -605,7 +600,7 @@ def main():
     ap.add_argument('--cli', required=True)
     ap.add_argument('--endpoint', default='serial://COM3')
     ap.add_argument('--modules', choices=['mock', 'real'], default='mock')
-    ap.add_argument('--loop-rate', type=int, default=None, help=f'control loop rate (mock 50, real 1000, or {VDEV_LOOP_HZ} on vdev)')
+    ap.add_argument('--loop-rate', type=int, default=None, help='control loop rate (default: mock 50, real 1000)')
     ap.add_argument('--report')
     ap.add_argument('--boots', type=int, default=0,
                     help='mock modules: only repeat the start and the velocity check on this many boots, about 12 s each')
@@ -651,7 +646,7 @@ def main():
     if args.boots < 0 or args.boots and (args.stall or args.report or args.stack_wait or args.modules != 'mock'):
         ap.error('--boots repeats the mock modules, without --stall, --report or --stack-wait')
     if args.modules == 'mock':
-        run(args.cli, args.endpoint, args.loop_rate, args.report, args.stack_wait,
+        run(args.cli, args.endpoint, args.loop_rate or 50, args.report, args.stack_wait,
             args.stall_ms if args.stall else 0, args.boots)
         return
     # Refuse before any connection or configuration change.

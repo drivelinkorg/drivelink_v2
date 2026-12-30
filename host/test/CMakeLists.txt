@@ -11,7 +11,7 @@ target_sources(host_tests PRIVATE ../vdev/src/pin_drive_sim.cpp) # the core's on
 target_include_directories(host_tests PRIVATE ../libdrivelink/src)
 drivelink_warnings(host_tests)
 target_include_directories(host_tests SYSTEM PRIVATE ../../firmware/test/native/third_party/doctest)
-target_link_libraries(host_tests PRIVATE drivelink drivelink_asio drivelink_native_core
+target_link_libraries(host_tests PRIVATE drivelink drivelink_asio drivelink_native_core drivelink_diag_recording
   drivelink_config_yaml nlohmann_json::nlohmann_json)
 add_test(NAME host-unit COMMAND host_tests)
 set_property(TEST host-unit APPEND PROPERTY ENVIRONMENT "DRIVELINK_TEST_PLANNING=$<TARGET_FILE_DIR:drivelink-cli>/planning.json")
@@ -22,7 +22,7 @@ drivelink_warnings(vdev_model_tests)
 target_include_directories(vdev_model_tests SYSTEM PRIVATE ../../firmware/test/native/third_party/doctest)
 # The module tests' manually scheduled core (module_test_support.hpp).
 target_include_directories(vdev_model_tests PRIVATE ../../firmware/test/native/tests)
-target_link_libraries(vdev_model_tests PRIVATE drivelink_vdev_models)
+target_link_libraries(vdev_model_tests PRIVATE drivelink_vdev_models drivelink_diag_recording)
 add_test(NAME host-vdev-models COMMAND vdev_model_tests)
 set_tests_properties(host-vdev-models PROPERTIES TIMEOUT 60)
 add_test(NAME host-bench-lib COMMAND ${Python3_EXECUTABLE} -m unittest discover -s bench/tests -t .)
@@ -96,8 +96,13 @@ foreach(part aux motor signals)
   endforeach()
 endforeach()
 # The cases that depend on the board, once more with vdev as an H723 (simulation/D-64): those marked every_vdev.
+# In two parts: as one it took over 420 s on a busy PC.
 set(hil_h723 ${CMAKE_CURRENT_SOURCE_DIR}/hil --ignore=${CMAKE_CURRENT_SOURCE_DIR}/hil/tests --vdev-board h723)
-foreach(part aux motor signals core h723)
+foreach(file IN LISTS hil_motor)
+  list(APPEND hil_h723 --ignore=${file})
+endforeach()
+set(hil_h723-motor ${hil_motor} --vdev-board h723)
+foreach(part aux motor signals core h723 h723-motor)
   add_test(NAME host-hil-vdev-${part}
     COMMAND ${Python3_EXECUTABLE} -m pytest -p no:cacheprovider
       -c ${CMAKE_CURRENT_SOURCE_DIR}/hil/pytest.ini
@@ -110,7 +115,7 @@ foreach(part aux motor signals core h723)
   set_tests_properties(host-hil-vdev-${part} PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     TIMEOUT 420 COST 50)
 endforeach()
-set_tests_properties(host-hil-vdev-h723 PROPERTIES COST 90) # the longest part, so CTest starts it first
+set_tests_properties(host-hil-vdev-motor PROPERTIES COST 90) # the longest part, so CTest starts it first
 if(WIN32)
   # This group runs several active vdev loops and saves a full servo layout.
   set_tests_properties(host-hil-vdev-signals PROPERTIES PROCESSORS 3)
@@ -121,7 +126,7 @@ drivelink_warnings(vdev_tests)
 set_source_files_properties(test_vdev_link.cpp PROPERTIES COMPILE_DEFINITIONS DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN)
 target_include_directories(vdev_tests PRIVATE ../vdev/src)
 target_include_directories(vdev_tests SYSTEM PRIVATE ../../firmware/test/native/third_party/doctest)
-target_link_libraries(vdev_tests PRIVATE drivelink_link drivelink_native_core)
+target_link_libraries(vdev_tests PRIVATE drivelink_link drivelink_native_core drivelink_diag_recording)
 add_test(NAME host-vdev-unit COMMAND vdev_tests)
 set_tests_properties(host-vdev-unit PROPERTIES TIMEOUT 60)
 add_executable(host_concurrency_tests test_async.cpp)

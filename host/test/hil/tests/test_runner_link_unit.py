@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import time
 
 import pytest
 
@@ -111,6 +112,7 @@ def test_a_person_answers_a_case_only_with_attended(tmp_path: Path) -> None:
     def answer(record, alive):
         if record['event'] == 'question':
             asked.append((record['node'], record['text'], record['choices']))
+            time.sleep(.05)  # Python 3.12's clock on Windows steps by 16 ms
             return dict(answer=record['id'], choice='yes', by='terminal')
         return None
 

@@ -363,6 +363,16 @@ def ccache_env(env=None, *, basedir=None, cache_dir=None, windows=None):
     return merged
 
 
+def debuggable(env):
+    """env for a Debug build of the host. An object that ccache takes from another worktree
+    names that one's folder, so no breakpoint would bind. Without CCACHE_NOHASHDIR ccache
+    shares only the objects without debug information. CI debugs nothing and keeps it."""
+    env = dict(env)
+    if not config.CI:
+        env.pop('CCACHE_NOHASHDIR', None)
+    return env
+
+
 def host_env(*, windows=None):
     """The compiler, CMake and runtime for the Windows Qt host or native Linux."""
     windows = config.WINDOWS if windows is None else windows
@@ -371,7 +381,7 @@ def host_env(*, windows=None):
     build = config.ROOT / 'host/superbuild/build' / preset
     workspace.prepend_path(env, *(build / name for name in ('cli', 'gui', 'vdev', 'test')), windows=windows)
     if not windows:
-        return ccache_env(env, windows=windows)
+        return debuggable(ccache_env(env, windows=windows))
     root = workspace.qt_root(env)
     mingw, cmake, ninja = workspace.qt_dirs(env)
     workspace.prepend_path(env, mingw, cmake, ninja, root / 'bin', windows=windows)
@@ -392,7 +402,7 @@ def host_env(*, windows=None):
     # The windows-mingw preset's CMAKE_LINKER_TYPE. Always set, so a build
     # directory configured with lld returns to GNU ld when lld goes away.
     env['DRIVELINK_QT_LINKER'] = 'LLD' if lld.ok else 'BFD'
-    return ccache_env(env, windows=windows)
+    return debuggable(ccache_env(env, windows=windows))
 
 
 def native_env():

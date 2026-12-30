@@ -58,6 +58,24 @@ class CcacheEnvTest(unittest.TestCase):
             self.assertEqual(enabled['CCACHE_MAXSIZE'], config.CCACHE_LOCAL_MAXSIZE)
             self.assertEqual(runner.check_ccache_status('host-win', [config.Step('b', ['cmake'], env=enabled)]), 'on')
 
+    def test_only_the_host_debug_builds_take_no_object_of_another_worktree(self):
+        # Its debug information names that worktree's folder, so no breakpoint would bind.
+        probe = (['wsl.exe'], {}, '/home/u', '/home/u/.cache/drivelink/wt', '/usr/bin/ccache')
+        for ci in (False, True):
+            with self.subTest(ci=ci), mock.patch.object(config, 'CI', ci), linux_with_ccache(PATH='/usr/bin'):
+                kept = '1' if ci else None
+                self.assertEqual(toolchains.host_env().get('CCACHE_NOHASHDIR'), kept)
+                for wsl in (None, probe):
+                    toolchains.linux_probe.return_value = wsl
+                    for steps in (plans.plan_host_linux('4'), plans.plan_agent('4')):
+                        self.assertEqual({step.env.get('CCACHE_NOHASHDIR') for step in steps}, {kept})
+                        self.assertTrue(all(step.env['CCACHE_BASEDIR'] for step in steps))
+                self.assertEqual(toolchains.ccache_env()['CCACHE_NOHASHDIR'], '1')
+
+    def test_the_windows_host_plan_has_the_host_environment(self):
+        with mock.patch.object(toolchains, 'host_env', return_value={'A': 'b'}):
+            self.assertEqual([step.env for step in plans.plan_host_win('4')], [{'A': 'b'}] * 4)
+
     def test_ccache_env_respects_overrides_and_disable_flag(self):
         with tempfile.TemporaryDirectory() as folder:
             local = Path(folder)

@@ -23,7 +23,7 @@ import time
 
 from bench import Device, Vdev, preflight, preserve_layout
 from bench.feed import CommandFeed
-from motor_smoke import MOTOR_RESTORED, POOL_PINS, VDEV_LOOP_HZ, loop0_overruns, set_rates
+from motor_smoke import MOTOR_RESTORED, POOL_PINS, loop0_overruns, set_rates
 
 SERVO = 0x23  # 35: actuator.servo_pwm
 
@@ -576,8 +576,7 @@ def main():
     ap.add_argument('--pwm-freq', type=int, default=50, help='LEDC PWM frequency in Hz (50..333, default 50)')
     ap.add_argument('--min-us', type=int, default=1000, help='minimum pulse width in us (300..2700, default 1000)')
     ap.add_argument('--max-us', type=int, default=2000, help='maximum pulse width in us (300..2700, default 2000)')
-    ap.add_argument('--loop-rate', type=int, default=None,
-                    help=f'control loop rate in Hz (default {VDEV_LOOP_HZ} on vdev, 1000 on real)')
+    ap.add_argument('--loop-rate', type=int, default=1000, help='control loop rate in Hz (default %(default)s)')
     ap.add_argument('--pool-check', action='store_true',
                     help='also verify 8-channel and 4-frequency-timer LEDC pool exhaustion')
     ap.add_argument('--report', help='write JSON sample trace report to PATH')
@@ -593,8 +592,6 @@ def main():
         ap.error('need 300 <= --min-us < --max-us <= 2700')
     if args.max_us * args.pwm_freq >= 1_000_000:
         ap.error('--max-us must be strictly less than PWM period (1_000_000 / --pwm-freq)')
-    if args.loop_rate is None:
-        args.loop_rate = 1000 if args.modules == 'real' else VDEV_LOOP_HZ
     if not 10 <= args.loop_rate <= 2000:
         ap.error('--loop-rate must be 10..2000 Hz')
     if not math.isfinite(args.stack_wait) or not 0 <= args.stack_wait <= 3600:

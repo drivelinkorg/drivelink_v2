@@ -3,7 +3,6 @@
 // firmware/test/native (and later the vdev, which adds a file-backed store).
 
 #include <atomic>
-#include <chrono>
 #include <cstring>
 #include <utility>
 #include <vector>
@@ -341,11 +340,10 @@ Err OneShotTimer::start(const char *name, uint32_t delay_us, OneShotFn fn, void 
         m_state.cancel = false;
     }
     detail::OneShotState *state = &m_state;
-    m_state.thread = std::thread([state, delay_us, fn, ctx]() {
+    const int64_t due_us = rtos_util::native::deviceUs() + delay_us;
+    m_state.thread = std::thread([state, due_us, fn, ctx]() {
         std::unique_lock<std::mutex> lock(state->mutex);
-        const bool cancelled = state->wake.waitUntil(
-            lock, std::chrono::steady_clock::now() + std::chrono::microseconds(delay_us),
-            [state] { return state->cancel; });
+        const bool cancelled = state->wake.waitUntil(lock, due_us, [state] { return state->cancel; });
         if (!cancelled) {
             lock.unlock();
             fn(ctx);

@@ -17,6 +17,7 @@ from raw_connection import RawConnection
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'firmware/test/uart_comm'))
 from protocol import CORE_PROTOCOL_VERSION
+import time_smoke
 
 
 def check_module_types(cli, expected):
@@ -152,8 +153,8 @@ def main():
         if expected_build_id:
             elf_sha256 = cli('ota-status')['elf_sha256']
             assert elf_sha256.lower().startswith(expected_build_id.lower()), (elf_sha256, expected_build_id)
-        ping=cli('time-ping')['samples'][0]
-        assert ping['accepted'] and ping['esp_tx_us'] >= ping['esp_rx_us']
+        ping=time_smoke.ping(cli, info)
+        assert ping['esp_tx_us'] >= ping['esp_rx_us']
         human_time = subprocess.run(cli.argv('time-ping', json_mode=False),
                                     capture_output=True, text=True, timeout=10, check=True)
         assert 'samples' in human_time.stdout and 'mapped_' not in human_time.stdout and 'mapping_' not in human_time.stdout
@@ -289,7 +290,7 @@ def main():
             assert vdev.stop(graceful=True) == 0
             cli.endpoint = vdev.restart('--pty')
             assert cli('info')['protocol_version'] == CORE_PROTOCOL_VERSION
-            assert cli('time-ping')['samples'][0]['accepted']
+            time_smoke.ping(cli, info)
             assert cli('diag-info')['reset_reason'] == 0
             cli('set', '0:0:3=100')
             # More than the PTY's kernel buffer: no external reader must

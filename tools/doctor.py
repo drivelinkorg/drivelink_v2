@@ -34,6 +34,7 @@ Every goal also checks that the AGENTS.md files are symlinks on disk.
                 drivelink.nativeGdb (MSYS2 UCRT64) there, with their folders
                 (hostBin, nativeBin), for its vdev and native test entries; on
                 Linux they take gdb from PATH
+A settings.json with comments isn't written: both print the settings to add.
 
 Exit 0 when everything the goal needs is present, 2 otherwise.
 Standard library only; it needs Python 3.11 or newer and says so first.
@@ -698,13 +699,14 @@ def write_presets(settings):
     return Line('CMake user presets', 'ok', f'wrote {USER_PRESETS}: windows-mingw-local, windows-mingw-release-local')
 
 
+LINE_COMMENT = re.compile(r'^\s*//.*$', re.MULTILINE)
+
+
 def read_vscode_settings(path):
     """Parse .vscode/settings.json (supporting // line comments), or {} when absent."""
     if not path.is_file():
         return {}
-    text = path.read_text(encoding='utf-8')
-    stripped = re.sub(r'^\s*//.*$', '', text, flags=re.MULTILINE)
-    data = json.loads(stripped)
+    data = json.loads(LINE_COMMENT.sub('', path.read_text(encoding='utf-8')))
     if not isinstance(data, dict):
         raise ValueError('expected a JSON object')
     return data
@@ -730,12 +732,19 @@ def gdb_setting_line(what, key, option, purpose, root=None):
 
 
 def write_vscode_settings(what, option, values, root=None):
-    """Write these paths into .vscode/settings.json and keep every other setting."""
+    """Write these paths into .vscode/settings.json and keep every other setting. A file with
+    comments, which json can't write back, stays as it is: the line says what to add."""
     path = Path(root or config.ROOT) / VSCODE_SETTINGS
     try:
         data = read_vscode_settings(path)
     except (OSError, UnicodeDecodeError, ValueError) as error:
         return Line(what, 'wrong', f'{VSCODE_SETTINGS}: {error}', f'fix {VSCODE_SETTINGS} before running {option}')
+    if data.items() >= values.items():
+        return Line(what, 'ok', f'{", ".join(values)} already in {VSCODE_SETTINGS}: {next(iter(values.values()))}')
+    if path.is_file() and LINE_COMMENT.search(path.read_text(encoding='utf-8')):
+        lines = ', '.join(f'{json.dumps(key)}: {json.dumps(value)}' for key, value in values.items())
+        return Line(what, 'wrong', f'{VSCODE_SETTINGS} has comments, which {option} would drop, so nothing was written',
+                    f'set in it yourself: {lines}')
     data.update(values)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=2) + '\n', encoding='utf-8')

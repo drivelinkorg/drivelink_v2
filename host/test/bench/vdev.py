@@ -1,8 +1,10 @@
 """Launch the production virtual device with isolated persistent state."""
 from collections import deque
+import ctypes
 import os
 from pathlib import Path
 import queue
+import signal
 import subprocess
 import sys
 import tempfile
@@ -115,6 +117,21 @@ class Vdev:
                 print(self.stderr_tail, file=sys.stderr, end='')
             self._process = self._endpoint = None
         return process.returncode
+
+    def pause(self, seconds):
+        """Halt the whole process for a while, as a busy PC can."""
+        process = self._process
+        if sys.platform == 'win32':
+            ntdll = ctypes.WinDLL('ntdll')
+            handle = ctypes.c_void_p(int(process._handle))
+            halt, resume = (lambda: ntdll.NtSuspendProcess(handle)), (lambda: ntdll.NtResumeProcess(handle))
+        else:
+            halt, resume = (lambda: os.kill(process.pid, signal.SIGSTOP)), (lambda: os.kill(process.pid, signal.SIGCONT))
+        assert not halt(), 'cannot halt vdev'
+        try:
+            time.sleep(seconds)
+        finally:
+            assert not resume(), 'cannot resume vdev'
 
     def wait_exit(self, timeout=10):
         """Wait until vdev ends by itself. Returns its exit code; stop() or restart() still follows."""

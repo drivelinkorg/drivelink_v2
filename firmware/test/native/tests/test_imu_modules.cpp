@@ -5,6 +5,7 @@
 #include "mod_aux_link/module.hpp"
 #include "mod_bus/modules.hpp"
 #include "mod_imu_i2c/bno055/driver.hpp"
+#include "mod_imu_i2c/bno055/model.hpp"
 #include "mod_imu_i2c/modules.hpp"
 #include "mod_mock/modules.hpp"
 #include "core/core.hpp"
@@ -500,6 +501,27 @@ TEST_CASE("BNO055 samples reach consumers in the same tick and paused actions re
     REQUIRE(f.action(kCalibrationApply, out).ok());
     REQUIRE(f.action(kCalibrationRead, out).ok());
     CHECK(f.action(kSetMode, out, {}, 12).ok());
+}
+
+TEST_CASE("BNO055: calibrate_gyro_bias answers WrongModel with no bus transfer") {
+    constexpr uint16_t kCalibrateGyroBias = defs::imu_i2c::kCalibrateGyroBias;
+    core::ActionOut out;
+    {
+        Fixture f;
+        const auto status = f.action(kCalibrateGyroBias, out);
+        CHECK(status.result == core::Result::InvalidArgument);
+        CHECK(status.detail == core::Detail::WrongModel);
+    }
+
+    // On the model itself: no transfer at all.
+    fake_imu_bus::Device device;
+    mod_imu_i2c::State state;
+    mod_imu_i2c::bno055::Bno055 model(0, device, state);
+    const auto before = device.transfers;
+    const core::ActionArgs in;
+    CHECK(model.runAction(kCalibrateGyroBias, in, out).detail == core::Detail::WrongModel);
+    CHECK(model.runAction(775, in, out).detail == core::Detail::UnknownRef);
+    CHECK(device.transfers == before);
 }
 
 TEST_CASE("IMU reset and internal errors retain sample count and recover on healthy data") {

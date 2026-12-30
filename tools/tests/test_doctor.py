@@ -630,6 +630,14 @@ class JtagSettingTest(unittest.TestCase):
         written = json.loads(settings.read_text(encoding='utf-8'))
         self.assertEqual(written, {'editor.tabSize': 2, doctor.JTAG_GDB_SETTING: gdb})
 
+        commented = '// mine\n{\n  // tabs\n  "editor.tabSize": 2\n}\n'
+        settings.write_text(commented, encoding='utf-8')
+        with mock.patch.object(doctor.jtag, 'gdb_path', return_value=gdb):
+            line = doctor.write_jtag_setting(self.root)
+        self.assertEqual(line.state, 'wrong')
+        self.assertIn(f'"{doctor.JTAG_GDB_SETTING}": "{gdb}"', line.fix)
+        self.assertEqual(settings.read_text(encoding='utf-8'), commented)
+
         settings.write_text('{bad', encoding='utf-8')
         with mock.patch.object(doctor.jtag, 'gdb_path', return_value=gdb):
             self.assertEqual(doctor.write_jtag_setting(self.root).state, 'wrong')
@@ -646,7 +654,7 @@ class DebugSettingsTest(unittest.TestCase):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.settings = self.root / doctor.VSCODE_SETTINGS
         self.settings.parent.mkdir(parents=True)
-        self.settings.write_text('// mine\n{"editor.tabSize": 2, "drivelink.jtagGdb": "x"}\n', encoding='utf-8')
+        self.settings.write_text('{"editor.tabSize": 2, "drivelink.jtagGdb": "x"}\n', encoding='utf-8')
         self.gdbs = {'drivelink.hostGdb': self.root / 'Tools/mingw1310_64/bin/gdb.exe',
                      'drivelink.nativeGdb': self.root / 'ucrt64/bin/gdb.exe'}
         for gdb in self.gdbs.values():
@@ -674,6 +682,19 @@ class DebugSettingsTest(unittest.TestCase):
                                           'drivelink.hostBin': str(self.gdbs['drivelink.hostGdb'].parent),
                                           'drivelink.nativeBin': str(self.gdbs['drivelink.nativeGdb'].parent)})
         self.assertEqual(self.states(), ['ok', 'ok'])
+
+    def test_a_file_with_comments_is_left_alone_and_the_lines_to_add_make_it_right(self):
+        before = '// mine\n{\n  // tabs\n  "editor.tabSize": 2\n}\n'
+        self.settings.write_text(before, encoding='utf-8')
+        lines = self.write()
+        self.assertEqual([line.state for line in lines], ['wrong', 'wrong'])
+        self.assertEqual(self.settings.read_text(encoding='utf-8'), before)
+        added = ', '.join(line.fix.partition(': ')[2] for line in lines)
+        after = before.replace('  "editor', f'  {added},\n  "editor')
+        self.settings.write_text(after, encoding='utf-8')
+        self.assertEqual(self.states(), ['ok', 'ok'])
+        self.assertEqual([line.state for line in self.write()], ['ok', 'ok'])  # nothing left to write
+        self.assertEqual(self.settings.read_text(encoding='utf-8'), after)
 
     def test_a_gdb_without_its_folder_is_wrong(self):
         self.write()

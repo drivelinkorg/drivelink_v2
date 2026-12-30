@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 from time import sleep
+import traceback
 
 import bench_fw
 from validation import config, workspace
@@ -448,7 +449,6 @@ class Run:
                              kind=self.kind, cli=str(self.cli), cli_sha256=file_sha(self.cli), slot=self.slot,
                              normal_sha=self.images['normal'].elf_sha, original_sha=self.active, mutated=False,
                              **artifacts, ota_pair=None, command=subprocess.list2cmdline(command))
-        write_json(self.guard, self.recovery)
         self.flash = GuardedFlash(flash, self.guard, self.recovery)
         with ExitStack() as fix_stack:
             if pending_fixture:
@@ -456,6 +456,8 @@ class Run:
                 self.fixture_lock = fix_stack.enter_context(
                     BenchLock(fixture_lock_path(), command=lock.info.command)
                 )
+            # Only now: a busy fixture ends the run before anything changed the board, so it leaves no record.
+            write_json(self.guard, self.recovery)
             try:
                 self.run_sessions(rows)
             finally:
@@ -929,6 +931,11 @@ def run(args):
             if not args.events:
                 raise
             events.error(exc)
+        except Exception as exc:  # a bug: the client gets the same end, and stderr the traceback
+            if not args.events:
+                raise
+            events.error(f'{type(exc).__name__}: {exc}')
+            traceback.print_exc()
         finally:
             events.emit('end', code=code)
     return code
