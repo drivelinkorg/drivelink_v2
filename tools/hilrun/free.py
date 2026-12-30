@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import functools
 import posixpath
+import re
 
 from genlib.unique_yaml import UniqueKeyLoader
 from validation import config, state
@@ -20,8 +21,10 @@ DEFINITIONS = ('.yaml', '.json')
 BUILD_FILE = 'CMakeLists.txt'
 BUILT = ('firmware/', 'protocol/', 'hwcaps/', 'aux_controller/', 'vendor/')  # the folders whose build files hold firmware
 CODES, CODES_HEADER = 'protocol/defs/diag_codes.yaml', 'protocol/include/drivelink/protocol/gen/diag_codes.hpp'
-GENERATOR = ('tools/gen/', 'tools/genlib/')
 FLAGS = ('disarms', 'blocks_arm')
+_HEADER_CODE = re.compile(r'^inline constexpr Code (\w+)\{\d+, Source::(\w+), (.*), (true|false), (true|false)\};$', re.M)
+_HEADER_TYPE = re.compile(r'^(?:struct|enum class) (?:Code|CodeKind|Severity)\b.*?^\};$', re.M | re.S)
+_HEADER_SOURCE = re.compile(r'^    (\w+) = (0x\w+),$', re.M)
 
 
 class Tree:
@@ -51,6 +54,17 @@ def stopping_codes(text):
         [bool(code.get(flag)) for flag in FLAGS], code['severity'], code['kind'], bool(code.get('clears')),
         bool(code.get('retired')))
         for code in data['codes'] if any(code.get(flag) for flag in FLAGS)}
+
+
+def stopping_entries(header):
+    """The same from the generated header, which is what the firmware gets, with the types that they are made of."""
+    header = re.sub(r'\s*//.*', '', header)
+    codes, types, numbers = _HEADER_CODE.findall(header), _HEADER_TYPE.findall(header), dict(_HEADER_SOURCE.findall(header))
+    if len(types) != 3 or not codes or len(codes) != header.count('inline constexpr Code '):
+        raise ValueError(f'{CODES_HEADER} has another form')
+    # Without the slot: it shifts with every new code.
+    return types, sorted((source, numbers[source], *rest) for source, *rest in (
+        (source, name, *values) for name, source, *values in codes) if 'true' in rest[-2:])
 
 
 class _Names:
@@ -110,9 +124,8 @@ class _Names:
 class Judge:
     """Says of each changed path why it needs no hardware test, if so."""
 
-    def __init__(self, base, head, files):
-        """`base` and `head` are trees, `files` every changed path."""
-        self.base, self.head, self.files, self.notes = base, head, tuple(files), []
+    def __init__(self, base, head):
+        self.base, self.head, self.notes = base, head, []
         self.tables = self._tables()
         self.names = [_Names(tree, self._code) for tree in (base, head)] if self.tables else []
 
@@ -154,12 +167,13 @@ class Judge:
 
     def _codes(self, path):
         """The diagnostic codes count as safety code only where one disarms or blocks ARM."""
-        area, texts = self._area(path, codes=True), [tree.read(CODES) for tree in (self.base, self.head)]
-        if area is None or None in texts or any(changed.startswith(GENERATOR) for changed in self.files):
+        area = self._area(path, codes=True)
+        if area is None or any(name not in tree.files for name in (CODES, CODES_HEADER) for tree in (self.base, self.head)):
             return None
         try:
-            before, after = map(stopping_codes, texts)
-        except (yaml.YAMLError, KeyError, TypeError, AttributeError):
+            before, after = ((stopping_codes(tree.read(CODES)), stopping_entries(tree.read(CODES_HEADER)))
+                             for tree in (self.base, self.head))
+        except (yaml.YAMLError, ValueError, KeyError, TypeError, AttributeError):
             return None
         return f'{area.name}, and no code that disarms or blocks ARM changed' if before == after else None
 
@@ -173,7 +187,7 @@ class Judge:
         return 'only names of free code changed' if before == after else None
 
 
-def judge(base, files, *, worktree=False):
+def judge(base, *, worktree=False):
     """The judge of what changed between the merge base with `base` and HEAD, or the working tree."""
     start = state.git('merge-base', base, 'HEAD').decode().strip()
-    return Judge(Tree(start), Tree(None if worktree else 'HEAD'), files)
+    return Judge(Tree(start), Tree(None if worktree else 'HEAD'))

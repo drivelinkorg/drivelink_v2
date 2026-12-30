@@ -51,10 +51,30 @@ codes:
   - {source: motor, code: 1, name: Late, severity: warning, kind: counter, description: "B"}
   - {source: actuator_mock, code: 2, name: Fault, severity: error, kind: latched, blocks_arm: true, description: "M"}
 '''
+HEADER = '''
+enum class Source : uint8_t {
+    Core = 0x04,
+    Motor = 0x10,
+};
+enum class Severity : uint8_t {
+    Error = 1,
+};
+enum class CodeKind : uint8_t {
+    Latched = 2,
+};
+struct Code {
+    bool blocks_arm = false;
+    bool disarms = false;
+};
+/// A
+inline constexpr Code kStalled{0, Source::Core, 0x0001, Severity::Error, CodeKind::Latched, true, "Stalled", false, true};
+/// B
+inline constexpr Code kLate{1, Source::Motor, 0x0001, Severity::Warning, CodeKind::Counter, false, "Late", false, false};
+'''
 FILES = {
     free.TABLE: AREAS,
     free.CODES: CODES,
-    free.CODES_HEADER: 'x',
+    free.CODES_HEADER: HEADER,
     IMU + 'src/imu.cpp': '', IMU + 'src/filter.cpp': '', IMU + 'include/imu.hpp': '', IMU + 'README.md': '',
     IMU + 'CMakeLists.txt': '''
 get_filename_component(_fusion "${CMAKE_CURRENT_LIST_DIR}/../../../vendor/fusion" ABSOLUTE)
@@ -106,7 +126,7 @@ class FakeTree:
 def judge(head=(), base=()):
     """The judge of a change: `base` and `head` hold what differs from FILES, None for no file."""
     before, after = {**FILES, **dict(base)}, {**FILES, **dict(base), **dict(head)}
-    return free.Judge(FakeTree(before), FakeTree(after), sorted({**dict(head)}))
+    return free.Judge(FakeTree(before), FakeTree(after))
 
 
 def edited(path, *pairs):
@@ -168,8 +188,23 @@ class CodeTests(unittest.TestCase):
                 self.assertIsNone(self.why(*pairs))
                 self.assertIsNone(self.why(*pairs, path=free.CODES_HEADER))
 
-    def test_a_changed_generator_keeps_the_run(self):
-        self.assertIsNone(self.why(('"B"', '"C"'), **{'tools/gen/emit_cpp.py': 'x'}))
+    def test_the_header_counts_too(self):
+        """It is what the firmware gets, so a changed generator can't hide anything."""
+        late = 'inline constexpr Code kLate{1, Source::Motor'
+        for old, new in (('/// B', '/// C'), (late, late.replace('1', '7')), ('kStalled{0', 'kStalled{4'),
+                         ('Motor = 0x10', 'Motor = 0x11'),
+                         (late, late.replace('kLate{1', 'kNew{2') + ', 0x0002, Severity::Error, CodeKind::Record, false, "New", '
+                          'false, false};\n' + late)):
+            with self.subTest(new):
+                self.assertIsNotNone(judge(edited(free.CODES_HEADER, (old, new))).why(free.CODES_HEADER))
+        for old, new in (('"Stalled", false, true', '"Stalled", true, false'), ('"Late", false, false', '"Late", false, true'),
+                         ('    bool blocks_arm = false;\n    bool disarms = false;', '    bool disarms = false;\n    bool blocks_arm = false;'),
+                         ('Core = 0x04', 'Core = 0x05'), ('Error = 1', 'Error = 2'), ('kLate{1, ', 'kLate{'),
+                         ('0x0001, Severity::Error', '0x0009, Severity::Error')):
+            with self.subTest(new):
+                for path in (free.CODES, free.CODES_HEADER):
+                    self.assertIsNone(judge(edited(free.CODES_HEADER, (old, new))).why(path))
+        self.assertIsNone(judge({free.CODES_HEADER: None}).why(free.CODES_HEADER))
 
 
 class BuildFileTests(unittest.TestCase):
@@ -302,7 +337,7 @@ class RepositoryTests(unittest.TestCase):
             tree.files = self.tree.files
             tree.read = lambda name: changes.get(name) or self.tree.read(name)
             return tree
-        return free.Judge(side(self.files), side({**self.files, path: text}), [path]).why(path)
+        return free.Judge(side(self.files), side({**self.files, path: text})).why(path)
 
     def test_the_build_file_of_the_h723(self):
         target = 'firmware/targets/stm32h723/CMakeLists.txt'

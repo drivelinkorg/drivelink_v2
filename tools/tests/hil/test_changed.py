@@ -356,7 +356,7 @@ class GitTests(unittest.TestCase):
             found = changed.select_changed('origin/main', real_cases(), worktree=True, uses=USES)
         self.assertEqual(found.files, ['docs/notes.md', 'firmware/components/mod_imu_i2c/b.cpp',
                                        'firmware/components/mod_servo/a.cpp', 'host/test/hil/test_conformance.py'])
-        judge.assert_called_once_with('origin/main', found.files, worktree=True)
+        judge.assert_called_once_with('origin/main', worktree=True)
         self.assertEqual(set(found.areas), {'IMU', 'Servo', changed.TEST_FILES})
         self.assertTrue(all('--no-renames' in args for args in calls if args[0] == 'diff'))
 

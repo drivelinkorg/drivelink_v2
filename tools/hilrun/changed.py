@@ -77,8 +77,7 @@ def changed_files(base, *, worktree=False):
 def _read_git(base, worktree):
     """The changed paths, and the judge that knows both sides of them."""
     try:
-        paths = changed_files(base, worktree=worktree)
-        return paths, free.judge(base, paths, worktree=worktree)
+        return changed_files(base, worktree=worktree), free.judge(base, worktree=worktree)
     except (OSError, subprocess.CalledProcessError) as exc:
         detail = getattr(exc, 'stderr', b'') or b''
         if isinstance(detail, (bytes, bytearray)):
