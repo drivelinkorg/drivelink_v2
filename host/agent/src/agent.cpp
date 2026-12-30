@@ -47,6 +47,11 @@ constexpr auto kCloseDeadline = std::chrono::milliseconds(1000); // flush time f
 // Core requests at a device at a time (DISARM and the few that the Session's own services send come on top).
 // The device's command queue holds 8 and refuses more, whoever sent them; half of it loses no throughput.
 constexpr size_t kDeviceWindow = 4;
+// The Session has room for so many requests of any kind, and for one DISARM more.
+constexpr size_t kSessionRequests = 128;
+// Diag queries at a device at a time. The rest of the Session's room is for the core requests above, the
+// Session's own services and DISARMs, so diag queries never cost another client's request its place.
+constexpr size_t kDeviceDiag = 96;
 // Shutdown: how long the DISARMs, the closing clients and the devices still
 // opening may take. Inside the service's TimeoutStopSec (deploy/), whatever the
 // request timeout is.
@@ -184,7 +189,8 @@ struct DeviceRequest
     Completion<Reply> done;
     // Asked again when its turn comes: the detail of the Busy that refuses it now, or nullopt to send it.
     std::function<std::optional<defs::Detail>()> refusal = {};
-    std::chrono::steady_clock::time_point expires = {}; // not sent after it: the client has given up
+    std::chrono::steady_clock::time_point expires = {}; // refused if it still waits then
+    bool own = false;                                   // the agent's: answered or given up by `expires`, wherever it is
     bool isArm() const
     {
         return family == static_cast<uint8_t>(defs::Family::System) && op == static_cast<uint8_t>(defs::SystemOp::Arm);
@@ -215,7 +221,9 @@ struct Device
     std::set<std::shared_ptr<Connection>> clients;
     using Requests = Pacer<std::shared_ptr<DeviceRequest>>;
     Requests requests{kDeviceWindow};
-    asio::steady_timer retry, maintenance, clock_timer, reboot_timer, liveness_timer;
+    bool expiry_set = false; // expiry_timer runs, for the request that has waited longest
+    size_t diag_inflight = 0;
+    asio::steady_timer expiry_timer, retry, maintenance, clock_timer, reboot_timer, liveness_timer;
     std::thread connector;
     // The Session the connector is setting up, so shutdown can cancel it.
     std::mutex opening_mutex;
@@ -250,7 +258,7 @@ struct Device
     ClockModel clock_sent;
 
     Device(Agent::Impl &a, DeviceConfig c)
-        : agent(a), config(std::move(c)), retry(a.io), maintenance(a.io), clock_timer(a.io), reboot_timer(a.io),
+        : agent(a), config(std::move(c)), expiry_timer(a.io), retry(a.io), maintenance(a.io), clock_timer(a.io), reboot_timer(a.io),
           liveness_timer(a.io), history(a.config.history_size) {}
     ~Device() { if (connector.joinable()) { connector.join(); } }
     void open();
@@ -280,6 +288,7 @@ struct Device
     // Every core request but DISARM goes through here: at once while the device has room, else in its owner's turn.
     void submit(ClientId owner, DeviceRequest request);
     void sendWaiting();
+    void expireWaiting(); // refuses what has waited for the request timeout, and comes back for the next
     // Takes out the waiting requests that match(owner, request) and fails them with `why`: the device never saw them.
     template <class Match> void withdraw(const Error &why, Match match);
     void failUnsent(std::shared_ptr<DeviceRequest> request, Error why);
@@ -666,7 +675,7 @@ void Device::open()
     options.last_baud = last_baud;
     options.detect_timeout = kDetectTimeout;
     options.timeout = agent.config.request_timeout;
-    options.request_capacity = 128;
+    options.request_capacity = kSessionRequests;
     options.event_capacity = 4096;
     options.observe_streams = true;
     options.retire_quarantine = std::max(std::chrono::milliseconds(30000), 10 * agent.config.request_timeout);
@@ -777,6 +786,9 @@ void Device::connected(std::shared_ptr<Session> s, const DeviceInfo &info, const
 void Device::resetGroupsAndLease(uint8_t subscriptions, uint8_t commands)
 {
     requests.reset();
+    expiry_timer.cancel();
+    expiry_set = false;
+    diag_inflight = 0;
     groups.reset(subscriptions, commands);
     ++map_generation;
     for (auto &set : clearing) { set.clear(); }
@@ -1122,26 +1134,54 @@ unsigned Device::clearDirty(Kind kind, const std::function<void()> &done)
 void Device::submit(ClientId owner, DeviceRequest request)
 {
     request.expires = std::chrono::steady_clock::now() + agent.config.request_timeout;
+    request.own = owner == Requests::kAgent;
     requests.push(owner, std::make_shared<DeviceRequest>(std::move(request)));
     sendWaiting();
+    // Every request waits equally long, so a timer that runs already is due first.
+    if (!expiry_set) { expireWaiting(); }
+}
+
+void Device::expireWaiting()
+{
+    using Time = std::chrono::steady_clock::time_point;
+    const auto now = std::chrono::steady_clock::now();
+    auto next = Time::max();
+    withdraw(Error(ErrorKind::Connection, "the request waited too long"), [now, &next](ClientId, const DeviceRequest &r) {
+        if (r.expires <= now) { return true; }
+        next = std::min(next, r.expires);
+        return false;
+    });
+    expiry_set = next != Time::max();
+    if (!expiry_set) { return; }
+    expiry_timer.expires_at(next);
+    expiry_timer.async_wait([this, link_id = link](auto ec) {
+        if (!ec && link == link_id) { expireWaiting(); }
+    });
 }
 
 void Device::sendWaiting()
 {
-    // Between a Boot and its event nothing goes out: boot() withdraws what waits.
-    while (session && session->generation() == generation)
+    while (session)
     {
         auto next = requests.next();
         if (!next) { return; }
         auto request = std::move(*next);
-        const auto refusal = request->refusal ? request->refusal() : std::nullopt;
-        if (refusal || std::chrono::steady_clock::now() >= request->expires)
+        if (const auto refusal = request->refusal ? request->refusal() : std::nullopt)
         {
             requests.done();
-            failUnsent(std::move(request), refusal ? Error(ErrorKind::Rejected, "refused by the agent", u8(defs::Result::Busy), u8(*refusal))
-                                                   : Error(ErrorKind::Connection, "the request waited too long"));
+            failUnsent(std::move(request), Error(ErrorKind::Rejected, "refused by the agent", u8(defs::Result::Busy), u8(*refusal)));
             continue;
         }
+        // Not to a device that rebooted since the last Boot event: what waited was not meant for it.
+        RequestLimits limits{.generation = generation};
+        if (request->own)
+        {
+            // Its wait counts too, so a lease handoff takes no longer than docs/protocol/agent.md says.
+            using namespace std::chrono;
+            limits.timeout = std::max(milliseconds(1), ceil<milliseconds>(request->expires - steady_clock::now()));
+        }
+        // A client repeats its reads itself. Repeated here, a lost reply would keep its place at the device for longer.
+        else { limits.retry = false; }
         try
         {
             session->asyncRequest(request->family, request->op, std::move(request->body),
@@ -1150,7 +1190,7 @@ void Device::sendWaiting()
                     requests.done();
                     request->done(std::move(reply));
                     sendWaiting();
-                });
+                }, limits);
         }
         catch (const Error &e)
         {
@@ -1529,7 +1569,7 @@ void Device::scheduleClock()
 void Device::forwardDiag(const std::shared_ptr<Connection> &c, uint8_t seq, uint8_t op, Bytes body)
 {
     constexpr uint8_t kDiagVersion = p::diag_wire::kVersion;
-    if (c->inflight >= kClientInflight)
+    if (c->inflight >= kClientInflight || diag_inflight >= kDeviceDiag)
     {
         c->send(msg::kDiagQueryResponse, Bytes{kDiagVersion, seq, op, u8(defs::Result::Busy)});
         return;
@@ -1539,6 +1579,7 @@ void Device::forwardDiag(const std::shared_ptr<Connection> &c, uint8_t seq, uint
         session->asyncDiagRequest(op, std::move(body),
             [weak = std::weak_ptr<Connection>(c), seq, op, this, link_id = link](std::expected<Bytes, Error> reply) {
                 if (link != link_id) { return; }
+                --diag_inflight;
                 if (reply) { heard(); }
                 auto client = weak.lock();
                 if (!client) { return; }
@@ -1551,6 +1592,7 @@ void Device::forwardDiag(const std::shared_ptr<Connection> &c, uint8_t seq, uint
                 client->send(msg::kDiagQueryResponse, out);
             });
         ++c->inflight;
+        ++diag_inflight;
     }
     catch (const Error &)
     {

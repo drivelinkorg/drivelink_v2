@@ -42,6 +42,7 @@ is outside it: a change to discovery alone doesn't bump the version.
 | Connections per device | 16 | Hello answers `NoMemory/Capacity` |
 | Forwarded requests in flight per connection | 32, DISARM excepted | answered `Busy/None` (a diag query: result Busy) |
 | Core requests at a device at a time | 4, DISARM excepted | the next ones wait in the agent ("Requests to the device") |
+| Diag queries in flight per device | 96 | answered with result Busy |
 | Replies a connection is behind on | 4 MiB | the connection is closed |
 | Stream frames queued for a connection | 256 KiB | further stream frames are dropped |
 
@@ -175,8 +176,9 @@ lease".
   - A Take while another client's Take is already waiting is answered
     `Busy/None`.
   - A handoff takes up to about four of the agent's request timeouts (DISARM,
-    a repeated DISARM, the CLEARs, a DISARM repeated during them; 12 s by
-    default) when the device does not answer; libdrivelink waits 15 s.
+    a repeated DISARM, the CLEARs with their wait for a place at the device, a
+    DISARM repeated during them; 12 s by default) when the device does not
+    answer; libdrivelink waits 15 s.
   - A client that gave up waiting may still be granted the lease later (the
     Lease event says so); closing the connection ends it.
 - **LeaseRelease (4)** gives the lease up: Ok at once, then the agent disarms
@@ -303,7 +305,8 @@ next one with `Busy/StagingBusy`, whoever sent it. So the agent keeps at most 4 
 a device and lets the others wait. The waiting clients take turns, one request
 each; one client's requests keep their order, and the agent's own (such as the
 CLEARs of a client that left) go first. DISARM never waits here, and diag queries
-don't use the device's command queue.
+don't use the device's command queue. The agent doesn't repeat a client's read whose
+reply is lost: the client does.
 
 A waiting request that has become stale is withdrawn: the device never sees it, so
 its outcome is certain.
@@ -312,7 +315,7 @@ its outcome is certain.
 |---|---|---|
 | a DISARM passes it, from any client or the agent's own (such as at the end of a lease) | ARM | `Busy/DisarmRaced`, as the device answers an ARM that a DISARM overtook ([core.md](core.md#arm)); like there, a client never repeats it by itself |
 | the client's lease ends | `CMD_CONFIG`, `CMD_CLEAR` | `Busy/LeaseRequired` |
-| its turn comes and the lease rules no longer allow it | ARM, `CMD_CONFIG`, `CMD_CLEAR`, exclusive operations | `Busy/LeaseRequired` |
+| its turn comes and the lease rules no longer allow it | ARM, `CMD_CONFIG`, `CMD_CLEAR`, exclusive operations | `Busy/LeaseRequired`; an ARM while an earlier holder's command group remains: `Busy/None` |
 | the device reboots | all | `Busy/None` |
 | it has waited for the agent's request timeout | all | `Busy/None` |
 | its connection closes | all | none |
