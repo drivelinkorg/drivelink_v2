@@ -274,6 +274,37 @@ TEST_CASE("an agent command that times out in the TX queue is never sent, and a 
     CHECK(seen==std::vector<uint8_t>{static_cast<uint8_t>(Op::ClientList),static_cast<uint8_t>(Op::LeaseTake),
                                      static_cast<uint8_t>(Op::ClientList)});
 }
+TEST_CASE("the limits of one request: its own timeout, no repeat, and the boot it is meant for") {
+    std::promise<void> asked;auto ready=asked.get_future();
+    std::atomic<unsigned> requests=0;
+    Peer peer([&](Socket &s) {
+        for(int i=0;i<4;++i) {(void)read(s);++requests;} // one attempt, then three: no answer
+        auto last=read(s);++requests;answer(s,last);
+        send(s,p::defs::msg::kDiagEvent,boot());
+        asked.set_value();untilClosed(s);
+    });
+    auto options=testOptions();options.timeout=std::chrono::seconds(20);options.read_retries=2;
+    Session session(peer.endpoint(),options);
+    const auto run=[&](RequestLimits limits) {
+        auto done=std::make_shared<std::promise<std::expected<Reply,Error>>>();auto result=done->get_future();
+        session.asyncRequest(3,1,{},[done](auto r){done->set_value(std::move(r));},limits);
+        REQUIRE(result.wait_for(std::chrono::seconds(10))==std::future_status::ready);
+        return result.get();
+    };
+    const auto once=run({.timeout=std::chrono::milliseconds(50),.retry=false});
+    REQUIRE_FALSE(once);CHECK(once.error().kind==ErrorKind::Timeout);
+    const auto repeated=run({.timeout=std::chrono::milliseconds(50)});
+    REQUIRE_FALSE(repeated);CHECK(repeated.error().kind==ErrorKind::Timeout);
+    const auto generation=session.generation();
+    CHECK(run({.generation=generation}).has_value());
+    CHECK(requests==5);
+    REQUIRE(passed(std::move(ready)));
+    const auto until=std::chrono::steady_clock::now()+std::chrono::seconds(10);
+    while(session.generation()==generation && std::chrono::steady_clock::now()<until) {std::this_thread::sleep_for(std::chrono::milliseconds(1));}
+    const auto stale=run({.generation=generation});
+    REQUIRE_FALSE(stale);CHECK(stale.error().boot_changed);CHECK_FALSE(stale.error().outcome_unknown);
+    CHECK(requests==5);
+}
 TEST_CASE("test-generator STATUS is a read that is never sent again, OTA WRITE a batched mutation") {
     std::atomic<unsigned> requests=0;
     Peer peer([&](Socket &s) {try {for(;;) {(void)read(s);++requests;}}catch(const asio::system_error &) {}});

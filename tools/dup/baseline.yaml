@@ -4004,15 +4004,6 @@ groups:
     category: coincidental
     reason: "Declarations of different functions with the same parameter shapes."
   - kind: renamed
-    tokens: 66
-    files:
-      - host/agent/src/agent.cpp
-      - host/agent/src/agent.cpp
-    keys:
-      - "e2d2224d03e6532e"
-    category: coincidental
-    reason: "Two route cases, each with its own lease check, refusal detail and forward call; the refusal is already shared in refuse()."
-  - kind: renamed
     tokens: 61
     files:
       - host/agent/src/agent.cpp
@@ -5436,15 +5427,6 @@ groups:
       - "528d652784d2bb19"
     category: coincidental
     reason: "Two include lists."
-  - kind: renamed
-    tokens: 61
-    files:
-      - host/gui/tests/test_monitor.cpp
-      - host/gui/tests/test_monitor.cpp
-    keys:
-      - "3c6fd6fa94d9b594"
-    category: test-arrange
-    reason: "Each case arranges its own vdev layout, connection and waits before what it checks, and reads better inline; the shared setup is in test_support.hpp (Fixture::configure, ShellWindow, addPlant)."
   - kind: exact
     tokens: 61
     files:

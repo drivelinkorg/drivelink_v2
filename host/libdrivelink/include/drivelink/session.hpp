@@ -81,6 +81,15 @@ struct SessionOptions
     // drops counted in droppedNotifications()). Group buffers still work.
     bool observe_streams = false;
 };
+// How one asyncRequest() differs from what the SessionOptions say.
+struct RequestLimits
+{
+    std::chrono::milliseconds timeout{0}; // of one attempt; 0: SessionOptions::timeout
+    bool retry = true;                    // false: never sent again, also a read that read_retries would repeat
+    // Nonzero: the generation() the request is meant for. After a Boot since then it
+    // is not sent and fails with boot_changed.
+    uint64_t generation = 0;
+};
 // One Asio I/O thread; sync waiters serialize except emergency DISARM.
 // Timed-out IDs retire until reconnect. Callbacks only use the dispatcher.
 // Endpoint: tcp://numeric-ip:port or serial://device.
@@ -92,7 +101,7 @@ class Session
     Session(const Session &) = delete;
     Session &operator=(const Session &) = delete;
     Reply request(uint8_t family, uint8_t op, std::span<const uint8_t> body = {});
-    RequestHandle asyncRequest(uint8_t family, uint8_t op, Bytes body, Completion<Reply> completion);
+    RequestHandle asyncRequest(uint8_t family, uint8_t op, Bytes body, Completion<Reply> completion, RequestLimits limits = {});
     RequestHandle asyncDiagRequest(uint8_t op, Bytes body, Completion<Bytes> completion);
     RequestHandle asyncTimePing(Completion<TimeSample> completion);
     // Bounded serial service executor. Own arguments in the callable; do not
