@@ -5,7 +5,7 @@
 #   areas      the areas whose changes the case is about
 #   node       the pytest case
 #   behaviors  a short name and a sentence for each behavior the case checks; null while nobody
-#              has gone through the case
+#              has gone through the case, and {} if the whole case stays on hardware
 #   keep       what stays on hardware, and why
 # The format is described in README.md beside this file.
 areas:
@@ -14,29 +14,77 @@ areas:
   wire: Wire library (protocol/).
   catalog: Module catalog (module_catalog).
   stm32: STM32 drivers and the code that joins them to the buses and modules (firmware/platforms/stm32). Their cases of the bench (H7, F4) are not in this file yet.
-  safety: Boot, update and safety. Only the two cases that a change to the areas above selects today are listed here, not every case of this area.
+  safety: Boot, update and safety. Only the cases that a change to the areas above selects today are listed here, not every case of this area.
 
 cases:
   S3-01:
     areas: [core]
     node: host/test/hil/test_core.py::test_hardware_smoke
-    behaviors: null
+    behaviors:
+      discovery: The device lists its module types, their items and its diagnostic codes.
+      pending: Instances that were added and their new values are in the pending layout only, until SAVE and a reboot. SET on them answers PendingReboot.
+      new-loop: A loop that was added runs after the reboot at the rate it was given.
+      live-rate: The rate of a running loop changes at once, and REBOOT with a clean layout keeps what was saved.
+      disarmed-output: An actuator that is told to move while the device is disarmed applies 0.
+      action-blob: An action returns the bytes it was given.
+      status-loops: STATUS counts the overruns of every loop, also of one that was added.
+      diagnostics: The device answers what its diagnostic state is, and lists its entries.
+      crash-refused: The normal image refuses BenchCrash.
+      remove: Removed instances are gone after SAVE and a reboot, and the saved layout is back.
+    keep:
+      - what: SAVE and the reload after a real reset.
+        why: The storage is ESP-IDF's NVS on the board's flash.
   S3-02:
     areas: [wire]
     node: host/test/hil/test_core.py::test_smoke_protocol_firmware
-    behaviors: null
+    behaviors:
+      diag-info: GetInfo is answered with the version, the number of the request and the result.
+      diag-entries: GetEntries is answered with a page of entries.
+      time-ping: A time request is answered with its own number, the time of its arrival and a time of sending that isn't earlier.
+      time-refusals: A time request that is too short or of another version gets no answer.
+    keep:
+      - what: The answers come from the board's real tasks within their stacks.
+        why: The stacks are those of ESP-IDF's build.
   S3-03:
     areas: [core]
     node: host/test/hil/test_core.py::test_smoke_core_firmware
-    behaviors: null
+    behaviors:
+      crash-refused: The normal image refuses BenchCrash.
+      paging: Types, items and codes come in pages that lead to the end, each with whole records.
+      pending: LIST shows added instances in the pending layout, and SET on one answers PendingReboot.
+      save-reboot: SAVE and a reboot make the pending layout the active one.
+      disarmed-output: Mocks that are told to move while the device is disarmed return 0.
+      action-blob: An action returns the bytes it was given.
+      status-stream: STATUS arrives by itself, with its version and one overrun counter for each loop.
+      remove: Removed instances are gone after SAVE and a reboot.
+    keep:
+      - what: SAVE and the reload after a real reset.
+        why: The storage is ESP-IDF's NVS on the board's flash.
   S3-04:
     areas: [safety]
     node: host/test/hil/test_core.py::test_smoke_safety_firmware
-    behaviors: null
+    behaviors:
+      limits-read-only: SET on a limit of the build is refused as read-only.
+      arm-command: After ARM a command reaches the actuator, and the motor moves.
+      armed-refusals: While armed the device refuses SAVE, clearing a command group and a parameter that is locked while armed.
+      fast-disarm: DISARM in a frame of its own type disarms, and the output goes to 0.
+      stale-command: A command from before ARM doesn't come back after it, also not when only frames without values follow.
+      arm-blocker: A module that is not ready refuses ARM.
+      fault: A fault that a module reports disarms at once and latches, and ACK_FAULT is refused while its cause lasts.
+      ack-fault: After ACK_FAULT the device can be armed again. Before it, ARM is refused although the cause is gone.
+      watchdog: Without frames for the time that is set the device disarms with the reason Watchdog.
+      watchdog-rearm: After the command timeout ARM works without ACK_FAULT.
+      stall-refused: The normal image refuses BenchStall.
   S3-05:
     areas: [core]
     node: host/test/hil/test_core.py::test_smoke_sources_firmware
-    behaviors: null
+    behaviors:
+      same-loop: A source in the same loop is read in the same tick, with age 0.
+      cross-loop: A source in another loop arrives with its value and an age that is valid.
+      sixteen-links: With 16 linked values the first and the last consumer get valid samples.
+    keep:
+      - what: The longest tick and the overruns with 0 and with 16 linked values.
+        why: The time is that of the board's two cores.
   S3-06:
     areas: [core]
     node: host/test/hil/test_identity.py::test_identity
@@ -90,16 +138,89 @@ cases:
   S3-14:
     areas: [imu]
     node: host/test/hil/test_imu.py::test_imu_missing_sensor
-    behaviors: null
+    behaviors:
+      bus-running: The I2C bus starts and runs without a device on it.
+      failed-instance: The IMU instance is Failed after the boot, and the others run.
+      init-entry: The entry InitFailed names the stage at which the sensor didn't answer.
+      arm-refused: While the IMU is failed ARM is refused.
+    keep:
+      - what: The bus reports an absent sensor and stays usable, and the loops stay on time.
+        why: ESP-IDF's I2C driver and the open lines of the board decide that.
   S3-16:
     areas: [core, wire, catalog]
     node: host/test/hil/test_conformance.py::test_conformance_pinless
-    behaviors: null
+    behaviors: &conformance
+      registered: Every type of the catalog is registered.
+      defaults: A new instance has the default of each parameter.
+      read-only: SET on a read-only parameter is refused.
+      clamp: A value below the lowest or above the highest is set to that limit.
+      enum: Each value of an enumeration is taken, and another one is refused.
+      gpio: A pin that the board doesn't offer is refused.
+      wiring-ref: A wiring reference to an instance that doesn't exist is refused.
+      source-ref: A source reference to a signal that doesn't exist is refused.
+      persistence: Persistent parameters keep their values through SAVE and a reboot, those of each type.
+      not-persistent: A parameter that isn't persistent has its default again after a reboot.
+      live-params: A live parameter reads back what was set at once.
+      actions: Each action without arguments runs, or gives the one refusal that is expected.
+      remove: Removed instances are gone after SAVE and a reboot.
+    keep:
+      - what: SAVE and the reload after a real reset.
+        why: The storage is the board's flash.
+  S3-19:
+    areas: [core]
+    node: host/test/hil/test_loop_affinity.py::test_stacks
+    behaviors: {}
+    keep:
+      - what: Loops run on the core they are given, and their stacks keep the reserve.
+        why: Both are measured on ESP-IDF's scheduler with the image of the board.
+  S3-20:
+    areas: [safety]
+    node: host/test/hil/test_link.py::test_link_rate_trial
+    behaviors:
+      trial: A saved link rate runs as a trial after the reboot.
+      confirm: LINK_CONFIRM ends the trial, and the new rate stays after the next reboot.
+    keep:
+      - what: The UART runs at the new rate.
+        why: The rate is that of the board's UART and its USB adapter.
+  S3-23:
+    areas: [safety]
+    node: host/test/hil/test_core.py::test_smoke_core_safe_mode
+    behaviors:
+      three-crashes: After three crashes in a row the device boots in safe mode.
+      nothing-runs: In safe mode no module and no loop runs.
+      exit: EXIT_SAFE_MODE restarts with the saved layout, which safe mode kept.
+    keep:
+      - what: A panic resets the board, and the crash counter survives the reset.
+        why: The panic handler, the reset and the memory that survives it are the chip's.
   S3-24:
     areas: [safety]
     node: host/test/hil/test_core.py::test_smoke_safety_bench
-    behaviors: null
+    behaviors:
+      realtime-stall: A stall of the real-time loop disarms with a fault and the reason LoopStalled, while the loop still hangs.
+      background-stall: A stall of a background loop does the same.
+      recovery: Once the loop runs again, ACK_FAULT is accepted and the device can be armed.
+    keep:
+      - what: BenchCrash ends in a panic, and the next boot returns its record.
+        why: The panic handler, the reset and the memory that survives it are the chip's.
+  S3-27:
+    areas: [core]
+    node: host/test/hil/test_loop_affinity.py::test_stacks_bench
+    behaviors: {}
+    keep:
+      - what: The stacks of the bench image keep the reserve.
+        why: They are measured on ESP-IDF's scheduler with the image of the board.
+  S3-29:
+    areas: [imu, core]
+    node: host/test/hil/test_model_parity.py::test_model_parity
+    behaviors:
+      imu-stage: An IMU that isn't there fails with the stage and the error of its driver.
+    keep:
+      - what: The SPI clocks and the encoder's glitch filter have the values that ESP-IDF chooses.
+        why: ESP-IDF's drivers round them for the chip. The models on vdev are compared with them here.
   H7-04:
     areas: [core, wire, catalog]
     node: host/test/hil/test_conformance.py::test_conformance_pinless
-    behaviors: null
+    behaviors: *conformance
+    keep:
+      - what: SAVE and the reload after a real reset.
+        why: The storage is the board's flash.

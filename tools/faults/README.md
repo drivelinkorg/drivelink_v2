@@ -70,7 +70,7 @@ selects the others has no PyYAML. `check` compares them with the parsed file.
 
 Each case of `cases.yaml` has its `areas`, its pytest `node`, its `behaviors` (a short name and a sentence each) and
 `keep`: what stays on hardware, and why. `behaviors: null` says that nobody has gone through the case yet, and counts
-as open (simulation/D-52).
+as open (simulation/D-52). `behaviors: {}` says that the whole case stays on hardware, and needs a `keep`.
 
 ## What a change touches
 

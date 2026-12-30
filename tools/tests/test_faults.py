@@ -265,7 +265,7 @@ class CheckTest(Tree):
     def test_the_case_table(self):
         case = self.cases['cases']['S3-06']
         for change, field in ((dict(areas=['none']), 'areas'), (dict(node=f'{HIL_TEST}::test_gone'), 'node'),
-                              (dict(node='host/test/gone.py::test_name'), 'node'), (dict(behaviors={}), 'behaviors'),
+                              (dict(node='host/test/gone.py::test_name'), 'node'), (dict(behaviors=['x']), 'behaviors'),
                               (dict(behaviors={'Not short': 'x'}), 'behaviors'), (dict(keep=[]), 'keep'),
                               (dict(keep=[{'what': 'The time.'}]), 'keep[1].why')):
             with self.subTest(field):
@@ -273,6 +273,13 @@ class CheckTest(Tree):
                 self.assertIn(f'S3-06: {field}', self.problems()[0])
         self.cases['cases']['S3-06'] = {**case, 'behaviors': None}
         self.assertIn('keep: needs the behaviors', self.problems()[0])
+
+    def test_a_case_without_behaviors_says_what_stays_on_hardware(self):
+        case = self.cases['cases']['S3-14']
+        self.cases['cases']['S3-14'] = {**case, 'behaviors': {}}
+        self.assertIn('S3-14: behaviors: may be empty only if', self.problems()[0])
+        self.cases['cases']['S3-14']['keep'] = [{'what': 'The clock.', 'why': "It is the chip's."}]
+        self.assertEqual(self.problems(), [])
 
     def test_the_scan_without_yaml_finds_what_the_parser_does(self):
         self.catalog()
