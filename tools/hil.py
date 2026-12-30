@@ -45,7 +45,7 @@ from bench.ota_return import REBOOT_TIMEOUT_S, bring_back, is_home
 from bench.runner import wait_for_child
 from bench.safety import check_identity, checked_board, snapshot_board, verify_snapshot
 from bench.uart_hil import open_ready
-from hilrun import child, history, listing, wiring
+from hilrun import child, full_bench, history, listing, wiring
 from hilrun.changed import select_changed
 from hilrun.child import GRACE_S
 from hilrun.events import LONG_RUN, Events, Stopped, event_stream
@@ -898,10 +898,11 @@ def list_cmd(args):
         for kind in kinds:
             add(kind, cases)
     other = [] if filtered(args) or args.target not in (None, ALL) else listing.other_checks()
+    due = None if filtered(args) else full_bench_status(notes)
     if args.json:
         print(json.dumps(dict(version=listing.VERSION, head=output(['git', 'rev-parse', 'HEAD']), targets=targets,
                               changed={name: found.to_dict() for name, found in changed.items()}, other=other,
-                              notes=notes), indent=2))
+                              full_bench=due and due.to_dict(), notes=notes), indent=2))
         return 0
     for note in notes:
         print(note)
@@ -911,7 +912,18 @@ def list_cmd(args):
         print('\n'.join(listing.case_lines(entry) if filtered(args) else [*listing.group_lines(entry), '']))
     if other:
         print('\n'.join(listing.other_lines(other)))
+    if due:
+        print(due.text)
     return 0
+
+
+def full_bench_status(notes):
+    """Whether a full bench run on main is due, or None with a note: the list is worth having without it."""
+    try:
+        return full_bench.status(datetime.datetime.now(datetime.timezone.utc).date())
+    except (OSError, RuntimeError) as exc:
+        notes.append(f'whether a full bench run is due is not known: {exc}')
+        return None
 
 
 def run(args):
@@ -1277,14 +1289,20 @@ def log(args):
     report = read_report(directory)
     row = draft_log(report, directory, args.note)
     if args.write:
-        original = HARDWARE_LOG.read_text(encoding='utf-8')
-        if report['run']['id'] not in original:
-            lines = original.splitlines(keepends=True)
-            divider = next(i for i, line in enumerate(lines) if line.startswith('|---'))
-            lines.insert(divider + 1, row + '\n')
-            HARDWARE_LOG.write_text(''.join(lines), encoding='utf-8')
+        add_log_row(row, report['run']['id'])
     print(row)
     return 0
+
+
+def add_log_row(row, key):
+    """Put a row first in the hardware log, unless a row there already names `key`."""
+    original = HARDWARE_LOG.read_text(encoding='utf-8')
+    if key in original:
+        return
+    lines = original.splitlines(keepends=True)
+    divider = next(i for i, line in enumerate(lines) if line.startswith('|---'))
+    lines.insert(divider + 1, row + '\n')
+    HARDWARE_LOG.write_text(''.join(lines), encoding='utf-8')
 
 
 ARM_STATES = {0: 'disarmed', 1: 'ARMED', 2: 'fault'}

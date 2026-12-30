@@ -864,7 +864,7 @@ required.
 | Before a push | `python tools/validate.py quick` |
 | After a push | CI's selected jobs. A session turns on Auto-fix for its PR, where its app has it, watches CI and fixes the failures |
 | On a CI failure | Read that job's log, reproduce the one failing test, fix and push. **After two failed attempts at the same job, stop and tell the user** what was tried (ci_gate/D-31) |
-| Firmware behaviour on the device changes | The bare-board checks below |
+| Firmware behaviour on the device changes | The bare-board checks, unless [every changed firmware file is free](#when-a-pr-needs-a-bench-run) |
 
 Where Auto-fix is missing or blocked, the session watches with one background loop
 over `python tools/pr.py checks <n>`, at least seven minutes between polls.
@@ -934,8 +934,7 @@ an optional `--only` run.
   (ci_gate/D-10): CI's `tools-windows`, `host-windows-tests` and
   `host-windows-package` jobs cover Windows. `native` runs in CI only on Linux, so
   a change to its Windows toolchain is tried with one filtered test on the PC.
-- **Run the bare-board checks** of the affected area when firmware behavior on
-  the device changes, not for comments, docs or a new descriptor hash alone.
+- **Run the bare-board checks** if the PR [needs a bench run](#when-a-pr-needs-a-bench-run).
   Follow the [approvals](bench.md#approvals), restore the configuration, and log
   the run. Without the board, motor or sensor the check becomes a file
   in [plans/hardware-checks](../plans/hardware-checks/README.md) and does not block
@@ -945,6 +944,36 @@ an optional `--only` run.
 - **Every selected CI job must pass before a merge** (jobs skipped by the path
   filter count as passing; jobs that run only on a tag aside). Rerun a failure
   that looks unrelated and name it in the PR, whether or not the rerun passes.
+
+### When a PR needs a bench run
+
+When firmware behavior on the device changes, a PR runs the cases that `python tools/hil.py list --changed`
+selects for its paths. Comments, docs or a new descriptor hash alone need no run.
+
+It also needs **no bench run** when each changed firmware file is one of these (simulation/D-3, simulation/D-43).
+A firmware file is any file that a build of a main or aux image reads, `vendor/`, `cmake/`, definitions and
+generated files included.
+
+1. A source or definition file with portable code of an area marked `free`, outside the boot, update and safety
+   code.
+2. An existing build file of a component or target in which only names were added or removed, and each name stands
+   for code under 1.
+3. A line in a target's `main.cpp` or build file that only registers modules or hands over board data, where the
+   code that it names falls under 1.
+4. Any file, if [`tools/compare_code.py`](#comparing-firmware-code-toolscompare_codepy) shows equal code for every
+   affected image and no linker script, link option or section flag changed (simulation/D-25).
+
+- **Who checks.** `hil.py` decides 1 and 2, and prints the free paths with the reason. For 3 and 4 it still selects
+  the cases: the PR names the lines under 3 and shows the result for 4, and the review checks both.
+- **Any doubt keeps the run.** So do a path that the table doesn't know, an option, definition, flag or Kconfig file,
+  a new build file, and vendored code other than the Fusion filter.
+- **Boot, update and safety code** is never free: the areas with `safety = true` in
+  [areas.toml](../tools/hilrun/README.md#code-areas), and the `disarms` and `blocks_arm` flags of
+  `protocol/defs/diag_codes.yaml` with the code that raises them.
+- **Only the user frees an area,** in a PR with its proofs, and not while a full bench run is due
+  ([free areas](../tools/hilrun/README.md#free-areas)). A PR can't free its own code (simulation/D-93).
+- **Without a run,** the PR quotes what `list --changed` printed and merges on CI alone. The user can ask for a run on
+  any PR. A [full bench run on `main`](bench.md#full-bench-run-on-main) covers these PRs together.
 
 ### Automated bench runs
 
@@ -967,6 +996,7 @@ Verify the selected board's identity, ports and unloaded wiring before starting.
     python tools/hil.py log RUN
     python tools/hil.py reruns
     python tools/hil.py ledger            # shared cases a main lacks (host/test/hil/README.md)
+    python tools/full_bench.py status     # whether a full bench run on main is due
 
 - **Groups** are named by what a case is for: `core`, `safety`, `outputs`
   ([all of them](../host/test/hil/README.md#groups)). `run s3` without one prints them.
@@ -980,7 +1010,7 @@ Verify the selected board's identity, ports and unloaded wiring before starting.
   (default `origin/main`, plus uncommitted changes with `--worktree`). [One table](../tools/hilrun/README.md#code-areas)
   names the cases for each area of the code, and a changed test file selects the cases that use it. Shared host and
   harness code selects a short set on both mains. The report names the areas with their files, checks that are run
-  by hand, and changed files that no case covers. When no hardware test needs the changes, it prints the reason and
+  by hand, changed files that no case covers, and the paths that [need no run](#when-a-pr-needs-a-bench-run), with the reason. When no hardware test needs the changes, it prints the reason and
   exits 0 without a run folder or log row. A git error exits 3, so name the groups instead.
 - **`--long`** runs each clock case for 180 s instead of 75 s (hw_tests/D-32). It keeps the same case selection.
 - **Wired cases** need the user's confirmation of the harness, which holds for 12 hours: `confirm` lists the

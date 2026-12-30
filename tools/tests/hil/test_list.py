@@ -5,6 +5,7 @@
 """
 import argparse
 from contextlib import redirect_stderr, redirect_stdout
+import datetime
 import io
 import json
 import os
@@ -19,11 +20,12 @@ from bench import write_json
 from bench.boards import adapter
 from bench.groups import GROUPS
 from bench.lock import LOCK_ENV
-from hilrun import history, listing
+from hilrun import full_bench, history, listing
 import test_events as stream
 
 S3, H723 = 'esp32s3', 'h723'
 A, B, W = 'test_a.py::test_a', 'test_b.py::test_b', 'test_w.py::test_w'
+DUE = full_bench.Status(full_bench.Run(datetime.date(2026, 12, 20), '1' * 40), (12, 34), datetime.date(2026, 12, 24))
 OLD, NEW, GONE = '1' * 40, '2' * 40, '3' * 40
 RECORDED = Path(__file__).with_name('list.json')
 
@@ -45,7 +47,7 @@ class ListTests(FolderTest):
             dict(id=node, image=image, verdict=verdict, rerun=False, attempts=[dict(duration_s=seconds)])
             for node, image, verdict, seconds in rows]))
 
-    def hil(self, *argv, cases=None):
+    def hil(self, *argv, cases=None, due=None):
         """The exit code and the output of a command that may touch no board and no inventory."""
         out = io.StringIO()
         forbidden = AssertionError('list needs no board, lock, CLI or inventory')
@@ -56,6 +58,8 @@ class ListTests(FolderTest):
                 patch.object(hil, 'connected_port', side_effect=forbidden), \
                 patch.object(hil, 'cli_defaults', side_effect=forbidden), \
                 patch.object(listing.Commits, 'behind', side_effect=distances.get), \
+                patch('hilrun.free.judge', return_value=None), \
+                patch.object(hil.full_bench, 'status', **(due or dict(return_value=DUE))), \
                 redirect_stdout(out), redirect_stderr(out):
             code = hil.main(list(argv))
         return code, out.getvalue()
@@ -97,6 +101,13 @@ class ListTests(FolderTest):
         self.assertEqual([line for line in lines if line.startswith(('s3 (', 'h723 ('))], ['s3 (ESP32-S3)', 'h723 (H723)'])
         self.assertIn('Main with a wired aux controller (moves here in T9b, T11, T12)', lines)
         self.assertNotIn('Outside this runner', self.lines('h723'))
+
+    def test_the_list_says_whether_a_full_bench_run_is_due(self):
+        self.assertEqual(self.lines()[-1], DUE.text)
+        self.assertNotIn(DUE.text, self.lines('s3', 'core'))
+        code, out = self.hil('list', due=dict(side_effect=RuntimeError('git show failed: no origin/main')))
+        self.assertEqual(code, 0)
+        self.assertIn('whether a full bench run is due is not known: git show failed: no origin/main', out)
 
     def test_a_group_lists_its_cases_by_id(self):
         self.keep('2026-12-20', OLD, (A, 'normal', 'pass', 10))

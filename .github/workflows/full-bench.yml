@@ -1,0 +1,57 @@
+name: Full bench run
+
+# Whether the next full bench run on main is due: the merged PRs that changed firmware without a hardware
+# run since the last one (simulation/D-40, simulation/D-92). It runs no test. The open issue labelled
+# full-bench shows it, and gets one comment when a run becomes due; tools/full_bench.py counts and writes.
+# A pull request runs this only when it changes the files below, and posts nothing.
+
+on:
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/full-bench.yml'
+      - 'tools/full_bench.py'
+      - 'tools/hilrun/full_bench.py'
+
+permissions:
+  contents: read
+
+# One run at a time per ref, so two runs on main never edit the issue at once.
+concurrency:
+  group: full-bench-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  count:
+    name: Count
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0   # the merges since the last run
+      - name: Show the text
+        shell: bash   # with pipefail
+        run: python3 tools/full_bench.py issue | tee -a "$GITHUB_STEP_SUMMARY"
+
+  issue:
+    name: Tracking issue
+    needs: [count]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Write the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/full_bench.py issue --post

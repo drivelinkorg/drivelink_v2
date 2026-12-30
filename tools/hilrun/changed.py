@@ -30,9 +30,9 @@ class Changed:
     files: list[str]
     selection: Selection | None = None
     areas: dict[str, list[str]] = field(default_factory=dict)  # the files of each area that selected cases
+    free: dict[str, str] = field(default_factory=dict)  # the paths that need no hardware test, with the reason
     uncovered: list[str] = field(default_factory=list)  # in a firmware build or a bench script, but in no case
     by_hand: list[str] = field(default_factory=list)  # paths of other_checks.toml
-    free: dict[str, str] = field(default_factory=dict)  # the paths that need no hardware test, with the reason
     notes: list[str] = field(default_factory=list)
     reason: str = ''
 

@@ -371,5 +371,17 @@
       "needs": "a person"
     }
   ],
+  "full_bench": {
+    "due": false,
+    "skipped": [
+      12,
+      34
+    ],
+    "text": "Full bench run: not due. 2 merged PRs skipped the bench since the last one (2026-12-20, 11111111). It is due with 10, or on 2027-01-03.",
+    "last": {
+      "date": "2026-12-20",
+      "commit": "1111111111111111111111111111111111111111"
+    }
+  },
   "notes": []
 }

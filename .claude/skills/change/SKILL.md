@@ -42,8 +42,8 @@ will change.
 - Commit in coherent steps. Pure logic gets native or unit tests; affected
   READMEs and docs change in the same PR; generated files only through
   their generator.
-- Tests and CI as in docs/agent-workflow.md, Checks; bench checks as in
-  Bench when firmware behaviour on the device changes.
+- Tests and CI as in docs/agent-workflow.md, Checks; bench checks, or the
+  reason why none are needed, as in Bench when firmware behaviour on the device changes.
 - If the change alters what an initiative's later phase assumes, edit that
   phase's roadmap scope or notes in this PR.
 

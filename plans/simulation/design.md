@@ -328,8 +328,8 @@ D-36, SIM6. It makes the first proof of [§5](#5-evidence-bar) repeatable and ke
 
 SIM10 writes it, after hw_tests T10a. Until then every firmware PR follows the present rule.
 
-**Table.** T10a's area table (hw_tests/D-35) gets one more field for each area: `portable: bench` or `portable: free`, with the date, the
-catalog entries and the PR of the user's yes. `hil.py` reads it, and selects no case for a free path. It prints which paths were free
+**Table.** An area of T10a's table (hw_tests/D-35) that is free has the key `free` with the date, the
+catalog files and the PR of the user's yes. Without the key it keeps its bench run, and `safety = true` marks an area that can never be free. `hil.py` reads it, and selects no case for a free path. It prints which paths were free
 and why, so the PR can quote it.
 
 **Order** (D-42):
@@ -340,7 +340,8 @@ and why, so the PR can quote it.
 | 2 | SIM11 | Portable parts of storage, motor and encoder, servo, pins and capabilities, bus modules, OS layer, host link. Each area alone, with its proofs and the user's yes |
 | 3 | SIM12b | Portable parts of the aux common code and the link module, once hw_tests T10b has the wired cases in the table (D-44) |
 
-**Draft of the wording** for the root `CLAUDE.md` ("Hardware checks") and `docs/development.md`:
+**Draft of the wording.** SIM10 wrote it into [docs/development.md](../../docs/development.md#when-a-pr-needs-a-bench-run),
+which counts now, and in short into the root `CLAUDE.md`:
 
 > A PR runs the cases that `hil.py` selects for its paths. It needs **no bench run** when each changed firmware file is one of these. A firmware
 > file is any file that a build of a main or aux image reads, `vendor/`, `cmake/`, definitions and generated files included.

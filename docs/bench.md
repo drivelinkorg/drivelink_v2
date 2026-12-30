@@ -419,6 +419,39 @@ Connect both mains and [confirm the harness](#wiring-confirmation) first:
 Exit code 0 shows neither, so check with `list` afterwards: what it shows for either main as
 never passed, failed last or passed at an older commit is still open.
 
+### Full bench run on `main`
+
+The safety net for PRs that merged [without a bench run](development.md#when-a-pr-needs-a-bench-run). The user
+starts it. It is no release gate (hw_tests/D-4).
+
+**When it is due** (simulation/D-40): 10 merged PRs skipped the bench since the last one, or 14 days passed and at
+least one did. A PR counts if it changed a file of a main or aux image and added no row to the hardware log
+(simulation/D-92). `python tools/full_bench.py status` and `hil.py list` show the count. Each night
+`.github/workflows/full-bench.yml` writes it to the open issue labelled `full-bench`, with one comment when a run
+becomes due (simulation/D-95).
+
+1. Check out a commit of `origin/main` with no local change, on the bench PC. Both runs use this commit.
+2. Connect the mains and the fixture, and [confirm the harness](#wiring-confirmation).
+3. `python tools/hil.py run s3 everything`, then `python tools/hil.py run h723 everything`. A case that needs a
+   person needs `--attended`, so the user starts that run.
+4. `python tools/full_bench.py record RUN RUN` checks both runs and writes the row of the hardware log. Commit it in a
+   PR. The count starts again at the tested commit once that PR has merged.
+
+- **It passed** when every case passed on that commit, a rerun by the runner included. `record` refuses a run with a
+  failed, deferred or left-out case, with filters, with local changes, or on another commit.
+- **It didn't pass:** log the runs with `hil.py log RUN --write`. The count goes on, and no area gets free until the
+  case has passed on a later commit. An area whose own case failed goes back, as below.
+- **Main and aux pairs** aren't part of it yet, and the row says so (simulation/D-94).
+
+**After a defect that a PR without a run brought in** (simulation/D-41), whether this run found it or something else:
+
+1. File it, and find the PR among those that the issue lists.
+2. Remove the area's `free` key in [areas.toml](../tools/hilrun/README.md#free-areas), in a PR of its own if the fix takes
+   longer. Its PRs run their cases again.
+3. The area gets free again with the fix, a software test that catches the defect, an entry in the
+   [fault catalog](../tools/faults/README.md) and the user's yes.
+4. After two such defects within 30 firmware PRs the user reviews the whole rule.
+
 ### H723 runs
 
 Select the WeAct with the target `h723`.

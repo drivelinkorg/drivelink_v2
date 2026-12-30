@@ -97,8 +97,8 @@ public: read the [rules](docs/agent-workflow.md#feedback) before filing.
     `python tools/pr.py checks <n>` (see Long-running jobs).
   - When the same CI job still fails after two fix attempts, stop and tell the
     user.
-  - Run the bare-board checks locally if firmware behavior on the device
-    changes.
+  - Run the bare-board checks locally if the PR
+    [needs a bench run](docs/development.md#when-a-pr-needs-a-bench-run).
   - `validate.py affected`, `full` and `--only` are optional.
   - Name in the PR which tests ran locally.
   Update affected API/Kconfig READMEs in the same PR;
@@ -121,10 +121,12 @@ public: read the [rules](docs/agent-workflow.md#feedback) before filing.
 
 ## Hardware checks
 
-- Follow the [bench instructions](docs/bench.md) for bare-board checks. A PR runs
-  the ones for the affected area when firmware behavior on the device changes
-  (not for comments, docs or a new descriptor hash alone). Restore the
-  configuration afterwards.
+- Follow the [bench instructions](docs/bench.md) for bare-board checks. When
+  firmware behavior on the device changes (not for comments, docs or a new descriptor hash
+  alone), a PR runs the cases that `python tools/hil.py list --changed` selects for its paths.
+  It needs none if every firmware file it changes is
+  [free](docs/development.md#when-a-pr-needs-a-bench-run); any doubt keeps the run. Only the
+  user frees an area. Restore the configuration afterwards.
 - [Approvals](docs/bench.md#approvals). **No question,** while no motor or driver supply is
   connected: flashing any board, ST-Link, and a run on an unloaded bench whose pins the
   inventory declares unconnected, with the lock held and the matching board clean and

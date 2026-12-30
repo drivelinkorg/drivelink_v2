@@ -337,6 +337,9 @@ Bench work follows [docs/bench.md](bench.md) and the root `CLAUDE.md`:
 [approvals](bench.md#approvals) before wired runs, locks held, the configuration
 restored afterwards.
 
+- [When a PR needs a bench run](development.md#when-a-pr-needs-a-bench-run) says which cases it runs and which
+  changes need none. The PR quotes what `python tools/hil.py list --changed` printed. Without a run it names each
+  file under rules 2 and 3 there and shows the result for rule 4.
 - A check the bench can't run yet is deferred: it becomes a file in
   [plans/hardware-checks](../plans/hardware-checks/README.md) with its pass
   criteria and, if one will run it, a named later phase. A missing board does
