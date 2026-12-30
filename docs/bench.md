@@ -571,7 +571,7 @@ flash moved the boot slot:
 
 ## Smoke scripts
 
-- `firmware/test/uart_comm/smoke_protocol_firmware.py`: diag v3 and time v1 on
+- `firmware/test/uart_comm/smoke_protocol_firmware.py`: diag v4 and time v1 on
   the main firmware. It creates no instance.
 - `firmware/test/uart_comm/smoke_core_firmware.py`: the core with mock
   instances, which it removes again. `--safe-mode` needs a
