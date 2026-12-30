@@ -273,8 +273,10 @@ class Checker:
         behaviors, keep = body['behaviors'], body.get('keep')
         if behaviors is None and keep is not None:
             self.report(name, case, 'keep', 'needs the behaviors of the case')
-        if behaviors is not None and not (isinstance(behaviors, dict) and behaviors):
+        if behaviors is not None and not isinstance(behaviors, dict):
             self.report(name, case, 'behaviors', 'must map short names to sentences, or be null')
+        elif behaviors == {} and not keep:
+            self.report(name, case, 'behaviors', 'may be empty only if `keep` says what stays on hardware')
         for short, sentence in (behaviors.items() if isinstance(behaviors, dict) else ()):
             if not isinstance(short, str) or not BEHAVIOR.fullmatch(short):
                 self.report(name, case, f'behaviors.{short}', 'is no short name in lower case')
@@ -818,6 +820,8 @@ def junit_result(text, code, case):
             return ASSERTION, one_line(message)
         place = trace[-1].removesuffix(': AssertionError').replace('\\', '/').rpartition('/')[2]
         code_line = next((line[1:] for line in reversed(trace) if line.startswith('>')), message)
+        if code_line.lstrip().startswith('raise '):  # the message says more
+            code_line = message
         return ASSERTION, one_line(f'{place}: {one_line(code_line)}')
     return (PASSED, '') if code == 0 else (ERROR, f'the case passed, but the exit code is {code}')
 

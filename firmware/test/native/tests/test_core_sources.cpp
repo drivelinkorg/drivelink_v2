@@ -103,6 +103,31 @@ TEST_CASE("Sources: cross-loop snapshots, freshness, aging and arm retention") {
     REQUIRE(c.params().get({&limit,1},{&value,1}).ok()); CHECK(value == 32);
 }
 
+TEST_CASE("Sources: sixteen values between two loops each reach their own consumer") {
+    Manual manual; core_os::KvStore store; core::Core c{core::CoreConfig{}};
+    constexpr uint8_t kPairs = 8;
+    std::vector<Inst> layout;
+    const std::array names{"p0","p1","p2","p3","p4","p5","p6","p7"};
+    const std::array readers{"c0","c1","c2","c3","c4","c5","c6","c7"};
+    for (uint8_t i = 0; i < kPairs; ++i) { layout.push_back({fx::kTypeId,i,0,names[i]}); }
+    for (uint8_t i = 0; i < kPairs; ++i) {
+        layout.push_back({fusion::kTypeId,i,1,readers[i],{{1,target(i)},{2,target(i,fx::kVelocitySp)}}});
+    }
+    boot(c, store, layout);
+    REQUIRE(world().created.size() == kPairs);
+    for (uint8_t i = 0; i < kPairs; ++i) {
+        world().created[i]->position = static_cast<float>(i + 1);
+        world().created[i]->velocity_sp = static_cast<float>(i + 101);
+    }
+    c.loop(0).runTick(1); c.loop(1).runTick(1);
+    for (uint8_t i = 0; i < kPairs; ++i) {
+        CAPTURE(i);
+        const auto &sample = consumer(c, i);
+        CHECK(sample.a.valid); CHECK(sample.a.value == static_cast<float>(i + 1));
+        CHECK(sample.b.valid); CHECK(sample.b.value == static_cast<float>(i + 101));
+    }
+}
+
 TEST_CASE("Sources: same-loop producer ticks first, sources can read command inputs") {
     Manual manual; core_os::KvStore store; core::Core c{core::CoreConfig{}};
     boot(c, store, {{fusion::kTypeId,0,0,"consumer",{{1,target()},{2,target(0,fx::kVelocitySp)}}},

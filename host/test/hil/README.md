@@ -289,7 +289,8 @@ so a killed run can be restored from that record.
   app with BenchCrash and BenchStall. `test_core.py` runs the raw smokes of both
   boards, told by the [board adapter](../bench/README.md#board-adapters) how to
   reach the board and what its crash record holds. A smoke that is cut off leaves a
-  layout recovery record.
+  layout recovery record. The protocol, core, safety and source smokes also run on
+  vdev, over TCP and without the BenchCrash (simulation/D-88).
 - **Coverage.** The H723 registers the same hardware modules as the S3
   (`EXPECTED_UNREGISTERED['h723']` holds only `bus.sim`). Pinless conformance
   applies `BENCH_EXCLUSIONS`, and the GPIO conformance runs on the declared

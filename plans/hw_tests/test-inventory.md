@@ -44,10 +44,11 @@ All are `U`. Source folder `host/test/hil/`.
 | S3-16 | `test_conformance.py::test_conformance_pinless` | case | Every pinless type: bounds, refusals, persistence, actions | `_conformance.py` | – | yes | 54.2 |
 | S3-17 | `test_conformance.py::test_conformance_gpio` | case | The same for GPIO types | `_conformance.py` | pool | no | 45.2 |
 | S3-18 | `test_loop_affinity.py::test_loop_affinity` | case | Loop placement | `loop_affinity_smoke.py` | – | yes | 16.8 |
-| S3-19 | `test_loop_affinity.py::test_loop_affinity_link` | case | Placement plus stack floor and baseline | `loop_affinity_smoke.py` | – | no | 52 |
+| S3-19 | `test_loop_affinity.py::test_stacks` | case | Placement plus stack floor and baseline | `loop_affinity_smoke.py` | – | no | 52 |
 | S3-20 | `test_link.py::test_link_rate_trial` | case | Rate trial, confirm, revert | `link_probe` | – | yes | <9 |
 | S3-21 | `test_time.py::test_time_sync` | case | Clock model over 180 s | `time_smoke.py` | – | yes (shorter) | 180.5 |
 | S3-22 | `test_ota.py::test_ota_bench` | case | OTA campaign on real flash | `ota_smoke.py` | – | simulated twin | 63 |
+| S3-29 | `test_model_parity.py::test_model_parity` | case | vdev's models against the bare board: SPI clocks, encoder filter cap, missing IMU | `model_parity.py` | `aux_sclk aux_mosi aux_miso aux_cs0 aux_sda aux_scl enc_a enc_b` | yes | – |
 
 S3-22 needs `--ota-baseline` and `--ota-candidate`. The runner never builds
 them, so ordinary runs defer it (HWT-24).
@@ -62,7 +63,7 @@ The bench overlay adds `BenchCrash` and `BenchStall`.
 | S3-24 | `test_core.py::test_smoke_safety_bench` | case | Loop stall disarms | no | <9 |
 | S3-25 | `test_core.py::test_smoke_safety_wdt` | case | Watchdog reset and crash record | no | 13.9 |
 | S3-26 | `test_motor.py::test_motor_mock_stall` | case | Stall monitor cutoff on a motor mock | yes | 32.7 |
-| S3-27 | `test_loop_affinity.py::test_loop_affinity_bench` | case | Stack floor of the bench image | no | 52 |
+| S3-27 | `test_loop_affinity.py::test_stacks_bench` | case | Stack floor of the bench image | no | 52 |
 
 ### A3. UART HIL app (`nightly` only)
 

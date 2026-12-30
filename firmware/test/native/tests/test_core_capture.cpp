@@ -67,6 +67,8 @@ TEST_CASE("Capture CONFIG validates everything before changing the capture") {
     CHECK(cap.configure(0, 1, 10, 0, manual(), {}).detail == core::Detail::BadValue);
     std::vector<core::Ref> many(17, kPos);
     CHECK(cap.configure(0, 1, 10, 0, manual(), many).detail == core::Detail::BatchTooLarge);
+    many.resize(16); // as many as the limit: refused for what they are, not for their number
+    CHECK(cap.configure(0, 1, 10, 0, manual(), many).detail == core::Detail::DuplicateRef);
     const std::array<core::Ref, 2> dup{kPos, kPos};
     CHECK(cap.configure(0, 1, 10, 0, manual(), dup).detail == core::Detail::DuplicateRef);
     CHECK(cap.configure(0, 1, 10, 0, manual(), {&kOther, 1}).detail == core::Detail::LoopMismatch);
@@ -118,6 +120,7 @@ TEST_CASE("A manual capture records pre-trigger history around a forced trigger"
     s = cap.snapshot();
     REQUIRE(s.state == CaptureState::Done);
     CHECK(core_os::realtimeViolations() == before); // recording never allocates
+    CHECK(cap.trigger().detail == core::Detail::WrongState); // over
     CHECK(s.recorded == 5);
     CHECK(s.trigger_index == 2);
     CHECK(s.period_us == 1000);
@@ -241,6 +244,20 @@ TEST_CASE("Capture recording survives disarm and ignores other loops") {
     f.m().position = 3.F; f.tick();
     CHECK(cap.snapshot().state == CaptureState::Done);
     CHECK(f.readAll() == std::vector<uint32_t>{testmod::f(1.F), testmod::f(2.F), testmod::f(3.F)});
+}
+
+TEST_CASE("ABORT discards the recording and keeps the configuration") {
+    Capture f;
+    auto &cap = f.cap();
+    REQUIRE(cap.configure(0, 1, 5, 2, manual(), {&kRaw, 1}).ok());
+    REQUIRE(cap.arm().ok());
+    f.tick(3);
+    CHECK(cap.snapshot().recorded == 3);
+    REQUIRE(cap.abort().ok());
+    CHECK(cap.snapshot().state == CaptureState::Idle);
+    CHECK(cap.snapshot().recorded == 0);
+    CHECK(cap.info().configured);
+    REQUIRE(cap.arm().ok()); // without another CONFIG
 }
 
 TEST_CASE("ABORT is definite against a recording loop thread") {

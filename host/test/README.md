@@ -47,7 +47,7 @@ runs them as the gate does.
 |---|---|---|
 | `host-integration` | `integration.py` | The CLI against a vdev process, including the loop placement, capture, test generator, OTA, motor and time smoke scripts |
 | `host-cli-commands` | `cli_commands.py` | The CLI commands that no other test here runs (`factory-reset`, `reboot-to-loader`, `ota-confirm`), `testgen-wait` on a running test, and the messages of most refusals of wrong arguments or options, none of which may arm |
-| `host-hil-vdev-aux`, `-motor`, `-signals`, `-core` | [hil/](hil/README.md) with `--target vdev` | The HIL suite as the S3, in four parts; a file that no part names in `CMakeLists.txt` runs in `-core`. It also runs most smoke scripts, and is the only CTest for the identity, IMU, servo and aux ones |
+| `host-hil-vdev-aux`, `-motor`, `-signals`, `-core` | [hil/](hil/README.md) with `--target vdev` | The HIL suite as the S3, in four parts; a file that no part names in `CMakeLists.txt` runs in `-core`. It also runs most smoke scripts, and is the only CTest for the identity, IMU, servo and aux ones and for the raw ones in `firmware/test/uart_comm/`, which speak to vdev over TCP |
 | `host-hil-vdev-h723`, `-h723-motor` | The same with `--vdev-board h723` | The cases that depend on the board, on vdev as an H723, in two parts |
 | `host-model` | `model_integration.py`, `model_probe` | The public snapshot consumer |
 | `host-async` | `async_integration.py`, `async_probe` | The async client on a real core |

@@ -571,18 +571,21 @@ flash moved the boot slot:
 
 ## Smoke scripts
 
-- `firmware/test/uart_comm/smoke_protocol_firmware.py`: diag v3 and time v1 on
+- `firmware/test/uart_comm/smoke_protocol_firmware.py`: diag v4 and time v1 on
   the main firmware. It creates no instance.
 - `firmware/test/uart_comm/smoke_core_firmware.py`: the core with mock
   instances, which it removes again. `--safe-mode` needs a
   `CONFIG_CORE_BENCH_CRASH=y` build; flash the normal firmware again
   afterwards. It takes `--port`, or `--uid` for a board whose USB port goes away
   at a reboot. It expects the S3 devkit; for another board pass `--baud` and
-  `--identity`, as the HIL cases do from the board adapter.
+  `--identity`, as the HIL cases do from the board adapter. `--port
+  tcp://HOST:PORT` runs it, and the three others that share these options, on
+  vdev without pyserial.
 - `firmware/test/uart_comm/smoke_safety_firmware.py`: arming, the command groups
   and the loop limits, with the same options. `--bench` adds BenchStall and
   BenchCrash, and `--wdt` a watchdog reset. What the crash record then holds
-  differs by board: `--panic-cause`, `--watchdog-names-task`.
+  differs by board: `--panic-cause`, `--watchdog-names-task`. `--no-crash` leaves
+  out the BenchCrash, for a vdev with `--allow-crash`, which ends there.
 - `firmware/test/uart_comm/smoke_h723_cdc.py --port COMn --uid <uid>`: the
   H723's CDC identity and 100 pings, under the H723 lock. `--reconnect`
   repeats it across a host-side bus reset.

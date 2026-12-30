@@ -269,6 +269,7 @@ struct Asker {
 };
 
 uint16_t u16(const Bytes &body, size_t at) { return static_cast<uint16_t>(body[at] | (body[at + 1] << 8)); }
+uint32_t u32(const Bytes &body, size_t at) { return u16(body, at) | (static_cast<uint32_t>(u16(body, at + 2)) << 16); }
 
 /// Every page of a list, read with `cap` bytes of room: the entries without the page headers.
 /// `prefix` is the request up to its cursor. Checks the total and that each page makes progress.
@@ -464,6 +465,42 @@ TEST_CASE("Command service: GET_INFO's flags, and a reply that fits whole or not
         CHECK(ask(f, pd::Family::System, pd::SystemOp::GetInfo, {}, cap).invalid(Detail::BufferTooSmall));
     }
     CHECK(ask(f, pd::Family::System, pd::SystemOp::GetInfo, {}, whole.size).body == whole.body);
+}
+
+TEST_CASE("Command service: GET_INFO gives each loop with its ID and its rate")
+{
+    namespace lp = pd::loop;
+    core_os::KvStore store;
+    core::Core c{core::CoreConfig{}};
+    testmod::reset();
+    REQUIRE(testmod::bootCore(c, store).ok());
+    // The ID of the loop that goes stays free, so the other's isn't its place in the list.
+    uint8_t gone = 0, id = 0;
+    REQUIRE(c.addInstance(pd::kLoopTypeId, core::kNoLoop, "gone", gone).ok());
+    REQUIRE(c.addInstance(pd::kLoopTypeId, core::kNoLoop, "extra", id).ok());
+    REQUIRE(c.removeInstance(pd::kLoopTypeId, gone).ok());
+    REQUIRE(module_test::setNow(c, {{{pd::kLoopTypeId, id, lp::kRateHz}, 250}}).accepted());
+    REQUIRE(c.save().ok());
+    core::Core next{core::CoreConfig{}};
+    testmod::reset();
+    REQUIRE(testmod::bootCore(next, store).ok());
+    core::CommandService service(next, {});
+    const Reply info = ask(service, pd::Family::System, pd::SystemOp::GetInfo);
+    REQUIRE(info.result == Result::Ok);
+    size_t at = 1;
+    at += 2U + u16(info.body, at);          // version
+    at += 2U + u16(info.body, at) + 12U;    // build ID, then up to the flags
+    const size_t loops = info.body.at(at++);
+    CHECK(loops == next.loopCount());
+    bool found = false;
+    for (size_t i = 0; i < loops; ++i) {
+        const uint8_t loop = info.body.at(at++);
+        at += 2U + u16(info.body, at);
+        CHECK(u32(info.body, at) == testmod::getParam(next, pd::kLoopTypeId, loop, lp::kRateHz));
+        if (loop == id) { found = true; CHECK(u32(info.body, at) == 250); }
+        at += 5U;
+    }
+    CHECK(found);
 }
 
 TEST_CASE("Command service: LIST_INSTANCES pages; ADD, REMOVE, SET_LABEL and DISCARD report the first failed check")

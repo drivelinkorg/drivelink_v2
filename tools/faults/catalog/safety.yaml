@@ -35,3 +35,424 @@ entries:
     covers_reason: The hardware case that reads the flag, S3-06, belongs to the area core.
     history: none
     history_reason: No defect of the flag is recorded.
+  - id: FC-SAFETY-03
+    behavior: A command that arrives while the device is armed reaches the input it is for.
+    fault:
+      file: firmware/components/core/src/group_service.cpp
+      old: |2-
+                                storeValue(cfg.bindings[j].item->type, cfg.bindings[j].storage, s.values[j]);
+
+      new: ""
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_safety.cpp
+        case: Arming resets inputs and never replays pre-arm values through keepalives
+    covers: [S3-04/arm-command]
+    history: none
+    history_reason: No defect of a lost command is recorded.
+  - id: FC-SAFETY-04
+    behavior: SAVE is refused while armed.
+    fault:
+      file: firmware/components/core/src/core.cpp
+      old: |2-
+            if (const auto st = storeReadAllowed(); !st.ok()) { return st; }
+            if (m_params.armed()) {
+                return Status::fail(Result::Armed, Detail::None);
+            }
+            return Status::success();
+      new: |2-
+            return storeReadAllowed();
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_persistence.cpp
+        case: "Persistence: SAVE is refused while armed, and a write failure answers Fault"
+    covers: [S3-04/armed-refusals]
+    history: none
+    history_reason: No defect of a SAVE while armed is recorded.
+  - id: FC-SAFETY-05
+    behavior: Clearing a command group is refused while armed.
+    fault:
+      file: firmware/components/core/src/group_service.cpp
+      old: |2-
+            if (kind == GroupKind::Command && armed) { return Status::fail(Result::Armed, Detail::LockedWhileArmed); }
+            d.candidate = {};
+            auto st = d.publish(*s, origin);
+      new: |2-
+            if (kind != GroupKind::Command && armed) { return Status::fail(Result::Armed, Detail::LockedWhileArmed); }
+            d.candidate = {};
+            auto st = d.publish(*s, origin);
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_groups.cpp
+        case: Groups validate before publishing, enforce loop ownership and command exclusivity
+    covers: [S3-04/armed-refusals]
+    history: none
+    history_reason: No defect of a clear while armed is recorded.
+  - id: FC-SAFETY-06
+    behavior: A parameter that is locked while armed can't be set while armed.
+    fault:
+      file: firmware/components/core/src/param_service.cpp
+      old: if (defs::hasFlag(item, defs::ItemFlag::LockedWhileArmed) && armed()) {
+      new: if (defs::hasFlag(item, defs::ItemFlag::LockedWhileArmed) && t.domain == ParamDomain::Pending && armed()) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_params.cpp
+        case: "Param set: each validation rule"
+    covers: [S3-04/armed-refusals]
+    history: none
+    history_reason: No defect of a locked parameter is recorded.
+  - id: FC-SAFETY-07
+    behavior: DISARM in a frame of its own type disarms, and not only answers.
+    fault:
+      file: firmware/components/core/src/command_service.cpp
+      old: if (valid) { core.disarm(); }
+      new: if (!valid) { core.disarm(); }
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_safety.cpp
+        case: Fast DISARM validates exact bodies, bypasses service state, and preserves Fault
+    covers: [S3-04/fast-disarm]
+    history: none
+    history_reason: No defect of the fast DISARM is recorded.
+  - id: FC-SAFETY-08
+    behavior: A command from before ARM isn't applied after it, also not when frames without values follow.
+    fault:
+      file: firmware/components/core/src/group_service.cpp
+      old: |-
+        cfg.info.loop == loop && s.command_ready) {
+                        if (armed && s.command_us > armed_at_us) {
+      new: |-
+        cfg.info.loop == loop && s.command_ready && armed) {
+                        if (s.last_command_us > armed_at_us) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_safety.cpp
+        case: Arming resets inputs and never replays pre-arm values through keepalives
+    covers: [S3-04/stale-command]
+    history: none
+    history_reason: No defect of a command from before ARM is recorded.
+  - id: FC-SAFETY-09
+    behavior: The inputs go back to 0 when the device is disarmed.
+    fault:
+      file: firmware/components/core/src/loop.cpp
+      old: |2-
+                resetInputs();
+                for
+      new: |2-
+                for
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_testgen.cpp
+        case: Testgen binds runs to arm generation, including a rapid disarm and re-arm
+    covers: []
+    covers_reason: The mock actuator of S3-04 goes to 0 by itself on a disarm.
+    history: none
+    history_reason: No defect of an input that kept its value is recorded.
+  - id: FC-SAFETY-10
+    behavior: ARM is refused while a diagnostic that blocks it is active.
+    fault:
+      file: firmware/components/core/src/safety.cpp
+      old: |2-
+            if (core_os::diagBlocksArm()) { return Status::fail(Result::Fault, Detail::BlocksArm); }
+
+      new: ""
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_safety.cpp
+        case: ARM requires a current command group and all interlocks
+      - runs: vdev
+        file: host/test/hil/test_core.py
+        case: test_smoke_safety_firmware
+        body: [firmware/test/uart_comm/smoke_safety_firmware.py]
+    covers: [S3-04/arm-blocker]
+    history: none
+    history_reason: No defect of the block is recorded.
+  - id: FC-SAFETY-11
+    behavior: A fault stays latched when its cause is gone.
+    fault:
+      file: firmware/components/core/src/core.cpp
+      old: DisarmReason::Fault, !watchdog);
+      new: DisarmReason::Fault, false);
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_safety.cpp
+        case: Disarming faults latch synchronously and ACK requires recovery
+    covers: [S3-04/fault]
+    history: none
+    history_reason: No defect of the latch is recorded.
+  - id: FC-SAFETY-12
+    behavior: ACK_FAULT is refused while the cause of the fault lasts.
+    fault:
+      file: firmware/components/core/src/safety.cpp
+      old: |2-
+                if (core_os::diagDisarmsActive()) { return Status::fail(Result::Fault, Detail::FaultActive); }
+
+      new: ""
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_safety.cpp
+        case: Disarming faults latch synchronously and ACK requires recovery
+    covers: [S3-04/fault]
+    history: none
+    history_reason: No defect of the refusal is recorded.
+  - id: FC-SAFETY-13
+    behavior: ACK_FAULT ends the fault.
+    fault:
+      file: firmware/components/core/src/safety.cpp
+      old: |-
+        return m_arm.acknowledge(ticket) ? std::optional(Status::success()) : std::nullopt;
+      new: return Status::success();
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_safety.cpp
+        case: Disarming faults latch synchronously and ACK requires recovery
+    covers: [S3-04/ack-fault]
+    history: none
+    history_reason: No defect of ACK_FAULT is recorded.
+  - id: FC-SAFETY-14
+    behavior: The device disarms when no command arrives for the time that is set, counted from ARM.
+    fault:
+      file: firmware/components/core/src/safety.cpp
+      old: int64_t latest = armed_at; bool available
+      new: int64_t latest = now; bool available
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_safety.cpp
+        case: Watchdog uses only valid post-arm receipts, with an initial grace period
+    covers: [S3-04/watchdog]
+    history: none
+    history_reason: No defect of the command timeout is recorded.
+  - id: FC-SAFETY-15
+    behavior: The command timeout disarms without a fault, so ARM works at once.
+    fault:
+      file: firmware/components/core/src/core.cpp
+      old: DisarmReason::Fault, !watchdog);
+      new: DisarmReason::Fault, true);
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_safety.cpp
+        case: Watchdog uses only valid post-arm receipts, with an initial grace period
+    covers: [S3-04/watchdog-rearm]
+    history: none
+    history_reason: No defect of a latched timeout is recorded.
+  - id: FC-SAFETY-16
+    behavior: An image without the bench commands refuses BenchStall.
+    fault:
+      file: firmware/components/core/src/command_system.cpp
+      old: |2-
+                if (!m_info.bench_crash) { return bad(Detail::Unsupported); }
+
+      new: ""
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_commands.cpp
+        case: "Command service: BENCH_STALL checks its body, then the image, then the loop"
+    covers: [S3-04/stall-refused]
+    history: none
+    history_reason: No defect of the refusal is recorded.
+  - id: FC-SAFETY-17
+    behavior: A changed link setting runs as a trial.
+    fault:
+      file: firmware/components/core/src/link_settings.cpp
+      old: |2-
+            link.running = records.trial;
+            link.trial = true;
+
+      new: |2-
+            link.running = records.trial;
+
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_link.cpp
+        case: "Link: a confirmed trial stays"
+    covers: [S3-20/trial]
+    history: none
+    history_reason: No defect of a change without a trial is recorded.
+  - id: FC-SAFETY-18
+    behavior: LINK_CONFIRM saves the link that runs.
+    fault:
+      file: firmware/components/core/src/link_service.cpp
+      old: m_boot.records, m_boot.running) != core_os::kOk
+      new: m_boot.records, m_boot.records.confirmed) != core_os::kOk
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_link.cpp
+        case: "Link: a confirmed trial stays"
+    covers: [S3-20/confirm]
+    history: none
+    history_reason: No defect of the saved link is recorded.
+  - id: FC-SAFETY-19
+    behavior: A trial runs once. The next boot without LINK_CONFIRM goes back to the confirmed link.
+    fault:
+      file: firmware/components/core/src/link_settings.cpp
+      old: linkstore::writeTrial(store, records, TrialState::Used, records.trial);
+      new: linkstore::writeTrial(store, records, TrialState::Armed, records.trial);
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_link.cpp
+        case: "Link: a crash, a reboot or a power loss during a trial reverts it; a crash loop ends on the confirmed link"
+    covers: []
+    covers_reason: S3-20 confirms its trial and doesn't let one run out.
+    history: none
+    history_reason: No defect of a trial that came back is recorded.
+  - id: FC-SAFETY-20
+    behavior: The third crash in a row leads to safe mode.
+    fault:
+      file: firmware/components/core/include/core/safe_mode.hpp
+      old: counter >= kSafeModeCrashes
+      new: counter > kSafeModeCrashes
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_safe_mode.cpp
+        case: "Safe mode: the counter rule"
+    covers: [S3-23/three-crashes]
+    history: none
+    history_reason: No defect of the count is recorded.
+  - id: FC-SAFETY-21
+    behavior: In safe mode no loop is created.
+    fault:
+      file: firmware/components/core/src/core.cpp
+      old: |2-
+            if (m_safe_mode) {
+                return Status::success(); // no instance, and the crash counter stays
+            }
+
+
+      new: ""
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_safe_mode.cpp
+        case: "Safe mode: three crash boots in a row; editing and SAVE keep the layout; a normal reset ends it"
+    covers: [S3-23/nothing-runs]
+    history: none
+    history_reason: No defect of a loop in safe mode is recorded.
+  - id: FC-SAFETY-22
+    behavior: EXIT_SAFE_MODE clears the count of crashes.
+    fault:
+      file: firmware/components/core/src/core.cpp
+      old: |2-
+            core_os::storeCrashCount(0);
+            return Status::success();
+      new: |2-
+            return Status::success();
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_safe_mode.cpp
+        case: "Safe mode: EXIT_SAFE_MODE clears the counter"
+    covers: [S3-23/exit]
+    history: none
+    history_reason: No defect of the way out of safe mode is recorded.
+  - id: FC-SAFETY-23
+    behavior: The monitor stops the outputs itself when a loop hangs.
+    fault:
+      file: firmware/components/core/src/safety.cpp
+      old: |2-
+                for (size_t i = 0; i < m_emergency_count; ++i) { m_emergency[i]->emergencyStop(); }
+
+      new: ""
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_safety.cpp
+        case: The monitor stops an actuator when its loop cannot process a disarm
+    covers: []
+    covers_reason: S3-24 reads the state and the reason, not the output while the loop hangs.
+    history: none
+    history_reason: No defect of an output that stayed on is recorded.
+  - id: FC-SAFETY-24
+    behavior: A disarm by a stalled loop has the reason LoopStalled.
+    fault:
+      file: firmware/components/core/src/core.cpp
+      old: |-
+        stalled ? DisarmReason::LoopStalled : DisarmReason::Fault
+      new: |-
+        stalled ? DisarmReason::Fault : DisarmReason::LoopStalled
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_safety.cpp
+        case: The monitor stops an actuator when its loop cannot process a disarm
+    covers: [S3-24/realtime-stall, S3-24/background-stall]
+    history: none
+    history_reason: No defect of the reason is recorded.
+  - id: FC-SAFETY-25
+    behavior: The monitor also watches the loops that aren't real-time.
+    fault:
+      file: firmware/components/core/src/safety.cpp
+      old: if (armed && now - hb.advanced_us
+      new: if (armed && loop->realtime() && now - hb.advanced_us
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_safety.cpp
+        case: The monitor covers sparse non-real-time loops and recovers while disarmed
+    covers: [S3-24/background-stall]
+    history: none
+    history_reason: No defect of an unwatched loop is recorded.
+  - id: FC-SAFETY-26
+    behavior: The entry LoopStalled ends when the loop runs again, so ACK_FAULT is accepted.
+    fault:
+      file: firmware/components/core/src/safety.cpp
+      old: if (hb.stalled) { core_os::clearDiag(codes::kLoopStalled, loop->id()); hb.stalled = false; }
+      new: hb.stalled = false;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_safety.cpp
+        case: The monitor covers sparse non-real-time loops and recovers while disarmed
+      - runs: vdev
+        file: host/test/hil/test_core.py
+        case: test_smoke_safety_bench
+        body: [firmware/test/uart_comm/smoke_safety_firmware.py]
+    covers: [S3-24/recovery]
+    history: none
+    history_reason: No defect of the end of the entry is recorded.
+  - id: FC-SAFETY-27
+    behavior: An ARM in the queue remembers the disarms of its arrival, not those of its execution.
+    fault:
+      file: firmware/components/core/backend/freertos/src/core_link.cpp
+      old: |2-
+                                     command.disarm_generation)
+      new: |2-
+                                     std::nullopt)
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_link_task.cpp
+        case: CoreLink cancels an ARM that a DISARM sent as an ordinary command overtook
+    covers: []
+    covers_reason: No hardware case can time a DISARM against an ARM in the queue.
+    history:
+      - defect: A DISARM that arrived while an ARM waited in the command queue was lost, and the device armed after it.
+        issue: 373
+  - id: FC-SAFETY-28
+    behavior: A DISARM cancels an ARM that was received before it.
+    fault:
+      file: firmware/components/core/src/safety.cpp
+      old: |-
+        result = generation == m_arm.disarmGeneration() ? attempt(ticket) : raced();
+      new: |-
+        result = generation <= m_arm.disarmGeneration() ? attempt(ticket) : raced();
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_safety.cpp
+        case: A disarm cancels queued ARM without cancelling later requests
+    covers: []
+    covers_reason: No hardware case can time a DISARM against an ARM in the queue.
+    history:
+      - defect: A DISARM that arrived while an ARM waited in the command queue was lost, and the device armed after it.
+        issue: 373
+  - id: FC-SAFETY-29
+    behavior: ARM waits while the monitor stops the outputs of the disarmed device.
+    fault:
+      file: firmware/components/core/src/safety.cpp
+      old: |2-
+            if (ticket & ArmState::kStopping) { return std::nullopt; }
+            if (m_safe_mode)
+      new: |2-
+            if (ticket & ArmState::kStopping) { return raced(); }
+            if (m_safe_mode)
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_safety.cpp
+        case: ARM waits out the disarmed monitor's sweep (#434)
+    covers: []
+    covers_reason: No hardware case can time an ARM against the monitor's sweep of a few microseconds.
+    history:
+      - defect: An ARM that met the monitor's sweep was refused as if a DISARM had overtaken it.
+        issue: 434

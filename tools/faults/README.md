@@ -70,7 +70,7 @@ selects the others has no PyYAML. `check` compares them with the parsed file.
 
 Each case of `cases.yaml` has its `areas`, its pytest `node`, its `behaviors` (a short name and a sentence each) and
 `keep`: what stays on hardware, and why. `behaviors: null` says that nobody has gone through the case yet, and counts
-as open (simulation/D-52).
+as open (simulation/D-52). `behaviors: {}` says that the whole case stays on hardware, and needs a `keep`.
 
 ## What a change touches
 
@@ -131,6 +131,22 @@ each night. What selects them and what to do when an entry is red:
 - The tests run against fakes and simulations. Whether those behave like the hardware is shown by the comparisons of
   [the design](../../plans/simulation/design.md), not here.
 - `held` was true for the code of that run. The nightly run finds the entries that lost their hold since.
+- The builds are those of the PC. What only a build for the chip refuses, such as a stack frame over 1,024 bytes, can't
+  be an entry; the firmware jobs show it.
+
+## Writing an entry
+
+- **A `.cpp` file, if the behavior allows it.** Such a fault builds in 3 to 6 s. One in a header that most files include,
+  such as `identity_codec.hpp`, takes 70 to 80 s, and the job has 20 min.
+- **The builds have `-Werror`.** A fault that leaves a parameter or a variable unused fails the build, which is a
+  `wrong failure`. Turn the condition around instead of taking it out.
+- **A race needs a test that counts.** A test that tries again until it works hides the defect. Run the two sides against each other
+  many times and limit the failures (FC-CORE-66).
+- **A raw smoke counts by its own verdict.** The case fails with an assertion only if the script ended in an `AssertionError`
+  (`run_uart_comm_script`), and its message is what the run shows.
+- **A mock can hide a fault** by doing the same thing itself. The mock actuator goes to 0 on a disarm, so the core's own part
+  needs another test (FC-SAFETY-09).
+- **A fault that no test notices** is a missing test: write it in the same change.
 
 ## Reviewing an entry
 

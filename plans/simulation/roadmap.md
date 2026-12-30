@@ -263,7 +263,8 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
 ## SIM9 — Proofs for the first four areas
 
 - **Scope:** catalog entries for the behavior of the cases about core services, IMU, wire library and catalog: S3-01 to S3-03, S3-05 to S3-08, S3-14,
-  S3-16 and H7-04, and for S3-04 and S3-24, which these areas select today (D-15). Missing tests are written. The history half goes through the
+  S3-16 and H7-04, and for S3-04 and S3-24, which these areas selected when they were planned (D-15). D-87 adds the portable part of S3-20, S3-23 and the parity case, and
+  names S3-19 and S3-27 as staying on hardware. The raw smokes of S3-02 to S3-05 and S3-24 also run on vdev (D-88). Missing tests are written. The history half goes through the
   defects of [HW §6](audit-hardware-tests.md#6-defects-that-hardware-found).
 - **Depends on:** SIM4b, SIM5, SIM6.
 - **Gate:** affected CI jobs.
@@ -273,6 +274,7 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
   SIM4a: the first entries of the area `safety` are the faults in `core_link.cpp` (PR-4 and PR-5).
   SIM4b: FC-CORE-05 to FC-CORE-19 are faults in the diagnostics reporter, `diag.cpp` and the counters of link errors. Their `covers` is empty, because the hardware cases that read
   diagnostics have no behaviors in `cases.yaml` yet: fill it in when they are broken down.
+- **Plan:** [phase-sim9.md](phase-sim9.md)
 
 ## SIM10 — The new bench rule
 
@@ -295,6 +297,9 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
     `portable` paths apart. Folders in `portable` also hold build files and Kconfig, which the new rule treats as platform.
     The safety list is the areas "Core link", "Core safety", "H723 loop timing", "H723 build", "S3 update", "H723 loader", "H723 watchdog and startup", "Motor cutoff" and "Servo cutoff",
     with the aux's part in "Aux link of the main" and "Aux firmware". Aux update service and codec are in "Aux link of the main".
+  - SIM9: what a case shows beside its entries is its `keep` in `tools/faults/cases.yaml`; `faults.py cover AREA` prints it. An area that becomes free gives up exactly these parts until the next full bench run.
+    The full bench run is also the first one on a board of the raw smokes since their scripts learned to speak to vdev (`firmware/test/uart_comm/`), and of the stricter S3-20, which reboots once more.
+    HD-13 has no entry: only the H723's build refuses its stack frame, so the firmware jobs are its proof.
 
 ## SIM11 — Proofs for the other portable code
 
@@ -308,6 +313,9 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
   (`test_motor_real_no_motor`, `test_motor_pool`, `test_h723_shared_timer`), polarity, velocity, position and watchdog with a turning motor (`test_motor_real_vdev`), the servo
   (`test_servo_vdev`), the bus masters without a device (`test_aux_bus_bench`), `link.aux` over the real `bus.spi` (`test_aux_spi_vdev`) and both IMU sensors (`test_imu_vdev`, `test_imu_noise_vdev`).
   The rules of the models have native tests (`host-vdev-models`); a fault in a model proves nothing about the firmware.
+  SIM9: try each fault once against the body of the hardware case that its entry covers, on vdev. 16 of 81 passed unseen there at first: the case asked only for the device's answer,
+  the host library refused before the device did, or a second barrier or a mock hid the fault. In S3-20 the case itself was too lenient. Such an entry gets another fault or a stricter case, or an empty `covers` with the reason. Run the cases of several faulty
+  vdevs at the same time; only the builds have to follow each other.
 
 ## SIM12 — Aux in the simulation
 

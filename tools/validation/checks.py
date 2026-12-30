@@ -26,11 +26,13 @@ IMU_FUSION_INPUTS = ('vendor/xio_fusion',)
 # What vdev and the native tests build beside firmware/components: bus.sim's simulated aux and
 # the fusion library.
 SIM_INPUTS = ('aux_controller/common', 'aux_controller/bootloader', *IMU_FUSION_INPUTS)
+# The raw smokes, which the HIL suite runs on vdev, with the frame reference.
+RAW_SMOKE_INPUTS = (':(glob)firmware/test/uart_comm/*.py',)
 # How the sanitizer builds are made and run.
 SANITIZER_INPUTS = ('cmake', 'tools/sanitizers.py', 'tools/setup_linux.sh', *VALIDATE_INPUTS)
 HOST_COMMON_INPUTS = (
     'host/superbuild', 'host/cmake', 'host/libdrivelink', 'host/config_yaml', 'host/vdev', 'host/cli', 'host/test',
-    'protocol', 'hwcaps', 'firmware/components', *SIM_INPUTS, 'firmware/test/uart_comm/protocol.py',
+    'protocol', 'hwcaps', 'firmware/components', *SIM_INPUTS, *RAW_SMOKE_INPUTS,
     'firmware/test/native/third_party/doctest', 'cmake', 'VERSION', 'LICENSE', 'NOTICE', *VALIDATE_INPUTS,
 )
 FW_PROJECT_INPUTS = (
@@ -279,7 +281,7 @@ CHECKS = [
                  reusable=False),   # the commit it compares with and the rest of the builds count too
     config.Check('host-win', 'host build and tests, Qt MinGW', plans.plan_host_win, windows_only=True,
                  inputs=('host', ':(exclude)host/ros', ':(exclude)host/agent', 'protocol', 'hwcaps',
-                         'firmware/components', *SIM_INPUTS, 'firmware/test/uart_comm/protocol.py',
+                         'firmware/components', *SIM_INPUTS, *RAW_SMOKE_INPUTS,
                          'firmware/test/native/third_party/doctest',
                          'cmake', 'VERSION', 'LICENSE', 'NOTICE', 'tools/setup_windows.py', *VALIDATE_INPUTS),
                  toolchain=HOST_WIN_TOOLS),
@@ -293,7 +295,7 @@ CHECKS = [
                  toolchain=QT_KIT),
     config.Check('host-linux', 'host build and tests, Linux (through WSL on Windows)', plans.plan_host_linux,
                  inputs=('host', ':(exclude)host/ros', 'protocol', 'hwcaps', 'firmware/components',
-                         *SIM_INPUTS, 'firmware/test/uart_comm/protocol.py',
+                         *SIM_INPUTS, *RAW_SMOKE_INPUTS,
                          'firmware/test/native/third_party/doctest',
                          'cmake', 'VERSION', 'LICENSE', 'NOTICE', 'tools/setup_linux.sh', *VALIDATE_INPUTS),
                  locks=('linux-deps',)),
