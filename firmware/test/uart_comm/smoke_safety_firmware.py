@@ -47,6 +47,11 @@ def state(c, expected, reason=None, **kwargs):
                       and (reason is None or p[-1] == reason), **kwargs)
 
 
+def device_us(payload):
+    """The device's time in a STATUS or subscription frame."""
+    return struct.unpack_from('<Q', payload, 4)[0]
+
+
 def check_panic(record, cause):
     """A panic with a PC and no fault address. `cause` holds the bits the board's cause must have; 0: no cause."""
     assert record['kind'] == 1 and record['pc'] and int(record['elf_sha256'], 16), record
@@ -133,8 +138,15 @@ def main(argv=None):
             return wait_frame(c, sub_channel, lambda p: len(p)==20 and p[1]==sub_epoch
                               and abs(struct.unpack_from('<f',p,12)[0]-value)<1e-5, **kwargs)
 
-        c.request(1,2); send(.6)
+        c.request(1,2)
+        if (args.port or '').startswith('tcp://'):
+            # vdev holds its clock while a tick runs, so a value sent at once can carry the microsecond of
+            # ARM, and only later ones count. Wait for a tick that began after ARM. A board's clock never stops.
+            armed_us = device_us(state(c,1,keepalive=send))
+            wait_frame(c, sub_channel, lambda p: p[1]==sub_epoch and device_us(p) > armed_us, keepalive=send)
+        send(.6)
         state(c,1,keepalive=send)
+        sample(.6,keepalive=send)  # it can be of the tick that took the value, and the motor moves one later
         p = sample(.6,keepalive=send)
         assert struct.unpack_from('<f',p,16)[0]>0
         c.request(1,5,accepted=(6,))

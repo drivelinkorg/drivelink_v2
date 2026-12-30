@@ -44,6 +44,10 @@ entries:
       - runs: native
         file: firmware/test/native/tests/test_core_capture.cpp
         case: A manual capture records pre-trigger history around a forced trigger
+      - runs: vdev
+        file: host/test/hil/test_capture.py
+        case: test_capture_mock
+        body: [host/test/capture_smoke.py]
     covers: [S3-07/trigger-index]
     history: none
     history_reason: No defect of the trigger index is recorded.
@@ -516,10 +520,8 @@ entries:
     behavior: A test generator run is refused while the device is disarmed.
     fault:
       file: firmware/components/core/src/testgen_service.cpp
-      old: |-
-        if (!armed(word)) { return Status::fail(Result::NotArmed, Detail::WrongState); }
-
-      new: ""
+      old: bool armed(uint32_t w) { return (w & (ArmState::kArmed | ArmState::kFault | ArmState::kStopping)) == ArmState::kArmed; }
+      new: bool armed(uint32_t w) { return (w & (ArmState::kArmed | ArmState::kFault | ArmState::kStopping)) != ArmState::kFault; }
     tests:
       - runs: native
         file: firmware/test/native/tests/test_core_testgen.cpp
@@ -539,6 +541,10 @@ entries:
       - runs: native
         file: firmware/test/native/tests/test_core_testgen.cpp
         case: Testgen waveforms have explicit phase, duration and chirp integration
+      - runs: vdev
+        file: host/test/hil/test_testgen.py
+        case: test_testgen_mock
+        body: [host/test/testgen_smoke.py]
     covers: [S3-08/step]
     history: none
     history_reason: No defect of the step is recorded.
@@ -611,7 +617,8 @@ entries:
       - runs: native
         file: firmware/test/native/tests/test_core_testgen.cpp
         case: Testgen suppresses only its target and discards delayed mailboxes after STOP
-    covers: [S3-08/command-ignored]
+    covers: []
+    covers_reason: The generator writes its own value in the same tick, so S3-08 can't tell whether the command was dropped.
     history: none
     history_reason: No defect of such a command is recorded.
   - id: FC-CORE-41
@@ -628,6 +635,10 @@ entries:
       - runs: native
         file: firmware/test/native/tests/test_core_sources.cpp
         case: "Sources: same-loop chains use current producer output despite reverse layout order"
+      - runs: vdev
+        file: host/test/hil/test_core.py
+        case: test_smoke_sources_firmware
+        body: [firmware/test/uart_comm/smoke_sources_firmware.py]
     covers: [S3-05/same-loop]
     history: none
     history_reason: No defect of sources in one loop is recorded.
@@ -660,17 +671,17 @@ entries:
     history: none
     history_reason: No defect of the limit is recorded.
   - id: FC-CORE-44
-    behavior: The last record of a list is in its last page.
+    behavior: The last page of a list says that it is the last.
     fault:
       file: firmware/components/core/priv_include/command_helpers.hpp
-      old: |-
-        const uint16_t cursor = next < total ? next : cw::kEnd;
-      new: |-
-        const uint16_t cursor = next + 1U < total ? next : cw::kEnd;
+      old: |2-
+            w.patchU8(3, static_cast<uint8_t>(cursor >> 8));
+
+      new: ""
     tests:
       - runs: native
         file: firmware/test/native/tests/test_core_commands.cpp
-        case: "Command service: DESCRIBE pages the types, an enum and the diagnostic codes"
+        case: Core describe fits whole descriptors and makes paging progress
     covers: [S3-01/discovery, S3-03/paging]
     history: none
     history_reason: No defect of the pages is recorded.
@@ -684,6 +695,10 @@ entries:
       - runs: native
         file: firmware/test/native/tests/test_core_layout.cpp
         case: "Layout: pending SETs, mixed batches and GET_PENDING"
+      - runs: vdev
+        file: host/test/hil/test_core.py
+        case: test_hardware_smoke
+        body: [host/test/hardware_smoke.py]
     covers: [S3-01/pending, S3-03/pending]
     history: none
     history_reason: No defect of the pending layout is recorded.
@@ -697,7 +712,8 @@ entries:
       - runs: native
         file: firmware/test/native/tests/test_configurable_loops.cpp
         case: "Configurable loops: factory defaults and a one-loop build"
-    covers: [S3-01/new-loop]
+    covers: []
+    covers_reason: S3-01 reads the rate that GET_INFO reports, not how often the loop runs.
     history: none
     history_reason: No defect of the rate of a new loop is recorded.
   - id: FC-CORE-47
@@ -712,7 +728,8 @@ entries:
       - runs: native
         file: firmware/test/native/tests/test_core_params.cpp
         case: "Param set: system params apply on the caller and set the loop periods"
-    covers: [S3-01/live-rate]
+    covers: []
+    covers_reason: S3-01 reads the rate back and does not measure the loop.
     history: none
     history_reason: No defect of a live rate is recorded.
   - id: FC-CORE-48
@@ -757,22 +774,31 @@ entries:
       - runs: native
         file: firmware/test/native/tests/test_diag_protocol.cpp
         case: diag GetEntries body and response framing
-    covers: [S3-01/diagnostics, S3-02/diag-info]
+      - runs: vdev
+        file: host/test/hil/test_core.py
+        case: test_smoke_protocol_firmware
+        body: [firmware/test/uart_comm/smoke_protocol_firmware.py]
+    covers: [S3-02/diag-info, S3-02/diag-entries]
     history: none
     history_reason: No defect of the head of an answer is recorded.
   - id: FC-CORE-51
-    behavior: Each entry of the diagnostics carries its state.
+    behavior: A page of the diagnostics says how many entries it has.
     fault:
       file: firmware/components/diag/src/diag_protocol.cpp
       old: |2-
-                w.appendU8(entries[i].state);
-
-      new: ""
+            w.appendU8(next);
+            w.appendU8(static_cast<uint8_t>(n));
+            for (size_t i = 0; i < n; ++i) {
+                appendCodeRef(w, entries[i].source
+      new: |2-
+            w.appendU8(next);
+            for (size_t i = 0; i < n; ++i) {
+                appendCodeRef(w, entries[i].source
     tests:
       - runs: native
         file: firmware/test/native/tests/test_diag_protocol.cpp
         case: diag GetEntries body and response framing
-    covers: [S3-01/diagnostics, S3-02/diag-entries]
+    covers: [S3-01/diagnostics]
     history: none
     history_reason: No defect of the entries is recorded.
   - id: FC-CORE-52
@@ -817,6 +843,10 @@ entries:
       - runs: native
         file: firmware/test/native/tests/test_core_layout.cpp
         case: "Layout: pending_reboot follows the pending copy and the last SAVE"
+      - runs: vdev
+        file: host/test/hil/test_core.py
+        case: test_smoke_core_firmware
+        body: [firmware/test/uart_comm/smoke_core_firmware.py]
     covers: [S3-03/save-reboot]
     history: none
     history_reason: No defect of the layout that SAVE writes is recorded.
@@ -836,18 +866,19 @@ entries:
     history: none
     history_reason: No defect of the slots is recorded.
   - id: FC-CORE-56
-    behavior: A parameter that was not saved has its default after a boot.
+    behavior: A parameter that isn't saved has its default after a boot.
     fault:
       file: firmware/components/core/src/persistence.cpp
       old: |-
         (item.kind == defs::ItemKind::Param) ? item.default_bits : 0U;
       new: |-
-        (item.kind != defs::ItemKind::Param) ? item.default_bits : 0U;
+        (item.kind == defs::ItemKind::Param && defs::hasFlag(item, defs::ItemFlag::Persist)) ? item.default_bits : 0U;
     tests:
       - runs: native
         file: firmware/test/native/tests/test_core_persistence.cpp
         case: "Persistence: unknown, retired and non-persist ids are ignored; bad values default, others clamp"
-    covers: [S3-16/not-persistent, H7-04/not-persistent]
+    covers: []
+    covers_reason: Every parameter of the catalog is saved, so no hardware case has one that is not.
     history: none
     history_reason: No defect of parameters that aren't saved is recorded.
   - id: FC-CORE-57
@@ -861,7 +892,8 @@ entries:
       - runs: native
         file: firmware/test/native/tests/test_core_params.cpp
         case: "Param set: applied values are clamped, and get returns them"
-    covers: [S3-16/live-params, H7-04/live-params]
+    covers: []
+    covers_reason: S3-16 reads the answer of SET, and GET only for values that were there before.
     history: none
     history_reason: No defect of GET after SET is recorded.
   - id: FC-CORE-58
@@ -884,12 +916,13 @@ entries:
     fault:
       file: firmware/components/core/src/param_service.cpp
       old: if (defs::hasFlag(item, defs::ItemFlag::ReadOnly)) {
-      new: if (defs::hasFlag(item, defs::ItemFlag::ReadOnly) && t.domain == ParamDomain::Offline) {
+      new: if (defs::hasFlag(item, defs::ItemFlag::ReadOnly) && armed()) {
     tests:
       - runs: native
         file: firmware/test/native/tests/test_core_params.cpp
         case: "Param set: each validation rule"
-    covers: [S3-16/read-only, H7-04/read-only, S3-04/limits-read-only]
+    covers: []
+    covers_reason: No type of the catalog has a read-only parameter, so no hardware case sets one.
     history: none
     history_reason: No defect of read-only parameters is recorded.
   - id: FC-CORE-60
@@ -919,7 +952,8 @@ entries:
       - runs: native
         file: firmware/test/native/tests/test_core_value.cpp
         case: "checkValue: an enum must be a listed value"
-    covers: [S3-16/enum, H7-04/enum]
+    covers: []
+    covers_reason: The host library refuses such a number in S3-16, so it doesn't reach the device.
     history: none
     history_reason: No defect of enumerations is recorded.
   - id: FC-CORE-62
@@ -1062,3 +1096,70 @@ entries:
     covers: [S3-08/watchdog]
     history: none
     history_reason: No defect of a timeout that generating held off is recorded.
+  - id: FC-CORE-71
+    behavior: After a run of the test generator commands reach the input again.
+    fault:
+      file: firmware/components/core/src/testgen_service.cpp
+      old: |2-
+                binding.gate->testgen_active = false;
+
+      new: ""
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_testgen.cpp
+        case: Testgen suppresses only its target and discards delayed mailboxes after STOP
+    covers: [S3-08/command-ignored]
+    history: none
+    history_reason: No defect of a command after a run is recorded.
+  - id: FC-CORE-72
+    behavior: SET on a live parameter of a running instance is taken.
+    fault:
+      file: firmware/components/core/src/param_service.cpp
+      old: "!t.record->bindings[t.index].bound) {"
+      new: t.record->bindings[t.index].bound) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_params.cpp
+        case: "Param set: applied values are clamped, and get returns them"
+    covers: [S3-16/live-params, H7-04/live-params, S3-01/live-rate]
+    history: none
+    history_reason: No defect of a live SET is recorded.
+  - id: FC-CORE-73
+    behavior: Each value that an enumeration lists is taken, 0 included.
+    fault:
+      file: firmware/components/core/src/value.cpp
+      old: if (bits <= 0xFFU) {
+      new: if (bits > 0U && bits <= 0xFFU) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_value.cpp
+        case: "checkValue: an enum must be a listed value"
+    covers: [S3-16/enum, H7-04/enum]
+    history: none
+    history_reason: No defect of enumerations is recorded.
+  - id: FC-CORE-74
+    behavior: GET_INFO gives each loop its own rate.
+    fault:
+      file: firmware/components/core/src/command_system.cpp
+      old: const Ref rate{defs::kLoopTypeId,l->id(),
+      new: const Ref rate{defs::kLoopTypeId,0,
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_commands.cpp
+        case: "Command service: GET_INFO gives each loop with its ID and its rate"
+    covers: [S3-01/new-loop]
+    history: none
+    history_reason: No defect of the rates in GET_INFO is recorded.
+  - id: FC-CORE-75
+    behavior: A limit below what the layout uses is refused.
+    fault:
+      file: firmware/components/core/src/pending_layout.cpp
+      old: const ValidationConfig now = limits(m_system);
+      new: const ValidationConfig now = limits(before_system);
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_system_settings.cpp
+        case: "Limits: one below what the pending layout uses is refused; a raised one can be used at once"
+    covers: [S3-04/limit-too-low]
+    history: none
+    history_reason: No defect of the limits is recorded.

@@ -23,8 +23,8 @@ cases:
     behaviors:
       discovery: The device lists its module types, their items and its diagnostic codes.
       pending: Instances that were added and their new values are in the pending layout only, until SAVE and a reboot. SET on them answers PendingReboot.
-      new-loop: A loop that was added runs after the reboot at the rate it was given.
-      live-rate: The rate of a running loop changes at once, and REBOOT with a clean layout keeps what was saved.
+      new-loop: A loop that was added is there after the reboot and is reported with the rate it was given.
+      live-rate: SET on the rate of a running loop is taken at once, and the rate is the same after SAVE and a reboot.
       # That the mock actuator stays at 0 while disarmed is not listed: the mock does that itself. S3-04 has the core's part.
       action-blob: An action returns the bytes it was given.
       status-loops: STATUS counts the overruns of every loop, also of one that was added.
@@ -64,7 +64,7 @@ cases:
     areas: [safety]
     node: host/test/hil/test_core.py::test_smoke_safety_firmware
     behaviors:
-      limits-read-only: SET on a limit of the build is refused as read-only.
+      limit-too-low: SET on a limit is refused when the layout already needs more.
       arm-command: After ARM a command reaches the actuator, and the motor moves.
       armed-refusals: While armed the device refuses SAVE, clearing a command group and a parameter that is locked while armed.
       fast-disarm: DISARM in a frame of its own type disarms, and the output goes to 0.
@@ -130,7 +130,7 @@ cases:
       controller-input: The controller takes the generated value as its input, and the motor follows.
       completion: A run ends by itself after its repeats, with the reason completed.
       stop-holds: STOP ends a run with the reason stopped, and the last value stays.
-      command-ignored: A command to the generated input is dropped during a run. The next one after it takes over.
+      command-ignored: A command that was sent during a run doesn't change the value that STOP leaves. The next one after it takes over.
       watchdog: Generating doesn't feed the command timeout, so a run without commands ends with the reason disarmed.
     keep:
       - what: While generating at 1 kHz no control tick is missed, overruns or takes longer than its period.
@@ -152,15 +152,14 @@ cases:
     behaviors: &conformance
       registered: Every type of the catalog is registered.
       defaults: A new instance has the default of each parameter.
-      read-only: SET on a read-only parameter is refused.
       clamp: A value below the lowest or above the highest is set to that limit.
-      enum: Each value of an enumeration is taken, and another one is refused.
+      enum: Each value of an enumeration is taken. The host library refuses another one, so the case doesn't show that the device would.
       gpio: A pin that the board doesn't offer is refused.
       wiring-ref: A wiring reference to an instance that doesn't exist is refused.
       source-ref: A source reference to a signal that doesn't exist is refused.
       persistence: Persistent parameters keep their values through SAVE and a reboot, those of each type.
-      not-persistent: A parameter that isn't persistent has its default again after a reboot.
-      live-params: A live parameter reads back what was set at once.
+      # The case also looks at read-only and at unsaved parameters, but no type of the catalog has one.
+      live-params: SET on a live parameter of a running instance is taken at once, and its answer has the value.
       actions: Each action without arguments runs, or gives the one refusal that is expected.
       remove: Removed instances are gone after SAVE and a reboot.
     keep:

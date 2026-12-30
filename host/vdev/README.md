@@ -408,6 +408,9 @@ and the [host OTA campaign](../README.md#bare-board-regression).
   without reading the clock stops vdev's time for 3 s; then it goes on, and the monitor disarms.
 - **What doesn't.** A tick that only computes for long: its run time reads as a quarter of its period at the most, so
   `LoopOverBudget` needs a tick that waits or stalls.
+- **A command right after ARM can be lost.** While time stands still, both can carry the same microsecond, and the core takes only
+  commands from after ARM. A program that sends a value once waits for a frame whose device time is later than ARM first
+  (`smoke_safety_firmware.py`); one that repeats its commands doesn't notice (simulation/D-90).
 - **On the PC's time:** the sockets, `slow` and the test trace's durations. `--pc-clock` puts all of vdev there.
 - **Test rates.** The HIL cases run at the rates of the boards. Deterministic native tests cover exact timing.
 

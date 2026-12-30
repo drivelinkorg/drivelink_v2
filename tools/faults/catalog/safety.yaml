@@ -93,7 +93,7 @@ entries:
     fault:
       file: firmware/components/core/src/param_service.cpp
       old: if (defs::hasFlag(item, defs::ItemFlag::LockedWhileArmed) && armed()) {
-      new: if (defs::hasFlag(item, defs::ItemFlag::LockedWhileArmed) && t.domain != ParamDomain::Loop && armed()) {
+      new: if (defs::hasFlag(item, defs::ItemFlag::LockedWhileArmed) && t.domain == ParamDomain::Pending && armed()) {
     tests:
       - runs: native
         file: firmware/test/native/tests/test_core_params.cpp
@@ -115,11 +115,15 @@ entries:
     history: none
     history_reason: No defect of the fast DISARM is recorded.
   - id: FC-SAFETY-08
-    behavior: A command from before ARM isn't applied after it.
+    behavior: A command from before ARM isn't applied after it, also not when frames without values follow.
     fault:
       file: firmware/components/core/src/group_service.cpp
-      old: if (armed && s.command_us > armed_at_us) {
-      new: if (armed || s.command_us > armed_at_us) {
+      old: |-
+        cfg.info.loop == loop && s.command_ready) {
+                        if (armed && s.command_us > armed_at_us) {
+      new: |-
+        cfg.info.loop == loop && s.command_ready && armed) {
+                        if (s.last_command_us > armed_at_us) {
     tests:
       - runs: native
         file: firmware/test/native/tests/test_core_safety.cpp
@@ -140,7 +144,8 @@ entries:
       - runs: native
         file: firmware/test/native/tests/test_core_testgen.cpp
         case: Testgen binds runs to arm generation, including a rapid disarm and re-arm
-    covers: [S3-04/stale-command]
+    covers: []
+    covers_reason: The mock actuator of S3-04 goes to 0 by itself on a disarm.
     history: none
     history_reason: No defect of an input that kept its value is recorded.
   - id: FC-SAFETY-10
@@ -155,6 +160,10 @@ entries:
       - runs: native
         file: firmware/test/native/tests/test_core_safety.cpp
         case: ARM requires a current command group and all interlocks
+      - runs: vdev
+        file: host/test/hil/test_core.py
+        case: test_smoke_safety_firmware
+        body: [firmware/test/uart_comm/smoke_safety_firmware.py]
     covers: [S3-04/arm-blocker]
     history: none
     history_reason: No defect of the block is recorded.
@@ -345,7 +354,8 @@ entries:
       - runs: native
         file: firmware/test/native/tests/test_core_safety.cpp
         case: The monitor stops an actuator when its loop cannot process a disarm
-    covers: [S3-24/realtime-stall]
+    covers: []
+    covers_reason: S3-24 reads the state and the reason, not the output while the loop hangs.
     history: none
     history_reason: No defect of an output that stayed on is recorded.
   - id: FC-SAFETY-24
@@ -386,6 +396,10 @@ entries:
       - runs: native
         file: firmware/test/native/tests/test_core_safety.cpp
         case: The monitor covers sparse non-real-time loops and recovers while disarmed
+      - runs: vdev
+        file: host/test/hil/test_core.py
+        case: test_smoke_safety_bench
+        body: [firmware/test/uart_comm/smoke_safety_firmware.py]
     covers: [S3-24/recovery]
     history: none
     history_reason: No defect of the end of the entry is recorded.
