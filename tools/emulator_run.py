@@ -1,15 +1,20 @@
 """What the runners of an emulator share (tools/qemu_s3.py, tools/renode_h723.py): programs that never outlive the
 run, ports, time limits, and the run of several tests at once with its report and the files of a failed one.
 """
+import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import contextlib
 import os
+from pathlib import Path
 import shutil
 import signal
 import socket
 import subprocess
+import sys
 import threading
 import time
+
+from pinned_download import DownloadError
 
 STOP_LIMIT_S = 5            # until a program that was asked to end is killed
 POLL_S = 0.1
@@ -130,6 +135,29 @@ class Runs:
                 tail = file.read_text(encoding='utf-8', errors='replace').splitlines()[-25:]
                 print(*(f'      {text}' for text in tail), sep='\n', flush=True)
         print(f'      Kept in {folder}: {", ".join(file.name for file in sorted(folder.iterdir()))}', flush=True)
+
+
+def exit_code(program, play):
+    """What `play` returns, or the code and the message when something is missing or the run is interrupted."""
+    try:
+        return play()
+    except (Missing, DownloadError) as error:
+        print(f'{program}: {error}', file=sys.stderr)
+        return 2
+    except KeyboardInterrupt:
+        print(f'{program}: interrupted', file=sys.stderr)
+        return 130
+
+
+def arguments(doc, names, jobs, out):
+    """A parser with the options that every runner has."""
+    parser = argparse.ArgumentParser(description=doc, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--cli', type=Path, help='drivelink-cli')
+    parser.add_argument('--check', action='store_true', help='only check that this system can run the tests')
+    parser.add_argument('--only', nargs='+', choices=names, metavar='TEST', help=f'run just these: {", ".join(names)}')
+    parser.add_argument('--jobs', type=int, default=jobs, help=f'tests at the same time (default: {jobs})')
+    parser.add_argument('--out', type=Path, default=out, help='where the files of a failed test stay')
+    return parser
 
 
 def summary(tests, failed, what='tests'):

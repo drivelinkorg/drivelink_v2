@@ -23,7 +23,6 @@ What a pass doesn't show is in docs/qemu.md. Linux on x86-64 only; on Windows,
 
 Exit 0 when every test passed, 1 when one failed, 2 when something is missing.
 """
-import argparse
 import ctypes
 import dataclasses
 import json
@@ -39,7 +38,7 @@ import time
 
 import emulator_run
 from emulator_run import POLL_S, SIGNALS, Failed, Missing, last_line, reserved_port  # noqa: F401  (SIGNALS: its tests)
-from pinned_download import DownloadError, install
+from pinned_download import install
 import s3_images
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -285,21 +284,17 @@ def run_all(run, tests, jobs):
 
 def main(argv=None):
     names = [test.name for test in TESTS]
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--cli', type=Path, help='drivelink-cli')
-    parser.add_argument('--check', action='store_true', help='only check that this system can run the tests')
+    parser = emulator_run.arguments(__doc__, names, JOBS, OUT)
     parser.add_argument('--release', type=Path, help='a package or build of the generic image (default: the newest in build/firmware)')
     parser.add_argument('--bench', type=Path, default=BENCH_BUILD, help='the build of the generic bench image')
-    parser.add_argument('--only', nargs='+', choices=names, metavar='TEST', help=f'run just these: {", ".join(names)}')
-    parser.add_argument('--jobs', type=int, default=JOBS, help=f'tests at the same time (default: {JOBS})')
-    parser.add_argument('--out', type=Path, default=OUT, help='where the files of a failed test stay')
     args = parser.parse_args(argv)
     if args.jobs < 1:
         parser.error('--jobs must be at least 1')
     if not args.cli and not args.check:
         parser.error('--cli is required')
     tests = [test for test in TESTS if not args.only or test.name in args.only]
-    try:
+
+    def play():
         check_system()
         if args.check:
             return 0
@@ -313,14 +308,9 @@ def main(argv=None):
         emulator_run.end_on_signals()
         print(f'Testing {images["release"].folder.name} and {images["bench"].folder.name}, {args.jobs} at a time', flush=True)
         failed = run_all(Run(qemu, cli, images, args.out.resolve()), tests, args.jobs)
-    except (Missing, DownloadError) as error:
-        print(f'qemu_s3: {error}', file=sys.stderr)
-        return 2
-    except KeyboardInterrupt:
-        print('qemu_s3: interrupted', file=sys.stderr)
-        return 130
-    emulator_run.summary(tests, failed)
-    return 1 if failed else 0
+        emulator_run.summary(tests, failed)
+        return 1 if failed else 0
+    return emulator_run.exit_code('qemu_s3', play)
 
 
 if __name__ == '__main__':
