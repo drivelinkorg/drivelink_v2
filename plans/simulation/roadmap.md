@@ -358,12 +358,13 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
 
 ## SIM14 — Renode, go or no-go
 
-- **Scope:** the H723's loader and update in Renode ([trial T-2](audit-external-tools.md#t-2-h723-in-renode)) as a CI job on trial: install, rollback, an interrupted install, a crashing and a hanging app.
+- **Scope:** the H723's loader and update in Renode ([trial T-2](audit-external-tools.md#t-2-h723-in-renode)) as a CI job on trial: install, rollback, an interrupted install and rollback, a crashing and a hanging app, and the hold after three failed starts (D-105).
   Each own model is checked against the manual, and against runs of the boards that exist already.
 - **Depends on:** SIM13.
 - **Gate:** affected CI jobs. The new job runs on the PR on demand; if it is kept, it becomes nightly and isn't required.
-- **Acceptance:** a table for the user: lines of own models, days of work, false alarms, faults found of at least six planted in loader, flash and NOR code, and which of H7-R2 to H7-R4, H7-R6 and BX-09 could change class.
-  **Go** needs at least four of the six found, no false alarm in 14 runs on fixed commits within the PR (D-45), and the user's yes to keep the models before the merge. Otherwise the
+- **Plan:** [phase-sim14.md](phase-sim14.md).
+- **Acceptance:** a table for the user: lines of own models, days of work, false alarms, faults found of the eight planted in loader, flash and NOR code (D-104), and which of H7-R2 to H7-R4, H7-R6 and BX-09 could change class.
+  **Go** needs at least six of the eight found, no false alarm in 14 runs on fixed commits within the PR (D-45), and the user's yes to keep the models before the merge. Otherwise the
   code leaves the branch, and only the result merges.
 - **Notes from earlier phases:**
   - SIM13: the rules with their RM0468 sections are in the [README of the register models](../../firmware/test/native/tests/stm32_model/README.md). Own Renode models of the DMA or OCTOSPI can be checked against
