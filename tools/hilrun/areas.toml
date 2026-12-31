@@ -8,6 +8,7 @@
 # Paths that never need a hardware test: documents, notices, native tests and tests of the scripts.
 ignored = [
     "*.md",
+    "firmware/COLCON_IGNORE",
     "firmware/targets/esp32s3/notices/",
     "firmware/targets/stm32h723/notices/",
     "fixture/notices/",
@@ -106,6 +107,7 @@ portable = [
 [[area]]
 name = "Aux link of the main"
 about = "The aux link module, its updates and what the main knows of the aux boards"
+safety = true
 cases = ["HIL-AUX-BARE"]
 by_hand = ["host/test/aux_hil_bench.py"]
 portable = [
@@ -132,6 +134,7 @@ platform = [
 [[area]]
 name = "Aux firmware"
 about = "The firmware of the aux controllers, and the STM32F411 part of the shared STM32 folders"
+safety = true
 reason = "the mains run without it, and the runner has no case with an aux yet"
 by_hand = ["host/test/aux_hil_bench.py"]
 portable = ["aux_controller/"]
@@ -151,11 +154,59 @@ platform = [
     "vendor/stm32f4xx_hal_driver/",
 ]
 
+# ---- Settings that decide when outputs stop: the limits and defaults of the watchdogs, the waits of ARM, the caps and the
+# fallbacks of motors and servos. Definitions else are wire code, so they come first (simulation/D-97).
+
+[[area]]
+name = "Core settings"
+about = "The settings of the core and the system: watchdog, stop gate, safe mode, capacity and link"
+safety = true
+cases = [
+    "HIL-SAFETY", "HIL-SAFE-MODE", "HIL-WATCHDOG", "HIL-PROTOCOL", "HIL-CONFORMANCE", "HIL-CORE-LAYOUT", "HIL-SOURCES",
+    "HIL-CAPTURE-MOCK", "HIL-LINK-RATE", "HIL-STACK-NORMAL", "HIL-STACK-BENCH", "C2B-WATCHDOG", "M10B-WATCHDOG",
+]
+portable = [
+    "firmware/components/core/include/core/core_config.hpp",
+    "protocol/defs/system.yaml",
+    "protocol/include/drivelink/protocol/gen/type_system.hpp",
+]
+
+[[area]]
+name = "Output settings"
+about = "The settings of the motor and servo outputs of a main"
+safety = true
+cases = [
+    "HIL-SAFETY", "HIL-PROTOCOL", "HIL-CONFORMANCE", "HIL-MOTOR-FUNCTION", "S5-1-FUNCTION", "C2B-PWM", "M10B-PWM",
+    "M10B-SERVO", "C2B-DISARM", "M10B-DISARM",
+]
+portable = [
+    "protocol/defs/actuator.pwm_dir.yaml",
+    "protocol/defs/actuator.servo_pwm.yaml",
+    "protocol/include/drivelink/protocol/gen/type_actuator_pwm_dir.hpp",
+    "protocol/include/drivelink/protocol/gen/type_actuator_servo_pwm.hpp",
+]
+
+[[area]]
+name = "Aux settings"
+about = "The settings of the aux link and of the outputs on an aux: its watchdog, caps and fallbacks"
+safety = true
+cases = ["HIL-AUX-BARE", "HIL-PROTOCOL", "HIL-CONFORMANCE"]
+by_hand = ["host/test/aux_hil_bench.py"]
+portable = [
+    "protocol/defs/link.aux.yaml",
+    "protocol/defs/actuator.aux_pwm_dir.yaml",
+    "protocol/defs/actuator.aux_servo_pwm.yaml",
+    "protocol/include/drivelink/protocol/gen/type_link_aux.hpp",
+    "protocol/include/drivelink/protocol/gen/type_actuator_aux_pwm_dir.hpp",
+    "protocol/include/drivelink/protocol/gen/type_actuator_aux_servo_pwm.hpp",
+]
+
 # ---- Boot, update and safety code: the list of simulation/D-24, by files. Its aux files are in the two areas above.
 
 [[area]]
 name = "Core link"
 about = "What serves the host on a main: commands, streams, events, time and the reboot into an update"
+safety = true
 cases = [
     "HIL-SAFETY", "HIL-SAFE-MODE", "HIL-SAFETY-BENCH", "HIL-WATCHDOG", "HIL-PROTOCOL", "HIL-SOURCES", "HIL-LINK-RATE",
     "HIL-CAPTURE-MOCK", "HIL-TESTGEN-MOCK", "HIL-CLOCK", "HIL-OTA", "HIL-H723-UNCONFIRMED-ROLLBACK",
@@ -172,6 +223,7 @@ platform = [
 [[area]]
 name = "Core safety"
 about = "Arming, disarming, the loops with their monitor, the commands, and the crash record"
+safety = true
 cases = [
     "HIL-SAFETY", "HIL-SAFE-MODE", "HIL-SAFETY-BENCH", "HIL-WATCHDOG", "HIL-LOOP-ATTRIBUTION", "HIL-MOTOR-STALL",
     "HIL-STACK-NORMAL", "HIL-STACK-BENCH", "C2B-RESET", "C2B-DISARM", "C2B-WATCHDOG", "M10B-DISARM",
@@ -209,12 +261,14 @@ platform = [
 [[area]]
 name = "S3 memory"
 about = "Internal and external RAM of the S3: the heap, the capture ring and the pins its PSRAM takes"
+safety = true
 cases = ["HIL-CAPTURE-MOCK", "HIL-SAFETY", "HIL-STACK-NORMAL"]
 platform = ["firmware/platforms/esp_idf/core_os/src/core_os_idf.cpp"]
 
 [[area]]
 name = "S3 settings"
 about = "The build settings and build files of the S3 images"
+safety = true
 cases = [
     "HIL-SAFETY", "HIL-SAFE-MODE", "HIL-SAFETY-BENCH", "HIL-WATCHDOG", "HIL-OTA", "HIL-LINK-RATE", "HIL-CAPTURE-MOCK",
     "HIL-CLOCK", "HIL-STACK-NORMAL", "HIL-STACK-BENCH", "C2B-RESET",
@@ -229,6 +283,7 @@ platform = [
 [[area]]
 name = "S3 update"
 about = "Boot decision, safe mode, link trial and OTA of both mains, and the image and partitions of the S3"
+safety = true
 cases = ["HIL-OTA", "HIL-SAFE-MODE", "HIL-WATCHDOG", "HIL-LINK-RATE", "HIL-H723-UNCONFIRMED-ROLLBACK"]
 portable = [
     "firmware/components/core/src/boot.cpp",
@@ -252,6 +307,7 @@ platform = [
 [[area]]
 name = "H723 build"
 about = "The build file of the H723: memory map, loader, descriptor, and the switches of each test image"
+safety = true
 boards = ["h723"]
 cases = [
     "HIL-H723-FIXTURE-QUAL", "HIL-H723-INSTALL-RESET", "HIL-H723-UNCONFIRMED-ROLLBACK", "HIL-H723-ROLLBACK-RESET",
@@ -264,6 +320,7 @@ platform = ["firmware/targets/stm32h723/CMakeLists.txt", "firmware/platforms/stm
 [[area]]
 name = "H723 loader"
 about = "Loader, update engine, flash drivers and memory layout of the H723"
+safety = true
 boards = ["h723"]
 cases = [
     "HIL-H723-FIXTURE-QUAL", "HIL-H723-INSTALL-RESET", "HIL-H723-UNCONFIRMED-ROLLBACK", "HIL-H723-ROLLBACK-RESET",
@@ -296,6 +353,7 @@ platform = [
 [[area]]
 name = "H723 loop timing"
 about = "What wakes the loops of the H723"
+safety = true
 boards = ["h723"]
 cases = [
     "HIL-SAFETY", "HIL-SAFETY-BENCH", "HIL-WATCHDOG", "HIL-LOOP-ATTRIBUTION", "HIL-CLOCK", "HIL-STACK-NORMAL",
@@ -311,6 +369,7 @@ platform = [
 [[area]]
 name = "H723 watchdog and startup"
 about = "Watchdog, faults, crash record and the start of the H723 app"
+safety = true
 boards = ["h723"]
 cases = [
     "HIL-SAFETY", "HIL-SAFE-MODE", "HIL-SAFETY-BENCH", "HIL-WATCHDOG", "HIL-LOOP-ATTRIBUTION", "M10B-DISARM",
@@ -337,6 +396,7 @@ platform = [
 [[area]]
 name = "Motor cutoff"
 about = "When a motor output is forced off, and the S3's motor driver"
+safety = true
 cases = [
     "HIL-SAFETY", "HIL-MOTOR-MOCK", "HIL-MOTOR-FUNCTION", "HIL-MOTOR-POOL", "C2B-PWM",
     "C2B-REVERSAL", "C2B-ENCODER", "M10B-PWM", "M10B-REVERSAL", "M10B-ENCODER", "C2B-DISARM", "C2B-WATCHDOG",
@@ -354,6 +414,7 @@ platform = [
 [[area]]
 name = "Servo cutoff"
 about = "When a servo output is released or parked, and the S3's servo driver"
+safety = true
 cases = [
     "HIL-SAFETY", "S5-1-FUNCTION", "S5-1-POOL", "HIL-H723-SHARED", "S5-2", "M10B-SERVO", "C2B-DISARM", "C2B-WATCHDOG",
     "M10B-DISARM", "M10B-WATCHDOG",
@@ -417,6 +478,7 @@ platform = [
 [[area]]
 name = "Core services"
 about = "Layout, parameters, groups, sources, capture, test generator, link settings and identity"
+free = { since = 2026-12-31, pr = 594, proofs = ["tools/faults/catalog/catalog.yaml", "tools/faults/catalog/core.yaml", "tools/faults/catalog/safety.yaml"] }
 cases = [
     "HIL-CORE-LAYOUT", "HIL-SOURCES", "HIL-IDENTITY", "HIL-CAPTURE-MOCK", "HIL-TESTGEN-MOCK", "HIL-CONFORMANCE",
     "HIL-LINK-RATE", "HIL-SAFE-MODE", "HIL-STACK-NORMAL", "HIL-STACK-BENCH",
@@ -561,6 +623,7 @@ platform = [
 [[area]]
 name = "IMU"
 about = "The IMU module and its fusion filter"
+free = { since = 2026-12-31, pr = 594, proofs = ["tools/faults/catalog/core.yaml", "tools/faults/catalog/imu.yaml"] }
 cases = ["HIL-IMU-MISSING", "HIL-MODEL-PARITY"]
 portable = ["firmware/components/mod_imu_i2c/", "firmware/components/imu_fusion/", "vendor/xio_fusion/"]
 
@@ -619,12 +682,14 @@ portable = ["hwcaps/", "tools/hwcaps/model.py", "tools/hwcaps/emit_cpp.py"]
 [[area]]
 name = "Wire library"
 about = "Frames, codecs and definitions shared with the host"
+free = { since = 2026-12-31, pr = 594, proofs = ["tools/faults/catalog/catalog.yaml", "tools/faults/catalog/core.yaml", "tools/faults/catalog/wire.yaml"] }
 cases = ["HIL-PROTOCOL", "HIL-CONFORMANCE"]
 portable = ["protocol/"]
 
 [[area]]
 name = "Catalog and mocks"
 about = "The list of module types and the mock modules"
+free = { since = 2026-12-31, pr = 594, proofs = ["tools/faults/catalog/catalog.yaml", "tools/faults/catalog/core.yaml"] }
 cases = ["HIL-CONFORMANCE"]
 portable = ["firmware/components/module_catalog/", "firmware/components/mod_mock/"]
 platform = ["firmware/platforms/esp_idf/module_seams/", "firmware/platforms/esp_idf/module_adapters_idf/"]

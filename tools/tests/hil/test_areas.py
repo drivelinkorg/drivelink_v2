@@ -1,4 +1,5 @@
 """The table of code areas: its reader, and the cases it names against the ledger and the collected ones (hw_tests/D-79)."""
+import datetime
 import unittest
 
 from runner_fakes import real_cases  # first: it puts tools/ on the path
@@ -7,6 +8,8 @@ from bench.ledger import load_ledger
 from hilrun import areas, uses
 from hilrun.listing import other_checks
 from hilrun.selection import images_of
+from validation import config
+import yaml
 
 ONE = '''
 ignored = ["*.md"]
@@ -46,6 +49,23 @@ class ReaderTests(unittest.TestCase):
                 (ONE.replace('name = "Motor"', ''), 'an area has no name'),
                 (ONE.replace('h723 = "H"', ''), 'names one case for each of esp32s3, h723'),
                 ('suites = 1\n' + ONE, 'unknown key suites')):
+            with self.subTest(message), self.assertRaisesRegex(ValueError, message):
+                areas.parse(text)
+
+    def test_an_area_is_free_with_a_date_a_pr_and_proofs(self):
+        free = 'free = { since = 2026-12-30, pr = 594, proofs = ["a.yaml"] }'
+        area = areas.parse(ONE + free).areas[0]
+        self.assertEqual(area.free, areas.Free(datetime.date(2026, 12, 30), 594, ('a.yaml',)))
+        self.assertIsNone(areas.parse(ONE).areas[0].free)
+        for text, message in (
+                (ONE + free + '\nsafety = true', 'Motor: it can\'t be free, since it holds safety code'),
+                (ONE.replace('portable = ["src/motor/"]', '') + free, 'Motor: it can\'t be free, since it holds no portable'),
+                (ONE + 'free = true', 'Motor: `free` holds since, pr and proofs'),
+                (ONE + free.replace('pr = 594, ', ''), 'Motor: `free` holds since, pr and proofs'),
+                (ONE + free.replace('594', '0'), 'Motor: `free` needs a date'),
+                (ONE + free.replace('2026-12-30', '"today"'), 'Motor: `free` needs a date'),
+                (ONE + free.replace('"a.yaml"', ''), 'Motor: `free` needs a date'),
+                (ONE + 'safety = 1', 'Motor: `safety` is true or false')):
             with self.subTest(message), self.assertRaisesRegex(ValueError, message):
                 areas.parse(text)
 
@@ -91,6 +111,16 @@ class TableTests(unittest.TestCase):
                     for name in case['checklist']}
             with self.subTest(kind):
                 self.assertEqual(left, set(), 'add these IDs to an area of tools/hilrun/areas.toml')
+
+    def test_the_case_table_of_the_catalog_names_the_right_ids(self):
+        """tools/faults/cases.yaml: its IDs decide which proofs an area needs."""
+        listed = yaml.safe_load((config.ROOT / 'tools/faults/cases.yaml').read_text(encoding='utf-8'))['cases']
+        real = {}
+        for case in real_cases():
+            real.setdefault(case['nodeid'].partition('[')[0], set()).update(case['checklist'])
+        for name, case in listed.items():
+            with self.subTest(name):
+                self.assertIn(case['id'], real[case['node'].removeprefix('host/test/hil/')])
 
     def test_the_checks_by_hand_are_listed(self):
         self.assertLessEqual({path for area in self.table.areas for path in area.by_hand},

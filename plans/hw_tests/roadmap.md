@@ -310,6 +310,8 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
     `test_areas.py` demands an area for each case that `coverage.toml` counts on a main, so a pair's column needs the same test.
   - T10a: `areas.BUILDS` names the CI builds of each main. A pair adds the builds of its aux (`aux-f411`, `aux-s3`), and the
     area "Aux firmware" then gets cases in place of its reason and its check by hand.
+  - SIM10: a [full bench run on `main`](../../docs/bench.md#full-bench-run-on-main) holds no pair (simulation/D-94). With pairs in the
+    runner, `tools/hilrun/full_bench.py` has to demand them: `refusals`, and the text "No main and aux pair ran" of `row`.
 
 ## T11 — Bench actions and the other aux cases
 

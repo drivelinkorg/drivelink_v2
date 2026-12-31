@@ -95,15 +95,22 @@ row and marks the old one "superseded by D-n".
 | D-88 | 2026-12-30 | Evidence | **The raw smokes of S3-02 to S3-05 and S3-24 run on vdev in CI for good, over TCP,** so that they run on Windows too and need no pyserial. The crash of S3-24 and its record stay on a board. Chosen over running them once by hand, and over a PTY, which only Linux has. |
 | D-89 | 2026-12-30 | Evidence | **An entry of SIM9 names a native test, and a vdev case only where the behavior shows only over the wire,** or once per hardware case as an anchor. Each fault behind a shared case is tried once by hand on vdev. Chosen over a vdev case in every entry, which costs about three times the CI time. |
 | D-90 | 2026-12-30 | Evidence | **On vdev the safety smoke sends its first value after a tick that began after ARM.** vdev's time stands still while a tick runs, so a value sent at once carried ARM's microsecond 21 times in 78 runs under load, and the core takes only later ones. On a board nothing changes. Chosen over a clock that moves on with each reading, which would change the rules of D-80 and D-83 for every user of vdev, and over sending the value again, which would hide a lost command. |
+| D-91 | 2026-12-30 | PR gate | **`hil.py` itself decides whether a build file only changed names of freed code,** by comparing it word by word. A name that it can't resolve, a keyword, an option or a new file keeps the run. Lines that register modules and equal machine code stay with the PR and its review. Fills in D-38 and D-43. Chosen over names that the PR lists and the review checks, and over build files that always keep the run. |
+| D-92 | 2026-12-30 | PR gate | **A merged PR counts as one that skipped the bench if it changes a file of a main or aux image and adds no row to the hardware log.** Needs only git, and agrees with the audit's record on 49 of 52 PRs. PRs that deferred their run or changed only comments count too, so a full run is due rather early than late. Fills in D-40. Chosen over counting only PRs with a freed path and over a label on the PR. |
+| D-93 | 2026-12-30 | PR gate | **A PR can't free its own code:** a path is free only if the area table of the base branch and that of the PR both say so. |
+| D-94 | 2026-12-30 | Process | **The first full bench run holds no wired main and aux pair,** and its row says so: none is fitted, and the four areas hold no aux code. It is SIM10's Part 2 with `/bench-run`. Chosen over fitting the H723 and the S3 aux, and over a run in the session of Part 1. |
+| D-95 | 2026-12-30 | PR gate | **The nightly job also comments once on its issue when a full bench run becomes due,** since an edited issue notifies nobody. Adds to D-40. |
+| D-96 | 2026-12-30 | Evidence | **`faults.py check` fails when a free area has a case that isn't broken down or a behavior without an entry,** so an area can't stay free after its proof is gone. |
+| D-97 | 2026-12-30 | PR gate | **Settings that decide when outputs stop are safety code:** `core_config.hpp` and the definitions `system`, `link.aux`, `actuator.pwm_dir`, `actuator.servo_pwm` and their two aux versions, each with its generated header. A wrong watchdog limit, duty cap or fallback would else be free wire code. Adds to D-24. Of the audit's PRs it costs 455 its freedom. From the review of the PR. Chosen over only the core and system settings, and over leaving them free. |
 
 ## What these replace
 
-Nothing yet. D-3 allows a later change to the bench rule in the root `CLAUDE.md` ("Hardware
-checks") and in `docs/development.md` ("Checks before a PR"). The text stays as it is until a
-phase changes it for a named area with the user's yes.
+SIM10 replaced the bench rule in the root `CLAUDE.md` ("Hardware checks") and in
+`docs/development.md` ("Checks before a PR") under D-3. It frees an area only once that area's
+`free` key is in `tools/hilrun/areas.toml`, with the user's yes.
 
-D-24 to D-26 describe the rule that such a phase writes; until then every firmware PR follows the present
-one. D-29 to D-32 change the plans of `hw_tests` (hw_tests/D-75 to hw_tests/D-77) and `hil_automation`.
+D-24 to D-26 describe the rule. D-29 to D-32 change the plans of `hw_tests` (hw_tests/D-75 to
+hw_tests/D-77) and `hil_automation`.
 
 D-3 fits hw_tests/D-4 and hw_tests/D-5: the full bench run is neither a release gate nor
 scheduled.

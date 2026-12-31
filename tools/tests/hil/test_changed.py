@@ -6,7 +6,7 @@ from unittest.mock import patch
 from runner_fakes import case, real_cases  # first: it puts tools/ on the path
 from hil import ROOT
 from bench.boards import ADAPTERS
-from hilrun import areas, changed, uses
+from hilrun import areas, changed, free, uses
 from hilrun.selection import images_of, is_wired
 
 S3, H723 = 'esp32s3', 'h723'
@@ -258,6 +258,14 @@ class CombinationTests(unittest.TestCase):
                     self.assertEqual(found.areas, {changed.NO_AREA: [path]})
                     self.assertIn(f'{path} is in a firmware build but in no area', found.notes[0])
 
+    def test_an_unknown_path_in_the_firmware_folder_selects_them_on_every_main(self):
+        path = 'firmware/platforms/new_chip/src/x.cpp'
+        for kind in (S3, H723):
+            found = change(path, kind=kind)
+            self.assertEqual((ids(path, kind=kind), found.areas), (unwired(kind), {changed.NO_AREA: [path]}))
+            self.assertIn(f'{path} is in firmware/ but in no area', found.notes[0])
+        self.assertIsNone(change('firmware/COLCON_IGNORE').selection)
+
     def test_several_paths_join_their_cases(self):
         motor, servo = CORE + 'mod_motor/src/controller.cpp', 'host/test/servo_smoke.py'
         both = change(motor, servo, 'docs/bench.md')
@@ -303,7 +311,7 @@ class ReportTests(unittest.TestCase):
         found = change(usart, sim, CORE + 'mod_servo/src/servo_pwm.cpp', 'docs/x.md')
         self.assertEqual(found.to_dict(), dict(
             base='origin/main', worktree=False, files=['docs/x.md', sim, CORE + 'mod_servo/src/servo_pwm.cpp', usart],
-            areas={'Servo cutoff': [CORE + 'mod_servo/src/servo_pwm.cpp']}, uncovered=[sim], by_hand=[], notes=[],
+            areas={'Servo cutoff': [CORE + 'mod_servo/src/servo_pwm.cpp']}, free={}, uncovered=[sim], by_hand=[], notes=[],
             reason='7 cases on normal for 4 changed files since origin/main, 3 wired'))
         found = change(usart, sim, kind=H723)
         self.assertEqual((found.areas, found.by_hand), ({'H723 UART link': [usart]}, ['host/test/h723_uart_bench.py']))
@@ -337,16 +345,18 @@ class GitTests(unittest.TestCase):
     def test_a_git_error_is_no_empty_selection(self):
         error = subprocess.CalledProcessError(128, ['git'], stderr=b'bad rev')
         with patch.object(changed.state, 'git', side_effect=error), \
-                self.assertRaisesRegex(RuntimeError, 'git diff failed: bad rev; name the groups instead'):
+                self.assertRaisesRegex(RuntimeError, 'git failed: bad rev; name the groups instead'):
             changed.select_changed('bad-ref', real_cases())
 
     def test_the_working_tree_and_both_sides_of_a_rename_count(self):
         calls, answers = [], [b'docs/notes.md\0', b'firmware/components/mod_servo/a.cpp\0',
                               b'firmware/components/mod_imu_i2c/b.cpp\0', b'host/test/hil/test_conformance.py\0']
-        with patch.object(changed.state, 'git', side_effect=lambda *args: calls.append(args) or answers[len(calls) - 1]):
+        with patch.object(changed.state, 'git', side_effect=lambda *args: calls.append(args) or answers[len(calls) - 1]), \
+                patch.object(free, 'judge', return_value=None) as judge:
             found = changed.select_changed('origin/main', real_cases(), worktree=True, uses=USES)
         self.assertEqual(found.files, ['docs/notes.md', 'firmware/components/mod_imu_i2c/b.cpp',
                                        'firmware/components/mod_servo/a.cpp', 'host/test/hil/test_conformance.py'])
+        judge.assert_called_once_with('origin/main', worktree=True)
         self.assertEqual(set(found.areas), {'IMU', 'Servo', changed.TEST_FILES})
         self.assertTrue(all('--no-renames' in args for args in calls if args[0] == 'diff'))
 

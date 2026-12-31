@@ -289,6 +289,7 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
   explained. Tests: each of these keeps the run: a safety file, a platform file, an option in a build file,
   `watchdog.cpp` taken out of the H723's build file, a new build file, a component's Kconfig, a changed `disarms` flag in `diag_codes.yaml`, a file of the FreeRTOS kernel and an unknown path. A new description in `diag_codes.yaml` doesn't. The count is right with a full run, without one and with a failed one.
   The full bench run has passed as §12 says.
+- **Plan:** [phase-sim10.md](phase-sim10.md)
 - **Notes:** any check that a later phase defers under D-4 closes with a full bench run.
 - **Notes from earlier phases:**
   - SIM6: `tools/faults/cases.yaml` names the area of each case, since T10a's table didn't exist then. Take the area from that table, and drop the field.

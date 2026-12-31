@@ -12,7 +12,7 @@ python tools/faults.py check                 # every entry is complete and its o
 python tools/faults.py run FC-CORE-02        # plant this fault and run its tests; several IDs are fine
 python tools/faults.py run --changed [BASE]  # the entries that the change since BASE touches
 python tools/faults.py run --all             # the whole catalog
-python tools/faults.py cover core            # the behaviors of an area's hardware cases without an entry; exit code 1 if any is left
+python tools/faults.py cover "Core services" # the behaviors of an area's hardware cases without an entry; exit code 1 if any is left
 ```
 
 ## Files
@@ -20,7 +20,7 @@ python tools/faults.py cover core            # the behaviors of an area's hardwa
 | File | Holds |
 |---|---|
 | `catalog/<area>.yaml` | The entries of an area |
-| `cases.yaml` | The hardware cases: areas, behaviors and what stays on hardware |
+| `cases.yaml` | The hardware cases: checklist ID, behaviors and what stays on hardware |
 
 The tests are in `tools/tests/test_faults.py`.
 
@@ -68,9 +68,13 @@ selects the others has no PyYAML. `check` compares them with the parsed file.
 
 ## The case table
 
-Each case of `cases.yaml` has its `areas`, its pytest `node`, its `behaviors` (a short name and a sentence each) and
+Each case of `cases.yaml` has its `id` in [coverage.toml](../../host/test/hil/coverage.toml), its pytest `node`, its `behaviors` (a short name and a sentence each) and
 `keep`: what stays on hardware, and why. `behaviors: null` says that nobody has gone through the case yet, and counts
 as open (simulation/D-52). `behaviors: {}` says that the whole case stays on hardware, and needs a `keep`.
+
+[The area table](../hilrun/README.md#code-areas) says which cases a change of an area needs, and `cover` takes the name of an area
+there. `check` fails while an area is marked `free` and one of its cases isn't in `cases.yaml`, isn't broken down, or has a behavior
+without an entry (simulation/D-96). S3-01, which shows that the S3 starts, counts for every area.
 
 ## What a change touches
 

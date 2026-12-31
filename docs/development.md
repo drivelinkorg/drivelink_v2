@@ -544,7 +544,7 @@ board or opens a serial port. How the code is laid out:
 |---|---|---|
 | `gen` | `--check` of every generator (protocol, vendor manifest, `hwcaps`, handbook references, `version.py`, GUI theme, third-party notices of the GUI, the four firmwares and the CLI and agent packages), `protocol.py`, and the rules that read the whole tree (`tools/tests/repo/code`): decision IDs, the guide marker, QML packages, partition tables | The Python that runs the script |
 | `tools` | The tests of the scripts, generators and this validator, through [`tools/unit_tests.py`](#generated-files). Selected by `tools/`, `.github/` and the other files those tests read | As `gen` |
-| `hil-unit` | Offline bench library, HIL pytest harness and runner tests | Python with pytest |
+| `hil-unit` | Offline bench library, HIL pytest harness and runner tests | Python with pytest and PyYAML |
 | `vscode` | The [test panel's extension](#hardware-tests-in-the-testing-panel): its types, its tests in Node, and one in a real VS Code against a fake runner. Selected by a change to it or to the runner's recorded list and events | Node 22 and `npm --prefix .vscode/extensions/drivelink-tests ci`; it downloads VS Code itself, into `build/vscode-test/`. Without a screen also `xvfb-run` |
 | `docs` | [Agent docs](#the-docs-check): links, symlinks, READMEs, index, decision IDs, Windows device names | Python with PyYAML |
 | `dup` | The duplication tool's tests (`tools/tests/dup`, with a real-jscpd integration test), then the [duplication gate](#duplication-gate-toolsduppy). Selected by a change to any file jscpd scans | jscpd 5.4.4 (`dup.jscpd`): `pip install -r tools/requirements-dev.txt` on Windows, `tools/setup_linux.sh dup` on Linux; Python with PyYAML |
@@ -864,7 +864,7 @@ required.
 | Before a push | `python tools/validate.py quick` |
 | After a push | CI's selected jobs. A session turns on Auto-fix for its PR, where its app has it, watches CI and fixes the failures |
 | On a CI failure | Read that job's log, reproduce the one failing test, fix and push. **After two failed attempts at the same job, stop and tell the user** what was tried (ci_gate/D-31) |
-| Firmware behaviour on the device changes | The bare-board checks below |
+| Firmware behaviour on the device changes | The bare-board checks, unless [every changed firmware file is free](#when-a-pr-needs-a-bench-run) |
 
 Where Auto-fix is missing or blocked, the session watches with one background loop
 over `python tools/pr.py checks <n>`, at least seven minutes between polls.
@@ -934,8 +934,7 @@ an optional `--only` run.
   (ci_gate/D-10): CI's `tools-windows`, `host-windows-tests` and
   `host-windows-package` jobs cover Windows. `native` runs in CI only on Linux, so
   a change to its Windows toolchain is tried with one filtered test on the PC.
-- **Run the bare-board checks** of the affected area when firmware behavior on
-  the device changes, not for comments, docs or a new descriptor hash alone.
+- **Run the bare-board checks** if the PR [needs a bench run](#when-a-pr-needs-a-bench-run).
   Follow the [approvals](bench.md#approvals), restore the configuration, and log
   the run. Without the board, motor or sensor the check becomes a file
   in [plans/hardware-checks](../plans/hardware-checks/README.md) and does not block
@@ -945,6 +944,38 @@ an optional `--only` run.
 - **Every selected CI job must pass before a merge** (jobs skipped by the path
   filter count as passing; jobs that run only on a tag aside). Rerun a failure
   that looks unrelated and name it in the PR, whether or not the rerun passes.
+
+### When a PR needs a bench run
+
+When firmware behavior on the device changes, a PR runs the cases that `python tools/hil.py list --changed`
+selects for its paths, and the checks by hand that it names. For a file that it shows as not covered, the PR says
+which check would show a fault, or that none can. Comments, docs or a new descriptor hash alone need no run.
+
+It also needs **no bench run** when each changed firmware file is one of these (simulation/D-3, simulation/D-43).
+A firmware file is any file that a build of a main or aux image reads, `vendor/`, `cmake/`, definitions and
+generated files included.
+
+1. A source or definition file with portable code of an area marked `free`, outside the boot, update and safety
+   code.
+2. An existing build file of a component or target in which only names were added or removed, and each name stands
+   for code under 1. A name that moved is neither. A loader, or a component with safety code, takes no name.
+3. A line in a target's `main.cpp` or build file that only registers modules or hands over board data, where the
+   code that it names falls under 1.
+4. Any file, if [`tools/compare_code.py`](#comparing-firmware-code-toolscompare_codepy) shows equal code for every
+   affected image and no linker script, link option or section flag changed (simulation/D-25).
+
+- **Who checks.** `hil.py` decides 1 and 2, and prints the free paths with the reason. For 3 and 4 it still selects
+  the cases: the PR names the lines under 3 and shows the result for 4, and the review checks both.
+- **Any doubt keeps the run.** So do a path that the table doesn't know, an option, definition, flag or Kconfig file,
+  a new build file, and vendored code other than the Fusion filter.
+- **Boot, update and safety code** is never free: the areas with `safety = true` in
+  [areas.toml](../tools/hilrun/README.md#code-areas), and the `disarms` and `blocks_arm` flags of
+  `protocol/defs/diag_codes.yaml`. The settings that decide when outputs stop count too, such as the watchdog limits
+  and the duty caps (simulation/D-97).
+- **Only the user frees an area,** in a PR with its proofs, and not while a full bench run is due
+  ([free areas](../tools/hilrun/README.md#free-areas)). A PR can't free its own code (simulation/D-93).
+- **Without a run,** the PR quotes what `list --changed` printed and merges on CI alone. The user can ask for a run on
+  any PR. A [full bench run on `main`](bench.md#full-bench-run-on-main) covers these PRs together.
 
 ### Automated bench runs
 
@@ -967,6 +998,7 @@ Verify the selected board's identity, ports and unloaded wiring before starting.
     python tools/hil.py log RUN
     python tools/hil.py reruns
     python tools/hil.py ledger            # shared cases a main lacks (host/test/hil/README.md)
+    python tools/full_bench.py status     # whether a full bench run on main is due
 
 - **Groups** are named by what a case is for: `core`, `safety`, `outputs`
   ([all of them](../host/test/hil/README.md#groups)). `run s3` without one prints them.
@@ -980,7 +1012,7 @@ Verify the selected board's identity, ports and unloaded wiring before starting.
   (default `origin/main`, plus uncommitted changes with `--worktree`). [One table](../tools/hilrun/README.md#code-areas)
   names the cases for each area of the code, and a changed test file selects the cases that use it. Shared host and
   harness code selects a short set on both mains. The report names the areas with their files, checks that are run
-  by hand, and changed files that no case covers. When no hardware test needs the changes, it prints the reason and
+  by hand, changed files that no case covers, and the paths that [need no run](#when-a-pr-needs-a-bench-run), with the reason. When no hardware test needs the changes, it prints the reason and
   exits 0 without a run folder or log row. A git error exits 3, so name the groups instead.
 - **`--long`** runs each clock case for 180 s instead of 75 s (hw_tests/D-32). It keeps the same case selection.
 - **Wired cases** need the user's confirmation of the harness, which holds for 12 hours: `confirm` lists the
@@ -1657,7 +1689,7 @@ list.
 | `native-tests` | `gen`, `native`, `aux-native` in the `base` image (`ubuntu:26.04`) |
 | `tools-linux`, `tools-windows` | `tools` on `ubuntu-latest` and `windows-2025`, with Python 3.12 and PyYAML |
 | `docs` | `docs` on `ubuntu-latest` with Python 3.12 and PyYAML. The `gen` run in `native-tests` checks the whole tree's decision IDs and README rules, so a bare ID in code or a new component without a README fails there |
-| `hil-unit` | `hil-unit` on `ubuntu-latest` with Python 3.12 and pytest |
+| `hil-unit` | `hil-unit` on `ubuntu-latest` with Python 3.12, pytest and PyYAML |
 | `vscode` | `vscode` on `ubuntu-latest` with Python 3.12, Node 22 and the runner's `xvfb-run`. It caches VS Code by its version; only `main` saves that cache |
 | `dup` | `dup` on `ubuntu-latest` with Python 3.12 and the PyYAML and jscpd pins of `tools/requirements-dev.txt`. Appends `summary.md` to the job summary and uploads the reports as `dup-reports`, also when the gate fails |
 | `lint` | `lint` on `ubuntu-latest` with Python 3.12 and `pip install -r tools/requirements-lint.txt` |

@@ -27,8 +27,8 @@ and importance ratings (1–10) of the agent workflow.
 | SIM6 | Fault catalog, its tool and CI jobs | SIM2 | 6 | 9 | merged | [#553](https://github.com/drivelinkorg/drivelink_v2/pull/553) |
 | SIM7 | Motor, encoder and SPI types in vdev, models for both boards | SIM3 | 7 | 7 | merged | [#565](https://github.com/drivelinkorg/drivelink_v2/pull/565) |
 | SIM8 | The S3 image in QEMU as a CI job | SIM2 | 5 | 6 | merged | [#552](https://github.com/drivelinkorg/drivelink_v2/pull/552) |
-| SIM9 | Proofs for core services, IMU, wire library and catalog | SIM4b, SIM5, SIM6 | 7 | 9 | in progress | |
-| SIM10 | New bench rule, reminder, first full bench run on `main` | SIM9, hw_tests:T10a | 5 | 10 | planned | |
+| SIM9 | Proofs for core services, IMU, wire library and catalog | SIM4b, SIM5, SIM6 | 7 | 9 | merged | [#592](https://github.com/drivelinkorg/drivelink_v2/pull/592) |
+| SIM10 | New bench rule, reminder, first full bench run on `main` | SIM9, hw_tests:T10a | 6 | 10 | in progress | |
 | SIM11 | Proofs for the other portable code | SIM7, SIM10 | 6 | 8 | planned | |
 | SIM12a | An aux layout in the agent and ROS tests | SIM2 | 4 | 6 | merged | [#567](https://github.com/drivelinkorg/drivelink_v2/pull/567) |
 | SIM12b | Late, malformed and cut frames, the aux's link task on the PC, proofs for the aux code | SIM11, hw_tests:T10b | 7 | 7 | planned | |
