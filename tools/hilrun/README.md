@@ -79,7 +79,8 @@ of the [fault catalog](../faults/README.md) whose entries stand in for the bench
   open behavior. `faults.py check` fails when a free area loses a proof (simulation/D-96).
 - **Kept on the bench by decision:** "Servo" and "OS layer" have hardly any code that could be free, and their cases mostly measure the
   board (simulation/D-98). "Key-value stores" waits for the causes of issues 319 and 435 (simulation/D-99). The pin tables of the two mains are generated,
-  and a wrong pin shows only on the chip (simulation/D-101).
+  and a wrong pin shows only on the chip (simulation/D-101). "Host link" has two behaviors that no software test shows, and the bus modules hold
+  the ROM recovery of the auxes (simulation/D-102).
 - **To take it back,** remove the key ([after a defect](../../docs/bench.md#full-bench-run-on-main)).
 
 The child's side of `events` and `child` is `host/test/bench/runner.py`.

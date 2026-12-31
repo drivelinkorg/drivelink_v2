@@ -251,8 +251,7 @@ entries:
       - runs: native
         file: firmware/test/native/tests/test_firmware_link.cpp
         case: Firmware link rejects old partial frames, replies and streams after reconnect
-    covers: []
-    covers_reason: No hardware case looks at the first frames of a new connection.
+    covers: [H7-01/clean-start]
     history: none
     history_reason: No defect of a new connection is recorded.
   - id: FC-LINK-18
@@ -296,7 +295,7 @@ entries:
         file: firmware/test/native/tests/test_firmware_link.cpp
         case: Firmware link publishes progress from both idle workers
     covers: []
-    covers_reason: No hardware case reads this sign.
+    covers_reason: The H723 supervisor reads this sign with a limit of 1 s. No case takes it away.
     history: none
     history_reason: No defect of the sign is recorded.
   - id: FC-LINK-21
@@ -317,3 +316,52 @@ entries:
     covers_reason: S3-21 passes with this fault. Its stream is too light to hold an answer up.
     history: none
     history_reason: No defect of the order of sending is recorded.
+  - id: FC-LINK-22
+    behavior: An answer of an old connection is not sent on the new one.
+    fault:
+      file: firmware/components/link/src/link.cpp
+      old: const auto retry_start = rtos_util::ticksNow();
+      new: |-
+        command.connection = transport->connection();
+                    const auto retry_start = rtos_util::ticksNow();
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_firmware_link.cpp
+        case: Firmware link rejects old partial frames, replies and streams after reconnect
+    covers: [H7-01/clean-start]
+    history: none
+    history_reason: No defect of a new connection is recorded.
+  - id: FC-LINK-23
+    behavior: sendCommand refuses a length without data.
+    fault:
+      file: firmware/components/link/src/link.cpp
+      old: |-
+        len > m_impl->max_payload || (payload == nullptr && len != 0)) {
+                return Result::InvalidArgument;
+      new: |-
+        len > m_impl->max_payload || (payload == nullptr && len != 0)) {
+                return payload == nullptr ? Result::Ok : Result::InvalidArgument;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_firmware_link.cpp
+        case: Firmware link enforces sendResponse/sendEvent message classes and steady-state zero-alloc path
+    covers: [S3-28/no-data-refused]
+    history: none
+    history_reason: No defect of missing data is recorded.
+  - id: FC-LINK-24
+    behavior: sendData refuses a length without data.
+    fault:
+      file: firmware/components/link/src/link.cpp
+      old: |-
+        len > slot->capacity || (payload == nullptr && len != 0)) {
+                return Result::InvalidArgument;
+      new: |-
+        len > slot->capacity || (payload == nullptr && len != 0)) {
+                return payload == nullptr ? Result::Ok : Result::InvalidArgument;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_firmware_link.cpp
+        case: Firmware link enforces sendResponse/sendEvent message classes and steady-state zero-alloc path
+    covers: [S3-28/no-data-refused]
+    history: none
+    history_reason: No defect of missing data is recorded.

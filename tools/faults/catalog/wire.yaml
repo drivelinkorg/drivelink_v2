@@ -208,13 +208,11 @@ entries:
     history: none
     history_reason: No defect of the greatest length is recorded.
   - id: FC-WIRE-15
-    behavior: Bytes before a frame are skipped, and count as no error.
+    behavior: Bytes before a frame are skipped, and the frame is taken.
     fault:
       file: protocol/src/scanner.cpp
       old: discard(start);
-      new: |-
-        ++m_counters.header_crc_errors;
-                    discard(start);
+      new: discard(start + kStartLen);
     tests:
       - runs: native
         file: protocol/test/test_scanner.cpp

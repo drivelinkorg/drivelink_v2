@@ -596,7 +596,11 @@ TEST_CASE("Firmware link enforces sendResponse/sendEvent message classes and ste
     CHECK(rig.comm.sendEvent(kResponse, payload.data(), 1) == link::Result::InvalidArgument);
     CHECK(rig.comm.sendEvent(kCommand, payload.data(), 1) == link::Result::InvalidArgument);
     CHECK(rig.comm.sendCommand(protocol::kStreamMin, payload.data(), 1) == link::Result::InvalidArgument);
+    CHECK(rig.comm.sendCommand(0x00, payload.data(), 1) == link::Result::InvalidArgument);
+    CHECK(rig.comm.sendCommand(0xFF, payload.data(), 1) == link::Result::InvalidArgument);
     CHECK(rig.comm.sendCommand(kResponse, nullptr, 1) == link::Result::InvalidArgument);
+    REQUIRE(rig.comm.openStream(protocol::kStreamMin, 1) == link::Result::Ok);
+    CHECK(rig.comm.sendData(protocol::kStreamMin, nullptr, 1) == link::Result::InvalidArgument);
 
     // Steady-state RX callback -> sendResponse must not allocate on the RX worker or caller paths.
     link::CallbackRegistration reg;

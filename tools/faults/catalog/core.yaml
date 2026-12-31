@@ -755,7 +755,7 @@ entries:
       - runs: native
         file: firmware/test/native/tests/test_core_link_task.cpp
         case: CoreLink's status carries each condition in its own flag
-    covers: [S3-01/status-loops, S3-03/status-stream]
+    covers: [S3-01/status-loops, S3-03/status-stream, H7-01/status-stream]
     history: none
     history_reason: No defect of the loops in STATUS is recorded.
   - id: FC-CORE-50

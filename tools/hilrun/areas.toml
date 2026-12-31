@@ -405,6 +405,7 @@ cases = [
 portable = [
     "firmware/components/mod_motor/src/pwm_dir.cpp",
     "firmware/components/mod_motor/include/mod_motor/shared_logic.hpp",
+    "firmware/components/mod_motor/include/mod_motor/hardware.hpp",
 ]
 platform = [
     "firmware/platforms/esp_idf/motor_hal/",
@@ -578,12 +579,14 @@ every_main = true
 cases = ["HIL-H723-CDC", "C2B-PICO", "M10B-PICO"]
 platform = ["vendor/tinyusb/"]
 
+# On the bench: only HIL-MOTOR-MOCK shows that the receive task keeps off the FPU, and no test holds the idle sign to
+# the 1 s of the H723's supervisor (simulation/D-102).
 [[area]]
 name = "Host link"
 about = "Frames and transports between a main and the host"
-free = { since = 2026-12-31, pr = 596, proofs = ["tools/faults/catalog/core.yaml", "tools/faults/catalog/link.yaml", "tools/faults/catalog/safety.yaml", "tools/faults/catalog/wire.yaml"] }
 cases = [
     "HIL-PROTOCOL", "HIL-SOURCES", "HIL-LINK-RATE", "HIL-UART-APP", "HIL-CLOCK", "HIL-STACK-NORMAL", "HIL-H723-CDC",
+    "HIL-MOTOR-MOCK",
 ]
 portable = ["firmware/components/link/"]
 platform = [
@@ -646,8 +649,21 @@ cases = ["HIL-IMU-MISSING", "HIL-AUX-BARE", "HIL-MODEL-PARITY"]
 platform = ["firmware/platforms/esp_idf/bus_master_idf/"]
 
 [[area]]
+name = "Buses with the ROM recovery"
+about = "The I2C and SPI bus modules: they also hold BOOT0 and reach the ROM of an aux (simulation/D-102)"
+safety = true
+cases = ["HIL-IMU-MISSING", "HIL-AUX-BARE", "HIL-MODEL-PARITY"]
+by_hand = ["host/test/aux_hil_bench.py"]
+portable = [
+    "firmware/components/mod_bus/include/mod_bus/rom_access.hpp",
+    "firmware/components/mod_bus/src/bus_i2c.cpp",
+    "firmware/components/mod_bus/src/bus_spi.cpp",
+    "firmware/components/bus_master/include/bus_master/gpio.hpp",
+]
+
+[[area]]
 name = "Buses"
-about = "I2C and SPI masters and the bus modules"
+about = "What the bus modules share, and the interface of the I2C and SPI masters"
 free = { since = 2026-12-31, pr = 596, proofs = ["tools/faults/catalog/bus.yaml", "tools/faults/catalog/core.yaml", "tools/faults/catalog/imu.yaml"] }
 cases = ["HIL-IMU-MISSING", "HIL-AUX-BARE", "HIL-MODEL-PARITY"]
 portable = ["firmware/components/mod_bus/", "firmware/components/bus_master/"]
@@ -684,6 +700,14 @@ portable = [
     "hwcaps/defs/mcus/stm32h723vgtx.yaml",
     "hwcaps/mcus/mcu_stm32h723vgtx.cpp",
 ]
+
+# A pin table that is new, before it has an area of its own (simulation/D-101).
+[[area]]
+name = "Other pin tables"
+about = "The pin table of a board or chip without an area of its own"
+cases = ["HIL-MOTOR-POOL", "S5-1-POOL", "HIL-CONFORMANCE-GPIO", "HIL-MOTOR-FUNCTION", "HIL-H723-SHARED"]
+by_hand = ["host/test/pin_drive_bench.py"]
+portable = ["hwcaps/boards/", "hwcaps/mcus/", "hwcaps/defs/"]
 
 [[area]]
 name = "Pins"

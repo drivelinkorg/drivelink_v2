@@ -53,7 +53,7 @@ entries:
         file: firmware/test/native/tests/test_stm32_tim_driver.cpp
         case: "stm32 tim: an encoder's inputs settle to their pull-ups before it counts (HD-11)"
     covers: []
-    covers_reason: The only case that reads the count after the start with nothing attached is H7-05, which is not in the case table.
+    covers_reason: H7-06 reads the count with nothing attached, but it needs the pull-ups of a board, and this software test has only the registers.
     history:
       - defect: On the H723 board an encoder without a motor showed a count of 2 right after the start, because the timer counted the edges of its own pull-ups.
         pr: 294

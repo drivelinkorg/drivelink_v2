@@ -120,7 +120,7 @@ entries:
     history: none
     history_reason: No defect of the release is recorded.
   - id: FC-MOTOR-10
-    behavior: A DISARM and the command timeout force the output low.
+    behavior: After a DISARM or the command timeout the output takes no duty and reports that it is forced.
     fault:
       file: firmware/components/mod_motor/src/pwm_dir.cpp
       old: m_stopped.store(true, std::memory_order_seq_cst);
@@ -521,3 +521,47 @@ entries:
     covers_reason: The cases with an aux are not in the case table.
     history: none
     history_reason: No defect of the gap is recorded.
+  - id: FC-MOTOR-38
+    behavior: The sign of the duty that the controller asks for reaches the driver.
+    fault:
+      file: firmware/components/mod_motor/src/pwm_dir.cpp
+      old: |-
+        m_out->write(m_invert ? -duty : duty)
+      new: m_out->write(std::max(duty, -duty))
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_motor_hardware.cpp
+        case: The actuator caps duty, applies invert and passes a reversal through one zero tick
+    covers: [S3-F2/direction, H7-F2/direction]
+    history: none
+    history_reason: No defect of the direction is recorded.
+  - id: FC-MOTOR-39
+    behavior: After ARM the duty is 0 until a command comes, not the one from before.
+    fault:
+      file: firmware/components/cascade/src/cascade.cpp
+      old: m_hold[0] = 0; m_hold[1] = 0; m_hold[2]
+      new: m_hold[1] = 0; m_hold[2]
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_motor_modules.cpp
+        case: Mock deadband delay cap and emergency force govern physical effort
+    covers: []
+    covers_reason: The last command of S3-10 before the DISARM is a duty of 0.
+    history: none
+    history_reason: No defect of the old duty is recorded.
+  - id: FC-MOTOR-40
+    behavior: An encoder that cannot be read raises ReadFailed, which disarms.
+    fault:
+      file: firmware/components/mod_motor/src/quadrature.cpp
+      old: |-
+        m_fault = true;
+                        core_os::raiseDiag(m_traits.read_failed, m_instance);
+      new: m_fault = true;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_motor_hardware.cpp
+        case: A failed encoder read reports NaN, raises ReadFailed and the controller drives zero
+    covers: []
+    covers_reason: No hardware case makes the encoder do that.
+    history: none
+    history_reason: No defect of failed reads is recorded.

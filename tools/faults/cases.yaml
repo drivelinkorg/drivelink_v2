@@ -173,8 +173,9 @@ cases:
     behaviors:
       starts: The PWM output and the encoder start with the pins and the units that were saved.
       forced: While disarmed the output is forced low.
-      released: After ARM the output is released, with a duty of 0 until a command comes.
-      duty-cap: Neither the controller nor the output goes over the duty limit, in both directions.
+      released: After ARM the output is released.
+      # The output has a limit of its own (FC-MOTOR-12). This case can't tell the two apart.
+      duty-cap: The controller doesn't go over the duty limit, in both directions.
       watchdog: Without commands the output is forced low.
       disarm: DISARM forces the output low.
     keep:
@@ -226,7 +227,7 @@ cases:
       - what: The units of the chip start and end their transfers without a device, and the loop goes on.
         why: The drivers, the open lines and the pull-ups of the board decide that.
       - what: An I2C unit that keeps the bus busy after a disturbance is freed (HD-24).
-        why: The state came from the wires of a real unit. A native test shows only what the module does with it.
+        why: The state came from the wires of a real unit. A native test shows only that the driver resets the unit (FC-STM32-07).
   S3-16:
     id: HIL-CONFORMANCE
     node: host/test/hil/test_conformance.py::test_conformance_pinless
@@ -366,7 +367,8 @@ cases:
       cut-off: A frame that stops in the middle is dropped after a while, and the next one is taken.
       stream-in: A stream frame reaches the callback of its channel.
       stream-out: sendData sends a stream frame with up to 1,024 bytes.
-      send-refused: Sending refuses a message type of another class, and a length without data.
+      send-refused: Sending refuses a message type of another class.
+      no-data-refused: Sending refuses a length without data, for answers and for stream frames.
     keep:
       - what: Bursts of 4 KB at 921,600 baud arrive without a lost byte.
         why: The UART, its DMA and the buffers of ESP-IDF's driver take them.
@@ -382,7 +384,8 @@ cases:
     id: C2B-PWM
     node: host/test/hil/test_fixture.py::test_fixture_pwm
     behaviors: &fixture-pwm
-      duty: The commanded duty reaches the driver with its value and its sign.
+      duty: The commanded duty reaches the driver with its value.
+      direction: The sign of the commanded duty reaches the driver.
       frequency: The saved PWM frequency reaches the driver.
     keep: &fixture-pwm-keep
       - what: The frequency, the duty and the level of DIR on the pins.
@@ -412,7 +415,12 @@ cases:
     behaviors:
       answers: Each time request is answered once, with its own number and the times of its arrival and of its sending.
       malformed: A time request that is too short or of another version gets no answer.
+      clean-start: After the port is opened, no answer or stream frame of the connection before arrives.
+      status-stream: STATUS arrives by itself, with its version and one overrun counter for each loop.
+      # The form of an event is not listed: the case checks it only if one comes by chance.
     keep:
+      - what: The supervisor sees within 1 s that the tasks of the link run, also when nothing is sent.
+        why: The native test waits up to 10 s, because a PC keeps no such deadline (simulation/D-102).
       - what: The USB device shows up with its identity, and frames pass over it.
         why: The USB unit of the chip and its driver do that.
   H7-04:
@@ -432,6 +440,8 @@ cases:
       reserved-timer: A timer that the board keeps for itself is refused with InvalidUnit.
       forced: Both outputs are forced low while disarmed, and released after ARM.
     keep:
+      - what: The pins of an encoder with nothing on them don't count.
+        why: The pull-ups and the counter are the chip's. HD-11 passed the register models.
       - what: The force of one channel leaves the other channel of the timer alone.
         why: The registers of the timer do that. A native test shows it on their model, the fixture on the pins.
       - what: The servo puts out its pulse on an advanced timer, and parks after DISARM.
