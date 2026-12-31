@@ -51,6 +51,7 @@ keeps its fixture wiring; nothing else is connected, and no supply. `docs/bench.
 **Visit 1: the ST-Link on the H723.** User: wire SWDIO, SWCLK and GND.
 
 - **B0:** list the probe and find the H723 through it. Record serial, firmware, USB location and wired lines (M1, M2).
+  Read its pin drive registers with `pin_drive_bench.py read-regs --mcu h723`.
 - **B1:** reads and flash cycles at 4000, 1800, 950, 240 and 25 kHz, then 20 flash and verify cycles without an error
   at the chosen speed (M3).
 - **B2:** halt the board for 10 s with CubeProgrammer and with OpenOCD. Record the reset flags and the DBGMCU freeze
@@ -64,9 +65,14 @@ keeps its fixture wiring; nothing else is connected, and no supply. `docs/bench.
 
 **Visit 2: the ST-Link on the F411.** User: move the three wires, and plug the F411 into USB.
 
-- **B5:** B0 to B2 on the F411. The module gets one read and one write speed, which both boards pass.
+- **B5:** B0 to B2 on the F411, with `--mcu f411`. The module gets one read and one write speed, which both boards pass.
 - **B6:** `swd_bench.py observe --board h723` is refused and names the wiring.
 - **B7:** one ROM DFU flash of the F411 (`--dfu`), with BOOT0 and NRST by hand, then `bench_fw.py f411` over ST-Link.
+
+**On both mains, with the probe on either board:**
+
+- **B8:** the cases that `hil.py list --changed` selects, because the runner and the board adapter changed. The wired
+  ones need the harness confirmed.
 
 Only if the user wires it: the probe's NRST beside the fixture, also while the probe restarts (M5).
 
@@ -74,7 +80,7 @@ Two probes at once are the open check [stlink-two-probes](../hardware-checks/stl
 
 ## Exit criteria
 
-- B0 to B7 pass, and the speeds in the module are the measured ones.
+- B0 to B8 pass, and the speeds in the module are the measured ones.
 - No committed code picks a probe by its serial number, or assumes that there is only one.
 - `docs/bench.md` says how the boards are wired, what is refused, and what a halt does to the
   watchdog with each tool.
