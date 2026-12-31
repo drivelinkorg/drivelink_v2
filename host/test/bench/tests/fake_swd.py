@@ -113,7 +113,7 @@ class FakeProgrammer:
                 target.memory[0xE000EDF0] = dhcsr | 1 << 17 if target.halted else dhcsr & ~(1 << 17)
             elif command == '-coreReg':
                 assert target.halted
-                out += [f'{name} : 0x{0x08020100 + index:08X}' for index, name in enumerate(values)]
+                out += ['Core halted', *(f'{name:<9}= 0x{0x08020100 + index:08X}' for index, name in enumerate(values))]
         if reading and self.shift:
             self.shift -= 1
         return '\n'.join(out) + '\n', False
