@@ -445,6 +445,7 @@ portable = [
 [[area]]
 name = "Saved layout"
 about = "The saved layout: its records, generations and checksums"
+free = { since = 2026-12-31, pr = 596, proofs = ["tools/faults/catalog/catalog.yaml", "tools/faults/catalog/core.yaml", "tools/faults/catalog/safety.yaml"] }
 cases = ["HIL-CORE-LAYOUT", "HIL-SAFE-MODE", "HIL-CONFORMANCE"]
 portable = [
     "firmware/components/core/src/persistence.cpp",
@@ -471,6 +472,7 @@ platform = [
 [[area]]
 name = "Pin drive"
 about = "Drive strength and speed of the pins"
+free = { since = 2026-12-31, pr = 596, proofs = ["tools/faults/catalog/catalog.yaml", "tools/faults/catalog/core.yaml", "tools/faults/catalog/motor.yaml", "tools/faults/catalog/pins.yaml"] }
 cases = ["HIL-MOTOR-POOL", "HIL-CONFORMANCE-GPIO", "HIL-H723-SHARED"]
 by_hand = ["host/test/pin_drive_bench.py"]
 portable = [
@@ -579,6 +581,7 @@ platform = ["vendor/tinyusb/"]
 [[area]]
 name = "Host link"
 about = "Frames and transports between a main and the host"
+free = { since = 2026-12-31, pr = 596, proofs = ["tools/faults/catalog/core.yaml", "tools/faults/catalog/link.yaml", "tools/faults/catalog/safety.yaml", "tools/faults/catalog/wire.yaml"] }
 cases = [
     "HIL-PROTOCOL", "HIL-SOURCES", "HIL-LINK-RATE", "HIL-UART-APP", "HIL-CLOCK", "HIL-STACK-NORMAL", "HIL-H723-CDC",
 ]
@@ -594,6 +597,7 @@ platform = [
 [[area]]
 name = "Motor"
 about = "Motor and encoder modules, the cascade, and the S3's encoder driver"
+free = { since = 2026-12-31, pr = 596, proofs = ["tools/faults/catalog/core.yaml", "tools/faults/catalog/imu.yaml", "tools/faults/catalog/motor.yaml", "tools/faults/catalog/pins.yaml", "tools/faults/catalog/safety.yaml"] }
 cases = [
     "HIL-MOTOR-MOCK", "HIL-MOTOR-FUNCTION", "HIL-MOTOR-POOL", "C2B-PWM", "C2B-REVERSAL",
     "C2B-ENCODER", "M10B-PWM", "M10B-REVERSAL", "M10B-ENCODER", "HIL-MODEL-PARITY",
@@ -644,6 +648,7 @@ platform = ["firmware/platforms/esp_idf/bus_master_idf/"]
 [[area]]
 name = "Buses"
 about = "I2C and SPI masters and the bus modules"
+free = { since = 2026-12-31, pr = 596, proofs = ["tools/faults/catalog/bus.yaml", "tools/faults/catalog/core.yaml", "tools/faults/catalog/imu.yaml"] }
 cases = ["HIL-IMU-MISSING", "HIL-AUX-BARE", "HIL-MODEL-PARITY"]
 portable = ["firmware/components/mod_bus/", "firmware/components/bus_master/"]
 platform = [
@@ -683,6 +688,7 @@ portable = [
 [[area]]
 name = "Pins"
 about = "The check of pins, units and channels, and its generator"
+free = { since = 2026-12-31, pr = 596, proofs = ["tools/faults/catalog/catalog.yaml", "tools/faults/catalog/core.yaml", "tools/faults/catalog/motor.yaml", "tools/faults/catalog/pins.yaml", "tools/faults/catalog/safety.yaml"] }
 cases = ["HIL-MOTOR-POOL", "S5-1-POOL", "HIL-CONFORMANCE-GPIO", "HIL-MOTOR-FUNCTION", "HIL-H723-SHARED"]
 by_hand = ["host/test/pin_drive_bench.py"]
 portable = ["hwcaps/", "tools/hwcaps/model.py", "tools/hwcaps/emit_cpp.py"]

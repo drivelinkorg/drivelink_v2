@@ -429,7 +429,7 @@ The shares are the scenarios A to C of [audit §4](audit.md#4-how-far-the-main-m
 C is 18, or 34 %. So **the target of 30 % is met by two PRs to spare, or by none without the names in build files.** The judgment calls of D-24 could add one PR more.
 
 **Counted with the tool in SIM11:** 14 of 53 (26 %) with the areas of SIM10, 15 (28 %) with those of SIM11, which add PR 404. The target of 30 % is 16. Four PRs of scenario C keep their run:
-326 (it also changes the pin generator, `tools/hwcaps/model.py`, and the rule frees no Python file), 329 (more than names in the H723's build file), 380 (the pin tables, D-101) and 390 (D-43).
+326 (it also changes the pin generator, `tools/hwcaps/model.py`, and the rule frees no Python file), 329 (it also made a library public in a component's build file), 380 (the pin tables, D-101) and 390 (D-43).
 335 and 527 are free beyond scenarios B and A.
 
 ## 15. Risks and migration
