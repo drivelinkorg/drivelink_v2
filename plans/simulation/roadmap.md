@@ -343,6 +343,7 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
   parts leave the checks with the user's yes. Which wired cases a PR of aux code no longer needs stands in the area table.
 - **Notes from earlier phases:** SIM11: the portable code of `link.aux` and the bus modules has entries for S3-15 only, which has no device on the bus. What needs an aux is in `bus.yaml` with an
   empty `covers`: the ROM's clock, BOOT0, the claim of the bus, the reply window after an abort. Give these entries their wired cases once the table has them. `bus_i2c.cpp`, `bus_spi.cpp` and `rom_access.hpp` stay on the bench because of the ROM recovery (D-102).
+  The aux firmware also builds `cascade`, `pid` and `velocity_estimator`, which are in the free area "Motor". The tool has never named an aux check for them: decide here whether they need one.
 - **Notes:** the frame faults and the link task don't need T10b. If it comes late, they can go first as a phase of their own.
 
 ## SIM13 — Hardware rules for the STM32 drivers
