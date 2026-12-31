@@ -1,24 +1,29 @@
 #!/usr/bin/env python3
-"""Run and review the DriveLink bare-board HIL suites."""
+"""Run and review the DriveLink hardware tests.
+
+hilrun/ holds the parts: the selection, the changed paths, the kept runs and the list.
+"""
 from __future__ import annotations
 
 import argparse
 from collections import Counter
 from contextlib import ExitStack
+from dataclasses import dataclass, replace
 import datetime
+import functools
 import json
 import os
-import re
 from pathlib import Path
+import re
 import shutil
-import signal
 import subprocess
 import sys
+import tempfile
 from time import sleep
+import traceback
 
 import bench_fw
-import h723_ota
-from validation import config, state, workspace
+from validation import config, workspace
 
 ROOT = config.ROOT
 HOST_TEST = ROOT / 'host' / 'test'
@@ -26,151 +31,44 @@ HIL = HOST_TEST / 'hil'
 HARDWARE_LOG = ROOT / 'plans' / 'hardware-log.md'
 sys.path.insert(0, str(HOST_TEST))
 
-from bench import (Device, Snapshot, as_endpoint, load_inventory, read_json, restore, save_recovery,
-                   wait_until, write_json)
-from bench.cli import CdcDevice
+from bench import Snapshot, load_inventory, read_json, restore, save_recovery, wait_until, write_json
+from bench.boards import ADAPTERS, DEFAULT_KIND, adapter, file_sha
+from bench.confirm import still_confirmed
 from bench.console import capture
-from bench.inventory import list_boards
-from bench.lock import (FIXTURE_LOCK_ENV, FIXTURE_OWNER_ENV, LOCK_ENV, OWNER_ENV, BenchLock, BenchLockError,
+from bench.groups import EVERYTHING, GROUPS
+from bench.inventory import list_boards, read_bench
+from bench.ledger import LEDGER, load_ledger, parity, problems, update
+from bench.lock import (FIXTURE_LOCK_ENV, FIXTURE_OWNER_ENV, OWNER_ENV, BenchLock, BenchLockError,
                         bench_lock_path, board_lock_path, fixture_lock_path, read_lock, recovery_path,
                         require_recovered, resource_lock_path)
-from bench import swd
+from bench.ota_return import REBOOT_TIMEOUT_S, bring_back, is_home
+from bench.runner import wait_for_child
 from bench.safety import check_identity, checked_board, snapshot_board, verify_snapshot
-from bench.swd_dump import loader_copying, read_boot_record, summarize, take_dump
+from bench.swd_dump import summarize
 from bench.uart_hil import open_ready
+from hilrun import child, full_bench, history, listing, wiring
+from hilrun.changed import select_changed
+from hilrun.child import GRACE_S
+from hilrun.events import LONG_RUN, Events, Stopped, event_stream
+from hilrun.selection import (ALL, GENERIC, OTA_CASES, Selection, by_groups, case_id, images_of, is_wired, not_run_reasons,
+                              read_ids, target_kind)
+from hilrun.session import Session
 
-# Images a case's @pytest.mark.hil names; each suite runs the cases of its images.
-IMAGES = ('normal', 'bench', 'hil-app')
-# The runner adds `generic`: the normal firmware on the generic S3 image, which
-# runs the normal-image cases. Every other image is built on r8-xip, the image
-# the bench board runs. runner image -> (bench_fw mode, S3 image or None).
-GENERIC = 'generic'
-BUILDS = {'normal': ('normal', bench_fw.DEFAULT_IMAGE), 'bench': ('bench', bench_fw.DEFAULT_IMAGE),
-          'hil-app': ('hil-app', None),
-          GENERIC: ('normal', 'generic')}
-RUN_IMAGES = tuple(BUILDS)
-# A release tag needs a passing nightly of its commit on both of these runner images.
-RELEASE_IMAGES = ('normal', GENERIC)
-# `recovery` is the H723's: its bare cases plus the fixture-driven recovery cases (M9c, multi_controller/D-153).
-SUITES = {'bare': IMAGES[:1], 'bare-bench': IMAGES[:2], 'nightly': IMAGES,
-          'aux-pair': (), 'fixture': IMAGES[:2], 'recovery': IMAGES[:1], 'nightly-recovery': IMAGES[:1]}
-SUITE_RANK = {None: 0, 'bare': 1, 'bare-bench': 2, 'recovery': 2, 'fixture': 3, 'nightly': 4}
-H723_RECOVERY_SUITES = ('recovery', 'nightly-recovery')
-H723_RECOVERY_CASE = 'test_h723_recovery.py::'
-H723_FIXTURE_CASE = 'test_h723_fixture.py::'
-# Changed paths that never select a suite: docs, native and harness unit tests
-# (hil-unit and CI cover them), and unit tests of the bench scripts.
-AFFECTED_IGNORED = ('*.md', 'firmware/test/native/', 'host/test/hil/tests/', 'host/test/bench/tests/',
-                    'host/test/test_*.py')
-# The S3 board and MCU in hwcaps, the code that checks their pins, and the
-# generator that emits their pin groups: compiled into the S3 firmware.
-S3_HWCAPS = ('hwcaps/defs/boards/esp32s3_devkit.yaml', 'hwcaps/boards/board_esp32s3_devkit.cpp',
-             'hwcaps/defs/mcus/esp32s3.yaml', 'hwcaps/mcus/mcu_esp32s3.cpp',
-             'hwcaps/include/drivelink/hwcaps/board.hpp', 'hwcaps/include/drivelink/hwcaps/types.hpp',
-             'hwcaps/include/drivelink/hwcaps/checker.hpp', 'hwcaps/include/drivelink/hwcaps/pin_set.hpp',
-             'hwcaps/include/drivelink/hwcaps/drive.hpp', 'hwcaps/src/checker.cpp', 'hwcaps/src/drive.cpp',
-             'hwcaps/src/find_first.hpp', 'hwcaps/src/mcu.cpp', 'tools/hwcaps/model.py', 'tools/hwcaps/emit_cpp.py')
-# (patterns, suite, pytest -k terms or None for the full suite); the first match wins.
-# A pattern ending in / is a prefix; * matches within one path segment.
-AFFECTED_RULES = (
-    (('fixture/', 'host/test/bench/fixture.py', 'host/test/hil/test_fixture.py'), 'fixture', None),
-    (('host/test/hil/test_uart_comm.py', 'host/test/bench/uart_hil.py'), 'nightly', ('test_uart_comm',)),
-    (('firmware/components/link/', 'firmware/platforms/esp_idf/uart_comm/',
-      'firmware/test/uart_comm/', 'firmware/components/rtos_util/', 'firmware/components/os_base/',
-      'firmware/platforms/esp_idf/rtos_util/', 'firmware/platforms/esp_idf/os_base/'), 'nightly', None),
-    (('firmware/components/core/', 'firmware/components/core_os/', 'firmware/components/diag/',
-      'firmware/platforms/esp_idf/core_os/',
-      'firmware/platforms/esp_idf/core/', 'firmware/platforms/esp_idf/diag/',
-      f'{config.FW_S3}/main/', f'{config.FW_S3}/CMakeLists.txt',
-      f'{config.FW_S3}/partitions.csv', f'{config.FW_S3}/sdkconfig*', 'protocol/', 'host/test/hil/', 'host/test/bench/',
-      'tools/hil.py', 'tools/bench_fw.py', 'tools/s3_images.py', 'host/test/aux_bus_bench.py'), 'bare-bench', None),
-    # Smoke modules the HIL tests wrap; motor_smoke is also imported by four other smokes.
-    (('host/test/motor_smoke.py',), 'bare-bench',
-     ('test_motor', 'test_aux', 'test_capture', 'test_servo', 'test_testgen')),
-    (('host/test/loop_affinity_smoke.py',), 'bare-bench', ('test_loop_affinity',)),
-    (('host/test/servo_smoke.py',), 'bare', ('test_servo',)),
-    (('host/test/hardware_smoke.py',), 'bare', ('test_hardware_smoke',)),
-    (('host/test/imu_smoke.py',), 'bare', ('test_imu',)),
-    (('host/test/capture_smoke.py',), 'bare', ('test_capture',)),
-    (('host/test/testgen_smoke.py',), 'bare', ('test_testgen',)),
-    (('host/test/time_smoke.py',), 'bare', ('test_time',)),
-    (('host/test/identity_smoke.py',), 'bare', ('test_identity',)),
-    (('host/test/ota_smoke.py',), 'bare', ('test_ota',)),
-    (('host/test/aux_smoke.py', 'host/test/aux_hil_bench.py'), 'bare', ('test_aux',)),
-    (('host/test/*.py',), 'bare', None),
-    (S3_HWCAPS, 'bare', None),
-    (('firmware/components/mod_motor/', 'firmware/platforms/esp_idf/motor_hal/',
-      'firmware/platforms/esp_idf/rotary_encoder_hal/',
-      'firmware/platforms/esp_idf/module_adapters_idf/src/motor_hw_idf.cpp', 'firmware/components/cascade/',
-      'firmware/components/pid/', 'firmware/components/velocity_estimator/'), 'bare-bench',
-     ('test_motor', 'test_hardware_smoke', 'test_conformance')),
-    (('firmware/components/mod_servo/', 'firmware/platforms/esp_idf/servo_hal/',
-      'firmware/platforms/esp_idf/module_adapters_idf/src/servo_hw_idf.cpp'), 'bare',
-     ('test_servo', 'test_hardware_smoke', 'test_conformance')),
-    (('firmware/components/mod_imu_i2c/', 'firmware/components/imu_fusion/', 'vendor/xio_fusion/'), 'bare',
-     ('test_imu', 'test_hardware_smoke', 'test_conformance')),
-    (('firmware/components/mod_bus/', 'firmware/components/bus_master/',
-      'firmware/platforms/esp_idf/bus_master_idf/'), 'bare',
-     ('test_aux', 'test_imu', 'test_hardware_smoke', 'test_conformance')),
-    (('firmware/components/mod_aux_link/',
-      'firmware/platforms/esp_idf/module_adapters_idf/src/reset_line_idf.cpp', 'aux_controller/'), 'bare',
-     ('test_aux', 'test_hardware_smoke', 'test_conformance')),
-    (('firmware/components/mod_mock/',), 'bare',
-     ('test_core', 'test_capture', 'test_testgen', 'test_motor_mock', 'test_conformance')),
-    (('host/cli/', 'host/libdrivelink/', 'firmware/'), 'bare', None),
-)
-# What differs between the S3 images: a change here also runs the `bare` cases
-# on generic. The sdkconfig fragments and partitions, the PSRAM and capture
-# memory code, the pin-group logic (the PSRAM mode closing groups at boot, every
-# check that takes the closed groups, the S3 pin groups in hwcaps) and the image
-# builds. Each path is also in AFFECTED_RULES. Only the image fragments count:
-# the bench and debug overlays are never built on generic.
-AFFECTED_GENERIC = (
-    *(f'{config.FW_S3}/{name}' for name in ('sdkconfig.defaults', 'sdkconfig.r8-xip', 'sdkconfig.r2-xip',
-                                            'partitions.csv', 'main/app_descriptor.cpp', 'main/Kconfig.projbuild')),
-    'firmware/platforms/esp_idf/core_os/src/core_os_idf.cpp',
-    'firmware/platforms/esp_idf/core_os/src/device_identity.cpp',
-    'firmware/components/core_os/include/core_os/memory.hpp',
-    'firmware/components/core_os/include/core_os/capture_memory.hpp',
-    *(f'firmware/components/core/{name}' for name in (
-        'include/core/core_config.hpp', 'include/core/boot.hpp', 'src/boot.cpp', 'src/core.cpp',
-        'include/core/link_settings.hpp', 'src/link_settings.cpp', 'include/core/layout_validation.hpp',
-        'src/layout_validation.cpp', 'src/pending_layout.cpp', 'src/command_service.cpp',
-        'src/command_system.cpp', 'src/command_layout.cpp', 'src/command_groups.cpp', 'src/command_describe.cpp',
-        'priv_include/command_helpers.hpp')),
-    *S3_HWCAPS,
-    'tools/bench_fw.py', 'tools/s3_images.py',
-)
-AFFECTED_NOTES = (
-    (('firmware/components/mod_bus/', 'firmware/components/mod_aux_link/',
-      'firmware/components/bus_master/', 'firmware/platforms/esp_idf/bus_master_idf/',
-      'firmware/platforms/esp_idf/module_adapters_idf/src/reset_line_idf.cpp', 'aux_controller/'),
-     'aux cases need the aux-pair suite (Phase E); deferred on a bare bench'),
-)
-# The H723 suite and everything it imports: smoke_h723_cdc.py loads the uart_comm protocol helpers,
-# and the pin cases (test_h723_pins.py) run motor_smoke.
-H723_AFFECTED = (f'{config.FW_H723}/', 'firmware/platforms/stm32/', 'firmware/components/', 'vendor/xio_fusion/',
-                 'firmware/test/uart_comm/smoke_h723_cdc.py', 'firmware/test/uart_comm/protocol.py',
-                 'firmware/test/uart_comm/smoke_protocol_firmware.py', 'protocol/', 'hwcaps/',
-                 'host/cli/', 'host/libdrivelink/', 'host/test/bench/', 'host/test/time_smoke.py',
-                 'host/test/motor_smoke.py',
-                 'host/test/hil/conftest.py', 'host/test/hil/_helpers.py', 'host/test/hil/pytest.ini',
-                 'host/test/hil/*h723*', 'host/test/hil/*conformance*',
-                 'tools/hil.py', 'tools/bench_fw.py', 'tools/h723_ota.py', 'tools/stamp_h723_descriptor.py')
-# H723 paths whose changes need the measured fixture suite (nightly, which also runs bare cases).
-H723_FIXTURE_AFFECTED = ('firmware/platforms/stm32/tim/', 'firmware/platforms/stm32/gpio/',
-                         'firmware/platforms/stm32/module_adapters/', 'firmware/components/mod_motor/',
-                         'firmware/components/mod_servo/', 'fixture/', 'host/test/bench/fixture.py',
-                         'host/test/bench/inventory.py', 'host/test/bench/h723_pins.py',
-                         'host/test/hil/conftest.py', 'host/test/hil/test_h723_fixture.py')
-# H723 paths whose changes need the recovery suite: the loader, the shared update library, the
-# OTA backend and the fixture's reset and LED paths. Not in the nightly.
-H723_RECOVERY_AFFECTED = (f'{config.FW_H723}/bootloader/', 'firmware/platforms/stm32/boot/',
-                          'firmware/components/fw_update/', 'firmware/platforms/stm32/core_os/src/ota_stm32.cpp',
-                          'firmware/platforms/stm32/flash/', 'fixture/', 'host/test/bench/fixture.py',
-                          'host/test/bench/h723_led.py', 'host/test/bench/h723_recovery.py',
-                          'host/test/hil/test_h723_recovery.py', 'tools/h723_ota.py')
-EXIT = {'pass': 0, 'pass-after-rerun': 0, 'fail': 1, 'pending': 2, 'deferred': 2, 'error': 3}
+CONFIRMATION = 'confirmation.json'  # the run's copy of the wiring confirmation, for its pytest sessions
+EXIT = {'pass': 0, 'pass-after-rerun': 0, 'fail': 1, 'pending': 2, 'deferred': 2, 'stopped': 2, 'error': 3}
+WORST = (0, 2, 1, 3)  # exit codes, the worst last: a run of two boards ends with the worst one
+INTERRUPTED = 'interrupted'  # the error of a run that Ctrl+C ended
+LONG_RUN_S = 300  # a client is asked before a longer run (hw_tests/D-39)
+RECOVERY_GRACE_S = 120  # for a stopped recovery case: it installs the normal image again, which takes up to 45 s
+UNTIMED_S = 10  # what a case without a known time counts for there
+ERRORS = (OSError, ValueError, RuntimeError, KeyError, TypeError, AssertionError, config.Unavailable,
+          subprocess.SubprocessError)  # that end a command with a message and exit code 3
+# A pytest session of one image. The longest is the H723's on `normal` with `everything --long`: about 1450 s,
+# 370 s of them its clock cases and 300 s its OTA case, so this leaves more than a third in reserve.
+SESSION_TIMEOUT_S = 2700
+RECOVERY_SESSION_TIMEOUT_S = 3 * 3600  # the recovery cases run several installs each, near-capacity one included
+RESET_NOTE = ('The loader was holding; the fixture double NRST brought it into ROM DFU '
+              '(multi_controller/D-150).')
 PYTEST = [sys.executable, '-m', 'pytest', '-c', str(HIL / 'pytest.ini'), '-p', 'no:cacheprovider']
 
 
@@ -182,95 +80,9 @@ def output(argv):
     return subprocess.check_output(argv, cwd=ROOT, encoding='utf-8', timeout=15).strip()
 
 
-def _decode_nul_paths(raw):
-    text = raw.decode('utf-8', 'replace') if isinstance(raw, (bytes, bytearray)) else raw
-    return [item for item in text.split('\0') if item]
-
-
-def changed_files(base, *, worktree=False):
-    """Return sorted POSIX repo-relative paths changed since `base...HEAD` (plus working tree when requested)."""
-    # --no-renames lists both sides of a rename, so a moved file counts where it was too.
-    paths = set(_decode_nul_paths(state.git('diff', '--name-only', '--no-renames', '-z', f'{base}...HEAD')))
-    if worktree:
-        paths.update(_decode_nul_paths(state.git('diff', '--name-only', '--no-renames', '-z', '--cached')))
-        paths.update(_decode_nul_paths(state.git('diff', '--name-only', '--no-renames', '-z')))
-        paths.update(_decode_nul_paths(state.git('ls-files', '-z', '--others', '--exclude-standard')))
-    return sorted(paths)
-
-
-def _match_pattern(path, pattern):
-    if pattern.endswith('/'):
-        return path.startswith(pattern)
-    if pattern.startswith('*.'):
-        return path.endswith(pattern[1:])
-    if '*' in pattern:
-        return re.fullmatch('[^/]*'.join(map(re.escape, pattern.split('*'))), path) is not None
-    return path == pattern
-
-
-def select_affected(base, *, worktree=False, files=None, kind='esp32s3'):
-    """Map changed repo paths to the minimum HIL suite and pytest `-k` expression.
-
-    A failing git diff raises RuntimeError: guessing a suite could hide a needed run.
-    """
-    try:
-        paths = sorted(set(files)) if files is not None else changed_files(base, worktree=worktree)
-    except (OSError, subprocess.CalledProcessError) as exc:
-        detail = getattr(exc, 'stderr', b'') or b''
-        if isinstance(detail, (bytes, bytearray)):
-            detail = detail.decode('utf-8', 'replace')
-        detail = detail.strip() or str(exc)
-        raise RuntimeError(f'git diff failed: {detail}; pass --suite instead') from exc
-
-    suite = None
-    full_suite = False
-    generic = False
-    terms = []
-    matched = []
-    notes = []
-    suites = set()
-    recovery = False
-    rules = (((H723_FIXTURE_AFFECTED, 'nightly', None),
-              (H723_RECOVERY_AFFECTED, 'recovery', None),
-              (H723_AFFECTED, 'bare', None)) if kind == 'h723'
-             else AFFECTED_RULES)
-    for path in paths:
-        if any(_match_pattern(path, pat) for pat in AFFECTED_IGNORED):
-            continue
-        rule_hit = next(((rule_suite, rule_terms) for patterns, rule_suite, rule_terms in rules
-                         if any(_match_pattern(path, pat) for pat in patterns)), None)
-        if rule_hit is None:
-            continue
-        matched.append(path)
-        if kind == 'h723' and any(_match_pattern(path, pat) for pat in H723_RECOVERY_AFFECTED):
-            recovery = True
-        if kind != 'h723' and any(_match_pattern(path, pat) for pat in AFFECTED_GENERIC):
-            generic = True
-        rule_suite, rule_terms = rule_hit
-        suites.add(rule_suite)
-        if SUITE_RANK[rule_suite] > SUITE_RANK[suite]:
-            suite = rule_suite
-        if rule_terms is None:
-            full_suite = True
-        else:
-            terms.extend(rule_terms)
-        for patterns, note in AFFECTED_NOTES:
-            if note not in notes and any(_match_pattern(path, pat) for pat in patterns):
-                notes.append(note)
-
-    if recovery and suite == 'nightly':
-        suite = 'nightly-recovery'
-    if 'fixture' in suites and (len(suites) > 1 or generic):
-        suite = 'nightly'
-    selection = {'base': base, 'worktree': bool(worktree), 'suite': suite, 'only': None, 'generic': generic,
-                 'files': paths, 'matched': matched, 'notes': notes}
-    if suite is None:
-        return {**selection, 'reason': 'no HIL-affected paths changed'}
-    only = None if full_suite else ' or '.join(dict.fromkeys(terms))
-    scope = f'{suite}' + (f' (-k {only!r})' if only else ' (full suite)')
-    if generic:
-        scope += f' and its bare cases on {GENERIC}'
-    return {**selection, 'only': only, 'reason': f'{len(matched)} affected file(s) since {base} -> {scope}'}
+def kept_runs(kind, lock_path=None):
+    """Where the runs of this kind of board keep their folders."""
+    return board_lock_path(kind, lock_path).parent
 
 
 def runs_root(lock_path=None):
@@ -278,7 +90,8 @@ def runs_root(lock_path=None):
     return bench_lock_path(lock_path).parent
 
 
-def begin_report(suite, runs):
+def begin_report(asked, runs):
+    """Make the run folder and its report. `asked` says what was selected, and how."""
     now = timestamp()
     head = output(['git', 'rev-parse', 'HEAD'])
     git = {'sha': head, 'branch': output(['git', 'rev-parse', '--abbrev-ref', 'HEAD']),
@@ -292,33 +105,14 @@ def begin_report(suite, runs):
             break
         except FileExistsError:
             sleep(.1)
-    return directory, {'schema': 1, 'run': {'id': run_id, 'git': git, 'suite': suite,
-                                           'started': now.isoformat(), 'ended': None},
-                       'bench': {}, 'boards': {}, 'tests': [], 'stacks': {}, 'artifacts': [],
+    return directory, {'schema': 2, 'run': {'id': run_id, 'git': git, **asked, 'started': now.isoformat(), 'ended': None,
+                                           'stopped': None},
+                       'bench': {}, 'boards': {}, 'tests': [], 'questions': [], 'stacks': {}, 'artifacts': [],
                        'restore': {'attempted': False}, 'errors': [], 'verdict': 'pending'}
 
 
-def invoke(argv, logfile, *, timeout, env=None):
-    with logfile.open('w', encoding='utf-8') as stream:
-        stream.write(subprocess.list2cmdline(argv) + '\n')
-        stream.flush()
-        process = subprocess.Popen(argv, cwd=ROOT, stdout=stream, stderr=subprocess.STDOUT,
-                                   env=env, start_new_session=os.name != 'nt')
-        try:
-            return process.wait(timeout)
-        except (KeyboardInterrupt, subprocess.TimeoutExpired):
-            if os.name != 'nt' and process.poll() is None:
-                os.killpg(process.pid, signal.SIGINT)
-            try:
-                process.wait(20)
-            except subprocess.TimeoutExpired:
-                if os.name == 'nt':
-                    subprocess.run(['taskkill', '/F', '/T', '/PID', str(process.pid)],
-                                   stdout=stream, stderr=subprocess.STDOUT, timeout=15)
-                else:
-                    os.killpg(process.pid, signal.SIGKILL)
-                process.wait(10)
-            raise
+def invoke(argv, logfile, *, timeout, env=None, link=None):
+    return child.run(argv, logfile, cwd=ROOT, timeout=timeout, env=env, link=link)
 
 
 def collect(directory, expression):
@@ -329,68 +123,62 @@ def collect(directory, expression):
         argv += ['-k', expression]
     code = invoke(argv, directory / 'collect.log', timeout=60)
     if code not in (0, 5):
-        raise RuntimeError(f'pytest collection exited {code}; see collect.log')
+        tail = (directory / 'collect.log').read_text(encoding='utf-8', errors='replace').splitlines()[-15:]
+        raise RuntimeError('\n'.join([f'pytest collection exited {code}', *tail]))
     return read_json(path)
 
 
-def selected(case, suite, kind='esp32s3'):
-    if 'bench' not in case['targets'] or kind not in case.get('boards', ('esp32s3',)):
-        return False
-    needs = set(case['needs'])
-    if suite == 'aux-pair':
-        return 'aux-pair' in needs
-    if suite == 'nightly-recovery' and kind != 'h723':
-        return False
-    if kind == 'h723' and case['nodeid'].startswith(H723_RECOVERY_CASE):
-        # The recovery cases need the variant, fault and hang images that only the recovery suite builds.
-        return suite in H723_RECOVERY_SUITES and case['image'] in SUITES[suite] and needs <= {'bare', 'fixture'}
-    if suite == 'fixture':
-        return 'fixture' in needs and case['image'] in SUITES[suite]
-    if suite == 'recovery':  # the bare H723 cases run in the same run, on the restored A
-        return kind == 'h723' and case['image'] in SUITES[suite] and needs <= {'bare'}
-    return (case['image'] in SUITES[suite]
-            and (suite in ('nightly', 'nightly-recovery') or needs <= {'bare'}))
+def collected_cases(expression=None):
+    with tempfile.TemporaryDirectory() as folder:
+        return collect(Path(folder), expression)
 
 
-def run_images(case, suite, kind='esp32s3', generic=False):
-    """The runner images a collected case runs on, in order: none when the suite
-    leaves it out, else its own image, then `generic` for a normal-image S3 case
-    in a nightly, or a bare case of a `bare` or `bare-bench` run with `generic`."""
-    if not selected(case, suite, kind):
-        return ()
-    images = (case['image'],)
-    if kind == 'esp32s3' and case['image'] == 'normal' and (
-            suite == 'nightly'
-            or (generic and suite in ('bare', 'bare-bench') and set(case['needs']) <= {'bare'})):
-        images += (GENERIC,)
-    return images
+def needs_ota_candidate(rows):
+    """Whether a pending row is the OTA case, which needs a second image beside its own."""
+    return any(row['id'].startswith(OTA_CASES) and row['verdict'] != 'deferred' for row in rows)
 
 
-def case_deferrals(case, inventory, ports, args, image=None):
-    needs, drives, pool = case['needs'], case['drives'], case['pool']
-    reasons = []
-    if image == GENERIC and case['nodeid'].startswith('test_ota.py::'):
-        reasons.append('OTA runs from the r8-xip normal image only')
-    if set(needs) & {'aux-pair', 'motor', 'servo', 'imu'} or case['image'] not in IMAGES:
-        reasons.append('equipment workflow outside the A3 main-board suite')
-    missing = inventory.missing_tags(needs)
-    if missing:
-        reasons.append('missing equipment: ' + ', '.join(missing))
-    if not ports['main']:
-        reasons.append('main protocol port unavailable')
-    if case['nodeid'].startswith(H723_FIXTURE_CASE) and not getattr(args, 'confirm_pins', False):
-        reasons.append('pin-approval-required: pass --confirm-pins after verifying wired H723 fixture')
-    if drives or pool:
-        reasons.extend(inventory.unattended_pin_reasons(drives))
-    if pool and len(inventory.pool_pins(pool[1])) < pool[0]:
-        reasons.append(f'needs {pool[0]} eligible unconnected GPIOs for pool check')
-    if case['nodeid'].startswith('test_ota.py::') and not args.ota_baseline:
-        reasons.append('requires explicit IDF-built OTA baseline and candidate binaries')
-    return reasons
+@dataclass(frozen=True)
+class OtaPair:
+    """The two images that an OTA case installs in turn: it starts and ends on `baseline` (hw_tests/D-83)."""
+    baseline: bench_fw.AppImage
+    candidate: bench_fw.AppImage
+
+    def to_record(self):
+        return {name: dict(file=image.path.name, sha256=file_sha(image.path), elf_sha=image.elf_sha)
+                for name, image in (('baseline', self.baseline), ('candidate', self.candidate))}
 
 
-def test_row(case, reasons, image=None):
-    return dict(id=case['nodeid'], image=image or case['image'], checklist=case['checklist'],
+def recorded_pair(record, directory, board):
+    """The images that the session of a recovery record may have left on the board, or None.
+
+    The restore may write the baseline, so files that differ from the record are refused.
+    """
+    images = {}
+    for name, saved in (record.get('ota_pair') or {}).items():
+        path = directory / saved['file']
+        if not path.is_file() or file_sha(path) != saved['sha256']:
+            raise ValueError(f'{path} is missing or differs from the OTA image that the recovery record names')
+        images[name] = board.read_image(path)
+        if images[name].elf_sha != saved['elf_sha']:
+            raise ValueError(f'{path} is not the OTA image that the recovery record names')
+    return OtaPair(**images) if images else None
+
+
+def wait_for_ota_boot(device, board, pair):
+    """Give a cut-off OTA case time to come back over USB alone, before anything reaches for the fixture.
+
+    A board whose port goes away at a reboot has none while its loader copies an image.
+    """
+    if pair and not board.keeps_port:
+        try:
+            device.connect(timeout=REBOOT_TIMEOUT_S)
+        except AssertionError:
+            pass  # the restore tells what is wrong
+
+
+def test_row(case, image, reasons):
+    return dict(id=case['nodeid'], image=image, group=case['group'], checklist=case['checklist'],
                 verdict='deferred' if reasons else 'pending', reasons=reasons,
                 attempts=[], metrics={}, evidence=[], duration_s=0, rerun=False)
 
@@ -436,48 +224,14 @@ def host_env():
         raise SystemExit(f'hil: {error}') from None
 
 
-def stack_reference(path, kind='esp32s3'):
+def stack_reference(path, kind=DEFAULT_KIND):
     reference = read_json(path)
-    modes = {'normal'} if kind == 'h723' else {'normal', 'bench'}
+    modes = set(adapter(kind).stack_images)
     if (not isinstance(reference, dict) or set(reference) != modes
             or any(not isinstance(tasks, dict) or any(not name or type(value) is not int or value <= 1024
                        for name, value in tasks.items()) for tasks in reference.values())):
         raise ValueError(f'stack baseline for {kind} requires {sorted(modes)} maps of tasks to free bytes above 1024')
     return reference
-
-
-def attempt_result(directory, batch, row, session, deferred):
-    node = row['id']
-    phases = session['results'].get(node, [])
-    outcomes = {phase['phase']: phase['outcome'] for phase in phases}
-    if node in deferred:
-        verdict = 'deferred'
-    elif node in session['guard_errors'] or outcomes.get('setup') == 'failed' or outcomes.get('teardown') == 'failed':
-        verdict = 'error'
-    elif outcomes.get('call') == 'failed':
-        verdict = 'fail'
-    elif outcomes == {'setup': 'passed', 'call': 'passed', 'teardown': 'passed'}:
-        verdict = 'pass'
-    else:
-        verdict = 'error'
-    metrics = {}
-    files = [(batch / name).relative_to(directory).as_posix()
-             for name in ('junit.xml', 'pytest.log', 'cli.jsonl', 'save-failures.jsonl') if (batch / name).is_file()]
-    for record in batch.glob('*/evidence.json'):
-        evidence = read_json(record)
-        if evidence['nodeid'] != node:
-            continue
-        metrics.update(evidence['metrics'])
-        files.append(record.relative_to(directory).as_posix())
-        for name in evidence['files']:
-            path = (record.parent / name).resolve()
-            if path.is_relative_to(directory.resolve()) and path.is_file():
-                files.append(path.relative_to(directory).as_posix())
-            elif verdict == 'pass':
-                verdict = 'error'
-    return {'verdict': verdict, 'duration_s': sum(p['duration_s'] for p in phases),
-            'phases': phases, 'reasons': deferred.get(node, []), 'metrics': metrics,
-            'evidence': files, 'batch': batch.name}
 
 
 class GuardedFlash:
@@ -503,6 +257,14 @@ class GuardedFlash:
     def used(self):
         return getattr(self.flash, 'used', None)
 
+    @property
+    def allow_existing_dfu(self):
+        return self.flash.allow_existing_dfu
+
+    @allow_existing_dfu.setter
+    def allow_existing_dfu(self, value):
+        self.flash.allow_existing_dfu = value
+
     def write(self, slot, image):
         """Write `image` and return the slot the board runs afterwards.
 
@@ -523,33 +285,33 @@ class GuardedFlash:
         return slot
 
 
-def inventory_for_args(args):
-    selection = getattr(args, 'board', None)
-    path = workspace.inventory_path(args.inventory)
-    return load_inventory(path, selection) if selection else load_inventory(path)
-
-
-def selected_kind(args):
-    kind = inventory_for_args(args).main.kind if getattr(args, 'board', None) else 'esp32s3'
-    if kind not in ('esp32s3', 'h723'):
-        raise ValueError(f'board {args.board!r} is an {kind}; the HIL runner drives the ESP32-S3 and the H723 '
+def runner_kind(target, inventory=None):
+    """The kind of board that TARGET names: `s3`, `h723` or a main of the inventory. The S3 without one."""
+    if target is None:
+        return DEFAULT_KIND
+    kind = target_kind(target) or load_inventory(workspace.inventory_path(inventory), target).main.kind
+    if kind not in ADAPTERS:
+        mains = ' and the '.join(board.title for board in ADAPTERS.values())
+        raise ValueError(f'board {target!r} is an {kind}; the HIL runner drives the {mains} '
                          '(flash the F411 with tools/bench_fw.py f411)')
     return kind
 
 
+def selected_kind(args):
+    if args.target == ALL:
+        raise ValueError(f'{args.command} takes one board, not {ALL!r}')
+    return runner_kind(args.target, args.inventory)
+
+
+def inventory_of(kind, inventory=None):
+    return load_inventory(workspace.inventory_path(inventory), of_kind=kind)
+
+
 def device_for(board, cli, port, transcript):
-    if board.kind == 'h723':
-        return CdcDevice(cli, board.protocol, transcript=transcript, env=host_env())
-    return Device(cli, as_endpoint(port), transcript=transcript, env=host_env())
+    return adapter(board.kind).device(cli, board, port, transcript=transcript, env=host_env())
 
 
-def h723_flash(board, device, logfile, lock, mmap, image_sha):
-    """The H723 writer: OTA when the running app takes it, else reboot-to-loader and DFU (multi_controller/D-146)."""
-    dfu = bench_fw.H723Flash(board, device, logfile, lock, mmap, image_sha)
-    return h723_ota.H723OtaFlash(dfu, board, device, logfile, lock, mmap, image_sha)
-
-
-def board_unchanged(device, snapshot, slot, original_sha, kind='esp32s3'):
+def board_unchanged(device, snapshot, slot, original_sha, kind=DEFAULT_KIND):
     """Verify the board still runs its preflight app, slot and saved layout."""
     _, _, ota = checked_board(device, snapshot.device_id, kind)
     if ota['running_slot'] != slot or ota['elf_sha256'] != original_sha:
@@ -558,37 +320,59 @@ def board_unchanged(device, snapshot, slot, original_sha, kind='esp32s3'):
 
 
 class Run:
-    def __init__(self, args, directory, report):
+    """One run of one board: what `selection` picks from the collected `cases`."""
+
+    def __init__(self, args, directory, report, selection, cases=(), events=None, held=None):
         self.args, self.directory, self.report = args, directory, report
-        self.device = self.lock = self.fixture_lock = self.snapshot = self.flash = None
+        self.events = events or Events()
+        self.held = held or wiring.RunWiring()
+        self.confirmation = None  # of the harness, as this run began with it
+        self.wired = frozenset()  # the wired cases that it starts
+        self.selection, self.cases = selection, cases
+        self.inventory = self.device = self.lock = self.fixture_lock = self.snapshot = self.flash = None
         self.images = {}
+        self.ota_pairs = {}  # image -> OtaPair, for each image that the OTA case runs on
         self.active = None
         self.slot = None
         self.guard = None
-        self.kind = 'esp32s3'
+        self.recovery = {}  # what `guard` holds, once the run may change the board
+        self.kind = selection.kind
+        self.at = dict(phase='preflight', image=None, case=None)  # where a stop finds the run
 
-    def note(self, message):
-        print(message, flush=True)
+    @property
+    def board(self):
+        return adapter(self.kind)
+
+    def log(self, message):
         with (self.directory / 'runner.log').open('a', encoding='utf-8') as stream:
             stream.write(f'{timestamp().isoformat()} {message}\n')
 
+    def note(self, message):
+        self.events.note(message)
+        self.log(message)
+
     def error(self, exc):
         self.report['errors'].append(str(exc))
-        self.note(f'ERROR {exc}')
+        self.events.error(exc)
+        self.log(f'ERROR {exc}')
+
+    def phase(self, name, text, image=None):
+        """Begin a part of the run, unless the run was asked to stop. A restore always begins."""
+        if name != 'restore':
+            self.events.check()
+            self.at = dict(phase=name, image=image, case=None)
+        self.events.emit('phase', target=self.board.target, phase=name, image=image, text=text)
+        self.log(text)
 
     def execute(self, lock):
         self.lock = lock
         args = self.args
-        inventory = inventory_for_args(args)
+        self.phase('preflight', f'{self.board.target}: checking the bench')
+        inventory = inventory_of(self.kind, args.inventory)
         board = inventory.main
-        self.kind = board.kind
-        if self.kind != self.report['run'].get('board_kind', 'esp32s3'):
-            raise RuntimeError('selected board kind changed while acquiring the lock')
         require_recovered(lock.path, self.kind)
-        if self.kind == 'h723' and args.ota_baseline:
-            raise ValueError('explicit OTA images are supported only on the ESP32-S3')
         self.report['bench'] = dict(name=inventory.name, inventory_sha=inventory.sha256,
-                                    harness=inventory.harness.revision, tags=inventory.equipment.tags)
+                                    harness=inventory.harness.name, tags=inventory.equipment.tags, confirmation=None)
         owner = lock.info.to_dict()
         owner.pop('token')
         stale = lock.stale_takeover
@@ -600,42 +384,31 @@ class Run:
         reasons = inventory.unattended_pin_reasons(())
         if reasons:
             raise RuntimeError('; '.join(reasons))
+        self.confirmation = self.held.current(inventory)
+        if self.confirmation:
+            self.report['bench']['confirmation'] = self.confirmation.to_dict()
+            write_json(self.directory / CONFIRMATION, self.confirmation.to_dict())
         rows = self.report['tests']
-        if getattr(args, 'build_host', False):
-            self.note('Validating Windows host tools')
-            self.report['run']['host_build'] = 'failed'
-            result = invoke([sys.executable, str(ROOT / 'tools' / 'validate.py'),
-                             '--only', 'host-win', '--force'],
-                            self.directory / 'host-validation.log', timeout=5400)
-            if result:
-                raise RuntimeError(f'host-win validation failed (exit {result}); see host-validation.log')
-            self.report['run']['host_build'] = 'passed'
-        generic = getattr(args, 'generic', False)
-        if generic and self.kind != 'esp32s3':
-            raise ValueError(f'the {GENERIC} image is ESP32-S3 only')
-        cases = [(case, image) for case in collect(self.directory, args.only)
-                 for image in run_images(case, args.suite, self.kind, generic)]
+        write_json(self.directory / 'collection.json', self.cases)
+        cases = self.selection.pick(self.cases)
         ports = available_ports(inventory)
         self.report['boards']['main'] = dict(kind=self.kind, name=board.name, device_id=board.device_id,
                                              port=ports['main'], images=[])
-        fixture_selected = [case for case, _ in cases if 'fixture' in case['needs']]
         for case, image in cases:
-            missing = case_deferrals(case, inventory, ports, args, image)
-            rows.append(test_row(case, missing, image))
-        if not rows:
-            self.report['run']['note'] = (f'{args.suite}: automation deferred until qualified cases exist'
-                                          if not SUITES[args.suite] else f'no collected cases for suite {args.suite}')
-        if self.kind == 'h723' and not ports['main']:
-            self.report['run']['note'] = 'selected H723 CDC port unavailable'
+            rows.append(test_row(case, image, not_run_reasons(
+                case, image, inventory, ports, confirmed=self.confirmation is not None, attended=args.attended,
+                full=self.selection.full)))
+        if self.board.missing_port_note and not ports['main']:
+            self.report['run']['note'] = self.board.missing_port_note
         if not any(row['verdict'] == 'pending' for row in rows):
             return
         pending_fixture = [
             case for (case, _), row in zip(cases, rows, strict=True)
-            if 'fixture' in case['needs'] and row['verdict'] == 'pending'
+            if is_wired(case) and row['verdict'] == 'pending'
         ]
-        fixture_pending = bool(pending_fixture)
-        if fixture_pending and fixture_selected:
-            needs_signals = any(not case['nodeid'].startswith(H723_RECOVERY_CASE)
+        self.wired = frozenset(case['nodeid'] for case in pending_fixture)
+        if pending_fixture:
+            needs_signals = any(not self.board.is_recovery(case['nodeid'])
                                 for case in pending_fixture)
             fix_reasons = inventory.fixture_qualification_reasons(signals=needs_signals)
             if not ports.get('fixture'):
@@ -648,23 +421,20 @@ class Run:
                 port=ports['fixture'],
             )
         cli, self.probes = cli_defaults(args)
-        # Recovery needs this exact CLI: the nightly may rebuild the checkout it came from.
+        # Recovery needs this exact CLI: a later run may rebuild the checkout it came from.
         self.cli = retain_cli(cli, self.directory)
         self.inventory = inventory
         self.device = device_for(board, self.cli, ports['main'], self.directory / 'runner-cli.jsonl')
         info, instances, ota = checked_board(self.device, board.device_id, self.kind)
         self.active, self.slot = ota['elf_sha256'], ota['running_slot']
         self.snapshot = snapshot_board(self.device, info, instances)
-        baseline = args.stack_baseline or HIL / ('stack_baseline_h723.json' if self.kind == 'h723'
-                                                 else 'stack_baseline.json')
-        if self.kind == 'h723':
-            stack_reference(baseline, self.kind)
-        else:
-            stack_reference(baseline)
+        baseline = args.stack_baseline or HIL / self.board.stack_baseline
+        stack_reference(baseline, self.kind)
         self.stack_file = self.directory / 'stack_baseline.json'
         shutil.copyfile(baseline, self.stack_file)
 
         flash, artifacts = self.prepare_flash(ports['main'], rows)
+        self.events.check()
         snapshot_file = self.directory / 'snapshot.json'
         save_recovery(snapshot_file, self.snapshot)
         _, _, current = checked_board(self.device, board.device_id, self.kind)
@@ -672,112 +442,95 @@ class Run:
             raise RuntimeError('board firmware or active slot changed during the builds')
         verify_snapshot(self.device, self.snapshot)
         self.guard = recovery_path(lock.path, self.kind)
-        command = [sys.executable, str(Path(__file__).resolve()), 'recover', self.directory.name,
-                   '--lock-path', str(lock.path), '--board', board.name, '--inventory', str(inventory.path)]
+        command = [sys.executable, str(Path(__file__).resolve()), 'recover', self.board.target,
+                   '--lock-path', str(lock.path)]
         self.recovery = dict(run=str(self.directory.resolve()), inventory=str(inventory.path),
                              inventory_sha=inventory.sha256, device_id=board.device_id, board=board.name,
                              kind=self.kind, cli=str(self.cli), cli_sha256=file_sha(self.cli), slot=self.slot,
                              normal_sha=self.images['normal'].elf_sha, original_sha=self.active, mutated=False,
-                             **artifacts, command=subprocess.list2cmdline(command))
-        write_json(self.guard, self.recovery)
+                             **artifacts, ota_pair=None, command=subprocess.list2cmdline(command))
         self.flash = GuardedFlash(flash, self.guard, self.recovery)
         with ExitStack() as fix_stack:
-            if fixture_pending:
+            if pending_fixture:
                 # Acquire fixture.lock strictly after bench.lock and release it before bench.lock.
                 self.fixture_lock = fix_stack.enter_context(
-                    BenchLock(fixture_lock_path(), command=f'hil.py {args.suite}')
+                    BenchLock(fixture_lock_path(), command=lock.info.command)
                 )
+            # Only now: a busy fixture ends the run before anything changed the board, so it leaves no record.
+            write_json(self.guard, self.recovery)
             try:
-                for mode in self.images:
-                    group = [row for row in rows if row['image'] == mode and row['verdict'] == 'pending']
-                    if group:
-                        self.switch(mode)
-                        if args.suite == 'nightly-recovery':
-                            recovery_rows = [row for row in group if row['id'].startswith(H723_RECOVERY_CASE)]
-                            normal_rows = [row for row in group if not row['id'].startswith(H723_RECOVERY_CASE)]
-                            if normal_rows:
-                                self.run_group(mode, normal_rows, f'{mode}-initial')
-                            if recovery_rows:
-                                self.verify(mode)
-                                self.run_group(mode, recovery_rows, f'{mode}-recovery')
-                        else:
-                            self.run_group(mode, group, f'{mode}-initial')
-                        self.rerun_failed(mode, group)
+                self.run_sessions(rows)
             finally:
                 self.restore()
                 self.fixture_lock = None
 
-    def rerun_failed(self, mode, group):
-        """Run each failed case of the group once more."""
-        def recovery(row):
-            return row['id'].startswith(H723_RECOVERY_CASE)
+    def run_sessions(self, rows):
+        """One pytest session for each image, in the order of the adapter, then the recovery cases in their own.
 
+        The recovery cases install updates and leave the board in the boot that confirmed the last one, where it
+        has less stack left (hw_tests/D-60). So nothing else runs after them.
+        """
+        pending = [row for row in rows if row['verdict'] == 'pending']
+        for name, recovery in (('initial', False), ('recovery', True)):
+            for mode in self.images:
+                group = [row for row in pending if row['image'] == mode and self.board.is_recovery(row['id']) == recovery]
+                if not group:
+                    continue
+                if recovery and self.images[mode].elf_sha == self.active:
+                    self.verify(mode)
+                else:
+                    self.switch(mode)
+                self.run_group(mode, group, f'{mode}-{name}')
+                self.rerun_failed(mode, group, f'{mode}-recovery-rerun' if recovery else f'{mode}-rerun')
+
+    def rerun_failed(self, mode, group, name):
+        """Run each failed case of the group once more."""
         for index, row in enumerate(group, 1):
             if row['verdict'] == 'fail':
-                if not recovery(row) and any(map(recovery, group)):
-                    self.reboot('the recovery cases installed updates')
                 self.verify(mode)
-                self.run_group(mode, [row], f'{mode}-rerun-{index}')
+                self.run_group(mode, [row], f'{name}-{index}', rerun=True)
+
+    def begin_build(self, image, text):
+        self.phase('build', text, image)
 
     def prepare_flash(self, port, rows):
-        logfile = self.directory / 'flash.log'
-        board = self.inventory.main
-        if self.kind == 'h723':
-            self.note('Building H723 normal app')
-            bench_fw.find_stm32_programmer()
-            built = bench_fw.build_h723_app(self.directory / 'build-normal.log')
-            normal = self.directory / 'normal.bin'
-            shutil.copyfile(built.path, normal)
-            self.images['normal'] = bench_fw.h723_app_image(normal)
-            mmap_file = self.directory / 'memory_map.json'
-            shutil.copyfile(bench_fw.H723_FIRMWARE / 'memory_map.json', mmap_file)
-            loader = self.directory / 'loader.bin'  # for a rescue of a board whose loader is gone (hw_tests/D-61)
-            shutil.copyfile(built.path.with_name('drivelink_h723_loader.bin'), loader)
-            image_sha = file_sha(normal)
-            if any(row['verdict'] == 'pending' and row['id'].startswith(H723_RECOVERY_CASE) for row in rows):
-                # Image B and the startup-fault images, beside normal.bin for --h723-images.
-                for mode in ('variant', 'fault', 'hang'):
-                    self.note(f'Building H723 {mode} app')
-                    built = bench_fw.build_h723_app(self.directory / f'build-{mode}.log', mode)
-                    shutil.copyfile(built.path, self.directory / f'{mode}.bin')
-            flash = h723_flash(board, self.device, logfile, self.lock, read_json(mmap_file), image_sha)
-            return flash, dict(memory_map_sha=file_sha(mmap_file), normal_bin_sha=image_sha,
-                               loader_bin_sha=file_sha(loader))
-        for name in RUN_IMAGES:
-            if name == 'normal' or any(row['image'] == name and row['verdict'] == 'pending' for row in rows):
-                mode, image = BUILDS[name]
-                self.note(f'Building {name}' + (f' ({mode} on {image})' if image else ''))
-                logfile = self.directory / f'build-{name}.log'
-                built = (bench_fw.build_app(mode, logfile, image=image) if image
-                         else bench_fw.build_app(mode, logfile))
-                copy = self.directory / f'{name}.bin'
-                shutil.copyfile(built.path, copy)
-                self.images[name] = bench_fw.app_image(copy)
-        if self.args.ota_baseline:
-            self.check_ota_images()
-        table = self.directory / 'partition-table.bin'
-        # Built with the normal image above; every S3 image shares the 4 MB table.
-        shutil.copyfile(bench_fw.partition_table(BUILDS['normal'][1]), table)
-        flash = bench_fw.SlotFlash(port, board.device_id, table, logfile, lock=self.lock)
-        return flash, dict(partition_sha=file_sha(table))
+        pending = [row for row in rows if row['verdict'] == 'pending']
+        self.images.update(self.board.build(self.directory, {row['image'] for row in pending}, self.begin_build,
+                                            recovery=any(self.board.is_recovery(row['id']) for row in pending)))
+        for name in self.images:
+            if needs_ota_candidate([row for row in pending if row['image'] == name]):
+                candidate = self.board.build_ota_candidate(self.directory, name, self.begin_build)
+                self.ota_pairs[name] = self.check_ota_images(OtaPair(self.images[name], candidate))
+        artifacts = self.board.artifacts(self.directory)
+        flash = self.board.flash(self.inventory.main, self.device, port, self.directory, artifacts,
+                                 self.directory / 'flash.log', self.lock, images=tuple(self.images))
+        return flash, artifacts
 
-    def check_ota_images(self):
-        a, b = (bench_fw.app_image(path) for path in (self.args.ota_baseline, self.args.ota_candidate))
-        if (a.project != 'drivelink_v2' or b.project != a.project
-                or a.elf_sha != self.images['normal'].elf_sha or a.elf_sha == b.elf_sha
-                or a.version == b.version):
+    def check_ota_images(self, pair):
+        a, b = pair.baseline, pair.candidate
+        if {a.project, b.project} != {self.board.project} or a.elf_sha == b.elf_sha or a.version == b.version:
             raise ValueError('OTA requires the built normal baseline and a distinct production candidate')
+        return pair
+
+    def expect_pair(self, pair):
+        """Record the images that the session about to start may leave on the board (hw_tests/D-83)."""
+        found = pair.to_record() if pair else None
+        if self.recovery.get('ota_pair') != found:
+            self.recovery['ota_pair'] = found
+            write_json(self.guard, self.recovery)
 
     def switch(self, mode):
         image = self.images[mode]
         flashed = image.elf_sha != self.active
-        self.note(f'{mode}: {"flashing confirmed app slot" if flashed else "ELF already matches"}')
         if flashed:
+            self.phase('flash', f'{mode}: flashing confirmed app slot', mode)
             # A failed flash leaves the active app unknown until it is read back.
             self.active = None
             self.slot = self.flash.write(self.slot, image)
-        elif self.kind == 'h723':
-            self.reboot('it may still be in the boot that confirmed this image')
+        else:
+            self.note(f'{mode}: ELF already matches')
+            if self.board.reboot_before_tests:
+                self.reboot('it may still be in the boot that confirmed this image')
         self.verify(mode)
         self.active = image.elf_sha
         entry = dict(mode=mode, elf_sha=image.elf_sha, version=image.version, flashed=flashed, slot=self.slot)
@@ -800,86 +553,117 @@ class Run:
                 raise RuntimeError(f'{mode}: unexpected active firmware or OTA slot')
             verify_snapshot(self.device, self.snapshot)
 
-    def run_group(self, mode, rows, name):
+    def confirmed_still(self):
+        return self.confirmation is not None and still_confirmed(self.confirmation, self.inventory.path)
+
+    def run_group(self, mode, rows, name, *, rerun=False):
+        self.phase('rerun' if rerun else 'test', f'{name}: {len(rows)} selected', mode)
+        wired = any(row['id'] in self.wired for row in rows)
+        if wired and not self.confirmed_still():
+            raise RuntimeError(f'{name}: the confirmation of harness {self.confirmation.harness!r} was taken back, or its '
+                               'wiring changed, after this run began')
         batch = self.directory / name
         batch.mkdir()
         # `generic` runs normal-image cases: pytest sees the normal image, built on generic.
-        marker, firmware = ('normal' if mode == GENERIC else mode), BUILDS[mode][1]
+        marker, firmware = ('normal' if mode == GENERIC else mode), self.board.images[mode].firmware
         argv = [*PYTEST, '-s', '--target', 'bench', '--image', marker, '--inventory', str(self.inventory.path),
                 '--inventory-sha', self.inventory.sha256, '--run-snapshot', str(self.directory / 'snapshot.json'),
                 '--image-sha', self.images[mode].elf_sha, '--image-slot', str(self.slot),
                 '--lock-held', '--lock-path', str(self.lock.path), '--cli', str(self.cli),
-                '--evidence', str(batch), '--junitxml', str(batch / 'junit.xml')]
-        if self.inventory.main.name != 'main' or self.kind == 'h723':
-            argv += ['--board', self.inventory.main.name]
-        if self.kind == 'esp32s3' and firmware:
+                '--evidence', str(batch), '--junitxml', str(batch / 'junit.xml'),
+                '--runner-events', str(batch / 'events.jsonl'),
+                '--board', self.inventory.main.name]
+        if firmware:
             argv += ['--firmware', firmware]
         for probe, path in self.probes.items():
             argv += [f'--probe-{probe}', str(path)]
-        recovery_group = self.kind == 'h723' and any(row['id'].startswith(H723_RECOVERY_CASE) for row in rows)
+        recovery_group = any(self.board.is_recovery(row['id']) for row in rows)
         if recovery_group:
             argv += ['--h723-images', str(self.directory)]
-        if getattr(self.args, 'confirm_pins', False):
-            argv.append('--confirm-pins')
-        if self.args.ota_baseline and mode != GENERIC:
-            argv += ['--ota-baseline', str(self.args.ota_baseline.resolve()),
-                     '--ota-candidate', str(self.args.ota_candidate.resolve())]
+        if wired:
+            argv += ['--confirmation', str(self.directory / CONFIRMATION)]
+        if self.args.attended:
+            argv.append('--attended')
+        if self.args.long:
+            argv.append('--long')
+        pair = self.ota_pairs[mode] if needs_ota_candidate(rows) else None
+        if pair:
+            argv += ['--ota-baseline', str(pair.baseline.path), '--ota-candidate', str(pair.candidate.path)]
         argv += [str(HIL / row['id']) for row in rows]
-        self.note(f'{name}: {len(rows)} selected')
+        self.expect_pair(pair)
         self.flash.mark(True)  # tests change the layout and may reboot the board
-        lock_env = 'DRIVELINK_H723_BENCH_LOCK' if self.kind == 'h723' else LOCK_ENV
-        env = {**host_env(), OWNER_ENV: self.lock.info.token, lock_env: str(self.lock.path),
+        env = {**host_env(), OWNER_ENV: self.lock.info.token, self.board.lock_env: str(self.lock.path),
                'DRIVELINK_HIL_CLI_LOG': str(batch / 'cli.jsonl'),
                'DRIVELINK_HIL_LAYOUT_RECOVERY': str(batch / 'layout-recovery.json'),
                'DRIVELINK_HIL_STACK_BASELINE': str(self.stack_file)}
         if self.fixture_lock is not None:
             env[FIXTURE_LOCK_ENV] = str(self.fixture_lock.path)
             env[FIXTURE_OWNER_ENV] = self.fixture_lock.info.token
-        # The recovery cases run several installs each, near-capacity one included.
-        timeout = 3 * 3600 if recovery_group else 1800
-        code = invoke(argv, batch / 'pytest.log', timeout=timeout, env=env)
-        if not (batch / 'session.json').is_file() or not (batch / 'junit.xml').is_file():
-            raise RuntimeError(f'{name}: pytest infrastructure failed (exit {code}); see {batch}')
-        session = read_json(batch / 'session.json')
-        deferred = {item['nodeid']: item['reasons'] for item in read_json(batch / 'deferred.json')['deferred']}
-        for row in rows:
-            if row['id'] not in session['results'] and row['id'] not in deferred:
-                continue
-            attempt = attempt_result(self.directory, batch, row, session, deferred)
-            row['attempts'].append(attempt)
-            row['rerun'] = len(row['attempts']) == 2
-            outcome = attempt['verdict']
-            row['verdict'] = 'pass-after-rerun' if outcome == 'pass' and row['rerun'] else outcome
-            if row['rerun'] and outcome == 'deferred':
-                row['verdict'] = 'fail'
-            row['reasons'].extend(attempt['reasons'])
-            row['duration_s'] += attempt['duration_s']
-            row['metrics'] = attempt['metrics']
-            row['evidence'].extend(attempt['evidence'])
-            if 'stacks' in attempt['metrics']:
-                minimum = self.report['stacks'].setdefault('main', {}).setdefault(mode, {})
-                for task, free in attempt['metrics']['stacks'].items():
-                    minimum[task] = min(minimum.get(task, free), free)
-        if code not in (0, 1) or session['guard_errors'] or any(row['verdict'] in ('pending', 'error') for row in rows):
+        timeout = RECOVERY_SESSION_TIMEOUT_S if recovery_group else SESSION_TIMEOUT_S
+        session = Session(self.events, self.kind, self.directory, batch, rows)
+        try:
+            code = invoke(argv, batch / 'pytest.log', timeout=timeout, env=env,
+                          link=session.link(RECOVERY_GRACE_S if recovery_group else GRACE_S))
+            stopped = self.events.stopped
+            if not stopped and not all((batch / file).is_file() for file in ('session.json', 'junit.xml')):
+                raise RuntimeError(f'{name}: pytest infrastructure failed (exit {code}); see {batch}')
+        except BaseException as exc:
+            # What the cases did before a crash, a timeout or Ctrl+C still counts.
+            cut_off = (('stopped', 'the run was interrupted') if isinstance(exc, KeyboardInterrupt)
+                       else ('error', 'its pytest session failed'))
+            self.add_attempts(mode, rows, session.attempts_so_far(*cut_off))
+            raise
+        if stopped:
+            self.at['case'] = session.running
+        self.add_attempts(mode, rows, session.attempts_so_far() if stopped else session.attempts())
+        verdicts = {row['verdict'] for row in rows}
+        if 'error' in verdicts or not stopped and (code not in (0, 1) or session.guard_errors or 'pending' in verdicts):
             raise RuntimeError(f'{name}: setup, cleanup or evidence failed; see {batch}')
+        if stopped and any(row['id'] not in session.ended for row in rows):
+            raise Stopped(stopped)
+
+    def add_attempts(self, mode, rows, attempts):
+        for row in rows:
+            if row['id'] in attempts:
+                self.add_attempt(mode, row, attempts[row['id']])
+
+    def add_attempt(self, mode, row, attempt):
+        row['attempts'].append(attempt)
+        row['evidence'].extend(attempt['evidence'])
+        outcome = attempt['verdict']
+        if outcome == 'stopped' and len(row['attempts']) == 2:
+            return  # it failed before, and that stands
+        row['rerun'] = len(row['attempts']) == 2
+        row['verdict'] = 'pass-after-rerun' if outcome == 'pass' and row['rerun'] else outcome
+        if row['rerun'] and outcome == 'deferred':
+            row['verdict'] = 'fail'
+        row['reasons'].extend(attempt['reasons'])
+        row['duration_s'] += attempt['duration_s']
+        row['metrics'] = attempt['metrics']
+        if 'stacks' in attempt['metrics']:
+            minimum = self.report['stacks'].setdefault('main', {}).setdefault(mode, {})
+            for task, free in attempt['metrics']['stacks'].items():
+                minimum[task] = min(minimum.get(task, free), free)
 
     def restore(self):
-        self.note('Restoring normal firmware and verifying the saved board state')
         restore = self.report['restore']
         restore.update(attempted=True, image='normal', image_verified=False, layout_verified=False,
                        disarmed=False, bench_refused=False)
         try:
-            if self.kind == 'h723':
-                self.dump_silent_board()
-                self.flash.flash.allow_existing_dfu = self.recovery.get('mutated', True)
-                recovery_selected = any(row['id'].startswith(H723_RECOVERY_CASE) and row['verdict'] != 'deferred'
-                                        for row in self.report['tests'])
-                if (self.flash.flash.allow_existing_dfu and self.args.suite in H723_RECOVERY_SUITES
-                        and recovery_selected and self.fixture_lock is not None
-                        and h723_reach_dfu(self.inventory, self.lock, self.directory / 'flash.log')):
-                    self.note('The loader was holding; the fixture double NRST brought it into ROM DFU (multi_controller/D-150)')
+            self.phase('restore', 'Restoring normal firmware and verifying the saved board state', 'normal')
+            pair = recorded_pair(self.recovery, self.directory, self.board)
+            wait_for_ota_boot(self.device, self.board, pair)
+            self.dump_silent_board()
+            # Only a run that holds the fixture for recovery cases may pulse NRST, while its harness is still confirmed.
+            reset = (self.fixture_lock is not None
+                     and any(self.board.is_recovery(row['id']) and row['verdict'] != 'deferred'
+                             for row in self.report['tests']))
+            if self.board.reach_for_restore(self.flash, self.inventory, self.lock, self.directory / 'flash.log',
+                                            mutated=self.recovery.get('mutated', True), reset=reset,
+                                            may_pulse=self.confirmed_still):
+                self.note(RESET_NOTE)
             restore_board(self.device, self.flash, self.slot, self.images['normal'], self.snapshot, restore,
-                          recovery_root=self.directory, kind=self.kind)
+                          recovery_root=self.directory, kind=self.kind, pair=pair)
         except Exception as exc:
             self.error(exc)
             if not self.recovery.get('mutated', True) and self.unchanged():
@@ -893,7 +677,9 @@ class Run:
             self.guard.unlink()
 
     def dump_silent_board(self):
-        """Read an H723 that stopped answering over ST-Link before the restore resets it (hw_tests/D-24)."""
+        """Read a board that stopped answering over ST-Link before the restore resets it (hw_tests/D-24)."""
+        if not self.board.has_swd:
+            return
         try:
             self.device.connect(timeout=6)
             return
@@ -901,7 +687,7 @@ class Run:
             if not getattr(exc, 'no_reply', False):
                 return  # it answered, or another program has its port: the restore will name it
         name = 'swd-dump.json'
-        dump = dump_board(self.inventory.path, self.directory / name, 'hil.py dump', self.note)
+        dump = self.board.dump(self.inventory.path, self.directory / name, 'hil.py dump', self.note)
         if dump:
             self.report['dump'] = dict(file=name, summary=summarize(dump))
 
@@ -940,15 +726,22 @@ def repair_test_layout(device, recovery_root, device_id):
     return True
 
 
-def restore_board(device, flash, slot, normal, snapshot, result, *, recovery_root=None, kind='esp32s3'):
+def restore_board(device, flash, slot, normal, snapshot, result, *, recovery_root=None, kind=DEFAULT_KIND,
+                  pair=None):
+    """Return the board to `normal` in `slot`, with the layout of `snapshot`, and verify all of it.
+
+    `pair` holds the images that an OTA case may have left, None when the last session had none.
+    """
+    logical = adapter(kind).logical_slot
     try:
-        info = device.connect(timeout=6)
+        # An OTA case that was cut off may have left the H723's loader copying an image.
+        info = device.connect(timeout=REBOOT_TIMEOUT_S if pair else 6)
     except AssertionError:
         info = None
     if info:
         check_identity(info, snapshot.device_id, kind)
     ota = device('ota-status') if info else None
-    if ota and kind == 'h723' and not ota['pending_confirm'] and ota['running_slot'] == ota['boot_slot']:
+    if ota and logical and not ota['pending_confirm'] and ota['running_slot'] == ota['boot_slot']:
         # The H723's slot is only the journal's generation bit (multi_controller/D-140): an install
         # that a power cut or a lost host left for the loader to finish may have
         # flipped it. An upload the loader never committed is released first.
@@ -956,8 +749,13 @@ def restore_board(device, flash, slot, normal, snapshot, result, *, recovery_roo
         if ota['state'] != 0:
             device('ota-abort')
             ota = device('ota-status')
-    if ota and (ota['running_slot'] != slot or ota['boot_slot'] != slot
-                or ota['state'] != 0 or ota['pending_confirm']):
+    if ota and pair and not is_home(ota, ota['elf_sha256'], slot):
+        # The run was cut off in its OTA case, which left another state, slot or image (hw_tests/D-67). On the
+        # S3 the way back ends in `slot`, and on the H723 the images alone tell (multi_controller/D-140).
+        bring_back(device, pair.baseline.path, pair.baseline.elf_sha, pair.candidate.elf_sha, None if logical else slot)
+        ota = device('ota-status')
+        slot = ota['running_slot'] if logical else slot
+    if ota and not is_home(ota, ota['elf_sha256'], slot):
         raise RuntimeError('OTA state or active slot changed; inspect it before recovery')
     if not ota or ota['elf_sha256'] != normal.elf_sha:
         if info and device('status')['arm_state'] != 0:
@@ -976,9 +774,7 @@ def restore_board(device, flash, slot, normal, snapshot, result, *, recovery_roo
     info = device.connect()
     check_identity(info, snapshot.device_id, kind)
     ota = device('ota-status')
-    if (ota['elf_sha256'] != normal.elf_sha
-            or ota['running_slot'] != slot or ota['boot_slot'] != slot or ota['pending_confirm']
-            or ota['state'] != 0):
+    if not is_home(ota, normal.elf_sha, slot):
         raise RuntimeError('normal app identity could not be verified')
     result['image_verified'] = True
     repair_test_layout(device, recovery_root, snapshot.device_id)
@@ -998,6 +794,8 @@ def overall(report):
         return 'error'
     if 'fail' in values:
         return 'fail'
+    if report['run'].get('stopped'):
+        return 'stopped'
     if 'pass-after-rerun' in values:
         return 'pass-after-rerun'
     if 'pass' in values:
@@ -1012,128 +810,326 @@ def summary(report):
     return text + (f'; {reruns} rerun' + ('s' if reruns != 1 else '') if reruns else '')
 
 
-def case_history(root, kind):
-    """Count the runs, failures and reruns of every case over the kept runs of a board kind.
-
-    A run counts for a case that started, once for each image it ran on; `failed` is
-    its final verdict. A folder without a readable report is left out.
-    """
-    history = {}
-    for path in sorted(root.glob('*/report.json')):
-        try:
-            report = read_json(path)
-            if report['run'].get('board_kind', 'esp32s3') != kind:
-                continue
-            rows = [(row['id'], row['verdict'], bool(row.get('rerun'))) for row in report['tests'] if row['attempts']]
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            continue
-        for case, verdict, rerun in rows:
-            counts = history.setdefault(case, dict(runs=0, failed=0, reruns=0))
-            counts['runs'] += 1
-            counts['failed'] += verdict in ('fail', 'error')
-            counts['reruns'] += rerun
-    return history
-
-
-def add_history(report, root, kind):
-    """Give each case that failed or was rerun its counts over the kept runs, this one included."""
-    unstable = [row for row in report['tests'] if row['attempts'] and (row['rerun'] or row['verdict'] in ('fail', 'error'))]
-    history = case_history(root, kind) if unstable else {}
-    for row in unstable:
-        if row['id'] in history:
-            row['history'] = history[row['id']]
-
-
-def history_line(case, counts):
-    return f"{case}: {counts['runs']} runs, {counts['failed']} failed, {counts['reruns']} reruns"
-
-
 def reruns_cmd(args):
     """List the cases of a board kind that failed or were rerun, the most reruns first."""
     kind = selected_kind(args)
-    history = case_history(runs_root(args.lock_path), kind)
-    unstable = {case: counts for case, counts in history.items() if counts['failed'] or counts['reruns']}
-    for case, counts in sorted((history if args.all else unstable).items(),
-                               key=lambda item: (-item[1]['reruns'], -item[1]['failed'], item[0])):
-        print(history_line(case, counts))
-    print(f'{len(unstable)} of {len(history)} {kind} cases failed or needed a rerun in the kept runs')
+    kept = {key: case.counts for key, case in history.load(kept_runs(kind, args.lock_path), kind).items()}
+    unstable = {key: counts for key, counts in kept.items() if counts['failed'] or counts['reruns']}
+    for key, counts in sorted((kept if args.all else unstable).items(),
+                              key=lambda item: (-item[1]['reruns'], -item[1]['failed'], item[0])):
+        print(history.counts_line(*key, counts))
+    print(f'{len(unstable)} of {len(kept)} {adapter(kind).target} cases failed or needed a rerun in the kept runs')
     return 0
 
 
+def print_groups():
+    print('Name the groups to run, or pass --ids FILE, --failed or --changed [BASE]. The groups are:')
+    for name, text in {**GROUPS, EVERYTHING: listing.EVERYTHING_TEXT}.items():
+        print(f'  {name:<11}{text}')
+
+
+def run_targets(args):
+    """The kinds of board that a run drives. `all` leaves out, and names, a main that isn't connected."""
+    if args.target != ALL:
+        return [selected_kind(args)]
+    path, found = workspace.inventory_path(args.inventory), []
+    listed = {entry.kind: entry for entry in list_boards(path)}
+    for kind, board in ADAPTERS.items():
+        if kind not in listed:
+            say(f'{board.target}: not in {path}, skipped')
+        elif connected_port(listed[kind].port.resolve) is None:
+            say(f'{board.target}: not connected, skipped')
+        else:
+            found.append(kind)
+    return found
+
+
+def say(message):
+    print(message, flush=True)
+
+
+def select(args, kinds, tell=say, reports=None):
+    """Yield (Selection, cases, what to put into the report) for each board that has something to run.
+
+    `tell` gets what a person should know: what --changed found, and why a board has nothing. With `reports`,
+    a dict, what --changed found goes there by target instead.
+    """
+    cases = functools.cache(collected_cases)
+    ids = read_ids(args.ids, list(ADAPTERS) if args.target == ALL else kinds, cases(None)) if args.ids else {}
+    for kind in kinds:
+        asked = dict(ids=None, failed=args.failed, changed=None)
+        if args.changed is not None:
+            changed = select_changed(args.changed, cases(None), worktree=args.worktree, kind=kind)
+            selection, asked['changed'] = changed.selection, changed.to_dict()
+            if reports is None:
+                for line in changed.lines():
+                    tell(line)
+            else:
+                reports[adapter(kind).target] = changed
+            if selection is None:
+                continue
+            selection = replace(selection, only=args.only)
+        elif args.ids:
+            selection = Selection(kind, only=args.only, ids=ids[kind])
+            asked['ids'] = sorted(f'{node}@{image}' for node, image in ids[kind])
+        else:
+            selection = by_groups(kind, args.groups, generic=args.generic and GENERIC in adapter(kind).images,
+                                  only=args.only)
+            if args.failed:
+                selection = failed_last(args, selection, cases(None), tell)
+        found = cases(selection.only)
+        if not selection.pick(found):
+            tell(f'{adapter(kind).target}: no case matches this selection')
+            continue
+        yield selection, found, asked
+
+
+def failed_last(args, selection, cases, tell):
+    """Narrow the selection to the cases whose last kept result is a failure or an error."""
+    kept = history.load(kept_runs(selection.kind, args.lock_path), selection.kind)
+    known = {(case['nodeid'], image) for case in cases for image in images_of(case, selection.kind)}
+    failed = {key for key, case in kept.items() if case.last is not None and case.last.failed}
+    for node, image in sorted(failed - known):
+        tell(f'{adapter(selection.kind).target}: {node}@{image} failed last, but no case has that ID now')
+    return replace(selection, ids=frozenset(failed & known), full=True)
+
+
+def filtered(args):
+    return bool(args.groups or args.ids or args.failed or args.changed is not None or args.only)
+
+
+def list_cmd(args):
+    """Print the groups of each target, or the cases of a selection, with when they last passed."""
+    kinds = list(ADAPTERS) if args.target in (None, ALL) else [selected_kind(args)]
+    commits, notes, targets, changed = listing.Commits(), [], [], {}
+
+    def add(kind, cases, pairs=None):
+        kept = history.load(kept_runs(kind, args.lock_path), kind)
+        targets.append(listing.target_entry(kind, cases, kept, commits, pairs))
+
+    if filtered(args):
+        for selection, cases, _ in select(args, kinds, notes.append, changed):
+            add(selection.kind, cases, selection.pick(cases))
+    else:
+        cases = collected_cases()
+        for kind in kinds:
+            add(kind, cases)
+    other = [] if filtered(args) or args.target not in (None, ALL) else listing.other_checks()
+    due = None if filtered(args) else full_bench_status(notes)
+    if args.json:
+        print(json.dumps(dict(version=listing.VERSION, head=output(['git', 'rev-parse', 'HEAD']), targets=targets,
+                              changed={name: found.to_dict() for name, found in changed.items()}, other=other,
+                              full_bench=due and due.to_dict(), notes=notes), indent=2))
+        return 0
+    for note in notes:
+        print(note)
+    for found in changed.values():
+        print('\n'.join(found.lines()))
+    for entry in targets:
+        print('\n'.join(listing.case_lines(entry) if filtered(args) else [*listing.group_lines(entry), '']))
+    if other:
+        print('\n'.join(listing.other_lines(other)))
+    if due:
+        print(due.text)
+    return 0
+
+
+def full_bench_status(notes):
+    """Whether a full bench run on main is due, or None with a note: the list is worth having without it."""
+    try:
+        return full_bench.status(datetime.datetime.now(datetime.timezone.utc).date())
+    except (OSError, RuntimeError) as exc:
+        notes.append(f'whether a full bench run is due is not known: {exc}')
+        return None
+
+
 def run(args):
-    affected_base = getattr(args, 'affected', None)
-    selection = None
-    ci_result = getattr(args, 'ci_result', None)
-    kind = selected_kind(args)
-    if getattr(args, 'generic', False) and kind != 'esp32s3':
+    if not (args.groups or args.ids or args.failed or args.changed is not None):
+        print_groups()
+        return EXIT['deferred']
+    person = not args.attended or person_present(args)
+    code = EXIT['error']
+    with event_stream(args.events, args.client) as events:
+        try:
+            if not person:
+                raise ValueError('--attended needs a person: start the run at a terminal, or from the DriveLink extension '
+                                 'of VS Code. Nothing was started')
+            code = run_selected(args, events)
+        except ERRORS as exc:
+            if not args.events:
+                raise
+            events.error(exc)
+        except Exception as exc:  # a bug: the client gets the same end, and stderr the traceback
+            if not args.events:
+                raise
+            events.error(f'{type(exc).__name__}: {exc}')
+            traceback.print_exc()
+        finally:
+            events.emit('end', code=code)
+    return code
+
+
+def person_present(args):
+    """Whether a person can answer: at this terminal, or in the dialogs of the extension (hw_tests/D-49).
+
+    The name of a client proves nothing. It keeps an agent or a script from starting such a run by accident.
+    """
+    if args.events:
+        return args.client == wiring.VSCODE
+    return at_terminal()
+
+
+def at_terminal():
+    return is_terminal(sys.stdin) and is_terminal(sys.stdout)
+
+
+def is_terminal(stream):
+    if not stream.isatty():
+        return False
+    if os.name != 'nt':
+        return True
+    import ctypes
+    import msvcrt
+
+    # NUL is a character device too, so isatty() is true for it. It has no console mode.
+    handle = ctypes.c_void_p(msvcrt.get_osfhandle(stream.fileno()))
+    return bool(ctypes.windll.kernel32.GetConsoleMode(handle, ctypes.byref(ctypes.c_uint32())))
+
+
+def run_selected(args, events):
+    kinds = run_targets(args)
+    if args.generic and not any(GENERIC in adapter(kind).images for kind in kinds):
         raise ValueError(f'the {GENERIC} image is ESP32-S3 only')
-    if getattr(args, 'suite', None) == 'nightly-recovery' and kind != 'h723':
-        raise ValueError('nightly-recovery is H723 only')
-    if affected_base is not None:
-        selection = select_affected(affected_base, worktree=getattr(args, 'worktree', False), kind=kind)
-        for note in selection['notes']:
-            print(f'NOTE {note}', flush=True)
-        if selection['suite'] is None:
-            # Nothing to run: no run folder, no report, no hardware-log row.
-            print(f"nothing to run: {selection['reason']}", flush=True)
-            if ci_result:
-                write_json(ci_result, {'status': 'empty'})
-            return 0
-        args.suite = selection['suite']
-        args.only = selection['only']
-        args.generic = selection.get('generic', False)
-    elif not getattr(args, 'suite', None):
-        args.suite = 'bare'
-    lock = BenchLock(board_lock_path(kind, args.lock_path))
+    chosen = list(select(args, kinds, events.note))
+    if not chosen:
+        # No run folder, no report, no hardware-log row.
+        return EXIT['pass'] if kinds and (args.failed or args.changed is not None) else EXIT['deferred']
+    held = wiring.RunWiring()
+    ask_wiring(args, chosen, held, events)
+    if events.stopped:
+        events.note('Nothing was started.')
+        return EXIT['stopped']
+    plan = make_plan(args, chosen, held)
+    events.emit('plan', **plan)
+    if not start_long_run(args, plan, events):
+        events.note('Nothing was started.')
+        return EXIT['stopped']
+    codes = []
+    for selection, cases, asked in chosen:
+        if events.stopped:
+            events.note(f'{adapter(selection.kind).target}: not started, {events.stopped}')
+            codes.append(EXIT['stopped'])
+            break
+        report = run_board(args, selection, cases, asked, events, held)
+        codes.append(EXIT[report['verdict']])
+        if INTERRUPTED in report['errors']:
+            break  # Ctrl+C ends the whole run, not only this board's part
+    return max(codes, key=WORST.index)
+
+
+def ask_wiring(args, chosen, held, events):
+    """Ask whoever started the run to confirm each harness whose wired cases would start (hw_tests/D-40). An agent and a
+    script aren't asked: their runs start the rest."""
+    if not person_present(args):
+        return
+    for selection, cases, _ in chosen:
+        inventory = inventory_of(selection.kind, args.inventory)
+        ports = available_ports(inventory)
+        if (any(is_wired(case) and not not_run_reasons(case, image, inventory, ports, confirmed=True, attended=args.attended,
+                                                       full=selection.full)
+                for case, image in selection.pick(cases)) and held.current(inventory) is None):
+            held.ask(inventory, events, wiring.VSCODE if args.events else 'terminal')
+        if events.stopped:
+            return
+
+
+def make_plan(args, chosen, held):
+    """What a run is about to do, for its client. Looks up the ports, and opens none."""
+    boards, rows, seconds, untimed = [], [], 0, 0
+    for selection, cases, _ in chosen:
+        kind = selection.kind
+        inventory = inventory_of(kind, args.inventory)
+        ports = available_ports(inventory)
+        kept, start = history.load(kept_runs(kind, args.lock_path), kind), []
+        confirmed = held.current(inventory) is not None
+        for case, image in selection.pick(cases):
+            reasons = not_run_reasons(case, image, inventory, ports, confirmed=confirmed, attended=args.attended,
+                                      full=selection.full)
+            rows.append(dict(id=case_id(kind, case['nodeid'], image), group=case['group'], wired=is_wired(case),
+                             attended=case['attended'], reasons=reasons,
+                             expected_s=kept.get((case['nodeid'], image), listing.NEVER).typical_s))
+            if not reasons:
+                start.append((case, image))
+        more, unknown = listing.expected(kind, start, kept)
+        seconds, untimed = seconds + more, untimed + unknown
+        boards.append(dict(target=adapter(kind).target, kind=kind, name=inventory.main.name, port=ports['main']))
+    return dict(boards=boards, cases=rows, expected_s=seconds, untimed=untimed)
+
+
+def start_long_run(args, plan, events):
+    """Ask the client before an unwired run that takes long (hw_tests/D-39). A terminal run just starts."""
+    if (not args.events or plan['expected_s'] + UNTIMED_S * plan['untimed'] <= LONG_RUN_S
+            or any(case['wired'] and not case['reasons'] for case in plan['cases'])):
+        return True
+    untimed = f" plus {plan['untimed']} cases without a known time" if plan['untimed'] else ''
+    choice, _ = events.ask(LONG_RUN, f"This run takes about {listing.duration(plan['expected_s'])}{untimed}. Start it?",
+                           ('start', 'skip'))
+    return choice == 'start'
+
+
+def run_board(args, selection, cases, asked, events, held):
+    """Run one board under its lock and return the report."""
+    lock = BenchLock(board_lock_path(selection.kind, args.lock_path))
+    asked = dict(target=adapter(selection.kind).target, board_kind=selection.kind, groups=list(args.groups),
+                 filters=dict(only=args.only, generic=args.generic, long=args.long, **asked), attended=args.attended,
+                 client=args.client)
     with ExitStack() as stack:
         try:
             stack.enter_context(lock)
         except (BenchLockError, OSError) as exc:
-            if ci_result and isinstance(exc, BenchLockError) and exc.owner is not None:
-                write_json(ci_result, {'status': 'busy'})
-                print('Skipped: bench busy', flush=True)
-                return 0
-            return run_with_report(args, selection, lock, kind=kind, lock_error=exc)
-        return run_with_report(args, selection, lock, kind=kind)
+            return run_with_report(args, asked, selection, cases, lock, events, held, lock_error=exc)
+        return run_with_report(args, asked, selection, cases, lock, events, held)
 
 
-def run_with_report(args, selection, lock, *, kind='esp32s3', lock_error=None):
-    directory, report = begin_report(args.suite, lock.path.parent)
-    report['run']['board_kind'] = kind
-    report['run']['only'] = getattr(args, 'only', None)
-    if selection is not None:
-        report['run']['affected'] = selection
-    runner = Run(args, directory, report)
+def run_with_report(args, asked, selection, cases, lock, events, held, *, lock_error=None):
+    directory, report = begin_report(asked, lock.path.parent)
+    runner = Run(args, directory, report, selection, cases, events, held)
     write_json(directory / 'report.json', report)
     try:
         if lock_error is not None:
             raise lock_error
         runner.execute(lock)
-    except (Exception, KeyboardInterrupt) as exc:
-        runner.error('interrupted' if isinstance(exc, KeyboardInterrupt) else exc)
+    except Stopped as exc:
+        report['run']['stopped'] = dict(reason=str(exc), time=timestamp().isoformat(), **runner.at)
+        runner.note(f"Stopped in {report['run']['stopped']['phase']}: {exc}")
+    except (Exception, KeyboardInterrupt, SystemExit) as exc:
+        runner.error(INTERRUPTED if isinstance(exc, KeyboardInterrupt) else exc)
     finally:
+        target = report['run']['target']
+        report['questions'] = [asked for asked in events.questions
+                               if asked['case'] is None or asked['case'].startswith(f'{target} ')]
         report['run']['ended'] = timestamp().isoformat()
         report['verdict'] = overall(report)
         report['artifacts'] = sorted(path.relative_to(directory).as_posix()
                                      for path in directory.rglob('*') if path.is_file()
                                      and path.name != 'report.json')
         write_json(directory / 'report.json', report)
-        add_history(report, directory.parent, kind)  # reads the report just written
+        history.add_counts(report, directory.parent, selection.kind)  # reads the report just written
         write_json(directory / 'report.json', report)
         for row in report['tests']:
             if 'history' in row:
-                print('Kept runs of ' + history_line(row['id'], row['history']))
-        print(f"{report['verdict']} ({summary(report)}): {directory / 'report.json'}")
-    if ci_result := getattr(args, 'ci_result', None):
-        write_json(ci_result, {'status': 'reported', 'report_dir': str(directory),
-                               'verdict': report['verdict']})
-    return EXIT[report['verdict']]
+                events.note('Kept runs of ' + history.counts_line(row['id'], row['image'], row['history']))
+        events.note(f"{report['verdict']} ({summary(report)}): {directory / 'report.json'}")
+        events.emit('run-end', target=target, verdict=report['verdict'], report=str(directory / 'report.json'),
+                    restored=restored(report['restore']), stopped=report['run']['stopped'])
+    return report
 
 
-def file_sha(path):
-    import hashlib
-
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+def restored(restore):
+    """Whether the board is back as preflight found it, or None if the run never touched it."""
+    if not restore['attempted']:
+        return None
+    return bool(restore['bench_refused'] or restore.get('unchanged_verified'))
 
 
 def retain_cli(cli, directory):
@@ -1160,176 +1156,50 @@ def run_directory(arg, lock_path=None):
     return path.resolve()
 
 
-def h723_reach_dfu(inventory, lock, log_path, *, open_fixture=None, programmer=None, sleep=sleep,
-                   hold_wait_s=None):
-    """Bring an H723 that holds in the loader into ROM DFU with the fixture's double NRST (multi_controller/D-150).
-
-    Only when the inventory binds the fixture to the H723, neither the CDC port nor a ROM DFU device is
-    present, and the fixture's LED trace shows a loader blink code within `hold_wait_s` (an erased app,
-    the 3-fault or 3-hang hold, an image the loader refused). A board still installing, rolling back or
-    restarting a fault image shows no hold and is left alone: a double NRST would only resume or restart
-    it, and on an unconfirmed image it starts a rollback. Returns whether it pulsed.
-    """
-    from bench import h723_recovery
-    from bench.fixture import open_fixture_for_reset
-    from bench.inventory import PortUnavailable
-
-    fixture = inventory.fixture
-    if inventory.main.kind != 'h723' or fixture is None or 'h723' not in fixture.reset_targets:
-        return False
-    if fixture.led_pin is None:
-        print('Not sending the fixture double NRST: the inventory binds no H723 LED pin to see a loader hold.')
-        return False
-    if lock.path != board_lock_path('h723'):
-        print(f'Not sending the fixture double NRST: the fixture binding uses {board_lock_path("h723")}, '
-              f'not the lock {lock.path} this command holds.')
-        return False
-    programmer = programmer or bench_fw.find_stm32_programmer()
-    hold_wait_s = h723_recovery.HOLD_WAIT_S if hold_wait_s is None else hold_wait_s
-    with Path(log_path).open('a', encoding='utf-8') as log:
-        try:
-            inventory.main.protocol.resolve()
-            return False
-        except PortUnavailable:
-            pass
-        if bench_fw.h723_wait_dfu(programmer, inventory.main.device_id, log, timeout=0) is not None:
-            return False
-        with (open_fixture or open_fixture_for_reset)(inventory, 'h723') as client:
-            hold = h723_recovery.StopAt(h723_recovery.BLINKS)
-            client.led_trace(fixture.led_pin, hold_wait_s, until=hold)
-            if not hold.found:
-                print(f'No loader blink code on the H723 LED within {hold_wait_s:g} s (still installing, rolling '
-                      'back or starting?): not sending the fixture double NRST.')
-                return False
-            target = fixture.reset_target_for('h723')
-            client.timed_reset_pulse(target)
-            sleep(h723_recovery.DOUBLE_GAP_S)  # inside the loader's 0.5 s window
-            client.timed_reset_pulse(target)
-        if bench_fw.h723_wait_dfu(programmer, inventory.main.device_id, log, timeout=10) is None:
-            raise RuntimeError('the fixture double NRST did not bring the H723 into ROM DFU. '
-                               + bench_fw.H723_HOLD_HELP)
-    return True
-
-
-def dump_board(inventory_path, path, command, note=print, *, open_probe=None):
-    """Save what the H723 still tells over ST-Link to `path`. A dump that isn't possible is noted, nothing more."""
-    try:
-        with path.with_suffix('.log').open('a', encoding='utf-8') as log, \
-                (open_probe or swd.open_probe)('h723', inventory=inventory_path, command=command, log=log) as probe:
-            dump = take_dump(probe)
-        write_json(path, dump)
-    except Exception as exc:  # a restore follows, whatever went wrong here
-        note(f'The H723 does not answer, and there is no register dump over ST-Link: {exc}')
-        return None
-    note(f'The H723 does not answer. {path.name}: {summarize(dump)}')
-    return dump
-
-
-H723_COPY_WAIT_S = 180  # an install or rollback of the largest app takes under two minutes
-H723_COPY_POLL_S = 5
-
-
-def h723_wait_copied(probe, *, sleep=sleep):
-    """Wait while the loader copies an app. Returns whether it did.
-
-    Its journal resumes a copy that is cut short, over whatever was written there in the meantime.
-    """
-    for waited in range(0, H723_COPY_WAIT_S + 1, H723_COPY_POLL_S):
-        try:
-            copying = loader_copying(read_boot_record(probe))
-        except swd.SwdError:
-            copying = False  # after a power-up without a loader this ECC RAM can't be read
-        if not copying:
-            return waited > 0
-        if not waited:
-            print(f'The loader is copying an app: waiting up to {H723_COPY_WAIT_S} s for it to finish.')
-        sleep(H723_COPY_POLL_S)
-    raise RuntimeError(f'the H723 loader still copies an app after {H723_COPY_WAIT_S} s; nothing was written. '
-                       'Power-cycle the board and run the recovery again')
-
-
-def h723_rescue(record, guard, device, directory, log_path, *, open_probe=None):
-    """Bring back over ST-Link an H723 that USB, ROM DFU and the fixture don't reach, as `recover`'s last step.
-
-    Writes the run's app, and its loader when the board's is missing or too old (hw_tests/D-61), then waits for the app.
-    The dump comes first, because the write discards the boot record it reads. The caller checks and restores
-    the board as after any other flash. A board that was only busy with an install is waited for and, when it
-    answers then, not written here.
-    """
-    print('Nothing reaches the H723 over USB: going on over ST-Link.')
-    loader = directory / 'loader.bin'
-    if 'loader_bin_sha' not in record or not loader.is_file():
-        loader = None
-    elif file_sha(loader) != record['loader_bin_sha']:
-        raise ValueError('the saved H723 loader differs from the recorded one')
-    with Path(log_path).open('a', encoding='utf-8') as log, \
-            (open_probe or swd.open_probe)('h723', inventory=record['inventory'], command='hil.py recover',
-                                           log=log) as probe:
-        if h723_wait_copied(probe):
-            try:
-                device.connect(timeout=30)
-                print('The board answers again after the copy; nothing was written over ST-Link.')
-                return dict(loader_written=False, app_written=False)
-            except AssertionError as exc:
-                if not getattr(exc, 'no_reply', False):
-                    raise
-        dump = take_dump(probe)
-        write_json(directory / 'recovery-swd-dump.json', dump)
-        print(f'recovery-swd-dump.json: {summarize(dump)}')
-
-        def before_loader():
-            record['loader_pending'] = True
-            write_json(guard, record)
-
-        wrote_loader = bench_fw.h723_swd_rescue(
-            probe, directory / 'normal.bin', read_json(directory / 'memory_map.json'), loader,
-            loader_pending=record.get('loader_pending', False), before_loader=before_loader)
-        if record.pop('loader_pending', None):
-            write_json(guard, record)
-    print('Wrote the loader and the app.' if wrote_loader else 'Wrote the app; the board keeps its loader.')
-    try:
-        device.connect(timeout=60)  # the loader checks and adopts the app first
-    except AssertionError as error:
-        raise RuntimeError('the H723 was written over ST-Link but its app does not answer '
-                           f'({str(error)[:200]}). ' + bench_fw.H723_HOLD_HELP) from error
-    return dict(loader_written=wrote_loader, app_written=True, dump='recovery-swd-dump.json')
-
-
 def recover(args):
-    directory = run_directory(args.run, args.lock_path)
-    kind = selected_kind(args)
-    with BenchLock(board_lock_path(kind, args.lock_path)) as lock:
+    """Restore each board whose last run left a recovery record, or only TARGET. One that fails keeps its record."""
+    kinds = list(ADAPTERS) if args.target in (None, ALL) else [selected_kind(args)]
+    pending = [kind for kind in kinds if recovery_path(board_lock_path(kind, args.lock_path), kind).exists()]
+    if not pending:
+        print(f"{', '.join(adapter(kind).target for kind in kinds)}: no recovery is pending")
+    code = 0
+    for kind in pending:
+        try:
+            print(f'{adapter(kind).target}: {recover_board(kind, args.lock_path)}')
+        except ERRORS as exc:
+            print(f'ERROR {adapter(kind).target}: {exc}', file=sys.stderr)
+            code = 3
+    return code
+
+
+def recover_board(kind, lock_path):
+    """Restore the board from the record that its run left, and say what was verified."""
+    board = adapter(kind)
+    with BenchLock(board_lock_path(kind, lock_path)) as lock:
         guard = recovery_path(lock.path, kind)
         record = read_json(guard)
-        if Path(record['run']).resolve() != directory:
-            raise ValueError(f'{directory} does not own the recovery record at {guard}')
+        directory = Path(record['run'])
+        if not directory.is_dir():
+            raise ValueError(f'the run folder {directory} is gone, and the recovery record at {guard} needs its firmware '
+                             'and snapshot; put the folder back')
+        wait_for_child(directory)
         inventory = load_inventory(record['inventory'], record.get('board'))
         if (inventory.sha256 != record['inventory_sha'] or inventory.unattended_pin_reasons(())
-                or inventory.main.kind != kind or record.get('kind', 'esp32s3') != kind):
+                or inventory.main.kind != kind or record.get('kind', DEFAULT_KIND) != kind):
             raise ValueError('recovery requires the unchanged, unloaded inventory')
-        port = inventory.main.protocol.resolve() if kind == 'esp32s3' else None
+        port = inventory.main.protocol.resolve() if board.keeps_port else None
         cli = device_for(inventory.main, recorded_cli(record), port, directory / 'recovery-cli.jsonl')
         snapshot = Snapshot.from_json(read_json(directory / 'snapshot.json'))
         normal_file = directory / 'normal.bin'
         flash_log = directory / 'recovery-flash.log'
-        if kind == 'h723':
-            mmap = directory / 'memory_map.json'
-            if file_sha(mmap) != record['memory_map_sha'] or file_sha(normal_file) != record['normal_bin_sha']:
-                raise ValueError('H723 recovery artifacts differ from the recorded app or memory map')
-            normal = bench_fw.h723_app_image(normal_file)
-            flash = h723_flash(inventory.main, cli, flash_log, lock, read_json(mmap), record['normal_bin_sha'])
-            flash.allow_existing_dfu = record.get('mutated', True)
-            try:
-                if flash.allow_existing_dfu and h723_reach_dfu(inventory, lock, flash_log):
-                    print('The loader was holding; the fixture double NRST brought it into ROM DFU (multi_controller/D-150).')
-            except Exception as exc:  # the fixture is one route of several
-                print(f'The fixture did not bring the board into ROM DFU: {exc}')
-        else:
-            normal = bench_fw.app_image(normal_file)
-            table = directory / 'partition-table.bin'
-            if file_sha(table) != record['partition_sha']:
-                raise ValueError('S3 recovery partition table differs from the saved table')
-            flash = bench_fw.SlotFlash(port, inventory.main.device_id, table, flash_log, lock=lock)
+        board.check_artifacts(directory, record)
+        normal = board.read_image(normal_file)
+        flash = board.flash(inventory.main, cli, port, directory, record, flash_log, lock)
+        pair = recorded_pair(record, directory, board)
+        wait_for_ota_boot(cli, board, pair)
+        if board.reach_for_restore(flash, inventory, lock, flash_log, mutated=record.get('mutated', True), reset=True,
+                                   may_pulse=lambda: wiring.may_reset(inventory, at_terminal())):
+            print(RESET_NOTE)
         if (normal.elf_sha != record['normal_sha'] or snapshot.device_id != record['device_id']
                 or snapshot.device_id != inventory.main.device_id):
             raise ValueError('recovery artifacts do not match the saved board or firmware')
@@ -1337,14 +1207,16 @@ def recover(args):
         restore = {}
         try:
             try:
-                restore_board(cli, flash, record['slot'], normal, snapshot, restore, recovery_root=directory, kind=kind)
+                restore_board(cli, flash, record['slot'], normal, snapshot, restore, recovery_root=directory, kind=kind,
+                              pair=pair)
             except bench_fw.H723Unreachable as exc:
                 if not record.get('mutated', True):
                     raise
                 print(exc)
-                rescue = h723_rescue(record, guard, cli, directory, flash_log)
+                rescue = board.rescue(record, guard, cli, directory, flash_log)
                 restore = {'rescue': rescue}
-                restore_board(cli, flash, record['slot'], normal, snapshot, restore, recovery_root=directory, kind=kind)
+                restore_board(cli, flash, record['slot'], normal, snapshot, restore, recovery_root=directory, kind=kind,
+                              pair=pair)
             message = 'Verified normal image, saved layout, disarm, and bench command refusal.'
         except Exception as exc:
             # Records from before the flag existed count as changed.
@@ -1356,13 +1228,14 @@ def recover(args):
                        'still matches preflight.')
         write_json(directory / 'recovery-result.json', restore)
         guard.unlink()
-    print(message)
-    return 0
+    return message
 
 
 def read_report(directory):
     report = read_json(directory / 'report.json')
-    if (report['schema'] != 1 or report['verdict'] not in EXIT or report['verdict'] != overall(report)
+    if report['schema'] != 2:
+        raise ValueError(f"{directory.name} has report schema {report['schema']}; review and log read schema 2 only")
+    if (report['verdict'] not in EXIT or report['verdict'] != overall(report)
             or report['run']['id'] != directory.name or not report['run']['ended']):
         raise ValueError('invalid run report schema, identity, or verdict')
     root = directory.resolve()  # an 8.3 or linked folder name resolves to its long form
@@ -1386,6 +1259,23 @@ def review(args):
     return EXIT[report['verdict']]
 
 
+def asked_for(run):
+    """What a run was asked for, in a few words: its target, then the groups or the filter."""
+    filters = run['filters']
+    words = [run['target'], *run['groups']]
+    if filters['ids']:
+        words.append(f"{len(filters['ids'])} cases by ID")
+    if filters['failed']:
+        words.append('failed last')
+    if filters['changed']:
+        words.append(f"changed since {filters['changed']['base']}")
+    if filters['only']:
+        words.append(f"-k {filters['only']}")
+    if filters.get('long'):  # reports from before it have no such field
+        words.append('--long')
+    return ' '.join(words) + (' + generic' if filters['generic'] else '')
+
+
 def draft_log(report, directory, note=''):
     run, board = report['run'], report['boards'].get('main', {})
     counts = Counter(row['verdict'] for row in report['tests'])
@@ -1393,6 +1283,8 @@ def draft_log(report, directory, note=''):
     steps = ', '.join(f'{number} {name}' for name, number in sorted(counts.items()))
     lowest = [free for tasks in report['stacks'].get('main', {}).values() for free in tasks.values()]
     result = f"{report['verdict']} ({steps or 'no cases'})."
+    if run.get('stopped'):
+        result += f" Stopped in {run['stopped']['phase']}."
     reruns = sum(1 for row in report['tests'] if row.get('rerun'))
     if reruns:
         result += f" {reruns} test{'s' if reruns != 1 else ''} needed a rerun."
@@ -1412,7 +1304,7 @@ def draft_log(report, directory, note=''):
     # The default run folder is build/hil in the primary checkout.
     evidence = (directory.relative_to(base.parents[1]).as_posix()
                 if base.name == 'hil' and base.parent.name == 'build' else directory.as_posix())
-    fields = [run['started'][:10], f"HIL {run['suite']}",
+    fields = [run['started'][:10], f'HIL {asked_for(run)}',
               f"{run['id']}, {run['git']['sha'][:7]}, {board.get('device_id', '—')} on {board.get('port') or '—'}"
               + (f', {imgs}' if imgs else ''), f'{result} Evidence: {evidence}/report.json']
     return '| ' + ' | '.join(field.replace('|', r'\|').replace('\n', ' ') for field in fields) + ' |'
@@ -1423,14 +1315,20 @@ def log(args):
     report = read_report(directory)
     row = draft_log(report, directory, args.note)
     if args.write:
-        original = HARDWARE_LOG.read_text(encoding='utf-8')
-        if report['run']['id'] not in original:
-            lines = original.splitlines(keepends=True)
-            divider = next(i for i, line in enumerate(lines) if line.startswith('|---'))
-            lines.insert(divider + 1, row + '\n')
-            HARDWARE_LOG.write_text(''.join(lines), encoding='utf-8')
+        add_log_row(row, report['run']['id'])
     print(row)
     return 0
+
+
+def add_log_row(row, key):
+    """Put a row first in the hardware log, unless a row there already names `key`."""
+    original = HARDWARE_LOG.read_text(encoding='utf-8')
+    if key in original:
+        return
+    lines = original.splitlines(keepends=True)
+    divider = next(i for i, line in enumerate(lines) if line.startswith('|---'))
+    lines.insert(divider + 1, row + '\n')
+    HARDWARE_LOG.write_text(''.join(lines), encoding='utf-8')
 
 
 ARM_STATES = {0: 'disarmed', 1: 'ARMED', 2: 'fault'}
@@ -1480,8 +1378,17 @@ def describe_entry(entry, port, args):
         return [f'busy: {exc}']
 
 
+def last_passes(kind, lock_path=None):
+    """{group: when it last passed} of a main board. A state is worth showing without it."""
+    try:
+        entry = listing.target_entry(kind, collected_cases(), history.load(kept_runs(kind, lock_path), kind), listing.Commits())
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+        return {'not read': str(exc)}
+    return {group['name']: listing.passed_text(group) for group in entry['groups'] if group['name'] != EVERYTHING}
+
+
 def status_all(args):
-    """One paragraph per inventory board: what it reports now and its note."""
+    """One paragraph per inventory board: what it reports now, when its groups last passed, and its note."""
     for entry in list_boards(workspace.inventory_path(args.inventory)):
         port, lines = None, []
         if entry.port is not None:
@@ -1492,8 +1399,12 @@ def status_all(args):
                 port, lines = port or 'not found', [f'not read: {exc}']
         state = f'the {entry.kind} entry' if entry.port is None else port or 'absent'
         print(f'{entry.name}{"" if entry.port is None or entry.kind == entry.name else f" ({entry.kind})"}: {state}')
+        passes = last_passes(entry.kind) if entry.main and entry.kind in ADAPTERS else {}
+        lines += [f'last passed, {name}: {text}' for name, text in passes.items()]
         for line in [*lines, *([f'note: {entry.note}'] if entry.note else [])]:
             print(f'  {line}')
+    for state in wiring.states(read_bench(args.inventory)):
+        print(f'harness {wiring.state_line(state)}' + (f"\n  note: {state['note']}" if state['note'] else ''))
     return 0
 
 
@@ -1502,24 +1413,25 @@ def status(args):
         return status_all(args)
     kind = selected_kind(args)
     lock = BenchLock(board_lock_path(kind, args.lock_path))
-    latest = next((path for path in sorted(lock.path.parent.glob('*/report.json'), reverse=True)
-                   if read_json(path)['run'].get('board_kind', 'esp32s3') == kind), None)
-    state = {'latest': str(latest) if latest else None, 'board_kind': kind}
+    # aux_hil_bench.py keeps its reports, without a `run`, in the same place.
+    runs = ((path, read_json(path).get('run'))
+            for path in sorted(lock.path.parent.glob('*/report.json'), reverse=True))
+    latest = next((path for path, run in runs if run and run.get('board_kind', DEFAULT_KIND) == kind), None)
+    state = {'latest': str(latest) if latest else None, 'board_kind': kind, 'last_passed': last_passes(kind, args.lock_path)}
     owner = read_lock(lock.path)
     state['lock'] = owner.to_dict() if owner else None
     state['recovery_pending'] = recovery_path(lock.path, kind).exists()
     try:
-        inventory = inventory_for_args(args)
+        inventory = inventory_of(kind, args.inventory)
     except (FileNotFoundError, workspace.WorkspaceError) as error:
         state['inventory'] = f'missing: {error}'
         print(json.dumps(state, indent=2))
         return 2
     ports = available_ports(inventory)
-    state.update(bench=inventory.name, inventory_sha=inventory.sha256, ports=ports)
+    state.update(bench=inventory.name, inventory_sha=inventory.sha256, ports=ports,
+                 harnesses=wiring.states(read_bench(inventory.path)))
     try:
         with lock:
-            if inventory.main.kind != kind:
-                raise RuntimeError('selected board kind changed while acquiring the lock')
             require_recovered(lock.path, kind)
             if ports['main']:
                 cli, _ = cli_defaults(args)
@@ -1534,88 +1446,54 @@ def status(args):
     return 0
 
 
-def release_check(sha, root):
-    """Find a passing, unfiltered nightly of `sha` on both S3 release images.
-
-    Returns (run id, None) for the newest one, or (None, reason). A report
-    counts only when `review` accepts it, it ran every nightly case from a
-    clean checkout and passed, and every normal-image case that passed on
-    r8-xip also passed on generic (the OTA case runs on r8-xip only).
-    """
-    reasons = []
-    for path in sorted(root.glob('*/report.json'), reverse=True):
-        try:
-            run = read_json(path)['run']
-            if (run['suite'] != 'nightly' or run.get('board_kind', 'esp32s3') != 'esp32s3'
-                    or run['git']['sha'] != sha):
-                continue
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            continue
-        name = path.parent.name
-        try:
-            report = read_report(path.parent.resolve())
-        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
-            reasons.append(f'{name}: invalid report: {exc}')
-            continue
-        run = report['run']
-        only = run.get('only') or (run.get('affected') or {}).get('only')
-        passed = {image: {row['id'] for row in report['tests']
-                          if row['image'] == image and row['verdict'] in ('pass', 'pass-after-rerun')}
-                  for image in RELEASE_IMAGES}
-        missing = sorted(node for node in passed['normal'] - passed[GENERIC] if not node.startswith('test_ota.py::'))
-        if run['git']['dirty']:
-            reasons.append(f'{name}: run from a checkout with uncommitted changes')
-        elif only:
-            reasons.append(f'{name}: filtered nightly (-k {only!r})')
-        elif report['verdict'] not in ('pass', 'pass-after-rerun'):
-            reasons.append(f"{name}: {report['verdict']}")
-        elif not passed['normal'] or not passed[GENERIC]:
-            reasons.append(f'{name}: no passing case on ' + ', '.join(i for i in RELEASE_IMAGES if not passed[i]))
-        elif missing:
-            reasons.append(f'{name}: passed on r8-xip but not on {GENERIC}: ' + ', '.join(missing))
-        else:
-            return name, None
-    return None, ('; '.join(reasons) if reasons else f'no nightly report for {sha[:12]}')
+def confirm_cmd(args):
+    return wiring.confirm_cmd(args, at_terminal())
 
 
-def release_check_cmd(args):
-    sha = output(['git', 'rev-parse', '--verify', f'{args.rev}^{{commit}}'])
-    run_id, reason = release_check(sha, runs_root(args.lock_path))
-    images = ' and '.join(BUILDS[name][1] for name in RELEASE_IMAGES)
-    if run_id:
-        print(f'release check passed: nightly {run_id} passed on {images} at {sha[:12]}')
-        return 0
-    print(f'release check failed for {sha[:12]}: {reason}. A release needs a passing nightly on {images}.')
-    return 1
-
-
-def affected_cmd(args):
-    kind = selected_kind(args)
-    selection = select_affected(args.base, worktree=args.worktree, kind=kind)
-    if args.json:
-        print(json.dumps(selection, indent=2))
-    else:
-        print(f"suite: {selection['suite'] or 'none'}")
-        print(f"only: {selection['only'] or '(none)'}")
-        if kind != 'h723':
-            print(f"generic: {'bare cases also run on ' + GENERIC if selection.get('generic') else 'no'}")
-        print(f"reason: {selection['reason']}")
-        for note in selection['notes']:
-            print(f'note: {note}')
-        for path in selection['matched']:
-            print(f'  {path}')
-    return 0
+def ledger_cmd(args):
+    """Print the shared IDs each main lacks, or bring the ledger's counts up to date."""
+    cases = collected_cases()
+    if args.write:
+        print(f'{"wrote" if update(cases) else "unchanged:"} {LEDGER.relative_to(ROOT).as_posix()}')
+    ledger = load_ledger()
+    print(parity(ledger, ADAPTERS))
+    found = problems(ledger, cases, ADAPTERS)
+    for line in found:
+        print(f'PROBLEM {line}')
+    return 1 if found else 0
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest='command', required=True)
-    for name in ('run', 'status', 'lock', 'unlock', 'recover', 'review', 'log', 'affected', 'release-check',
-                 'reruns'):
+    for name in ('run', 'list', 'confirm', 'status', 'lock', 'unlock', 'recover', 'review', 'log', 'reruns', 'ledger'):
         command = sub.add_parser(name)
-        if name in ('run', 'status', 'lock', 'unlock', 'recover', 'affected', 'reruns'):
+        if name in ('review', 'log'):
+            command.add_argument('run')
+        if name == 'run':
+            command.add_argument('target', metavar='TARGET', help=f's3, h723, a main of the inventory, or {ALL} for '
+                                                                  'each connected main in turn')
+            command.add_argument('groups', nargs='*', metavar='GROUP', help='what to run; without one, prints the groups')
+        elif name == 'list':
+            command.add_argument('target', nargs='?', metavar='TARGET', help='s3, h723 or a main of the inventory (default: '
+                                                                             'every one)')
+            command.add_argument('groups', nargs='*', metavar='GROUP', help='list the cases of these groups')
+            command.add_argument('--json', action='store_true')
+        elif name == 'recover':
+            command.add_argument('target', nargs='?', metavar='TARGET', help='s3, h723 or a main of the inventory (default: '
+                                                                             'every board with a pending recovery)')
+        elif name in ('status', 'lock', 'unlock', 'reruns'):
+            command.add_argument('target', nargs='?', metavar='TARGET', help='s3 (default), h723 or a main of the inventory')
+        elif name == 'confirm':
+            command.add_argument('name', nargs='?', metavar='NAME',
+                                 help='a harness of the bench file (default: list each harness and its state)')
+            command.add_argument('--by-agent', action='store_true', help='store the yes that the user gave an agent in chat')
+            command.add_argument('--client', choices=(wiring.VSCODE,), help='store the yes of a dialog of the VS Code extension')
+            command.add_argument('--withdraw', action='store_true',
+                                 help='take the confirmation back, also while a run uses it')
+            command.add_argument('--json', action='store_true', help='print what a dialog shows; stores nothing')
+        if name in ('run', 'list', 'confirm', 'status', 'lock', 'unlock', 'recover', 'reruns'):
             command.add_argument('--inventory', type=Path, help='inventory override (default: configured bench)')
-            command.add_argument('--board', help='main-board inventory entry (defaults to the ESP32-S3)')
         if name in ('run', 'status'):
             command.add_argument('--cli', type=Path)
         if name == 'status':
@@ -1623,56 +1501,47 @@ def main(argv=None):
                                  help='every board: the firmware, layout and arm state it reports, and its inventory note')
         if name == 'reruns':
             command.add_argument('--all', action='store_true', help='also the cases that never failed')
-        if name != 'affected':
+        if name not in ('confirm', 'ledger'):
             command.add_argument('--lock-path', type=Path, help='absolute shared lock; run folders sit beside it')
-        if name in ('recover', 'review', 'log'):
-            command.add_argument('run')
-        if name == 'run':
-            command.add_argument('--suite', choices=SUITES, default=None)
-            command.add_argument('--only', help='pytest -k selection expression')
-            command.add_argument('--affected', metavar='BASE',
-                                 help='select suite and cases from git changes against BASE')
+        if name in ('run', 'list'):
+            command.add_argument('--ids', type=Path, metavar='FILE',
+                                 help='the cases of a file, one ID on each line: TARGET NODE[@IMAGE]')
+            command.add_argument('--failed', action='store_true', help='the cases whose last kept result is a failure')
+            command.add_argument('--changed', nargs='?', const='origin/main', metavar='BASE',
+                                 help='the cases that the changes since BASE (default origin/main) need')
             command.add_argument('--worktree', action='store_true',
-                                 help='with --affected, include uncommitted working-tree changes')
+                                 help='with --changed, include uncommitted working-tree changes')
+            command.add_argument('--only', metavar='EXPR', help='of the selected cases, those that match this pytest -k '
+                                                                'expression')
+            command.add_argument('--generic', action='store_true',
+                                 help=f'also run the cases marked `generic` on the {GENERIC} S3 image '
+                                      f'({EVERYTHING} always does)')
+        if name == 'run':
+            command.add_argument('--long', action='store_true',
+                                 help='run each clock case for 180 s, not 75 s; it selects no other cases')
+            command.add_argument('--attended', action='store_true',
+                                 help='a person is at the bench and answers: start the cases that need one too')
+            command.add_argument('--events', action='store_true',
+                                 help='for a client: events as JSON lines on stdout, answers and a stop on stdin '
+                                      '(host/test/hil/README.md)')
+            command.add_argument('--client', metavar='NAME', help='with --events, who answers the questions')
             command.add_argument('--probe-async', type=Path)
             command.add_argument('--probe-link', type=Path)
             command.add_argument('--stack-baseline', type=Path)
-            command.add_argument('--ota-baseline', type=Path)
-            command.add_argument('--ota-candidate', type=Path)
-            command.add_argument('--build-host', action='store_true',
-                                 help='validate and build Windows host tools while holding the bench lock')
-            command.add_argument('--confirm-pins', action='store_true',
-                                 help='confirm per-run approval to drive the wired H723 M10b fixture')
-            command.add_argument('--ci-result', type=Path,
-                                 help='write the bench outcome and exact report directory as JSON')
-            command.add_argument('--generic', action='store_true',
-                                 help=f'also run the bare normal-image cases on the {GENERIC} S3 image '
-                                      '(bare and bare-bench; nightly always does)')
+        if name == 'ledger':
+            command.add_argument('--write', action='store_true', help='write the counts of the collected cases')
         if name == 'log':
             command.add_argument('--write', action='store_true')
             command.add_argument('--note', default='')
-        if name == 'affected':
-            command.add_argument('base', help='git base revision (compared via BASE...HEAD)')
-            command.add_argument('--worktree', action='store_true',
-                                 help='include uncommitted working-tree changes')
-            command.add_argument('--json', action='store_true')
-        if name == 'release-check':
-            command.add_argument('rev', nargs='?', default='HEAD',
-                                 help='commit to check (default HEAD); needs a passing nightly on both images')
     args = parser.parse_args(argv)
-    if args.command == 'status' and args.all and (args.board or args.lock_path):
-        parser.error('--all covers every board; leave out --board and --lock-path')
-    if args.command == 'run':
-        if bool(args.ota_baseline) != bool(args.ota_candidate):
-            parser.error('--ota-baseline and --ota-candidate must be supplied together')
-        if args.affected and (args.suite is not None or args.only is not None):
-            parser.error('--affected cannot be combined with --suite or --only')
-        if args.worktree and not args.affected:
-            parser.error('--worktree requires --affected')
-        if args.generic and (args.affected or args.suite not in (None, 'bare', 'bare-bench', 'nightly')):
-            parser.error('--generic needs --suite bare, bare-bench or nightly; --affected decides it itself')
-        if args.suite is None and not args.affected:
-            args.suite = 'bare'
+    if args.command == 'status' and args.all and (args.target or args.lock_path):
+        parser.error('--all covers every board; leave out TARGET and --lock-path')
+    if args.command == 'recover' and args.lock_path and args.target in (None, ALL):
+        parser.error("--lock-path is one board's lock; name the TARGET")
+    if args.command in ('run', 'list'):
+        check_selection(parser, args)
+    if args.command == 'confirm':
+        check_confirm(parser, args)
     try:
         if args.command in ('lock', 'unlock'):
             kind = selected_kind(args)
@@ -1681,13 +1550,38 @@ def main(argv=None):
             print(json.dumps(dict(path=str(path), owner=owner.to_dict() if owner else None,
                                   recovery_pending=recovery_path(path, kind).exists()), indent=2))
             return 0
-        return {'run': run, 'status': status, 'review': review, 'log': log,
-                'recover': recover, 'affected': affected_cmd,
-                'release-check': release_check_cmd, 'reruns': reruns_cmd}[args.command](args)
-    except (OSError, ValueError, RuntimeError, KeyError, TypeError, AssertionError,
-            config.Unavailable, subprocess.SubprocessError) as exc:
+        return {'run': run, 'list': list_cmd, 'confirm': confirm_cmd, 'status': status, 'review': review, 'log': log,
+                'recover': recover, 'reruns': reruns_cmd, 'ledger': ledger_cmd}[args.command](args)
+    except ERRORS as exc:
         print(f'ERROR {exc}', file=sys.stderr)
         return 3
+
+
+def check_selection(parser, args):
+    """Refuse options that contradict each other, before anything is read."""
+    if args.command == 'run' and args.client and not args.events:
+        parser.error('--client requires --events')
+    named = [option for option, value in (('--ids', args.ids), ('--changed', args.changed is not None),
+                                          ('--failed', args.failed)) if value]
+    if len(named) > 1:
+        parser.error(f'{" and ".join(named)} each select the cases; pass one of them')
+    if args.command == 'run' and args.events and not (args.groups or named):
+        parser.error('--events needs groups, --ids, --failed or --changed')
+    if args.groups and (args.ids or args.changed is not None):
+        parser.error(f'{named[0]} selects the cases itself; leave out the groups')
+    if args.worktree and args.changed is None:
+        parser.error('--worktree requires --changed')
+    if args.generic and named:
+        parser.error(f'{named[0]} decides itself what runs on {GENERIC}')
+
+
+def check_confirm(parser, args):
+    ways = [option for option, value in (('--by-agent', args.by_agent), ('--client', args.client),
+                                         ('--withdraw', args.withdraw), ('--json', args.json)) if value]
+    if len(ways) > 1:
+        parser.error(f'{" and ".join(ways)} exclude each other')
+    if ways and ways != ['--json'] and not args.name:
+        parser.error(f'{ways[0]} needs the NAME of a harness')
 
 
 if __name__ == '__main__':

@@ -884,7 +884,8 @@ private slots:
         QVERIFY(!cv.typeValue(dutyKey,"abc").isEmpty());
         // A live write to the commanded instance: its inputs return to 0.
         c.setParamText(itemKey(112,freeId,2),"12");
-        QVERIFY(waitFor([&]{return at().value==0 && !at().latched && latest(dutyKey) && *latest(dutyKey)==0;}));
+        // The inputs take no value until the write is answered, which can be after the 0 is read back.
+        QVERIFY(waitFor([&]{return at().writes==0 && at().value==0 && !at().latched && latest(dutyKey) && *latest(dutyKey)==0;}));
         // Hold all.
         cv.press(dutyKey);cv.drag(dutyKey,0.1);cv.setLatched(dutyKey,true);cv.release(dutyKey);
         QVERIFY(waitFor([&]{return latest(dutyKey) && std::abs(*latest(dutyKey)-0.1)<1e-6;}));
@@ -906,7 +907,7 @@ private slots:
         // not this window's ARM): the card refuses.
         {
             bool done=false;QString error;
-            c.runOnDevice([](Client &client){armDevice(client);},[&](QString e){error=e;done=true;});
+            c.runOnDevice([](Client &client){client.arm();},[&](QString e){error=e;done=true;});
             QVERIFY(waitFor([&]{return done;}));QVERIFY2(error.isEmpty(),qPrintable(error));
         }
         QVERIFY(waitFor([&]{return c.armState()==1;}));QTest::qWait(200);

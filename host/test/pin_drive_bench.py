@@ -6,7 +6,7 @@ unmodified normal images:
 - ESP32-S3 (main and aux) via USB-Serial-JTAG (`tools/jtag.py print`).
 
 Every bench subcommand holds the matching board lock and restores the original
-saved layout and settings on exit. See plans/pin_drive/phase-p5.md.
+saved layout and settings on exit. See host/test/README.md.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ import time
 
 from aux_bus_bench import I2C, SPI, assignments
 from aux_smoke import CYCLIC, LINK, LINK_DOWN, MOTOR as AUX_MOTOR, SERVO as AUX_SERVO, diag_active, wiring
-from bench import (Device, as_endpoint, h723_pins, load_inventory, preflight,
+from bench import (Device, as_endpoint, confirm, h723_pins, preflight, read_bench,
                    preserve_layout, wait_until, write_json)
 from bench.cli import CdcDevice
 from bench.lock import BenchLock, require_recovered, resource_lock_path
@@ -314,21 +314,24 @@ def main_bare_layout(board: str, inventory) -> dict:
     if board == 's3':
         roles = inventory.harness.roles
         unconnected = set(inventory.harness.unconnected)
-        nrst = 21
-        assert nrst in unconnected, f'S3 nrst pin {nrst} not in unconnected'
+        # Both buses run at once here, so the I2C bus needs a BOOT0 pin of its own.
+        i2c_boot0 = 21
+        aux = {role: pin for role, pin in roles.items() if role.startswith('aux_')}
+        for role, pin in {**aux, 'I2C boot0': i2c_boot0}.items():
+            assert pin in unconnected, f'S3 {role} pin {pin} not in unconnected'
         return {
             'mcu': 's3',
             'spi': dict(sclk=roles['aux_sclk'], mosi=roles['aux_mosi'], miso=roles['aux_miso'],
-                        cs0=roles['aux_cs0'], boot0=roles['aux_spi_boot0'], unit=2, clock_hz=10_000_000),
-            'i2c': dict(sda=roles['aux_sda'], scl=roles['aux_scl'], boot0=roles['aux_i2c_boot0'],
+                        cs0=roles['aux_cs0'], boot0=roles['aux_boot0'], unit=2, clock_hz=10_000_000),
+            'i2c': dict(sda=roles['aux_sda'], scl=roles['aux_scl'], boot0=i2c_boot0,
                         unit=0, clock_hz=400_000),
             'motor': dict(pwm_pin=roles['pwm'], dir_pin=roles['dir'], unit=0),
             'servo': dict(pwm_pin=roles['servo'], unit=0, ledc_timer=0),
-            'nrst': nrst,
+            'nrst': roles['aux_nrst'],
             'expected_spi_hz': None,
         }
     h = inventory.harness
-    aux = h.aux_roles or h723_pins.AUX_HARNESS
+    aux = h723_pins.AUX_HARNESS
     roles = h.roles
     boot0 = h723_pins.code('PD5')
     spi_unit = h723_pins.bus_unit('spi', sclk=aux['aux_sclk'], mosi=aux['aux_mosi'], miso=aux['aux_miso'])
@@ -349,10 +352,26 @@ def main_bare_layout(board: str, inventory) -> dict:
     }
 
 
+def refuse_wired_pins(cfg: dict, inventory) -> None:
+    """The bare layout drives its pins as unconnected ones, so none may be on the wired harness (hw_tests/D-53)."""
+    pins = [cfg['nrst'], *(value for name in ('spi', 'i2c', 'motor', 'servo') for key, value in cfg[name].items()
+                           if key not in ('unit', 'clock_hz', 'ledc_timer'))]
+    if reasons := inventory.wired_pin_reasons(pins):
+        raise SystemExit(f'main-bare needs its pins free: {"; ".join(reasons)}')
+
+
+def bench_inventory(args, board: str):
+    """The main `board` of the bench file. Ends the wiring confirmations that no longer match it."""
+    bench = read_bench(args.inventory)
+    confirm.refresh(bench)
+    return bench.inventory(board)
+
+
 def run_main_bare(args) -> dict:
     require_confirm_pins(args)
-    inventory = load_inventory(args.inventory, 'main' if args.board == 's3' else 'h723')
+    inventory = bench_inventory(args, 'main' if args.board == 's3' else 'h723')
     cfg = main_bare_layout(args.board, inventory)
+    refuse_wired_pins(cfg, inventory)
     lock_name = 'bench' if args.board == 's3' else 'h723'
     lock_path = resource_lock_path(lock_name)
     require_recovered(lock_path, 'esp32s3' if args.board == 's3' else 'h723')
@@ -495,9 +514,11 @@ def run_main_bare(args) -> dict:
 
 
 def h723_aux_setup(args, *, aux: str, clock_hz: int | None = None):
-    inventory = load_inventory(args.inventory, 'h723')
+    inventory = bench_inventory(args, 'h723')
     b = inventory.main
-    aux_roles = inventory.harness.aux_roles or h723_pins.AUX_HARNESS
+    aux_roles = inventory.harness.aux_roles
+    if not aux_roles:
+        raise SystemExit('declare the aux harness, with wired = true: no wired harness of the H723 has aux_roles')
     lock_path = resource_lock_path('h723')
     require_recovered(lock_path, 'h723')
     cli = CdcDevice(args.cli, b.protocol, inventory=inventory, transcript=args.out / 'cli.jsonl')

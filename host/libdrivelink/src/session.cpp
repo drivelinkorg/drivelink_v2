@@ -284,7 +284,7 @@ struct Session::Impl
     std::shared_ptr<Mailbox> mailbox=std::make_shared<Mailbox>();
     struct Pending {
         uint8_t kind=0,family=0,op=0,seq=0;
-        uint64_t generation=0;
+        RequestLimits limits{};
         RequestPolicy policy{};
         // sent: the current attempt's frame has started going out.
         bool sent=false,completed=false;
@@ -653,7 +653,7 @@ struct Session::Impl
     void begin(const std::shared_ptr<Pending> &r) {
         if(closed) { complete(r,std::unexpected(error(r,ErrorKind::Connection,failure)));return; }
         if(r->cancellation->cancelled) { complete(r,std::unexpected(error(r,ErrorKind::Cancelled,"request cancelled")));return; }
-        if(r->generation && r->generation!=boot_generation) {
+        if(r->limits.generation && r->limits.generation!=boot_generation) {
             auto rebooted=error(r,ErrorKind::Protocol,"device rebooted before the request could be submitted");
             rebooted.boot_changed=true;
             complete(r,std::unexpected(std::move(rebooted)));
@@ -696,12 +696,12 @@ struct Session::Impl
         if(r->kind==msg::kDisarm && !writes.empty()) {writes.insert(std::next(writes.begin()),std::move(queued));}
         else {writes.push_back(std::move(queued));}
         if(writes.size()==1) { write(); }
-        r->timer.expires_after(options.timeout);
+        r->timer.expires_after(r->limits.timeout.count()>0?r->limits.timeout:options.timeout);
         r->timer.async_wait([this,r](auto ec) {
             if(ec || r->completed) { return; }
             retireSeq(*r);pending.erase(r->seq);
             // A timed-out frame still queued for TX must never be sent later.
-            if(r->policy.auto_retry && r->attempts++<options.read_retries && !r->cancellation->cancelled) {
+            if(r->policy.auto_retry && r->limits.retry && r->attempts++<options.read_retries && !r->cancellation->cancelled) {
                 r->bytes.reset();begin(r);
             } else { complete(r,std::unexpected(error(r,ErrorKind::Timeout,"request timed out; query device after an uncertain mutation")),true); }
         });
@@ -722,17 +722,17 @@ struct Session::Impl
     // result; the completion then runs through deliver, in reply order.
     template <typename T,typename Convert>
     RequestHandle submitConverted(uint8_t kind,uint8_t family,uint8_t op,Bytes body,std::shared_ptr<void> reservation,
-                                  Completion<T> completion,Convert convert) {
+                                  Completion<T> completion,Convert convert,RequestLimits limits={}) {
         return submit(kind,family,op,std::move(body),
             [this,reservation=std::move(reservation),completion=std::move(completion),convert=std::move(convert)](std::expected<Bytes,Error> data) mutable {
                 std::expected<T,Error> result=convert(std::move(data));
                 deliver([reservation=std::move(reservation),completion=std::move(completion),result=std::move(result)]() mutable {completion(std::move(result));});
-            });
+            },{},limits);
     }
     RequestHandle submit(uint8_t kind,uint8_t family,uint8_t op,Bytes body,Completion<Bytes> finish,
-                         std::shared_ptr<detail::Cancellation> owner={},uint64_t generation=0) {
+                         std::shared_ptr<detail::Cancellation> owner={},RequestLimits limits={}) {
         auto r=std::make_shared<Pending>(io);r->kind=kind;r->family=family;r->op=op;r->body=std::move(body);
-        r->generation=generation;
+        r->limits=limits;
         r->policy=requestPolicy(kind,family,op);r->finish=std::move(finish);
         r->owner=std::move(owner);
         r->cancellation=std::make_shared<detail::Cancellation>();
@@ -786,7 +786,7 @@ struct Session::Impl
                 if(reply_generation) {*reply_generation=boot_generation;}
             }
             promise->set_value(std::move(result));
-        },service_context,generation);
+        },service_context,{.generation=generation});
         bool cancel_after_binding=false;
         if(service_context) {
             std::lock_guard lock(service_context->mutex);
@@ -1107,14 +1107,14 @@ Reply Session::requestInGeneration(uint8_t family,uint8_t op,std::span<const uin
     auto data=m_impl->exchange(family==1 && op==3?msg::kDisarm:msg::kCoreCommand,family,op,body,&clock,&reply_generation,generation);
     return {data[4],data[5],Bytes(data.begin()+6,data.end()),clock,reply_generation};
 }
-RequestHandle Session::asyncRequest(uint8_t family,uint8_t op,Bytes body,Completion<Reply> completion) {
+RequestHandle Session::asyncRequest(uint8_t family,uint8_t op,Bytes body,Completion<Reply> completion,RequestLimits limits) {
     auto reservation=callbackSlot(family==1 && op==3);
     return m_impl->submitConverted(family==1 && op==3?msg::kDisarm:msg::kCoreCommand,family,op,std::move(body),std::move(reservation),
         std::move(completion),[this](std::expected<Bytes,Error> data) {
             std::expected<Reply,Error> result=data?std::expected<Reply,Error>(Reply{(*data)[4],(*data)[5],Bytes(data->begin()+6,data->end())}):std::unexpected(data.error());
             if(result) {std::lock_guard lock(m_impl->mutex);result->clock=aged(m_impl->clock);result->generation=m_impl->boot_generation;}
             return result;
-        });
+        },limits);
 }
 Bytes Session::diagRequest(uint8_t op,std::span<const uint8_t> body) {
     auto data=m_impl->exchange(msg::kDiagQuery,0,op,body);

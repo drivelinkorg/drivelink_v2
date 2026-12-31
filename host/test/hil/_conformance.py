@@ -3,10 +3,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 import struct
-from typing import Iterable, Iterator
+from typing import Iterable
 
 from bench import preflight, preserve_layout
-from bench.inventory import RESERVED_GPIOS
+from bench.boards import adapter
 from bench.layout import layout_keys
 
 BUILTIN_TYPES = frozenset({0, 5})  # system (0x00), loop (0x05)
@@ -33,7 +33,6 @@ BLOB_NONE = 0
 
 MAX_BATCH_REFS = 64
 
-RESERVED_TEST_GPIO = 19  # USB D- on ESP32-S3; policy always refuses with GpioNotAllowed
 INVALID_WIRING_REF = 0x00FF
 INVALID_SOURCE_REF = 0xFF000001
 
@@ -46,6 +45,7 @@ DETAIL_GPIO_NOT_ALLOWED = 24
 DETAIL_BAD_REF = 25
 DETAIL_BAD_VALUE = 10
 DETAIL_WRONG_STATE = 46
+DETAIL_WRONG_MODEL = 75
 
 
 
@@ -76,8 +76,8 @@ ACTION_POLICY: dict[tuple[str, str], Run | Skip] = {
     ('controller.aux_cascade_pid', 'reset_integrators'): Run(frozenset({(RESULT_BUSY, DETAIL_WRONG_STATE)})),
     ('controller.aux_cascade_pid', 'params_ready'): Run(),
     ('feedback.mock', 'sample'): Run(),
-    ('imu.i2c', 'calibration_apply'): Skip('writes calibration to the sensor; full IMU checks are Phase D2'),
-    ('imu.i2c', 'calibrate_gyro_bias'): Skip('MPU6050 only, and pauses the loop for about 1 s; imu_smoke.py runs it'),
+    ('imu.i2c', 'calibration_apply'): Run(),
+    ('imu.i2c', 'calibrate_gyro_bias'): Run(),
 }
 
 # Catalog for the real targets. Describe only reports registered types, so check
@@ -99,38 +99,36 @@ CORE_PINLESS_TYPES = frozenset({
 HARDWARE_TARGETS = frozenset({'bench', 'h723'})
 
 EXPECTED_UNREGISTERED: dict[str, frozenset[str]] = {
-    'vdev': frozenset({'actuator.pwm_dir', 'feedback.quadrature', 'bus.spi'}),
+    'vdev': frozenset(),
     'bench': frozenset({'bus.sim'}),
     'h723': frozenset({'bus.sim'}),
 }
 
-CONFORMANCE_ELIGIBLE_GPIOS = tuple(pin for pin in range(49) if pin not in RESERVED_GPIOS)
-VDEV_SYNTHETIC_GPIOS = (1, 2, 4, 5, 6, 7, 8, 9)
 REQUIRED_GPIO_OVERRIDES = {'bus.spi': 3, 'bus.i2c': 2, 'link.aux': 0}
-# Units are explicit (multi_controller/D-87): the staged configuration names each one. The
-# descriptor does not say which peripheral a unit names, so the units the
-# S3 lacks at 0 are listed here; every other unit param stages 0.
-UNIT_OVERRIDES: dict[tuple[str, str], int] = {('bus.spi', 'unit'): 2}
-# Staged values that must match another staged choice. imu.i2c stages the
-# first non-default `model`, mpu6050, whose sensors answer at 0x68 and 0x69
-# (vdev hosts one at 0x68 on every bus.i2c unit, imu_i2c/D-40). Its first
-# non-default filter, hz_260, samples at 8 kHz, which a divider of 39 brings to
-# 200 Hz: a rate above 1 kHz fails the start (imu_i2c/D-58).
-STAGED_OVERRIDES: dict[tuple[str, str], int] = {
-    ('imu.i2c', 'address'): 0x68,
-    ('imu.i2c', 'mpu6050.sample_rate_div'): 39,
+
+@dataclass(frozen=True)
+class Variant:
+    """One of the runs of a type that serves several devices."""
+    name: str = ''
+    # Values, by param, that must match another staged choice.
+    staged: dict[str, int] = field(default_factory=dict)
+    # The actions of the other devices, each with the detail of its InvalidArgument here.
+    foreign: dict[str, int] = field(default_factory=dict)
+
+
+# imu.i2c runs once for each sensor (simulation/D-66); vdev hosts both on every bus.i2c unit (imu_i2c/D-40). The
+# first non-default filter of the MPU6050, hz_260, samples at 8 kHz, which a divider of 39 brings to 200 Hz: a
+# rate above 1 kHz fails the start (imu_i2c/D-58).
+VARIANTS: dict[str, tuple[Variant, ...]] = {
+    'imu.i2c': (
+        Variant('mpu6050', {'model': 1, 'address': 0x68, 'mpu6050.sample_rate_div': 39}, {'calibration_apply': DETAIL_WRONG_MODEL}),
+        Variant('bno055', {'model': 0, 'address': 0x28}, {'calibrate_gyro_bias': DETAIL_WRONG_MODEL}),
+    ),
 }
 
 
-def staged_unit(type_name: str, item: dict) -> int:
-    """The unit a staged configuration names for unit param `item` of `type_name`."""
-    return UNIT_OVERRIDES.get((type_name, item['name']), 0)
-
 BENCH_EXCLUSIONS: dict[str, str] = {
-    'imu.i2c': (
-        'requires a physical sensor on I2C, such as a BNO055 (start() fails InitFailed without hardware; '
-        'missing-sensor path covered by test_imu_missing_sensor, full IMU in Phase D2)'
-    ),
+    'imu.i2c': 'no sensor is attached; the full IMU checks run on vdev',
     'link.aux': 'requires an aux bus peer (aux-pair / Phase E); covered on vdev via bus.sim',
     'actuator.aux_pwm_dir': 'requires a link.aux peer on an aux bus (aux-pair); covered on vdev via bus.sim',
     'feedback.aux_quadrature': 'requires a link.aux peer on an aux bus (aux-pair); covered on vdev via bus.sim',
@@ -171,7 +169,7 @@ class PlannedInstance:
     label: str
     refs: dict[int, int] = field(default_factory=dict)  # item id -> index of a planned companion
     aux_pins: dict[int, int] = field(default_factory=dict)  # item id -> aux pin number
-    gpio_pins: dict[int, int] = field(default_factory=dict)  # item id -> GPIO (vdev companions)
+    gpio_pins: dict[int, int] = field(default_factory=dict)  # item id -> GPIO, on vdev
     units: dict[int, int] = field(default_factory=dict)  # item id -> unit serving those GPIOs
 
 
@@ -184,6 +182,7 @@ class TypePlan:
     label: str
     companions: list[PlannedInstance]
     root_refs: dict[int, int]  # target item id -> index of a planned companion
+    variant: Variant = Variant()
 
     def temporary(self) -> list[tuple[int, str]]:
         """Return (type, label) for every instance, in creation order (target last)."""
@@ -202,6 +201,7 @@ class TypeConformanceResult:
     actions_policy_skipped: dict[str, str] = field(default_factory=dict)
     companions: list[str] = field(default_factory=list)
     params_default_only: list[str] = field(default_factory=list)
+    variant: str = ''
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -215,6 +215,7 @@ class TypeConformanceResult:
             'actions_policy_skipped': self.actions_policy_skipped,
             'companions': self.companions,
             'params_default_only': self.params_default_only,
+            'variant': self.variant,
         }
 
 
@@ -315,6 +316,14 @@ def required_gpio_count(type_name: str, items: Iterable[dict]) -> int:
     return REQUIRED_GPIO_OVERRIDES.get(type_name, len(gpios))
 
 
+def hw_units(type_name: str, items: Iterable[dict], pins: dict[str, int], board) -> dict[int, int]:
+    """The unit of each unit param (by item id) on `pins` (by param name). The descriptor does not say
+    which peripheral a unit names, so the board's adapter does. The units of an aux are 0."""
+    params = [it for it in items if it['kind'] == KIND_PARAM and it['flags'] & FLAG_HW_UNIT]
+    units = board.module_units(type_name, pins) if params else {}
+    return {it['id']: units.get(it['name'], 0) for it in params}
+
+
 def select_loop(loops: list[dict], loop_mask: int) -> dict:
     """Pick a compatible loop from info['loops'], preferring realtime when both match."""
     candidates = []
@@ -385,7 +394,7 @@ def choose_persisted_bits(
     item: dict,
     *,
     enums: list[dict],
-    pin_iter,
+    pin: int = 255,
     aux_pin_iter,
     companion_ref: int | None,
     unit: int = 0,
@@ -394,14 +403,14 @@ def choose_persisted_bits(
 
     Aux pin params get the next aux pin only when `aux_pin_iter` is given (link types);
     otherwise they keep their default, so an undeclared pin is never driven. A unit
-    param gets `unit` (see `staged_unit`).
+    param gets `unit`: units are explicit (multi_controller/D-87).
     """
     flags = item['flags']
     vtype = item['value_type']
     default_bits = item['default_bits'] & 0xFFFFFFFF
 
     if flags & FLAG_GPIO:
-        return next(pin_iter, 255)
+        return pin
     if flags & FLAG_HW_UNIT:
         return unit
     if item.get('ref'):
@@ -526,14 +535,14 @@ def _plan_refs(
     plan: list[PlannedInstance],
     counter: list[int],
     is_root: bool,
-    companion_pins: Iterator[int] | None = None,
+    board,
+    free: list[int] | None,
 ) -> dict[int, int]:
     """Append the companions `target_type`'s ref params need to `plan`, dependencies first.
 
-    Returns item id -> index in `plan` of the companion the ref points at. On vdev a
-    companion's required GPIO params (such as bus.i2c's sda and scl for imu.i2c) take
-    synthetic GPIOs from the end of VDEV_SYNTHETIC_GPIOS, apart from the target's own,
-    and its unit params the staged unit, since a set peripheral pin needs its unit.
+    Returns item id -> index in `plan` of the companion the ref points at. With `free`
+    pins (on vdev) a companion's required GPIO params (such as bus.i2c's sda and scl for
+    imu.i2c) take those that `board` chooses, and its unit params the unit that serves them.
     """
     # feedback.mock's actuator ref is optional (ref_order: after); as a companion it
     # needs no actuator of its own, which keeps cascade_pid's companion set small.
@@ -550,7 +559,7 @@ def _plan_refs(
         comp_items = items_by_type[comp_type['type']]
         comp_refs = _plan_refs(
             comp_type, loop_realtime, types_by_id, items_by_type,
-            target=target, plan=plan, counter=counter, is_root=False, companion_pins=companion_pins,
+            target=target, plan=plan, counter=counter, is_root=False, board=board, free=free,
         )
         aux_pins: dict[int, int] = {}
         if has_link_ref(comp_items):
@@ -560,15 +569,14 @@ def _plan_refs(
                     aux_pins[citem['id']] = next(pins)
         gpio_pins: dict[int, int] = {}
         units: dict[int, int] = {}
-        if companion_pins is not None:
-            needed = required_gpio_count(comp_type['name'], comp_items)
-            for citem in gpio_params(comp_items)[:needed]:
-                gpio_pins[citem['id']] = next(companion_pins)
-            if gpio_pins:
-                units = {
-                    citem['id']: staged_unit(comp_type['name'], citem) for citem in comp_items
-                    if citem['kind'] == KIND_PARAM and citem['flags'] & FLAG_HW_UNIT
-                }
+        required = gpio_params(comp_items)[:required_gpio_count(comp_type['name'], comp_items)]
+        if free is not None and required:
+            names = [citem['name'] for citem in required]
+            chosen = board.module_pins(comp_type['name'], names, len(names), free)
+            assert chosen is not None, f"no free pins for {comp_type['name']}, which {target_type['name']} needs"
+            gpio_pins = {citem['id']: chosen[citem['name']] for citem in required}
+            units = hw_units(comp_type['name'], comp_items, chosen, board)
+            free[:] = [pin for pin in free if pin not in chosen.values()]
         counter[0] += 1
         plan.append(PlannedInstance(
             comp_type['type'], f'conf_dep_{counter[0]}', comp_refs, aux_pins, gpio_pins, units,
@@ -585,8 +593,12 @@ def plan_type(
     items_by_type: dict[int, list[dict]],
     target: str,
     counter: list[int],
+    board,
+    pins: Iterable[int] = (),
+    variant: Variant = Variant(),
 ) -> TypePlan:
-    """Decide, without any CLI call, every instance `target_type`'s run will add.
+    """Decide, without any CLI call, every instance `target_type`'s run will add. `pins` are those that its
+    companions may take.
 
     `counter` is shared across the suite so every companion label is unique, which
     lets one recovery record name all of them.
@@ -594,12 +606,13 @@ def plan_type(
     loop = select_loop(loops, target_type['loop_mask'])
     realtime = bool(loop.get('realtime'))
     companions: list[PlannedInstance] = []
-    companion_pins = None if target in HARDWARE_TARGETS else iter(reversed(VDEV_SYNTHETIC_GPIOS))
+    free = None if target in HARDWARE_TARGETS else list(pins)
     root_refs = _plan_refs(
         target_type, realtime, types_by_id, items_by_type,
-        target=target, plan=companions, counter=counter, is_root=True, companion_pins=companion_pins,
+        target=target, plan=companions, counter=counter, is_root=True, board=board, free=free,
     )
-    return TypePlan(target_type, loop['id'], realtime, f"conf_{target_type['type']}", companions, root_refs)
+    label = f"conf_{target_type['type']}" + (f'_{variant.name}' if variant.name else '')
+    return TypePlan(target_type, loop['id'], realtime, label, companions, root_refs, variant)
 
 
 def _wiring_ref(created: CreatedInstance) -> int:
@@ -699,10 +712,11 @@ def run_type_conformance(
     items_by_type: dict[int, list[dict]],
     enums_by_type: dict[int, dict[int, list[dict]]],
     baseline_keys: set[tuple[int, int, int, str]],
-    pins: tuple[int, ...],
+    pins: dict[str, int],
+    board,
     action_policy: dict[tuple[str, str], Run | Skip],
 ) -> TypeConformanceResult:
-    """Run the 6-step descriptor conformance flow for one planned module type."""
+    """Run the 6-step descriptor conformance flow for one planned module type, on `pins` by param name."""
     target_type = plan.target_type
     type_id = target_type['type']
     items = items_by_type[type_id]
@@ -747,7 +761,7 @@ def run_type_conformance(
     for p in writable:
         pref = f"{type_id}:{inst}:{p['id']}"
         if (p['flags'] & FLAG_GPIO) and not gpio_checked:
-            err = cli('set', f'{pref}={RESERVED_TEST_GPIO}', code=5)
+            err = cli('set', f'{pref}={board.refused_gpio}', code=5)
             assert (err.get('result'), err.get('detail')) == (RESULT_INVALID_ARGUMENT, DETAIL_GPIO_NOT_ALLOWED), err
             gpio_checked = True
         if p.get('ref') and not ref_checked:
@@ -760,20 +774,20 @@ def run_type_conformance(
             source_checked = True
 
     # Stage final persisted non-default configuration.
-    pin_iter = iter(pins)
+    units = hw_units(target_type['name'], items, pins, board)
     aux_pin_iter = iter(range(1, 18)) if has_link_ref(items) else None
     default_only = [] if aux_pin_iter is not None else [p['name'] for p in writable if is_aux_pin_param(p)]
     expected_bits: dict[int, int] = {}
     stage_pairs: list[tuple[str, str]] = []
     for p in writable:
-        override = STAGED_OVERRIDES.get((target_type['name'], p['name']))
+        override = plan.variant.staged.get(p['name'])
         chosen = override if override is not None else choose_persisted_bits(
             p,
             enums=enums_map.get(p['id'], []),
-            pin_iter=pin_iter,
+            pin=pins.get(p['name'], 255),
             aux_pin_iter=aux_pin_iter,
             companion_ref=companion_refs.get(p['id']),
-            unit=staged_unit(target_type['name'], p),
+            unit=units.get(p['id'], 0),
         )
         expected_bits[p['id']] = chosen
         stage_pairs.append((f"{type_id}:{inst}:{p['id']}", format_cli_value(p['value_type'], chosen)))
@@ -816,6 +830,13 @@ def run_type_conformance(
         if act.get('args') or act.get('blob_direction', BLOB_NONE) != BLOB_NONE:
             skipped.append(act['name'])
             continue
+        if act['name'] in plan.variant.foreign:
+            code, envelope = cli.outcome('action', f"{type_id}:{inst}:{act['id']}")
+            refusal = (RESULT_INVALID_ARGUMENT, plan.variant.foreign[act['name']])
+            assert code != 0 and (envelope.get('result'), envelope.get('detail')) == refusal, (
+                target_type['name'], plan.variant.name, act['name'], envelope)
+            executed.append(f"{act['name']}(refused:{refusal[0]}/{refusal[1]})")
+            continue
         policy = action_policy.get((target_type['name'], act['name']))
         if policy is None:
             raise AssertionError(f"{target_type['name']}.{act['name']}: classify it in ACTION_POLICY")
@@ -842,6 +863,7 @@ def run_type_conformance(
         actions_policy_skipped=policy_skipped,
         companions=[c.label for c in created[:-1]],
         params_default_only=default_only,
+        variant=plan.variant.name,
     )
 
 
@@ -851,23 +873,27 @@ def run_conformance_suite(
     target: str,
     mode: str = 'all',
     pins: Iterable[int] = (),
+    board=None,
     action_policy: dict[tuple[str, str], Run | Skip] | None = None,
     catalog: Iterable[str] = (),
 ) -> dict[str, object]:
-    """Discover registered module types and run descriptor conformance on `target`."""
+    """Discover registered module types and run descriptor conformance on `target`.
+
+    `board` is the adapter that knows which of `pins` serve a type; the S3's without one.
+    """
     if mode not in ('all', 'pinless', 'gpio'):
         raise ValueError(f'invalid conformance mode: {mode!r}')
-    if target == 'h723' and mode != 'pinless':
-        raise ValueError('the H723 runs pinless conformance only: GPIO modules are covered by test_h723_pins.py')
+    board = board or adapter()
     policy = ACTION_POLICY if action_policy is None else action_policy
 
     info, snapshot = preflight(cli)
     baseline_keys = layout_keys(snapshot.instances)
-    pin_tuple = tuple(pins) if target == 'bench' else VDEV_SYNTHETIC_GPIOS
+    pin_tuple = tuple(pins)
 
     excluded: dict[str, str] = {}
     skipped_pins: dict[str, dict[str, int]] = {}
     not_selected: dict[str, str] = {}
+    pins_by_type: dict[int, dict[str, int]] = {}
 
     # Read-only discovery and planning happen before preserve_layout writes the
     # recovery record, so the record names every instance the run may create.
@@ -892,7 +918,7 @@ def run_conformance_suite(
         if target in HARDWARE_TARGETS and name in BENCH_EXCLUSIONS:
             excluded[name] = BENCH_EXCLUSIONS[name]
             continue
-        gpios = gpio_params(items_by_type[t['type']])
+        gpios = [it['name'] for it in gpio_params(items_by_type[t['type']])]
         if mode == 'pinless' and gpios:
             not_selected[name] = 'has GPIO params (gpio mode)'
             continue
@@ -900,10 +926,13 @@ def run_conformance_suite(
             if not gpios:
                 not_selected[name] = 'no GPIO params (pinless mode)'
                 continue
+        if gpios:
             needed = required_gpio_count(name, items_by_type[t['type']])
-            if needed > len(pin_tuple):
+            chosen = board.module_pins(name, gpios, needed, pin_tuple)
+            if chosen is None:
                 skipped_pins[name] = {'required': needed, 'available': len(pin_tuple)}
                 continue
+            pins_by_type[t['type']] = chosen
         selected.append(t)
 
     missing = unclassified_actions(selected, items_by_type, policy)
@@ -913,8 +942,9 @@ def run_conformance_suite(
     counter = [0]
     plans = [
         plan_type(t, loops=info['loops'], types_by_id=types_by_id, items_by_type=items_by_type,
-                  target=target, counter=counter)
-        for t in selected
+                  target=target, counter=counter, board=board, variant=variant,
+                  pins=[pin for pin in pin_tuple if pin not in pins_by_type.get(t['type'], {}).values()])
+        for t in selected for variant in VARIANTS.get(t['name'], (Variant(),))
     ]
     snapshot.temporary = [entry for plan in plans for entry in plan.temporary()]
 
@@ -927,7 +957,8 @@ def run_conformance_suite(
                 items_by_type=items_by_type,
                 enums_by_type=enums_by_type,
                 baseline_keys=baseline_keys,
-                pins=pin_tuple,
+                pins=pins_by_type.get(plan.target_type['type'], {}),
+                board=board,
                 action_policy=policy,
             )
             tested.append(result.to_dict())

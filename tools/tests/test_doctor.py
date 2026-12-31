@@ -36,7 +36,7 @@ def validation_tools_by_goal():
     """{goal: the names of its lines} on a Linux PC, with fake lines for jscpd and the lint tools."""
     with mock.patch.object(doctor, 'jscpd_line', return_value=doctor.Line('jscpd', 'ok')), \
             mock.patch.object(doctor, 'lint_lines', return_value=[doctor.Line('ruff', 'ok')]), \
-            mock.patch.object(doctor, 'run', return_value=mock.Mock(returncode=0)), \
+            mock.patch.object(doctor, 'run', return_value=mock.Mock(returncode=0, stdout='')), \
             mock.patch.object(config, 'WINDOWS', False), mock.patch.object(doctor, 'cloud_lines', return_value=[]), \
             mock.patch.object(doctor.shutil, 'which', side_effect=lambda name, **_kwargs: f'/usr/bin/{name}'):
         return {goal: [item.name for item in doctor.goal_lines(goal, {})] for goal in ('setup', 'quick', 'cloud', 'bench')}
@@ -64,7 +64,7 @@ class OnLinux(unittest.TestCase):
 class LinuxGoalsTest(OnLinux):
 
     def names(self, goal):
-        with mock.patch.object(doctor, 'run', return_value=mock.Mock(returncode=0)), \
+        with mock.patch.object(doctor, 'run', return_value=mock.Mock(returncode=0, stdout='')), \
                 mock.patch.object(doctor.shutil, 'which', side_effect=lambda name, **_kwargs: f'/usr/bin/{name}'):
             return [line.name for line in doctor.goal_lines(goal, {})]
 
@@ -430,10 +430,10 @@ kind = "esp32s3"
 device_id = "02444c010203"
 protocol = { usb_serial = "5A7B000001", role = "main" }
 
-[harness]
-revision = "none"
+[boards.main.harness]
+unconnected = []
 
-[equipment]
+[boards.main.equipment]
 tags = ["bare"]
 driver_supply = false
 motor = false
@@ -482,6 +482,29 @@ class SymlinkTest(unittest.TestCase):
             (Path(root) / 'AGENTS.md').write_text('x')
             line = doctor.symlinks_line(Path(root))
         self.assertTrue(line.fix.startswith('turn on Developer Mode'))
+
+
+class VscodeLineTest(unittest.TestCase):
+    @staticmethod
+    def line(version, code='/usr/bin/code'):
+        done = None if version is None else mock.Mock(returncode=0, stdout=f'{version}\n5333c1dd\nx64\n')
+        with mock.patch.object(doctor.shutil, 'which', return_value=code), mock.patch.object(doctor, 'run', return_value=done):
+            return doctor.vscode_line()
+
+    def test_it_compares_the_version_with_the_extensions_engine_and_never_fails(self):
+        for version, state, detail in (('1.151.0', 'ok', '1.151.0; setup: '), ('1.160.2', 'ok', '1.160.2; '),
+                                       ('1.99.3', 'info', '1.99.3 is too old, the panel needs 1.151.0 or later'),
+                                       ('Usage: code', 'info', 'no version from'), (None, 'info', 'no version from')):
+            with self.subTest(version):
+                line = self.line(version)
+                self.assertEqual((line.state, line.failed), (state, False))
+                self.assertIn(detail, line.detail)
+        self.assertEqual(self.line('1.151.0', code=None).state, 'info')
+        readme = self.line(None).detail.partition('setup: ')[2]
+        self.assertTrue((config.ROOT / readme).is_file())
+
+    def test_the_bench_goal_shows_it(self):
+        self.assertIn('VS Code (hardware tests in its Testing panel)', validation_tools_by_goal()['bench'])
 
 
 class BenchGoalTest(unittest.TestCase):
@@ -607,6 +630,14 @@ class JtagSettingTest(unittest.TestCase):
         written = json.loads(settings.read_text(encoding='utf-8'))
         self.assertEqual(written, {'editor.tabSize': 2, doctor.JTAG_GDB_SETTING: gdb})
 
+        commented = '// mine\n{\n  // tabs\n  "editor.tabSize": 2\n}\n'
+        settings.write_text(commented, encoding='utf-8')
+        with mock.patch.object(doctor.jtag, 'gdb_path', return_value=gdb):
+            line = doctor.write_jtag_setting(self.root)
+        self.assertEqual(line.state, 'wrong')
+        self.assertIn(f'"{doctor.JTAG_GDB_SETTING}": "{gdb}"', line.fix)
+        self.assertEqual(settings.read_text(encoding='utf-8'), commented)
+
         settings.write_text('{bad', encoding='utf-8')
         with mock.patch.object(doctor.jtag, 'gdb_path', return_value=gdb):
             self.assertEqual(doctor.write_jtag_setting(self.root).state, 'wrong')
@@ -614,6 +645,105 @@ class JtagSettingTest(unittest.TestCase):
 
         with mock.patch.object(doctor.jtag, 'gdb_path', side_effect=doctor.config.Unavailable('no idf')):
             self.assertEqual(doctor.write_jtag_setting(self.root).state, 'missing')
+
+
+class DebugSettingsTest(unittest.TestCase):
+    """--write-debug and the lines of --for debug."""
+
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.settings = self.root / doctor.VSCODE_SETTINGS
+        self.settings.parent.mkdir(parents=True)
+        self.settings.write_text('{"editor.tabSize": 2, "drivelink.jtagGdb": "x"}\n', encoding='utf-8')
+        self.gdbs = {'drivelink.hostGdb': self.root / 'Tools/mingw1310_64/bin/gdb.exe',
+                     'drivelink.nativeGdb': self.root / 'ucrt64/bin/gdb.exe'}
+        for gdb in self.gdbs.values():
+            gdb.parent.mkdir(parents=True)
+            gdb.touch()
+
+    def write(self, *, windows=True, **paths):
+        paths = paths or {'qt__tools': self.root / 'Tools', 'msys2__ucrt_bin': self.root / 'ucrt64/bin'}
+        with mock.patch.object(config, 'WINDOWS', windows), \
+                mock.patch.object(workspace, 'resolve', side_effect=resolver(**paths)):
+            return doctor.write_debug_settings({}, self.root)
+
+    def states(self, windows=True):
+        with mock.patch.object(config, 'WINDOWS', windows):
+            return [line.state for line in doctor.debug_gdb_lines(self.root)]
+
+    def written(self):
+        return doctor.read_vscode_settings(self.settings)
+
+    def test_windows_writes_both_and_keeps_the_other_settings(self):
+        self.assertEqual(self.states(), ['info', 'info'])
+        self.assertEqual([line.state for line in self.write()], ['ok', 'ok'])
+        self.assertEqual(self.written(), {'editor.tabSize': 2, 'drivelink.jtagGdb': 'x',
+                                          **{key: gdb.as_posix() for key, gdb in self.gdbs.items()},
+                                          'drivelink.hostBin': str(self.gdbs['drivelink.hostGdb'].parent),
+                                          'drivelink.nativeBin': str(self.gdbs['drivelink.nativeGdb'].parent)})
+        self.assertEqual(self.states(), ['ok', 'ok'])
+
+    def test_a_file_with_comments_is_left_alone_and_the_lines_to_add_make_it_right(self):
+        before = '// mine\n{\n  // tabs\n  "editor.tabSize": 2\n}\n'
+        self.settings.write_text(before, encoding='utf-8')
+        lines = self.write()
+        self.assertEqual([line.state for line in lines], ['wrong', 'wrong'])
+        self.assertEqual(self.settings.read_text(encoding='utf-8'), before)
+        added = ', '.join(line.fix.partition(': ')[2] for line in lines)
+        after = before.replace('  "editor', f'  {added},\n  "editor')
+        self.settings.write_text(after, encoding='utf-8')
+        self.assertEqual(self.states(), ['ok', 'ok'])
+        self.assertEqual([line.state for line in self.write()], ['ok', 'ok'])  # nothing left to write
+        self.assertEqual(self.settings.read_text(encoding='utf-8'), after)
+
+    def test_a_gdb_without_its_folder_is_wrong(self):
+        self.write()
+        data = self.written()
+        del data['drivelink.hostBin']
+        data['drivelink.nativeBin'] = str(self.root)
+        self.settings.write_text(json.dumps(data), encoding='utf-8')
+        self.assertEqual(self.states(), ['wrong', 'wrong'])
+
+    def test_a_missing_gdb_is_reported_with_its_fix_and_the_other_one_written(self):
+        self.gdbs['drivelink.nativeGdb'].unlink()
+        host, native = self.write()
+        self.assertEqual((host.state, native.state), ('ok', 'missing'))
+        self.assertIn('pacman -S mingw-w64-ucrt-x86_64-gdb', native.fix)
+        self.assertNotIn('drivelink.nativeGdb', self.written())
+
+    def test_a_missing_toolchain_is_reported_with_its_fix(self):
+        host, native = self.write(qt__tools=self.root / 'Tools')
+        self.assertEqual((host.state, native.state, native.name), ('ok', 'missing', 'VS Code native test GDB'))
+        self.assertIn('install MSYS2', native.fix)
+
+    def test_a_broken_settings_file_is_left_alone(self):
+        self.settings.write_text('{bad', encoding='utf-8')
+        self.assertEqual([line.state for line in self.write()], ['wrong', 'wrong'])
+        self.assertEqual(self.settings.read_text(encoding='utf-8'), '{bad')
+
+    def test_linux_takes_gdb_from_path_and_writes_nothing(self):
+        before = self.settings.read_text(encoding='utf-8')
+        for gdb, written, reported in (('/usr/bin/gdb', 'ok', 'ok'), (None, 'missing', 'info')):
+            with self.subTest(gdb=gdb), mock.patch.object(doctor.shutil, 'which', return_value=gdb):
+                [line] = self.write(windows=False)
+                self.assertEqual(line.state, written)
+                self.assertIn('Linux needs no setting', line.detail)
+                self.assertEqual(self.states(windows=False), [reported])
+        self.assertEqual(self.settings.read_text(encoding='utf-8'), before)
+
+    def test_the_debug_goal_has_the_lines(self):
+        with mock.patch.object(doctor, 'debug_gdb_lines', return_value=[doctor.Line('GDB lines', 'ok')]), \
+                mock.patch.object(doctor, 's3_environment_line', return_value=doctor.Line('IDF', 'ok')), \
+                mock.patch.object(doctor, 'idf_tools_line', return_value=doctor.Line('tools', 'ok')):
+            self.assertIn('GDB lines', [line.name for line in doctor.goal_lines('debug', {})])
+
+    def test_the_option_writes_and_reports(self):
+        with mock.patch.object(doctor, 'report', return_value=[]), mock.patch.object(workspace, 'local_settings', return_value={}), \
+                mock.patch.object(doctor, 'write_debug_settings', return_value=[doctor.Line('GDB', 'missing')]) as write:
+            out = io.StringIO()
+            self.assertEqual(doctor.main(['--write-debug'], out=out), 2)
+        write.assert_called_once_with({})
+        self.assertIn('GDB', out.getvalue())
 
 
 if __name__ == '__main__':

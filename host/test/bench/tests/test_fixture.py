@@ -176,6 +176,10 @@ def build_channel_summary(
     )
 
 
+def capture_started(frame, mask, tick):
+    return encode_frame(MsgType.CAPTURE_START_RSP, frame.seq, struct.pack('<2BQB', Status.OK, mask, tick, 0))
+
+
 class FixtureCodecTest(unittest.TestCase):
     def test_crc16_matches_ccitt_false_check_value(self):
         self.assertEqual(crc16_ccitt(b'123456789'), 0x29B1)
@@ -306,7 +310,7 @@ class FixtureClientTest(unittest.TestCase):
                 return encode_frame(MsgType.QUAD_GLITCH_RSP, frame.seq, struct.pack('<BIHI', Status.OK, w, cnt, 0))
             if frame.msg_type == MsgType.CAPTURE_START_REQ:
                 mask, _ = struct.unpack('<2B', frame.payload)
-                return encode_frame(MsgType.CAPTURE_START_RSP, frame.seq, struct.pack('<2BQB', Status.OK, mask, 5000, 0))
+                return capture_started(frame, mask, 5000)
             if frame.msg_type == MsgType.CAPTURE_READ_REQ:
                 # Emit 2 bulk chunks spanning a 31-bit wrap before returning CAPTURE_READ_RSP.
                 b1 = encode_frame(
@@ -344,10 +348,10 @@ class FixtureClientTest(unittest.TestCase):
                     client.gpio_config(ro_pin, GpioMode.OUTPUT)
                 self.assertEqual(ctx.exception.status, Status.ERR_BAD_ARG)
 
-            cfg = client.gpio_config(28, GpioMode.OUTPUT, initial_level=1)
+            cfg = client.gpio_config(14, GpioMode.OUTPUT, initial_level=1)
             self.assertEqual(cfg.level, 1)
             self.assertEqual(client.gpio_read(0x40).levels_mask, 0x40)
-            self.assertEqual(client.gpio_write(28, 0).level, 0)
+            self.assertEqual(client.gpio_write(14, 0).level, 0)
 
             gl = client.quad_glitch(0x01, 400, 5000, 12, target_id=2)
             self.assertEqual(gl.emitted, 12)
@@ -429,7 +433,7 @@ class FixtureClientTest(unittest.TestCase):
             with self.subTest(error=error):
                 def handler(frame, payload=payload):
                     if frame.msg_type == MsgType.CAPTURE_START_REQ:
-                        return encode_frame(MsgType.CAPTURE_START_RSP, frame.seq, struct.pack('<2BQB', 0, 1, 23, 0))
+                        return capture_started(frame, 1, 23)
                     self.assertEqual(frame.msg_type, MsgType.CAPTURE_STOP_REQ)
                     final = encode_frame(MsgType.BULK_EDGE_STREAM, 7, payload) if payload else b''
                     return final + encode_frame(
@@ -446,7 +450,7 @@ class FixtureClientTest(unittest.TestCase):
     def test_matching_bulk_count_does_not_hide_a_wrong_final_level(self):
         def handler(frame):
             if frame.msg_type == MsgType.CAPTURE_START_REQ:
-                return encode_frame(MsgType.CAPTURE_START_RSP, frame.seq, struct.pack('<2BQB', 0, 1, 23, 0))
+                return capture_started(frame, 1, 23)
             self.assertEqual(frame.msg_type, MsgType.CAPTURE_STOP_REQ)
             final = struct.pack('<2BIHQI', 0, 1, 0, 1, 0, 0x80000001)
             summary = build_channel_summary(edges=1, final_level=0)
@@ -552,7 +556,7 @@ class FixtureClientTest(unittest.TestCase):
             calls.append(MsgType(frame.msg_type))
             if frame.msg_type == MsgType.CAPTURE_START_REQ:
                 mask, _ = struct.unpack('<2B', frame.payload)
-                return encode_frame(MsgType.CAPTURE_START_RSP, frame.seq, struct.pack('<2BQB', Status.OK, mask, 5000, 0))
+                return capture_started(frame, mask, 5000)
             if frame.msg_type == MsgType.CAPTURE_READ_REQ:
                 return encode_frame(MsgType.CAPTURE_READ_RSP, frame.seq, struct.pack('<B', Status.ERR_BUSY))
             if frame.msg_type == MsgType.CAPTURE_STOP_REQ:

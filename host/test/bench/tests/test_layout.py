@@ -10,9 +10,13 @@ from unittest.mock import patch
 
 import aux_bus_bench as aux_bus
 from bench import PortSpec, Snapshot, preflight, preserve_layout, recovery_instruction, restore, save_recovery
+from bench.boards import adapter
 from bench.cli import CdcDevice
 from bench.lock import LOCK_ENV
 from bench.tests.fakes import BenchCli
+
+S3 = {'board': adapter('esp32s3'), 'pins': aux_bus.S3_PINS}
+SPI_LAYOUT = aux_bus.layouts_for(**S3)[0]
 
 
 def setUpModule():
@@ -41,10 +45,10 @@ class LayoutTest(unittest.TestCase):
 
         cli = FaultedCli()
         _, snapshot = cli.preflight(cli)
-        cli.setup_layout(aux_bus.LAYOUTS[0], 0)
+        cli.setup_layout(SPI_LAYOUT, 0)
         cli.reboot()
         cli.faulted = True
-        snapshot.temporary = list(aux_bus.devices(aux_bus.LAYOUTS[0]))
+        snapshot.temporary = list(aux_bus.devices(SPI_LAYOUT))
         restore(cli, snapshot)
         self.assertEqual(cli.running, cli.original)
         self.assertFalse(cli.faulted)
@@ -59,7 +63,7 @@ class LayoutTest(unittest.TestCase):
                 with patch.object(aux_bus.saved, 'preflight', cli.preflight), patch.object(
                         aux_bus, 'configure', lambda device, layout, loop: device.setup_layout(layout, loop)), redirect_stderr(errors):
                     with self.assertRaisesRegex(AssertionError, 'original bench failure') as exc:
-                        aux_bus.run(cli, None, record)
+                        aux_bus.run(cli, None, record, **S3)
 
                 self.assertTrue(record.exists())
                 self.assertIn('--restore', errors.getvalue())
@@ -75,11 +79,11 @@ class LayoutTest(unittest.TestCase):
 
     def test_cleanup_reconciles_a_remove_with_missing_response(self):
         cli = BenchCli()
-        cli.setup_layout(aux_bus.LAYOUTS[0], 0)
+        cli.setup_layout(SPI_LAYOUT, 0)
         cli.reboot()
         cli.fail_remove = True
         _, snapshot = cli.preflight(cli)
-        snapshot.temporary = list(aux_bus.devices(aux_bus.LAYOUTS[0]))
+        snapshot.temporary = list(aux_bus.devices(SPI_LAYOUT))
         restore(cli, snapshot)
         self.assertEqual(cli.removals, [(aux_bus.SERVO, 0), (aux_bus.LINK, 0), (aux_bus.SPI, 0)])
         self.assertEqual(cli.running, cli.original)
@@ -126,6 +130,9 @@ class LayoutTest(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 save_recovery(record, snapshot)
             self.assertEqual(record.read_bytes(), saved)
+            with patch('bench.evidence.os.fsync', side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+                save_recovery(Path(directory) / 'cut.json', snapshot)
+            self.assertEqual([path.name for path in Path(directory).iterdir()], ['recovery.json'])  # no partial one
             self.assertEqual(Snapshot.from_json(json.loads(saved)), snapshot)
             legacy = snapshot.to_json()
             del legacy['pending_refs']

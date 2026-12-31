@@ -573,7 +573,8 @@ public:
         m_recent=RecentDevices(path);m_recentAgents=RecentAgents(m_recent.path());
         m_command.setSettingsPath(m_recent.path());emit recentDevicesChanged();
     }
-    // The reconnect window after a requested reboot (default 30 s).
+    // The reconnect window after a requested reboot (default 30 s). The reboot of an
+    // update adds the device's otaInstallAllowance().
     void setReconnectWindow(int ms) {m_reconnectWindowMs=ms;}
     // Test override for the link-trial reconnect window (0 = use expectation window).
     void setLinkWaitWindow(int ms) {m_linkWaitOverrideMs=ms;}
@@ -936,10 +937,11 @@ private:
     void clearLinkTrialState();
     bool m_loading=false,m_closing=false,m_groupsReady=false,m_setupPending=false;
     bool m_arming=false,m_armPending=false,m_disarmPending=false,m_disarmAgain=false;
-    // The ARM reply arrived (accepted): the next status settles "arming".
-    bool m_armReplied=false;
-    // This window's ARM was accepted and no status has shown the device
-    // disarmed since: only then does Monitor's manual command send values.
+    // The ARM reply arrived (accepted): a status settles "arming", but for one
+    // Disarmed that may have been sampled before the ARM.
+    bool m_armReplied=false,m_olderStatusSeen=false;
+    // This window's ARM was accepted and no status sampled after it has shown
+    // the device disarmed: only then does Monitor's manual command send values.
     bool m_ownArm=false;
     // Counts this window's accepted ARMs (Tune's Auto re-run belongs to one ARM).
     uint64_t m_armEpoch=0;
@@ -996,6 +998,8 @@ private:
     void rememberLost(Context &c);
     void followClose(bool lost);
     void giveUpReconnect();
+    // How long the requested reboot under way may take.
+    int rebootWindowMs() const;
     void endUpdateForClose();
     bool current(const std::shared_ptr<Context> &) const;
     QString commonBlock() const;

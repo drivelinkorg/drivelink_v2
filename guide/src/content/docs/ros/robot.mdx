@@ -29,7 +29,9 @@ You need a working [two-wheel example](/drivelink_v2/ros/example/), the ROS envi
 
    For a robot without an IMU, pass `imu_label:="''"` to `xacro` or use `imu_label=""` in your `drivelink_diff_drive` call. Verify that the `ros2_control` block includes both wheel joints and omits the sensor. Omit `imu_sensor_broadcaster` from your launch and recovery setup.
 
-   For an IMU without orientation, such as an MPU6050, pass `imu_orientation:=false` to `xacro` or `imu_orientation="false"` in your `drivelink_diff_drive` call. In your own controller settings, set the first value of the broadcaster’s `static_covariance_orientation` to `-1`.
+   For an MPU6050, whose yaw drifts, keep the orientation. In your own controller settings, set the broadcaster’s `static_covariance_orientation` to `[0.0076, 0.0, 0.0, 0.0, 0.0076, 0.0, 0.0, 0.0, 1000000.0]`, so a localization filter ignores the heading. The example launch does this with `imu_yaw_relative:=true`.
+
+   For an IMU without orientation, such as a BNO055 in a mode without fusion, pass `imu_orientation:=false` to `xacro` or `imu_orientation="false"` in your `drivelink_diff_drive` call. In your own controller settings, set the first value of the broadcaster’s `static_covariance_orientation` to `-1`.
 
 </Steps>
 

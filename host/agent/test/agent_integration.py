@@ -46,14 +46,14 @@ R_OK, R_INVALID, R_NOT_FOUND, R_BUSY = 0, 1, 2, 5
 R_NO_MEMORY = 4
 D_CAPACITY, D_AGENT_VERSION, D_BAD_TOKEN, D_UNKNOWN_DEVICE, D_DEVICE_OFFLINE, D_LEASE_REQUIRED = 30, 54, 55, 56, 57, 58
 D_UNSUPPORTED = 9
-D_DISARM_RACED = 42
 D_DUPLICATE_REF = 17
 # Message types (docs/protocol/registry.md).
 T_CORE_COMMAND, T_CORE_RESPONSE, T_AGENT_COMMAND, T_AGENT_RESPONSE, T_STATUS, T_SUB0 = 0x01, 0x41, 0x30, 0x70, 0x80, 0x81
 AGENT_VERSION = 4
 KIND_OTHER, KIND_GUI, KIND_CLI, KIND_ROS = 0, 1, 2, 3   # AgentClientKind
 T_DISARM, T_DIAG_EVENT, T_AGENT_EVENT = 0x03, 0xC0, 0xF0
-D_UNKNOWN_REF, D_WRONG_STATE = 1, 46
+T_DIAG_QUERY, T_DIAG_QUERY_RESPONSE = 0x23, 0x63
+D_UNKNOWN_REF, D_DISARM_RACED, D_WRONG_STATE = 1, 42, 46
 # Agent ops, events, lease reasons, history kinds (docs/protocol/agent.md).
 OP_HELLO, OP_LIST_DEVICES, OP_LEASE_TAKE, OP_LEASE_RELEASE, OP_CLIENT_LIST, OP_TIME_PING = 1, 2, 3, 4, 5, 6
 EV_CLOSING, EV_LEASE, EV_CLOCK, EV_HISTORY = 1, 2, 3, 4
@@ -63,7 +63,7 @@ ARM_DISARMED, ARM_ARMED = 0, 1
 REASON_EXPLICIT, REASON_WATCHDOG = 1, 2
 T_CMD0 = 0xA0
 KIND_SUB, KIND_CMD = 0, 1   # LIST entry kinds
-FAM_SYSTEM, OP_ARM, OP_DISARM = 1, 2, 3
+FAM_SYSTEM, OP_ARM, OP_DISARM, OP_SAVE = 1, 2, 3, 5
 FAM_GROUP, OP_SUB_CONFIG, OP_SUB_ENABLE, OP_SUB_CLEAR, OP_CMD_CONFIG, OP_CMD_CLEAR, OP_LIST = 5, 1, 2, 3, 4, 5, 6
 
 BASE_ID, ARM_ID = '02444c000001', '02444c000002'
@@ -179,6 +179,7 @@ class Relay:
         self._sent = []        # (time, msg_type, payload), agent to device
         self.mute = False      # lose the device's bytes
         self.hold = False      # keep them back until cleared
+        self.lose_replies = False    # lose the answers to core requests, except a DISARM's
         self.older = False     # answer in its place as a device of the previous core version
         self._agent = None
         self._listener = socket.create_server(('127.0.0.1', 0))
@@ -208,25 +209,37 @@ class Relay:
                 end.shutdown(socket.SHUT_RDWR)
 
     def _to_device(self, chunk, state, sink):
-        state += chunk    # whole frames back to back: the agent sends nothing else
-        while len(state) >= 7:
-            length, = struct.unpack_from('<H', state, 4)
-            if len(state) < 9 + length:
-                break
+        state += chunk
+        for frame in self._frames(state):
             with self._cond:
-                self._sent.append((time.monotonic(), state[3], bytes(state[7:7 + length])))
+                self._sent.append((time.monotonic(), frame[3], frame[7:-2]))
                 self._cond.notify_all()
-            if self.older and state[3] in (T_CORE_COMMAND, T_DISARM):
+            if self.older and frame[3] in (T_CORE_COMMAND, T_DISARM):
                 self._agent.sendall(encode_frame(T_CORE_RESPONSE, bytes([CORE_PROTOCOL_VERSION - 1, 0, 255, 255, 1, 1])))
-            del state[:9 + length]
         if not self.older:
             sink.sendall(chunk)
 
-    def _to_agent(self, chunk, _state, sink):
+    @staticmethod
+    def _frames(state):
+        """Take the complete frames out of `state`: whole frames back to back, nothing else."""
+        while len(state) >= 7:
+            length, = struct.unpack_from('<H', state, 4)
+            if len(state) < 9 + length:
+                return
+            frame = bytes(state[:9 + length])
+            del state[:9 + length]
+            yield frame
+
+    def _to_agent(self, chunk, state, sink):
         while self.hold:
             time.sleep(0.005)
-        if not self.mute and not self.older:
-            sink.sendall(chunk)
+        if self.mute or self.older:
+            return
+        state += chunk
+        for frame in self._frames(state):
+            answer = frame[3] == T_CORE_RESPONSE and frame[9:11] != bytes([FAM_SYSTEM, OP_DISARM])
+            if not (self.lose_replies and answer):
+                sink.sendall(frame)
 
     def boot(self):
         """Send the agent a Boot event, as over a link that a reboot leaves open."""
@@ -557,13 +570,7 @@ class RawClient:
         return self.request(FAM_GROUP, OP_CMD_CONFIG, body)
 
     def arm(self):
-        """ARM, sent again when it raced the monitor's sweep, which has no effect (ci_gate/D-20)."""
-        for _ in range(10):
-            reply = self.request(FAM_SYSTEM, OP_ARM)
-            if reply[:2] != (R_BUSY, D_DISARM_RACED):
-                break
-            time.sleep(.02)
-        return reply
+        return self.request(FAM_SYSTEM, OP_ARM)
 
     def keepalives(self, epoch, seconds, period=0.05, group=0):
         """Send prefix-only command frames for a while (also reads what arrives)."""
@@ -1670,8 +1677,10 @@ def scenario_P_pending_setting(ctx):
 def scenario_S_aux_layout(ctx):
     # An aux layout through an agent of its own (aux controller Phase 5b): vdev's
     # bus.sim and link.aux and an aux type, added, saved and rebooted through the
-    # agent; the link reaches cyclic and the aux type runs on it.
-    vdev, vdev_url = start_vdev('vdev-aux', ctx['vdev'], ctx['tmp'] / 'aux')
+    # agent; the link reaches cyclic and the aux type runs on it. Then the link is cut
+    # while disarmed: the agent's client sees LinkDown, and its end once the link is back.
+    device_id = '02444c000003'
+    vdev, vdev_url = start_vdev('vdev-aux', ctx['vdev'], ctx['tmp'] / 'aux', device_id=device_id)
     agent = Proc('agent-aux', [ctx['agent_exe'], '--port', '0', '--token', TOKEN, '--device', f'aux={vdev_url}',
                                '--retry-ms', '300', '--no-advertise'])
     bus_sim, link, servo, cascade = 0x42, 0x48, 0x26, 0x27
@@ -1698,6 +1707,7 @@ def scenario_S_aux_layout(ctx):
         expect(names.get(bus_sim) == 'bus.sim' and names.get(link) == 'link.aux'
                and names.get(servo) == 'actuator.aux_servo_pwm'
                and names.get(cascade) == 'controller.aux_cascade_pid', 'aux types by name', names=names)
+        codes = {c['name']: c['code'] for c in run('codes') if c['source'] == link}
         bus = run('add', bus_sim, 'aux_bus', 0)['instance']
         node = run('add', link, 'aux0', 0)['instance']
         arm = run('add', servo, 'aux_servo', 0)['instance']
@@ -1710,25 +1720,46 @@ def scenario_S_aux_layout(ctx):
             *(f'{prefix}:{items[name]}={value}' for name, value in pins.items()))
         run('save')
         run('reboot')
+
+        def node_diag(name):
+            """The node's entry of a link.aux code, or None before its first occurrence."""
+            return next((entry for entry in run('diag-entries')
+                         if (entry['source'], entry['code'], entry['instance']) == (link, codes[name], node)), None)
+
+        def link_down():
+            entry = node_diag('LinkDown')
+            expect(entry is not None, 'the node has raised LinkDown')
+            return bool(entry['state'] & 2)
+
         # The node raises LinkDown at start and clears it once the link is
         # cyclic. (Its state is a signal: a group would end with each CLI
         # client.)
-        def cyclic():
-            for entry in run('diag-entries'):
-                if entry['source'] == link and entry['code'] == 2 and entry['instance'] == node:
-                    return not entry['state'] & 2
-            return False
-        wait_for(cyclic, 'a cyclic link (LinkDown cleared)')
-        states = {(r['type'], r['instance']): r['state'] for r in run('instances')}
-        expect(all(states.get(key) == 0 for key in ((servo, arm), (link, node), (cascade, pid))),
-               'the aux instances run', states=states)
+        wait_for(lambda: not link_down(), 'a cyclic link (LinkDown cleared)')
+        expect(run('info')['device_id'] == device_id, 'the agent reports the device by its id')
+        states = {(r['type'], r['instance']): (r['label'], r['state']) for r in run('instances')}
+        expect(all(states.get(key) == (label, 0) for key, label in (
+            ((bus_sim, bus), 'aux_bus'), ((link, node), 'aux0'), ((servo, arm), 'aux_servo'), ((cascade, pid), 'aux_pid'))),
+               'the aux instances run under their labels', states=states)
         ready = f'{prefix}:{items["params_ready"]}'
         run('set', f'{prefix}:{items["vel.kp"]}=0.25')
         wait_for(lambda: run('action', ready)['values'][0] == 1, 'the latest gain acknowledgement')
+
+        # A cut link: bus.sim drops every exchange while the simulated aux runs on.
+        loss = f'{bus_sim}:{bus}:' + str({item['name']: item['id'] for item in run('items', bus_sim)}['loss_permille'])
+        expect(run('status')['arm_state'] == ARM_DISARMED, 'disarmed before the cut')
+        run('set', f'{loss}=1000')
+        wait_for(link_down, 'LinkDown while the link is cut')
+        expect(run('action', ready)['values'][0] == 0, 'no gain acknowledgement counts while the link is cut')
+        run('set', f'{loss}=0')
+        wait_for(lambda: not link_down(), 'LinkDown to clear once the link is back')
+        wait_for(lambda: run('action', ready)['values'][0] == 1, 'the gain acknowledgement after the cut')
+        expect(node_diag('AuxReset') is None, 'the aux ran through the cut', entry=node_diag('AuxReset'))
+        expect(run('status')['arm_state'] == ARM_DISARMED, 'disarmed at the end')
     finally:
         agent.kill()
         vdev.stop()
-    return 'aux servo and closed-loop motor saved and rebooted through the agent, with live gains acknowledged'
+    return ('aux servo and closed-loop motor saved and rebooted through the agent, with live gains acknowledged; '
+            'a cut link reported and recovered without an aux reset')
 
 
 def scenario_Q_group_limits(ctx):
@@ -2087,6 +2118,222 @@ def scenario_X_token_flag_over_missing_file(ctx):
     finally:
         agent.kill()
     return 'without a flag a missing token_file exits 2; --token-file replaces it'
+
+
+def scenario_Z_disarm_withdraws_arm(ctx):
+    # A DISARM withdraws an ARM that still waits in the agent's queue to the device. The holder
+    # hears of the DISARM, as when the device refuses the ARM, not the Busy/None of a full queue.
+    vdev = Proc('vdev-stuck', [ctx['vdev'], '--pty', '--state', str(ctx['tmp'] / 'stuck')])
+    try:
+        port = vdev.next_line(15, 'READY ')[len('READY '):]
+        with own_agent(ctx, 'stuck', '--device', f'stuck={port}', '--request-timeout-ms', '20000'):
+            wait_devices(lambda d: d['stuck']['online'], 'stuck online')
+            holder, other = RawClient('tz-holder', 'stuck'), RawClient('tz-other', 'stuck')
+            result, detail, _ = holder.lease_take()
+            expect(result == R_OK, 'LeaseTake', result=result, detail=detail)
+            # A stopped device answers nothing, so the requests past the first four wait in the agent.
+            vdev.p.send_signal(signal.SIGSTOP)
+            for _ in range(30):
+                holder.send(T_CORE_COMMAND, bytes([CORE_PROTOCOL_VERSION, holder._next(), FAM_SYSTEM, 1]) + bytes(900))
+            arm = holder._next()
+            holder.send(T_CORE_COMMAND, bytes([CORE_PROTOCOL_VERSION, arm, FAM_SYSTEM, OP_ARM]))
+            holder.agent_request(OP_TIME_PING)    # once it is answered, the agent has queued the ARM
+            expect(not holder.frames[T_CORE_RESPONSE], 'the ARM waits', frames=[f.hex() for f in holder.frames[T_CORE_RESPONSE]])
+            other.send(T_DISARM, bytes([CORE_PROTOCOL_VERSION, other._next(), FAM_SYSTEM, OP_DISARM]))
+            reply = holder.take(T_CORE_RESPONSE, 5, lambda f: f[1] == arm)
+            expect((reply[4], reply[5]) == (R_BUSY, D_DISARM_RACED), 'the withdrawn ARM is refused as Busy/DisarmRaced',
+                   reply=reply.hex())
+            holder.close()
+            other.close()
+    finally:
+        vdev.kill()    # paused: it can't react to SIGTERM
+    return "an ARM that another client's DISARM withdraws from the agent's queue is answered Busy/DisarmRaced"
+
+
+def scenario_AA_busy_client(ctx):
+    # The device queues 8 commands and refuses the next. A client with as many requests in flight
+    # as the agent allows costs nobody a refusal: neither another client nor itself.
+    settle(ctx)
+    flood, other = RawClient('taa-flood'), RawClient('taa-other')
+    refused, answered, open_ = collections.Counter(), 0, 0
+    try:
+        for _ in range(200):
+            while open_ < 32:
+                flood.send(T_CORE_COMMAND, bytes([CORE_PROTOCOL_VERSION, flood._next(), FAM_GROUP, OP_LIST, 0, 0]))
+                open_ += 1
+            result, detail, _ = other.request(FAM_SYSTEM, 1)
+            if result != R_OK:
+                refused['other', result, detail] += 1
+            flood.pump(0)
+            replies = flood.frames[T_CORE_RESPONSE]
+            while replies:
+                reply = replies.popleft()
+                open_ -= 1
+                answered += 1
+                if reply[4] != R_OK:
+                    refused['flood', reply[4], reply[5]] += 1
+        expect(not refused, 'no request is refused', refused=dict(refused), answered=answered)
+        expect(answered >= 200, 'the busy client kept the device busy', answered=answered)
+    finally:
+        flood.close()
+        other.close()
+    return f'200 requests beside a client with 32 in flight ({answered} answered): none refused'
+
+
+def is_op(family, op):
+    return lambda kind, payload: kind == T_CORE_COMMAND and payload[2:4] == bytes([family, op])
+
+
+def command(client, family, op, body=b''):
+    """Send a core request without waiting for the answer. @return its sequence number"""
+    seq = client._next()
+    client.send(T_CORE_COMMAND, bytes([CORE_PROTOCOL_VERSION, seq, family, op]) + body)
+    return seq
+
+
+def answer_to(client, seq, timeout=5):
+    reply = client.take(T_CORE_RESPONSE, timeout, lambda f: f[1] == seq)
+    return reply[4], reply[5]
+
+
+def fill_device(relay, client, reads=8):
+    """Reads of `client` at a device that answers none of them: four are at the device, the others wait."""
+    since = time.monotonic()
+    seqs = [command(client, FAM_SYSTEM, 1) for _ in range(reads)]
+    client.agent_request(OP_TIME_PING)    # once it is answered, the agent has handled them
+    count = lambda: len(relay.sent(is_op(FAM_SYSTEM, 1), since))
+    guard = time.monotonic() + 5
+    while count() < 4 and time.monotonic() < guard:
+        time.sleep(0.005)
+    time.sleep(0.2)                       # a fifth would follow at once
+    expect(count() == 4, 'four requests are at the device, the others wait', sent=count())
+    return seqs
+
+
+@contextlib.contextmanager
+def relayed_device(ctx, alias, timeout_ms, actuator=False):
+    """A vdev behind a relay, with an agent of its own. Yields the relay and a function that connects clients."""
+    vdev, url = start_vdev(f'vdev-{alias}', ctx['vdev'], ctx['tmp'] / alias)
+    if actuator:
+        add_actuator(url)
+    relay = Relay(url)
+    clients = []
+
+    def connect(name):
+        clients.append(RawClient(name, alias))
+        return clients[-1]
+
+    try:
+        with own_agent(ctx, alias, '--device', f'{alias}={relay.url}', '--request-timeout-ms', str(timeout_ms)):
+            wait_devices(lambda d: d[alias]['online'], f'{alias} online')
+            yield relay, connect
+    finally:
+        relay.hold = False
+        for client in clients:
+            client.close()
+        relay.close()
+        vdev.stop()
+
+
+def scenario_AB_waiting_requests_withdrawn(ctx):
+    # Requests that wait in the agent while the device answers nothing: what a lease end, a
+    # closed connection or a Boot makes stale never reaches the device.
+    with relayed_device(ctx, 'wait', 20000) as (relay, connect):
+        def fill(client):
+            relay.hold = True
+            return fill_device(relay, client)
+
+        holder = connect('tab-holder')
+        result, detail, _ = holder.lease_take()
+        expect(result == R_OK, 'LeaseTake', result=result, detail=detail)
+        fill(holder)
+        config = command(holder, FAM_GROUP, OP_CMD_CONFIG, bytes([0, 0, 1]) + struct.pack('<BBH', *ctx['cmd_ref']))
+        arm = command(holder, FAM_SYSTEM, OP_ARM)
+        result, detail, _ = holder.lease_release()
+        expect(result == R_OK, 'LeaseRelease', result=result, detail=detail)
+        expect(answer_to(holder, config) == (R_BUSY, D_LEASE_REQUIRED), 'the waiting CMD_CONFIG is refused')
+        expect(answer_to(holder, arm) == (R_BUSY, D_DISARM_RACED), "the lease end's DISARM withdraws the waiting ARM")
+        relay.hold = False
+        expect(holder.request(FAM_SYSTEM, 1)[0] == R_OK, 'the device answers again')
+
+        leaver = connect('tab-leaver')
+        fill(leaver)
+        command(leaver, FAM_GROUP, OP_SUB_CONFIG, struct.pack('<BBHBBBH', 0, 0, 10, 1, 5, 0, 256))
+        leaver.agent_request(OP_TIME_PING)
+        leaver.close()
+        wait_devices(lambda d: d['wait']['clients'] == 1, 'the client to leave')
+        relay.hold = False
+        expect(holder.request(FAM_SYSTEM, 1)[0] == R_OK, 'the device answers the client that stayed')
+
+        # Allowed while nobody holds the lease, but another client takes it before the request's turn.
+        taker = connect('tab-taker')
+        fill(holder)
+        save = command(holder, FAM_SYSTEM, OP_SAVE)
+        holder.agent_request(OP_TIME_PING)
+        result, detail, _ = taker.lease_take()
+        expect(result == R_OK, 'LeaseTake by the other client', result=result, detail=detail)
+        relay.hold = False
+        expect(answer_to(holder, save) == (R_BUSY, D_LEASE_REQUIRED), 'the waiting SAVE is refused at its turn')
+        result, detail, _ = taker.lease_release()
+        expect(result == R_OK, 'LeaseRelease by the other client', result=result, detail=detail)
+
+        result, detail, _ = holder.lease_take()
+        expect(result == R_OK, 'the second LeaseTake', result=result, detail=detail)
+        fill(holder)
+        arm = command(holder, FAM_SYSTEM, OP_ARM)
+        holder.agent_request(OP_TIME_PING)
+        relay.boot()
+        expect(answer_to(holder, arm) == (R_BUSY, 0), 'a Boot withdraws the waiting ARM')
+        relay.hold = False
+        expect(holder.request(FAM_SYSTEM, 1)[0] == R_OK, 'the device answers after the Boot')
+        for name, match in (('ARM', is_op(FAM_SYSTEM, OP_ARM)), ('CMD_CONFIG', is_op(FAM_GROUP, OP_CMD_CONFIG)),
+                            ('SUB_CONFIG', is_op(FAM_GROUP, OP_SUB_CONFIG)), ('SAVE', is_op(FAM_SYSTEM, OP_SAVE))):
+            expect(not relay.sent(match), f'the device never saw the withdrawn {name}')
+
+        # More diag queries than the link has room for: the requests that wait still get theirs.
+        askers = [connect(f'tab-diag{i}') for i in range(4)]
+        reads = fill(holder)
+        for asker in askers:
+            for _ in range(32):
+                asker.send(T_DIAG_QUERY, bytes([DIAG_PROTOCOL_VERSION, asker._next(), 1]))
+            asker.agent_request(OP_TIME_PING)
+        refused = [frame[3] for asker in askers for frame in asker.frames[T_DIAG_QUERY_RESPONSE]]
+        expect(refused == [R_BUSY] * 32, 'the diag queries over the limit are refused at once', refused=refused)
+        relay.hold = False
+        answers = [answer_to(holder, seq) for seq in reads]
+        expect(answers == [(R_OK, 0)] * 8, 'no read is refused beside 128 diag queries', answers=answers)
+    return ('a lease end, a closed connection, a Boot and a lost permission withdraw what waits in the agent; '
+            '128 diag queries refuse nobody a read')
+
+
+def scenario_AC_silent_device(ctx):
+    # A device that answers no request but DISARM keeps a waiting request, and a lease handoff,
+    # for no longer than the agent's request timeout. No read is repeated.
+    with relayed_device(ctx, 'silent', 1000, actuator=True) as (relay, connect):
+        holder, reader, taker = connect('tac-holder'), connect('tac-reader'), connect('tac-taker')
+        result, detail, _ = holder.lease_take()
+        expect(result == R_OK, 'LeaseTake', result=result, detail=detail)
+        result, detail, _ = holder.cmd_config(0, 0, [ctx['cmd_ref']])
+        expect(result == R_OK, 'CMD_CONFIG', result=result, detail=detail)
+        relay.lose_replies = True
+        since = time.monotonic()
+        seqs = fill_device(relay, reader, 12)
+        result, detail, _ = taker.agent_request(OP_LEASE_TAKE, timeout=10)
+        handoff = time.monotonic() - since
+        expect(result == R_OK, 'LeaseTake from a holder', result=result, detail=detail)
+        expect(handoff < 2.5, 'the handoff waits for one request timeout, not for three', seconds=handoff)
+        # The first four free their places in the moment in which the others have waited long enough:
+        # the next four may still go out, the last four can't.
+        answers = [answer_to(reader, seq) for seq in seqs[8:]]
+        waited = time.monotonic() - since
+        expect(answers == [(R_BUSY, 0)] * 4, 'the requests that waited are refused', answers=answers)
+        expect(waited < 2.5, 'they waited for one request timeout', seconds=waited)
+        time.sleep(1.5)    # repeated reads would come within another timeout
+        sent = len(relay.sent(is_op(FAM_SYSTEM, 1), since))
+        expect(sent <= 8, 'the device saw no read twice', sent=sent)
+        relay.lose_replies = False
+        expect(reader.request(FAM_SYSTEM, 1)[0] == R_OK, 'the device answers again')
+    return f'unanswered reads: those that wait behind them refused, the lease handed over after {handoff:.1f} s'
 
 
 def scenario_9_device_clean_after_agent(ctx):

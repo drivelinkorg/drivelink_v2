@@ -147,7 +147,7 @@ public:
         passLinkDrives();
         ctx.wantEndTick();
         // A paused loop stops the frames, and every aux on it trips: refused
-        // while armed (design §4.3).
+        // while armed (README.md "Rules").
         ctx.refusePauseWhileArmed();
         // Down until the link is cyclic.
         setLatched(m_down, true, codes::kLinkDown);
@@ -182,7 +182,7 @@ public:
         m_armed = armed;
         m_engine->setArmed(armed);
         if (!armed) {
-            // LinkLost clears once DriveLink has disarmed (design §6.3).
+            // LinkLost clears once DriveLink has disarmed (README.md "Diagnostics").
             clearLatched(m_lost, codes::kLinkLost);
         }
     }

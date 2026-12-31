@@ -37,6 +37,7 @@ It follows a few principles:
 - **Same input, same result.** The search counts its steps and doesn't look at the clock.
 - **Say what was found.** There are four outcomes: the best layout, a valid layout that may not be the best, proof that none exists, or no answer within the limit.
 - **Planning changes nothing.** On the command line, only `config plan` resolves `auto`. It prints or writes the result. Applying it is a separate step. The desktop app shows the proposal before it goes to the device.
+- **Plan together.** One search covers all the instances you pick. The app first planned one instance at a time. On an STM32 that often failed, because an early instance took the timer that a later one needed.
 
 ## Alternatives considered
 

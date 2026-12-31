@@ -1,11 +1,12 @@
 #include "doctest.h"
+#include "peer.hpp"
 #include "test_options.hpp"
 
 #include <algorithm>
 #include <array>
 #include <asio.hpp>
 #include <functional>
-#include <thread>
+#include <optional>
 
 #include "drivelink/aux_update.hpp"
 #include "drivelink/protocol/core_codec.hpp"
@@ -23,7 +24,7 @@ namespace au = p::aux_update;
 using Op = p::defs::AuxUpdateOp;
 using State = p::defs::AuxUpdateState;
 using Kind = p::defs::AuxUpdateKind;
-using Socket = asio::ip::tcp::socket;
+using drivelink_test::Socket;
 
 constexpr uint8_t kFamily = 10;
 constexpr au::NodeRef kNode{0x48, 0};
@@ -54,37 +55,24 @@ struct Device {
     State after_finish = State::Done;
     p::defs::AuxUpdateError error = p::defs::AuxUpdateError::None;
 
-    asio::io_context io;
-    asio::ip::tcp::acceptor listener{io, {asio::ip::address_v4::loopback(), 0}};
-    std::thread worker;
+    std::optional<drivelink_test::Peer> peer;
 
     Device() { status.chunk = 512; }
-    ~Device() { worker.join(); }
+    ~Device() { peer->joinClosed(); }
     void start()
     {
-        worker = std::thread([this] {
-            try {
-                Socket socket(io);
-                listener.accept(socket);
-                socket.set_option(asio::ip::tcp::no_delay(true));
-                while (true) {
-                    serve(socket);
-                }
-            } catch (const asio::system_error &e) {
-                CHECK((e.code() == asio::error::eof || e.code() == asio::error::connection_reset));
+        peer.emplace([this](Socket &socket) {
+            while (true) {
+                serve(socket);
             }
         });
     }
-    std::string endpoint() const { return "tcp://127.0.0.1:" + std::to_string(listener.local_endpoint().port()); }
+    std::string endpoint() const { return peer->endpoint(); }
 
 private:
     void serve(Socket &s)
     {
-        std::array<uint8_t, 7> h{};
-        asio::read(s, asio::buffer(h));
-        Bytes req(size_t{h[4]} + (size_t{h[5]} << 8U) + 2U);
-        asio::read(s, asio::buffer(req));
-        req.resize(req.size() - 2U);
+        const Bytes req = drivelink_test::readFrame(s);
         Bytes out{p::core_wire::kVersion, req[1], req[2], req[3], 0, 0};
         const auto refuse = [&](p::defs::Result r, p::defs::Detail d) {
             out[4] = static_cast<uint8_t>(r);

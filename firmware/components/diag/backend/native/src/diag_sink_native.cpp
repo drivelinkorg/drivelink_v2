@@ -1,6 +1,6 @@
-// core_os's diag sink natively (core_os/diag_sink.hpp): it records the calls
-// for the tests, or hands them to the vdev's bounded sinks, over the same slot
-// table and disarm observer as the device's backend.
+// The recording core_os diag sink (core_os/diag_sink.hpp): it records the calls
+// for the tests, over the same slot table and disarm observer as the device's
+// backend. vdev runs that one instead (drivelink_diag_device).
 
 #include <array>
 #include <atomic>
@@ -29,9 +29,6 @@ struct DiagRecord {
     struct Counter { std::atomic<uint32_t> identity{0}; std::atomic<uint64_t> value{0}; };
     std::array<Counter, 2048> counters{};
 };
-void *s_diag_ctx=nullptr;
-native::ReportSink s_report_sink=nullptr;
-native::CountSink s_count_sink=nullptr;
 diag::detail::SlotTable s_diag_table;
 diag::detail::DisarmObserver s_diag_observer;
 std::array<std::atomic<uint32_t>, 2> s_diag_timing{};
@@ -55,7 +52,6 @@ void reportDiag(DiagCode code, Err err, uint32_t arg0, uint32_t arg1, uint8_t in
     if (slot >= diag::detail::kRuntimeSlots) { s_diag_table.safetyOverflow(code,instance); }
     s_diag_table.raise(slot, code.clears);
     s_diag_observer.notify(code);
-    if(s_report_sink) { s_report_sink(s_diag_ctx,{code,err,arg0,arg1,instance});return; }
     DiagRecord &r = diagRecord();
     std::lock_guard<std::mutex> lock(r.mutex);
     r.reports.push_back({code, err, arg0, arg1, instance});
@@ -66,7 +62,6 @@ void countDiag(DiagCode code, uint32_t n, uint8_t instance)
     if (!n) { return; }
     s_diag_table.add(s_diag_table.resolve(code.slot, instance), n);
     s_diag_observer.notify(code);
-    if(s_count_sink) { s_count_sink(s_diag_ctx,code,n,instance);return; }
     DiagRecord &r = diagRecord();
     const uint32_t identity = key(code, instance);
     for (auto &counter : r.counters) {
@@ -103,8 +98,6 @@ namespace native {
 diag::detail::SlotTable &diagTable() { return s_diag_table; }
 uint32_t diagTiming(DiagTiming which) { return s_diag_timing.at(static_cast<size_t>(which)).load(); }
 
-void setDiagSinks(void *ctx,ReportSink report,CountSink count) { s_diag_ctx=ctx;s_report_sink=report;s_count_sink=count; }
-
 std::vector<RecordedReport> recordedReports()
 {
     DiagRecord &r = diagRecord();
@@ -127,9 +120,15 @@ size_t reportCount(DiagCode code)
 
 uint64_t counterTotal(DiagCode code, uint8_t instance)
 {
-    DiagRecord &r = diagRecord();
-    for (const auto &counter : r.counters) {
-        if (counter.identity.load() == key(code, instance)) { return counter.value.load(); }
+    // countDiag() takes the first free entry, so a free one ends the search. A test that
+    // polls a counter that nothing counted would otherwise read the whole array each time.
+    // That needs resetRecordedDiag() to run while nothing counts: during a countDiag() it
+    // could leave a free entry before a used one, whose count this would then miss.
+    const uint32_t wanted = key(code, instance);
+    for (const auto &counter : diagRecord().counters) {
+        const uint32_t identity = counter.identity.load();
+        if (identity == wanted) { return counter.value.load(); }
+        if (identity == 0) { break; }
     }
     return 0;
 }

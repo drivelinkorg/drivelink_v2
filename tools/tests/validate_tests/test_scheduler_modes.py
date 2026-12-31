@@ -1,5 +1,4 @@
 """Tests for step kinds, check DAG invariants, and concurrency modes (serial, builds, full)."""
-import json
 import os
 from pathlib import Path
 import sys
@@ -8,7 +7,7 @@ import unittest
 from unittest import mock
 
 from ._helpers import Output, REAL_RUN_STEP, SchedulerHarnessMixin, windows_toolchains
-from validation import checks, cli, config, plans, runner, state, toolchains
+from validation import checks, config, plans, toolchains
 
 
 class SchedulerModesTest(SchedulerHarnessMixin, unittest.TestCase):
@@ -83,8 +82,9 @@ class SchedulerModesTest(SchedulerHarnessMixin, unittest.TestCase):
             self.assertEqual([s.kind for s in plans.idf_build('firmware/targets/esp32s3')('4')], ['build'])
             package = plans.plan_fw_package('4')
             self.assertEqual([s.kind for s in package],
-                             ['build', 'test', 'build', *(['build', 'build', 'test', 'build'] * 2)])
-            # Each image: (fresh sdkconfig,) its own build directory, its settings check, its package.
+                             ['build', 'test', 'test', 'build', *(['build', 'build', 'test', 'test', 'build'] * 2)])
+            # Each image: (fresh sdkconfig,) its own build directory, its settings check, its paths check,
+            # its package.
             self.assertEqual([s.argv[-2:] for s in package if s.argv[-2:][0] == '--image'],
                              [['--image', 'generic'], ['--image', 'r8-xip'], ['--image', 'r2-xip']])
             self.assertEqual([s.argv[-2:] for s in package if 'fresh' in s.argv], [['fresh', 'r8-xip'],
@@ -102,8 +102,16 @@ class SchedulerModesTest(SchedulerHarnessMixin, unittest.TestCase):
             self.assertEqual([s.argv[-1] for s in package if 'check' in s.argv],
                              [f'firmware/targets/esp32s3/{b}/config/sdkconfig.h'
                               for b in ('build', 'build_r8-xip', 'build_r2-xip')])
+            self.assertEqual([s.argv[-1] for s in (*package, *plans.plan_aux_s3('4'), *plans.plan_fw_s3_hil_app('4'))
+                              if 'paths' in s.argv],
+                             [*(f'firmware/targets/esp32s3/{b}/drivelink_v2.bin'
+                                for b in ('build', 'build_r8-xip', 'build_r2-xip')),
+                              *(f'aux_controller/targets/esp32s3/build/{b}/drivelink_aux_s3.bin'
+                                for b in ('spi', 'i2c', 'i2c_100khz')),
+                              'firmware/test/uart_comm/build/uart_comm_test.bin'])
             for image in ('generic', 'r8-xip', 'r2-xip'):
-                steps = plans.plan_fw_image(image)('4')
+                *steps, paths = plans.plan_fw_image(image)('4')
+                self.assertEqual(paths.argv[-2], 'paths')
                 self.assertEqual([s.kind for s in steps], ['build', 'test'] if image == 'generic'
                                  else ['build', 'build', 'test'])
                 if image != 'generic':
@@ -125,6 +133,34 @@ class SchedulerModesTest(SchedulerHarnessMixin, unittest.TestCase):
             self.assertEqual([s.kind for s in plans.plan_ros_deb('4')], ['build'])
             self.assertEqual([s.kind for s in plans.plan_ros_deb_install('4')], ['test'])
 
+    @staticmethod
+    def meeting_run_step(kind):
+        """A run_step whose first two steps of `kind` wait for each other, and the peak of running steps per kind."""
+        lock = threading.Lock()
+        barrier = threading.Barrier(2, timeout=5)
+        active = {'build': 0, 'test': 0}
+        peaks = {'build': 0, 'test': 0}
+        entered = 0
+
+        def run_step(name, step, log, verbose, *, line_prefix=None, console_lock=None):
+            nonlocal entered
+            wait = False
+            with lock:
+                active[step.kind] += 1
+                peaks[step.kind] = max(peaks[step.kind], active[step.kind])
+                if step.kind == kind and entered < 2:
+                    entered += 1
+                    wait = True
+            try:
+                if wait:
+                    barrier.wait()
+                return REAL_RUN_STEP(name, step, log, verbose, line_prefix=line_prefix, console_lock=console_lock)
+            finally:
+                with lock:
+                    active[step.kind] -= 1
+
+        return run_step, peaks
+
     def test_builds_mode_overlaps_builds_up_to_max_and_never_overlaps_tests(self):
         fake_checks = [
             config.Check(name, '', lambda _jobs, n=name: [
@@ -133,48 +169,13 @@ class SchedulerModesTest(SchedulerHarnessMixin, unittest.TestCase):
             ])
             for name in ('a', 'b', 'c')
         ]
-        lock = threading.Lock()
-        build_barrier = threading.Barrier(2, timeout=5)
-        stdout = Output()
-        active = {'build': 0, 'test': 0}
-        peaks = {'build': 0, 'test': 0}
-        entered_builds = 0
-
-        def counting_run_step(name, step, log, verbose, *, line_prefix=None, console_lock=None):
-            nonlocal entered_builds
-            wait = False
-            with lock:
-                active[step.kind] += 1
-                peaks[step.kind] = max(peaks[step.kind], active[step.kind])
-                if step.kind == 'build' and entered_builds < 2:
-                    entered_builds += 1
-                    wait = True
-            try:
-                if wait:
-                    build_barrier.wait()
-                return REAL_RUN_STEP(name, step, log, verbose, line_prefix=line_prefix, console_lock=console_lock)
-            finally:
-                with lock:
-                    active[step.kind] -= 1
-
-        with mock.patch.object(config, 'ROOT', self.root), \
-                mock.patch.object(config, 'OUT', self.out), \
-                mock.patch.object(config, 'WINDOWS', False), \
-                mock.patch.object(config, 'GROUPS', False), \
-                mock.patch.object(config, 'CI', False), \
-                mock.patch.object(checks, 'CHECKS', fake_checks), \
-                mock.patch.object(state, 'revision', return_value='ccccccc'), \
-                mock.patch.object(state, 'source_snapshot', return_value=dict(self.source)), \
-                mock.patch.object(state, 'shared_passes_path', return_value=self.shared_passes), \
-                mock.patch.object(state, 'fingerprint', side_effect=lambda c: f'fp-{c.name}'), \
-                mock.patch.object(runner, 'run_step', side_effect=counting_run_step), \
-                mock.patch('sys.stdout', stdout):
-            code = cli.main(['full', '--concurrency', 'builds', '--max-builds', '2'])
+        run_step, peaks = self.meeting_run_step('build')
+        code, report = self.run_cli(fake_checks, ['full', '--concurrency', 'builds', '--max-builds', '2'],
+                                    run_step=run_step)
 
         self.assertEqual(code, 0)
         self.assertEqual(peaks['build'], 2)
         self.assertEqual(peaks['test'], 1)
-        report = json.loads((self.out / 'summary.json').read_text(encoding='utf-8'))
         self.assertEqual(report['concurrency'], 'builds')
         self.assert_no_test_overlaps(self, report)
 
@@ -208,47 +209,13 @@ class SchedulerModesTest(SchedulerHarnessMixin, unittest.TestCase):
             ])
             for name in ('a', 'b', 'c')
         ]
-        lock = threading.Lock()
-        active = {'build': 0, 'test': 0}
-        peaks = {'build': 0, 'test': 0}
-        entered_test = 0
-        test_barrier = threading.Barrier(2, timeout=5)
-
-        def counting_run_step(name, step, log, verbose, *, line_prefix=None, console_lock=None):
-            nonlocal entered_test
-            wait = False
-            with lock:
-                active[step.kind] += 1
-                peaks[step.kind] = max(peaks[step.kind], active[step.kind])
-                if step.kind == 'test' and entered_test < 2:
-                    entered_test += 1
-                    wait = True
-            try:
-                if wait:
-                    test_barrier.wait()
-                return REAL_RUN_STEP(name, step, log, verbose, line_prefix=line_prefix, console_lock=console_lock)
-            finally:
-                with lock:
-                    active[step.kind] -= 1
-
-        with mock.patch.object(config, 'ROOT', self.root), \
-                mock.patch.object(config, 'OUT', self.out), \
-                mock.patch.object(config, 'WINDOWS', False), \
-                mock.patch.object(config, 'GROUPS', False), \
-                mock.patch.object(config, 'CI', False), \
-                mock.patch.object(checks, 'CHECKS', fake_checks), \
-                mock.patch.object(state, 'revision', return_value='ccccccc'), \
-                mock.patch.object(state, 'source_snapshot', return_value=dict(self.source)), \
-                mock.patch.object(state, 'shared_passes_path', return_value=self.shared_passes), \
-                mock.patch.object(state, 'fingerprint', side_effect=lambda c: f'fp-{c.name}'), \
-                mock.patch.object(runner, 'run_step', side_effect=counting_run_step), \
-                mock.patch('sys.stdout', Output()):
-            code = cli.main(['full', '--concurrency', 'full', '--max-builds', '2'])
+        run_step, peaks = self.meeting_run_step('test')
+        code, report = self.run_cli(fake_checks, ['full', '--concurrency', 'full', '--max-builds', '2'],
+                                    run_step=run_step)
 
         self.assertEqual(code, 0)
         self.assertLessEqual(peaks['build'], 2)
         self.assertGreaterEqual(peaks['test'], 2)
-        report = json.loads((self.out / 'summary.json').read_text(encoding='utf-8'))
         self.assertEqual(report['concurrency'], 'full')
 
     def test_serial_mode_never_overlaps_and_keeps_order(self):
@@ -276,19 +243,8 @@ class SchedulerModesTest(SchedulerHarnessMixin, unittest.TestCase):
                 with lock:
                     active -= 1
 
-        with mock.patch.object(config, 'ROOT', self.root), \
-                mock.patch.object(config, 'OUT', self.out), \
-                mock.patch.object(config, 'WINDOWS', False), \
-                mock.patch.object(config, 'GROUPS', False), \
-                mock.patch.object(config, 'CI', False), \
-                mock.patch.object(checks, 'CHECKS', fake_checks), \
-                mock.patch.object(state, 'revision', return_value='ccccccc'), \
-                mock.patch.object(state, 'source_snapshot', return_value=dict(self.source)), \
-                mock.patch.object(state, 'shared_passes_path', return_value=self.shared_passes), \
-                mock.patch.object(state, 'fingerprint', side_effect=lambda c: f'fp-{c.name}'), \
-                mock.patch.object(runner, 'run_step', side_effect=counting_run_step), \
-                mock.patch('sys.stdout', Output()):
-            code = cli.main(['full', '--concurrency', 'serial'])
+        code, _ = self.run_cli(fake_checks, ['full', '--concurrency', 'serial'],
+                               run_step=counting_run_step)
 
         self.assertEqual(code, 0)
         self.assertEqual(peak, 1)

@@ -109,6 +109,7 @@ TEST_CASE("Scanner skips garbage before a frame and counts it")
     CHECK(got[0].payload == std::vector<uint8_t>{5});
     CHECK(s.counters().discarded_bytes == 5);
     CHECK(s.counters().crc_errors == 0);
+    CHECK(s.counters().header_crc_errors == 0);
 }
 
 TEST_CASE("A false preamble inside a payload does not hide the real frame")

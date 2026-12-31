@@ -85,10 +85,12 @@ Desktop.ini
 
 
 .clangd
-# Committed: the JTAG debug config (docs/development.md). The rest is personal.
+# Committed: the JTAG debug config, the tasks and the test panel's extension (docs/development.md). The rest is personal.
 .vscode/*
 !.vscode/launch.json
 !.vscode/tasks.json
+!.vscode/extensions/
+.vscode/extensions/*/node_modules/
 
 # Extra idf.py build dirs (CI config variants, e.g. sdkconfig.ci.nolog)
 build_variant/

@@ -5,7 +5,6 @@ import itertools
 import json
 import os
 from pathlib import Path
-import socket
 import struct
 import subprocess
 import sys
@@ -13,9 +12,12 @@ import tempfile
 import time
 
 from bench import Device, Vdev, wait_watchdog
+from bench.scenario import ScenarioRefused, send
+from raw_connection import RawConnection
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'firmware/test/uart_comm'))
 from protocol import CORE_PROTOCOL_VERSION
+import time_smoke
 
 
 def check_module_types(cli, expected):
@@ -25,6 +27,71 @@ def check_module_types(cli, expected):
     assert sorted(builtins) == sorted(services), types
     actual = sorted((item['type'], item['name']) for item in types if item['name'] not in services)
     assert actual == expected, (actual, expected)
+
+
+def check_scenarios(path):
+    """vdev confirms only the scenario actions that ran, and refuses a delayed ARM that a DISARM passed."""
+    core_command, fast_disarm, core_response, system, arm, disarm = 0x01, 0x03, 0x41, 1, 2, 3
+    busy, disarm_raced, invalid_argument, no_command_group = 5, 42, 1, 41
+    with tempfile.TemporaryDirectory(prefix='drivelink-scenario-') as directory:
+        control = Path(directory) / 'scenario'
+        with Vdev(path, '--scenario-file', control) as vdev:
+            sequence = itertools.count(1)
+            for action, reason in (('nonsense', 'unknown action'), ('drop-set-replies 1', 'unknown action'),
+                                   ('drop-set-reply', 'bad arguments'), ('drop-set-reply 33', 'bad arguments'),
+                                   ('slow 1001', 'bad arguments'), ('slow 5x', 'bad arguments'),
+                                   ('slow 100 200', 'bad arguments'), ('drop-set-reply 1.9', 'bad arguments'),
+                                   ('fault now', 'bad arguments'), ('loop-stall 0 8s', 'bad arguments'),
+                                   ('loop-stall 9 100', 'bad arguments'),
+                                   ('wires 64 1', 'bad arguments'), ('imu-motion fast', 'bad arguments'),
+                                   ('i2c-fail 0 0x28 nak 1', 'bad arguments'), ('i2c-unplug 0 0x30', 'bad arguments'),
+                                   ('i2c-hold 8 on', 'bad arguments'), ('i2c-hold 0 on off', 'bad arguments'),
+                                   ('motor-unplug', 'bad arguments'), ('motor-unplug 32', 'bad arguments'),
+                                   ('motor-replug 0 1', 'bad arguments'), ('motor-noise 1001', 'bad arguments'),
+                                   ('motor-noise 5 x', 'bad arguments'), ('motor-noise 5 1 1', 'bad arguments'),
+                                   ('spi-unplug 2', 'bad arguments'), ('spi-unplug 1 0', 'bad arguments'),
+                                   ('spi-replug 2 4', 'bad arguments'), ('spi-replug all 1', 'bad arguments'),
+                                   ('imu-noise', 'bad arguments'), ('imu-noise 10.1', 'bad arguments'),
+                                   ('imu-noise -1', 'bad arguments'), ('imu-noise 1 2 3', 'bad arguments'),
+                                   ('aux-outputs', 'bad arguments'), ('aux-outputs 77', 'bad arguments')):
+                try:
+                    vdev.scenario(control, next(sequence), action)
+                except AssertionError as error:
+                    assert reason in str(error), (action, error)
+                else:
+                    raise AssertionError(f'vdev confirmed the scenario {action!r}')
+
+            for action in ('motor-unplug all', 'motor-replug 0', 'motor-replug all', 'motor-noise 5', 'motor-noise 0 7',
+                           'spi-unplug 2 0', 'spi-replug 2 0', 'spi-unplug all', 'spi-replug all', 'imu-noise 0.5 7', 'imu-noise 0'):
+                vdev.scenario(control, next(sequence), action)
+
+            vdev.scenario(control, next(sequence), 'slow 300')
+            with RawConnection(vdev.endpoint) as raw:
+                def answer(seq, *frames):
+                    raw.send(*frames)
+                    while (reply := raw.reply(core_response))[1] != seq:
+                        pass
+                    return reply[2:6]
+
+                arm_request = [(core_command, bytes([CORE_PROTOCOL_VERSION, seq, system, arm])) for seq in (1, 2, 4)]
+                # Without a DISARM the delayed ARM gets as far as the missing command group.
+                assert answer(1, arm_request[0]) == bytes([system, arm, invalid_argument, no_command_group])
+                disarm_request = (fast_disarm, bytes([CORE_PROTOCOL_VERSION, 3, system, disarm]))
+                assert answer(2, arm_request[1], disarm_request) == bytes([system, arm, busy, disarm_raced])
+                # A DISARM sent as an ordinary command isn't delayed either.
+                disarm_request = (core_command, bytes([CORE_PROTOCOL_VERSION, 5, system, disarm]))
+                assert answer(4, arm_request[2], disarm_request) == bytes([system, arm, busy, disarm_raced])
+
+            # The same through the answer file. Last: its sequence numbers are above those of this function.
+            assert send(control, 'slow 0').endswith(' slow')
+            try:
+                send(control, 'nonsense')
+            except ScenarioRefused as error:
+                assert 'unknown action' in str(error), error
+            else:
+                raise AssertionError('send() accepted an unknown scenario action')
+            assert not control.exists(), 'send() left the scenario file'
+    print('PASS refused scenario actions, the answer file, and a delayed ARM that a DISARM passed')
 
 
 def main():
@@ -81,38 +148,23 @@ def main():
         expected_version = os.environ.get('DRIVELINK_EXPECTED_VDEV_VERSION')
         if expected_version:
             assert info['firmware_version'] == expected_version, (info['firmware_version'], expected_version)
+        assert cli('diag-info')['firmware_version'] == info['firmware_version']
         expected_build_id = os.environ.get('DRIVELINK_EXPECTED_VDEV_BUILD_ID')
         if expected_build_id:
             elf_sha256 = cli('ota-status')['elf_sha256']
             assert elf_sha256.lower().startswith(expected_build_id.lower()), (elf_sha256, expected_build_id)
-        ping=cli('time-ping')['samples'][0]
-        assert ping['accepted'] and ping['esp_tx_us'] >= ping['esp_rx_us']
+        ping=time_smoke.ping(cli, info)
+        assert ping['esp_tx_us'] >= ping['esp_rx_us']
         human_time = subprocess.run(cli.argv('time-ping', json_mode=False),
                                     capture_output=True, text=True, timeout=10, check=True)
         assert 'samples' in human_time.stdout and 'mapped_' not in human_time.stdout and 'mapping_' not in human_time.stdout
         assert len(cli('time-sync','1')['samples']) >= 3
-        sys.path.insert(0, str(Path(__file__).resolve().parents[2]/'firmware/test/uart_comm'))
-        from protocol import encode_frame, UartCommProto
         # Invalid pings are dropped; the first time reply must be the valid
         # one, and scanning its CRC proves the queued TX patch was finalized.
-        address,port=cli.endpoint[6:].rsplit(':',1)
-        with socket.create_connection((address,int(port)), timeout=3) as raw:
-            raw.sendall(encode_frame(2,b'\x01')+encode_frame(2,struct.pack('<BH',2,77))+
-                        encode_frame(2,struct.pack('<BH',1,78)))
-            class Wire:
-                in_waiting=0
-                def read(self, n):
-                    return raw.recv(n)
-            decoder=UartCommProto(Wire())
-            deadline=time.monotonic()+3
-            while time.monotonic()<deadline:
-                kind,payload=decoder.read_frame(max(.01,deadline-time.monotonic()))
-                if kind==0x42:
-                    version,ident,rx,tx=struct.unpack('<BHQQ',payload)
-                    assert (version,ident)==(1,78) and tx>=rx
-                    break
-            else:
-                raise AssertionError('no valid time reply after invalid requests')
+        with RawConnection(cli.endpoint) as raw:
+            raw.send((2, b'\x01'), (2, struct.pack('<BH', 2, 77)), (2, struct.pack('<BH', 1, 78)))
+            version,ident,rx,tx=struct.unpack('<BHQQ', raw.reply(0x42))
+            assert (version,ident)==(1,78) and tx>=rx
         rejected=next(e for e in cli('diag-entries') if e['source']==4 and e['code']==0x106)
         assert rejected['count']>=2, rejected
         time_check = subprocess.run([sys.executable, str(Path(__file__).with_name('time_smoke.py')),
@@ -238,7 +290,7 @@ def main():
             assert vdev.stop(graceful=True) == 0
             cli.endpoint = vdev.restart('--pty')
             assert cli('info')['protocol_version'] == CORE_PROTOCOL_VERSION
-            assert cli('time-ping')['samples'][0]['accepted']
+            time_smoke.ping(cli, info)
             assert cli('diag-info')['reset_reason'] == 0
             cli('set', '0:0:3=100')
             # More than the PTY's kernel buffer: no external reader must
@@ -362,33 +414,9 @@ def main():
         # state with --allow-crash, on the same transport.
         cli.endpoint = vdev.restart('--allow-crash', *(('--pty',) if cli.endpoint.startswith('serial://') else ()))
         motor_smoke(args.cli, cli.endpoint, stall_ms=2000)
-        # The vdev has no pins: the real-module path refuses before any
-        # change, whether the endpoint is TCP or (on Linux) a serial PTY.
-        refused = subprocess.run([sys.executable, str(Path(__file__).with_name('motor_smoke.py')), '--cli', str(args.cli),
-                                  '--endpoint', cli.endpoint, '--modules', 'real', '--no-motor', '--pwm-pin', '4',
-                                  '--dir-pin', '5', '--enc-a', '6', '--enc-b', '7'],
-                                 capture_output=True, text=True, timeout=30)
-        assert refused.returncode in (1, 2) and 'no configuration was changed' in refused.stderr, refused
-        assert 'Traceback' not in refused.stderr and 'PASS' not in refused.stdout, refused
         assert cli('types') and len(cli('instances')) == 2
         print('PASS CLI discovery, typed params, actions, status, diag, persistence, failed SAVE, crash recovery, locking and transports')
-    # The real imu.i2c on vdev's simulated sensors (imu_i2c I4), driven through
-    # the scenario file: both models, MPU6050 recovery and faults, and a missing sensor.
-    from imu_smoke import run as imu_smoke
-    with tempfile.TemporaryDirectory(prefix='drivelink-imu-') as tmp:
-        control = Path(tmp) / 'scenario'
-        control.write_text('', encoding='ascii')
-        with Vdev(args.vdev, '--scenario-file', control) as vdev:
-            sequence = itertools.count(1)
-
-            def scenario(action):
-                vdev.scenario(control, next(sequence), action)
-
-            imu_smoke(args.cli, vdev.endpoint, modules='sim', scenario=scenario)
-            imu_smoke(args.cli, vdev.endpoint, modules='sim', model='mpu6050', recovery=True, scenario=scenario)
-            for model in ('bno055', 'mpu6050'):
-                imu_smoke(args.cli, vdev.endpoint, modules='sim', model=model, missing_sensor=True, scenario=scenario)
-    print('PASS imu.i2c on the simulated sensors: both models, recovery, faults and a missing sensor')
+    check_scenarios(args.vdev)
     # GET_INFO reports the image name and the pin groups PSRAM keeps closed.
     for psram, image, closed in (('quad', 'esp32s3-r8-xip', 2), ('none', 'esp32s3-r2-xip', 0),
                                  ('not-found', 'esp32s3', 2)):

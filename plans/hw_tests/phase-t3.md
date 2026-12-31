@@ -1,7 +1,7 @@
 # T3 — ST-Link
 
 [Roadmap](roadmap.md#t3--st-link) · [Design §9](design.md#9-st-link) · Decisions D-3, D-13, D-24,
-D-27, D-51, D-61 to D-63.
+D-27, D-51, D-61 to D-63, D-94.
 
 ## Steps
 
@@ -45,29 +45,36 @@ The affected CI jobs; no `ci:full`.
 
 ## Bench (Part 2, `/bench-run`)
 
-Nothing but USB, SWD and the present fixture wiring is connected; no supply. The user wires SWDIO,
-SWCLK and GND to the H723 and the F411. If the second probe doesn't appear on USB, one probe is
-moved between the boards. The H723 is shared with Part 2 of T2: one at a time.
+Changed on 2026-12-31 for one ST-Link (D-94). It starts on the H723, moves to the F411 once and stays there. The H723
+keeps its fixture wiring; nothing else is connected, and no supply. `docs/bench.md` has the wiring rules.
 
-- **B0:** list the probes, find each board through its probe, and record serials, firmware, USB
-  locations and wired lines (M1, M2).
-- **B1:** reads and flash cycles at 4000, 1800, 950, 240 and 25 kHz. Set the module's speeds. Then
-  20 flash and verify cycles for each board without an error at the chosen speed (M3).
-- **B2:** halt each board for 10 s with CubeProgrammer and with OpenOCD. Record the reset flags and
-  the DBGMCU freeze bits before, after the detach, after a software reset and after a power cycle
-  (M4; RM0468, RM0383).
-- **B3:** refused on the boards: a write with the other board's ID, a search while one board is
-  locked, any connection with a supply declared in a copy of the inventory.
-- **B4:** an H723 held in its loader, with its recovery record, is rescued by `hil.py recover` and
-  passes `bare` with its layout. The fixture's binding is left out of this run, so that the double
-  NRST doesn't answer first. Ask the user before it: the fixture is wired.
-- **B5:** one ROM DFU flash of the F411 (`--dfu`), with BOOT0 and NRST by hand.
-- **B6:** the probe's NRST beside the fixture, also while the probe restarts, only if the user wires
-  it (M5).
+**Visit 1: the ST-Link on the H723.** User: wire SWDIO, SWCLK and GND.
+
+- **B0:** list the probe and find the H723 through it. Record serial, firmware, USB location and wired lines (M1, M2).
+- **B1:** reads and flash cycles at 4000, 1800, 950, 240 and 25 kHz, then 20 flash and verify cycles without an error
+  at the chosen speed (M3).
+- **B2:** halt the board for 10 s with CubeProgrammer and with OpenOCD. Record the reset flags and the DBGMCU freeze
+  bits before, after the detach, after a software reset and after a power cycle (M4; RM0468, RM0383).
+- **B3:** refused, with nothing written: `bench_fw.py f411`, whose board has no probe; a search while the F411's lock is
+  held; any connection with a supply declared in a copy of the inventory.
+- **B4:** an H723 held in its loader, with the recovery record of an unwired run, is rescued by `hil.py recover h723` and
+  passes the unwired groups with its layout. Withdraw the confirmation of the fixture's harness first and run it
+  without a terminal, so that the double NRST doesn't answer first. The harness stays declared as wired. Compare the
+  programmer's `-coreReg` output with what the dump made of it.
+
+**Visit 2: the ST-Link on the F411.** User: move the three wires, and plug the F411 into USB.
+
+- **B5:** B0 to B2 on the F411. The module gets one read and one write speed, which both boards pass.
+- **B6:** `swd_bench.py observe --board h723` is refused and names the wiring.
+- **B7:** one ROM DFU flash of the F411 (`--dfu`), with BOOT0 and NRST by hand, then `bench_fw.py f411` over ST-Link.
+
+Only if the user wires it: the probe's NRST beside the fixture, also while the probe restarts (M5).
+
+Two probes at once are the open check [stlink-two-probes](../hardware-checks/stlink-two-probes.md).
 
 ## Exit criteria
 
-- B0 to B5 pass, and the speeds in the module are the measured ones.
-- No committed code picks a probe by its serial number.
+- B0 to B7 pass, and the speeds in the module are the measured ones.
+- No committed code picks a probe by its serial number, or assumes that there is only one.
 - `docs/bench.md` says how the boards are wired, what is refused, and what a halt does to the
   watchdog with each tool.

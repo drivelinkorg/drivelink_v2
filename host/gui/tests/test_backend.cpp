@@ -37,6 +37,13 @@ using namespace drivelink::gui;
 namespace defs=drivelink::protocol::defs;
 namespace {
 using namespace drivelink::gui::test;
+QString writeBytes(const QTemporaryDir &dir,const QString &name,const std::vector<uint8_t> &bytes) {
+    QFile file(dir.filePath(name));
+    if(!file.open(QIODevice::WriteOnly) || file.write(reinterpret_cast<const char *>(bytes.data()),qint64(bytes.size()))!=qint64(bytes.size())) {
+        throw std::runtime_error("cannot write image");
+    }
+    return file.fileName();
+}
 // A structurally valid, non-executable app image for vdev with this version
 // string in its app descriptor (the fixture's checksum and SHA re-sealed).
 QString writeImage(const QTemporaryDir &dir,const QString &name,uint8_t seed,const char *version,size_t bytes=4096,
@@ -48,11 +55,7 @@ QString writeImage(const QTemporaryDir &dir,const QString &name,uint8_t seed,con
     uint8_t checksum=0xef;for(size_t i=32;i<32+data;++i) {checksum^=image[i];}
     image[end-1]=checksum;
     const auto digest=protocol::sha256(std::span(image).first(end));std::copy(digest.begin(),digest.end(),image.begin()+end);
-    QFile file(dir.filePath(name));
-    if(!file.open(QIODevice::WriteOnly) || file.write(reinterpret_cast<const char *>(image.data()),qint64(image.size()))!=qint64(image.size())) {
-        throw std::runtime_error("cannot write image");
-    }
-    return file.fileName();
+    return writeBytes(dir,name,image);
 }
 // A servo on an aux node: its board isn't known to the device.
 void addRemoteServo(Client &client,const char *label) {
@@ -1342,12 +1345,32 @@ private slots:
         const auto groups=c.groups();for(const auto &g:groups.groups) {QVERIFY(!g.configured);}
     }
     void disarmRacesDelayedArm() {
+        qputenv("DRIVELINK_VDEV_TEST_TRACE","1"); // a line for each disarm of an armed vdev, however short the ARM was
         Fixture fixture;LocalConnection connection;connection.connectTo(fixture.endpoint);
         QVERIFY(waitFor([&]{return connection.armEnabled();}));
-        fixture.command("slow 400");connection.arm();QTest::qWait(70);connection.disarm();
+        fixture.command("slow 800");QElapsedTimer sending;sending.start();
+        connection.arm();QTest::qWait(70);connection.disarm();
+        const bool overtaken=sending.elapsed()<200; // else a stalled PC may have sent DISARM after the ARM ran
         QVERIFY(waitFor([&]{return connection.ready() && !connection.arming() && connection.armEnabled();},10000));
-        QTest::qWait(600);QCOMPARE(connection.armState(),0);
+        QTest::qWait(1000);QCOMPARE(connection.armState(),0);
+        QByteArray trace=fixture.process.readAllStandardError();
+        if(overtaken) {QVERIFY2(!trace.contains("vdev disarm"),"the device accepted an ARM that a DISARM had overtaken");}
+        // The trace does show an ARM that is accepted.
+        fixture.command("slow 0");trace.clear();
+        QVERIFY(waitFor([&]{return connection.armEnabled();}));QVERIFY(armAndWait(connection));connection.disarm();
+        QVERIFY(waitFor([&]{trace+=fixture.process.readAllStandardError();return trace.contains("vdev disarm");}));
         connection.disconnectDevice();QVERIFY(waitFor([&]{return !connection.closing();}));
+    }
+    // A status sampled just before ARM can arrive behind the ARM reply, which the link sends
+    // first. It doesn't end this window's ARM. The waits spread the ARMs over a status period.
+    void armSurvivesAnOlderStatus() {
+        Fixture fixture;LocalConnection c;c.connectTo(fixture.endpoint);
+        for(int i=0;i<40;++i) {
+            QVERIFY(waitFor([&]{return c.armEnabled();}));QTest::qWait(i*7%100);
+            QVERIFY2(armAndWait(c,[&]{return c.commandView().enabled();},3000),qPrintable(QString("ARM %1: %2").arg(i).arg(c.commandBlocked())));
+            c.disarm();QVERIFY(waitFor([&]{return c.armState()==0;}));
+        }
+        c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing();}));
     }
     void laterDisarmSurvivesFirstTimeout() {
         Fixture fixture;LocalConnection c;c.connectTo(fixture.endpoint);
@@ -1361,7 +1384,7 @@ private slots:
     void disarmBeforeSessionPublication() {
         Fixture fixture;
         {Session s(fixture.endpoint.toStdString());Client client(s);client.info();
-         const auto g=client.cmdConfigure(0,0,{});armDevice(client);client.command(0,g.epoch,0);}
+         const auto g=client.cmdConfigure(0,0,{});client.arm();client.command(0,g.epoch,0);}
         LocalConnection c;c.connectTo(fixture.endpoint);
         QVERIFY(!c.linked()); // opening is deferred to the next GUI turn
         c.disarm();QVERIFY(waitFor([&]{return c.armEnabled();}));
@@ -1432,7 +1455,7 @@ private slots:
         for(const auto &send:std::initializer_list<std::function<void()>>{[&]{c.save();},[&]{c.reboot();},[&]{c.saveAndReboot();}}) {
             // One turn: the service queue sends the ARM first, before a status can show it.
             toasts.clear();
-            QVERIFY(c.runOnDevice([](Client &client) {armDevice(client);},[](const QString &) {}));
+            QVERIFY(c.runOnDevice([](Client &client) {client.arm();},[](const QString &) {}));
             send();QVERIFY2(c.configBusy(),qPrintable(c.lastError()["message"].toString()));
             QVERIFY(waitFor([&]{return !c.configBusy();}));
             QCOMPARE(c.lastError()["kind"].toInt(),int(ErrorKind::Rejected));
@@ -1565,7 +1588,7 @@ private slots:
     void observerCloseWaitsForExplicitDisarm() {
         Fixture fixture;
         {Session s(fixture.endpoint.toStdString());Client client(s);client.info();
-         const auto g=client.cmdConfigure(0,0,{});armDevice(client);client.command(0,g.epoch,0);}
+         const auto g=client.cmdConfigure(0,0,{});client.arm();client.command(0,g.epoch,0);}
         fixture.command("slow 100");fixture.command("drop-disarm 1");
         LocalConnection c;c.connectTo(fixture.endpoint);c.disarm();
         QVERIFY(waitFor([&]{return c.linked();}));
@@ -1602,7 +1625,7 @@ private slots:
     void observeAlreadyArmed() {
         Fixture fixture;
         {Session s(fixture.endpoint.toStdString());Client c(s);c.info();auto g=c.cmdConfigure(0,0,{});
-         c.command(0,g.epoch,0);armDevice(c);c.command(0,g.epoch,1);c.info();}
+         c.command(0,g.epoch,0);c.arm();c.command(0,g.epoch,1);c.info();}
         LocalConnection connection;
         ConnectionFailureLog log(connection);
         connection.connectTo(fixture.endpoint);
@@ -1647,7 +1670,7 @@ private slots:
     void observeDuringSlowDiscovery() {
         Fixture fixture;
         {Session s(fixture.endpoint.toStdString());Client client(s);client.info();
-         const auto g=client.cmdConfigure(0,0,{});armDevice(client);client.command(0,g.epoch,0);}
+         const auto g=client.cmdConfigure(0,0,{});client.arm();client.command(0,g.epoch,0);}
         fixture.command("slow 50");LocalConnection c;c.connectTo(fixture.endpoint);
         QVERIFY(waitFor([&]{return c.ready() && c.snapshot()->status.has_value();},15000));
         QVERIFY(waitFor([&]{return c.armState()==0 && c.reason()=="Command watchdog";}));
@@ -1827,6 +1850,22 @@ private slots:
         QVERIFY2(waitFor([&]{return c.ota()["phase"]=="failed" && !c.closing() && !c.reconnecting();}),qPrintable(otaText(c)));
         QVERIFY(c.ota()["note"].toString().contains("unconfirmed"));QVERIFY(c.ota()["canClose"].toBool());
         c.closeUpdate();QVERIFY(c.ota().isEmpty());
+    }
+    // Feedback 415: an H723's loader programs the new app before it starts, so an
+    // update waits longer for the device than an ordinary reboot does.
+    void firmwareUpdateWaitsForTheH723Loader() {
+        const auto &board=hwcaps::kBoardWeactMiniStm32h723;
+        Fixture fixture(false,false,false,0,nullptr,hwcaps::nameOf(board.id));
+        QTemporaryDir dir;LocalConnection c;c.setReconnectWindow(1000);QVERIFY(connectReady(c,dir,fixture));
+        QVERIFY2(waitFor([&]{return c.updateBlocked().isEmpty();}),qPrintable(c.updateBlocked()));
+        const auto image=inspected(c,writeBytes(dir,"h723.bin",h723OtaFixture(uint16_t(board.id),board.hash)));
+        QVERIFY2(image["ok"].toBool(),qPrintable(image["problem"].toString()));c.startUpdate(true);
+        QVERIFY2(waitFor([&]{return c.reconnecting();},15000),qPrintable(otaText(c)));
+        fixture.process.kill();fixture.process.waitForFinished(5000);
+        QTest::qWait(3000);
+        QVERIFY2(c.reconnecting() && c.ota()["phase"]=="reconnecting",qPrintable(otaText(c)));
+        c.disconnectDevice();
+        QVERIFY2(waitFor([&]{return c.ota()["phase"]=="failed" && !c.closing() && !c.reconnecting();}),qPrintable(otaText(c)));
     }
     // A prepared image and an unconfirmed build that another client left.
     void foreignOtaStates() {

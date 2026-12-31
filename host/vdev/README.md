@@ -1,12 +1,12 @@
 # drivelink-vdev
 
 A virtual device: the firmware
-[core](../../firmware/components/core/README.md) on the native
+[core](../../firmware/components/core/README.md), its command link and its diagnostics on the native
 [core_os](../../firmware/components/core_os/README.md) backend, with mock
 modules ([mod_mock](../../firmware/components/mod_mock/README.md)), simulated
-aux controllers, and the real `bus.i2c` and `imu.i2c` over simulated I2C
-sensors ([i2c_sim](../../firmware/components/i2c_sim/README.md)). It has no
-other hardware drivers. Host integration, GUI, agent and ROS checks use it in
+aux controllers, and the real motor, encoder, servo, `bus.spi`, `bus.i2c` and
+`imu.i2c` modules over simulated hardware ([Models by board](#models-by-board)).
+Host integration, GUI, agent and ROS checks use it in
 place of a board.
 
 ## Run
@@ -31,13 +31,37 @@ drivelink-vdev [--state DIR] [--port PORT | --pty] [--board ID] [--device-id HEX
 | `--allow-crash` | Enables the core's bench-only crash and BenchStall operations (default off) |
 | `--fail-writes-after N` | Fails persistent KV writes after N successful operations, for save and recovery tests |
 | `--test-setting` | Adds one test-only `reboot_required` system param, `test.setting` (0:0:32512, u16, 1..100, default 10), for the pending-settings tests |
+| `--pc-clock` | Runs on the PC's clock, which doesn't wait for the loops; see [Desktop timing](#desktop-timing) |
 | `--scenario-file PATH`, `--safe-mode` | GUI test controls; see [Scenario controls](#scenario-controls) |
 
 None of these options affect hardware firmware.
 
+**From the repository,** `dev.py` builds vdev and starts it, and sends it
+[scenario actions](#scenario-controls) from another terminal:
+
+```sh
+python tools/dev.py vdev --board weact_mini_stm32h723            # any option above; --help lists them
+python tools/dev.py scenario --board weact_mini_stm32h723 fault  # to the vdev of that board
+python tools/dev.py scenario imu-motion -0.5                     # without --board: esp32s3_devkit
+python tools/dev.py vdev --reset                                 # remove all of build/dev/vdev/ (--board: one state)
+```
+
+`dev.py vdev` passes every option on (simulation/D-55) and fills in three that are left out:
+
+| Left out | Default |
+|---|---|
+| `--state` | `build/dev/vdev/<board>`, with `esp32s3_devkit` when no board is named |
+| `--port` | 8765; nothing with `--pty` |
+| `--scenario-file` | `scenario` in the state folder. A file left over there is removed before the start |
+
+`dev.py scenario` finds the file by the same rule: give it the vdev's `--board`, `--state` or
+`--scenario-file`. It prints vdev's answer, with the reported lines for `stats` and
+`aux-outputs`, and exits with 1 when vdev refused the action or no vdev answered.
+
 ## Module types
 
-There is no host-specific module table. The
+vdev registers the types of the main-controller targets
+([module_catalog](../../firmware/components/module_catalog/README.md)) and `bus.sim`. The
 [target manifest](../../tools/handbook/target_types.yaml) records the expected
 factory list, and the host integration test checks the full list through
 `cli types` under both main-board profiles.
@@ -46,18 +70,28 @@ factory list, and the host integration test checks the full list through
 |---|---|
 | `actuator.mock`, `feedback.mock`, `fusion.mock` | `mod_mock`, with plant parameters: deadband, saturation, optional one-tick delay, seeded encoder noise |
 | `controller.cascade_pid` | The real controller |
-| `actuator.servo_pwm` | The real module over a simulated LEDC of 8 channels and 4 timers |
+| `actuator.pwm_dir`, `feedback.quadrature`, `actuator.servo_pwm` | The real modules; see [Models by board](#models-by-board) |
+| `bus.spi` | The real module; see [Simulated SPI auxes](#simulated-spi-auxes) |
 | `bus.i2c`, `imu.i2c` | The real modules; see [Simulated I2C sensors](#simulated-i2c-sensors) |
 | `bus.sim`, `link.aux`, `actuator.aux_pwm_dir`, `feedback.aux_quadrature`, `actuator.aux_servo_pwm`, `controller.aux_cascade_pid` | The real modules on simulated aux controllers; see [Aux controllers](#aux-controllers) |
-
-vdev does not register `actuator.pwm_dir`, `feedback.quadrature` or `bus.spi`.
-It links the shared motor logic for the aux types, so the factories of the first
-two exist and fail (`src/motor_hw_sim.cpp`).
 
 **Pin drive.** vdev records the drive level of each pin (`src/pin_drive_sim.cpp`). It writes a
 stderr line such as `vdev: pin 4 drive low` when a level isn't the pin's default or changes
 later, so a run with `auto` settings writes none. The reset line's lower default on the H723
 counts as a default of every pin there: a pin opened at `low` writes no line on that board.
+
+## Models by board
+
+The hardware below the real modules follows vdev's board (`--board`): the ESP32-S3's MCPWM, PCNT, LEDC, I2C and SPI
+units as ESP-IDF v5.5.2 and DriveLink's drivers hand them out, or the STM32H723's timers and buses. That covers which
+units and pins there are, who may share them, how a duty or a clock is rounded, and the driver's error codes.
+
+- [`src/model_rules.hpp`](src/model_rules.hpp) lists every rule with its source. `host/test/test_vdev_models.cpp` and
+  `test_vdev_spi.cpp` (CTest `host-vdev-models`) have a case for each.
+- On the H723 the motor and servo adapters, the pin lookup and the arithmetic are the firmware's own code; only the
+  registers below are simulated.
+- The HIL suite runs its bench cases on vdev as either main, and a parity case holds the models against the boards
+  ([cases on vdev](../test/hil/README.md#cases-on-vdev)).
 
 ## What runs
 
@@ -65,14 +99,31 @@ counts as a default of every pin there: a pin opened at `low` writes no line on 
   including the factory layout, safe mode, arming, heartbeat and command
   monitor, mock emergency force, capture, the per-loop test generator and core
   events. Safe mode starts no loop threads.
+- **Command link.** The device's own `Link` and `CoreLink` receive the frames, queue and run the
+  commands, and send replies, events, streams, status and time replies (simulation/D-34). Around them
+  vdev has:
+
+  | Source | Holds |
+  |---|---|
+  | `src/link_port.*` | The byte transport between `Link` and the TCP client or PTY, over bounded buffers |
+  | `src/frame_faults.*` | The scenarios that lose or hold frames, and the counts of `stats` |
+  | `src/config_task.*` | The command task: `slow`, the way out at a reboot, and the test trace |
+  | `src/core_link_platform_vdev.*` | Identity, bench crash and the ROM loader |
+  | `src/diag_platform_vdev.cpp`, `src/diag_platform_config.hpp` | The diagnostics' clock, reset reason, version, error categories and queue sizes |
+
+- **ROM loader.** vdev has none. It accepts `reboot-to-loader`, answers it and ends with exit code 87
+  (simulation/D-59). The next start doesn't count that as a crash.
 - **Link settings**, the trial, its timeout and LINK_CONFIRM are stored in the
   state directory like on a device.
 - **Versions.** Core v15, time v1 and diagnostics v4.
-- **Diagnostics** use fixed 254-slot identities and a bounded record queue;
-  control loops never allocate them. CPU load reports 255 (unavailable).
-- **Time requests** use the shared codecs, take RX time at dispatch, and patch
-  TX time and CRC when their queued write begins. Malformed time requests are
-  dropped and counted. See the [time contract](../../docs/protocol/time.md).
+- **Diagnostics.** The device's own [diag](../../firmware/components/diag/README.md) keeps the slots and the
+  record queue, and its `Reporter` sends the events and answers the queries, with the boards' queue
+  sizes (16 records, 2 queries). Its state is cleared at each boot, because all boots share one process.
+- **Reset reason.** 4 (panic) after a [simulated crash](#persistence-and-crashes), otherwise 0
+  (unknown) (simulation/D-79). A raw error other than 0 has the category fail.
+- **CPU load** reports 255 (unavailable).
+- **Time requests** are answered as on a device; see the
+  [time contract](../../docs/protocol/time.md).
 - **Real-time guard** violations in loop, controller and mock ticks are counted
   and reported on stderr.
 
@@ -98,11 +149,9 @@ device.
   `ledc_timer` for each servo. A combined controller takes both `motor_unit` and
   `encoder_unit`.
 
-**Plant** (`src/aux_plant.cpp`, a 1 kHz thread):
+**Plant.** On each simulated aux the k-th encoder channel follows the k-th motor channel
+([Plant](#plant)):
 
-- On each simulated aux the k-th encoder channel follows the k-th motor channel,
-  as a first-order motor of 2880 counts/s at full duty (2 rev/s at
-  1440 counts/rev) and a 0.1 s time constant.
 - Channel order is the order the aux instances started, which is layout order. A
   channel the aux opened and then closed keeps its place.
 - A count the plant did not write (a freshly booted aux) restarts it from that
@@ -111,10 +160,39 @@ device.
   encoder follows that channel's own motor, and the aux's simulated control
   deadlines run between bus exchanges, so the same plant exercises the
   controller over a slower I2C connection.
-- Servo pulses have no plant.
 
 `host/test/aux_smoke.py` drives it end to end; the CTest `host-hil-vdev-aux` runs
 it.
+
+## Simulated SPI auxes
+
+Every chip select of the real `bus.spi` has an aux (`src/spi_master_sim.cpp`), attached from the start: the aux
+firmware's own common code on the aux board that goes with the main, since the link refuses any other
+(simulation/D-63).
+
+| Main (`--board`) | Aux board |
+|---|---|
+| `esp32s3_devkit` | `esp32s3_aux_devkit_spi` |
+| `weact_mini_stm32h723` | `weact_blackpill_f411_aux_spi` |
+
+- **Link.** Its node id is the number of the chip select, and it reports vdev's own firmware version, so the link
+  comes up. It listens in SPI mode 0.
+- **Bus.** Units, chip selects, the real clock and the driver errors are those of the board. A transfer takes its
+  bytes' time at that clock, after those queued before it.
+- `spi-unplug` takes an aux away: the bus then reads zeros. `spi-replug` brings a fresh one.
+
+## Plant
+
+`src/motor_plant.cpp`, a 1 kHz thread that vdev's time waits for, turns every encoder with the motor that belongs to it, as a
+first-order motor of 2880 counts/s at full duty (2 rev/s at 1440 counts/rev) and a 0.1 s time constant.
+
+- **On the main's own pins** the k-th encoder follows the k-th motor, in the order in which they
+  opened. One that closes and opens again within a boot keeps its place.
+- **A motor's duty** is what its pins show: 0 while a force holds the output low, and backwards while
+  DIR is high.
+- `motor-unplug` detaches a motor from its encoder, whose count then stands still.
+- `motor-noise` makes the encoder readings of moving and resting motors jitter, here and on the auxes.
+- Servo pulses have no plant.
 
 ## Simulated I2C sensors
 
@@ -123,8 +201,8 @@ vdev runs the real `bus.i2c`
 ([mod_imu_i2c](../../firmware/components/mod_imu_i2c/README.md)) over its own
 I2C master (`src/i2c_master_sim.cpp`, imu_i2c/D-39).
 
-**Sensors.** Every `bus.i2c` unit it opens (units 0 to 7) hosts four, each with
-its own registers (imu_i2c/D-40):
+**Sensors.** Every I2C unit of the board (0 and 1 on the S3, 1 to 5 on the H723) hosts four, each
+with its own registers (imu_i2c/D-40):
 
 | Address | Sensor |
 |---|---|
@@ -133,7 +211,10 @@ its own registers (imu_i2c/D-40):
 | Any other | NACKs |
 
 - **Motion.** All of them follow one motion: a constant yaw of 0.1 rad/s about
-  +z, with gravity on +z and no noise. `imu-motion` changes the rate.
+  +z, with gravity on +z. `imu-motion` changes the rate.
+- **Noise.** None by default. `imu-noise` gives every sensor its own noise on gyro and accel, a constant gyro offset
+  and a slow drift of it, from the figures of its datasheet
+  ([i2c_sim](../../firmware/components/i2c_sim/README.md#noise)).
 - **Calibration.** The BNO055's levels read 0 until its offsets are written, as
   `calibration_apply` or a saved calibration at start does, then 3
   (imu_i2c/D-41).
@@ -143,37 +224,44 @@ its own registers (imu_i2c/D-40):
 
 **Bus behavior**
 
-- The pins `bus.i2c` opens are checked against vdev's board (`--board`), like
-  the core's own pin checks.
-- A NACK reaches `bus.i2c` as a transfer abort and a timeout as a timeout, with
-  the ESP32-S3 backend's error codes. A simulated timeout returns at once.
-- `bus_master::sleepMs` sleeps for real, and the sensors run on a monotonic
-  process clock (the core's boot clock restarts at REBOOT). The BNO055 driver's
-  400 ms start wait and its mode switches (19 ms into CONFIG, 7 ms out) take
-  real time: each BNO055 instance adds about half a second to a boot.
+- Units, pins and error codes are those of vdev's board (`--board`): on the H723 a pin must have the
+  function on the unit.
+- A NACK reaches `bus.i2c` as a transfer abort and a timeout as a timeout. Lines held low end a
+  transfer with an abort on the S3 and with a timeout and a unit reset on the H723. The latter is an
+  assumption: the driver reports an abort if the unit sees a lost arbitration instead. A simulated
+  timeout returns at once.
+- `bus_master::sleepMs` and the sensors run on vdev's [device time](#desktop-timing), which goes on across a
+  REBOOT (the core's boot clock restarts there). The BNO055 driver's
+  400 ms start wait and its mode switches (19 ms into CONFIG, 7 ms out)
+  pass in it: each BNO055 instance adds about half a second to a boot.
 
 ## Transport
 
 - **One client** owns the device at a time; extra TCP connections are closed. A
   PTY keeps its slave open across CLI invocations and reboots.
+- **The next TCP client** is served once the device has taken in what the last one sent and has
+  ended the command it was running. Commands of the lost client that still wait in the queue don't run. Capture and test generator
+  events that end without a client are lost.
+- **A lost USB link disarms.** The H723 profile runs its USB link unless the settings say UART. When its
+  TCP client goes, vdev disarms at once with the reason Watchdog and records `core.UsbLinkLost`, as the
+  board does when the cable is pulled (simulation/D-60). On a UART link, and so on the S3, nothing sees
+  the loss, and the command watchdog disarms.
 - **Baud and pins.** A PTY carries bytes whatever its rate is, and has no pins.
   vdev therefore drops every byte in both directions while the client's termios
   rate is not the running `link.baud`, or the running pins are not the ones the
   simulated wires are on (the board's factory UART pins at start, 43/44 on the
   S3; the scenario `wires` moves them). Over TCP the link settings work and
   change nothing about the traffic.
-- **Drain deadline.** Command, diag and time replies have two seconds from
-  enqueue.
-  - A failed TCP drain closes the connection and cancels a pending reboot.
-    A REBOOT reply that was sent takes effect, even if the client closes first.
-  - A failed PTY drain drops queued replies and effects but keeps the master, so
-    a new client can reconnect.
-- **Streams.** Idle PTY streams may wait for a reader; their queues stay bounded
-  and newer status samples replace pending ones. Slow streams use latest-wins
-  queueing. Coalescing compares the channel, so one group never replaces another
-  group or the status stream.
-- **REBOOT** writes its reply before the core is rebuilt; loops, boot clock and
-  diagnostics then reset.
+- **A client that doesn't read** fills vdev's buffers. The link then drops a reply after 200 ms, counts
+  it, and skips streams, as on a device. The connection stays.
+- **REBOOT** takes effect once its reply is written, even if the client closes first. If nobody reads the
+  reply for about a second, the reboot is cancelled. Otherwise the link and the core are rebuilt, and loops, boot clock and
+  diagnostics reset. Commands that wait behind REBOOT are lost, as on a device.
+- **Boot event.** A client on a PTY that stays over a reboot gets it. Over TCP, and on a PTY when vdev itself
+  starts, vdev loses it (simulation/D-75): a client takes a Boot event for a reboot and gives up its open requests.
+  The H723 on USB does send it to the first client after a boot, whose open requests then fail.
+- **Diagnostic events** wait while no client is there. After one connects they can take 100 ms and a poll
+  (`diag.poll_ms`) to arrive, as on a device.
 - **REBOOT over TCP** then disconnects gracefully: vdev sends FIN, discards
   further input (frames pipelined behind REBOOT are lost, as on a device) and
   closes when the client closes or after one second. A new client can connect
@@ -190,13 +278,18 @@ vdev behaves normally.
 - `--scenario-file PATH` polls a local control file. Replace its content with
   one line, `<sequence> <action>`, using an increasing unsigned sequence; an
   already consumed sequence is ignored. For example, write `1 fault`, then
-  replace it with `2 fault-clear`. Each accepted line prints `SCENARIO`.
+  replace it with `2 fault-clear`. An action that ran prints
+  `SCENARIO <sequence> <action>`. An unknown action, or one whose arguments vdev
+  can't use or read in full, does nothing and prints `REFUSED <sequence> <action>: <reason>`.
+- **`PATH.answer`** gets the same line first, in place of the last one. A sender that
+  doesn't own vdev's output reads it there and skips an answer with another sequence
+  (simulation/D-56). `send()` in [`bench.scenario`](../test/bench/README.md#scenarios) does all of this.
 
 | Action | Effect |
 |---|---|
 | `fault`, `fault-clear` | Raise/clear the real `core.LoopStalled` condition for loop 0; acknowledgement still uses the real core service |
-| `stall`, `resume` | Stop/resume transport RX/TX while the core keeps running |
-| `slow N` | Delay ordinary core/diag request dispatch by 0..1000 ms; fast DISARM and time/status keep running; at most four delayed requests per peer |
+| `stall`, `resume` | Lose every frame in both directions, or stop that, while the core keeps running |
+| `slow N` | Hold each core command back until it is N ms old (0..1000). The command task waits with it, and so do status, events and group streams. DISARM, time and diagnostic queries keep running, and an ARM that a DISARM passed is refused with `Busy/DisarmRaced`. Eight commands wait; the next is refused with `Busy/StagingBusy`, as on a device |
 | `reboot` | Rebuild the core, closing TCP or retaining the PTY and emitting Boot |
 | `drop-config-reply N` | Suppress the Nth following CMD_CONFIG reply after the real mutation, once (0 disables, maximum 32) |
 | `drop-set-reply N` | Suppress the Nth following PARAM SET reply after the real mutation, once (0 disables, maximum 32) |
@@ -211,10 +304,14 @@ vdev behaves normally.
 | `loop-stall LOOP MS` | Stall one tick of a running loop for 1..10000 ms (the bench stall, without its wire gate), so its sources age |
 | `stats` | Write `PATH.stats`: received prefix/value command-frame counts, fast DISARM, REBOOT, ACTION RUN, LINK_CONFIRM and PARAM SET request counts, configured command group IDs/loops/widths |
 | `imu-motion RATE` | Set the yaw rate of every simulated IMU to RATE rad/s (0 at rest, at most ±20); the yaw stays continuous |
+| `imu-noise SCALE [SEED]` | Noise, gyro offset and drift of every simulated IMU at SCALE times the figures of its datasheet (0 to 10; 0, the default, is off), the same for the same SEED (default 1) |
 | `i2c-fail UNIT ADDR nack\|timeout N` | Fail the next N (0 to 1000) transfers to ADDR on I2C unit UNIT with a NACK or a timeout; ADDR in decimal or `0x` hex |
 | `i2c-unplug UNIT ADDR`, `i2c-replug UNIT ADDR` | Unplug the sensor at ADDR (every transfer NACKs), or plug it back in: it powers on again, as a fresh sensor |
 | `imu-reset UNIT ADDR` | A spontaneous reset of the sensor at ADDR: an MPU6050 goes back to sleep, a BNO055 back to CONFIG with calibration levels 0 (it answers again 650 ms later) |
-| `i2c-hold UNIT on\|off` | Hold SDA low on unit UNIT: every transfer times out and the master reads SDA low; `bus.i2c`'s line clearing (nine clocks) frees it, as `off` does |
+| `i2c-hold UNIT on\|off` | Hold SDA low on unit UNIT: every transfer fails and the master reads SDA low; `bus.i2c`'s line clearing (nine clocks) frees it, as `off` does |
+| `motor-unplug K\|all`, `motor-replug K\|all` | Detach the K-th motor (from 0) on the main's own pins from its encoder, or attach it again. Works before a layout has the motor, and holds across REBOOT |
+| `motor-noise COUNTS [SEED]` | Put every encoder reading of the plant off by up to COUNTS (0 to 1000; 0 for exact counts), at random but the same for the same SEED (default 1) |
+| `spi-unplug UNIT SLOT\|all`, `spi-replug UNIT SLOT\|all` | Take the aux on chip select SLOT (0 to 3) of SPI unit UNIT away, or bring a fresh one; `all` in place of both numbers takes every one. Works before a layout has the bus, and holds across REBOOT |
 | `aux-outputs NODE` | Write the PWM magnitude and driver enable of each of the first two open simulated aux channels to `PATH.stats`, one channel per line |
 
 The `stats` counters let GUI tests prove they sent no input value frames and did
@@ -262,8 +359,8 @@ ctest is run.
 Reading a trace line:
 
 - It has the device time, arm state, disarm reason, per-loop overrun counts and
-  `max_tick_gap_us`, the longest time since the previous line that the thread
-  serving requests did not run.
+  `max_tick_gap_us`, the longest time since the previous line that the command
+  task did not run. A SAVE's end line also has `dispatch_us`, the longest pass of that task.
 - A SAVE that a test gave up on is a start line without an end line. One that
   waited before its dispatch shows a long gap.
 - The test fixtures include stderr in failure output.
@@ -294,23 +391,37 @@ and the [host OTA campaign](../README.md#bare-board-regression).
 
 - **Timer.** On Windows, vdev requests 1 ms timer resolution before starting the
   core and releases it after all core threads stop; startup fails if Windows
-  refuses. The loops, the safety monitor and the aux plant wait on
+  refuses. The loops, the safety monitor and the plant wait on
   high-resolution timers of their own
   ([native backend](../../firmware/components/core_os/README.md#scheduling-and-callback-lifetime)),
   so a loop runs at its set rate up to 1 kHz. Scheduling is still not real-time;
   period accounting, overruns and all control and safety rules are the core's.
-- **Jitter.** Native scheduling jitters more than a board. The safety monitor
-  disarms when a loop misses three periods plus 5 ms, and a busy PC can pause
-  vdev for over 100 ms.
-- **Test rates.** Tests that stay armed for seconds therefore run every loop at
-  10 Hz (a 305 ms limit). Host integration runs testgen at 50 Hz, and
-  deterministic native tests cover exact timing.
+- **A clock that waits.** A busy PC can pause vdev for over 100 ms, and the safety monitor disarms when a
+  loop misses three periods plus 5 ms. vdev's time therefore stops at the next deadline of a loop, the
+  monitor or the [plant](#plant) until that body has started
+  ([rule](../../firmware/components/rtos_util/README.md#device-time-in-the-native-backend)). A pause is slower
+  time, not a stall, and the overrun counters stay at 0. A pause past 20 ms leaves vdev's time behind the PC's for good.
+  A shorter one is caught up in a jump. On a busy PC about one time ping in a hundred has such a jump inside, so
+  the device seems to take longer than the whole round trip and the host's clock model refuses the sample.
+- **What still counts as late.** `loop-stall`, BenchStall and a loop's own waits. The command watchdog runs in
+  vdev's time, so a host program that is late while vdev runs on time still lets it expire. A loop that hangs
+  without reading the clock stops vdev's time for 3 s; then it goes on, and the monitor disarms.
+- **What doesn't.** A tick that only computes for long: its run time reads as a quarter of its period at the most, so
+  `LoopOverBudget` needs a tick that waits or stalls.
+- **A command right after ARM can be lost.** While time stands still, both can carry the same microsecond, and the core takes only
+  commands from after ARM. A program that sends a value once waits for a frame whose device time is later than ARM first
+  (`smoke_safety_firmware.py`); one that repeats its commands doesn't notice (simulation/D-90).
+- **On the PC's time:** the sockets, `slow` and the test trace's durations. `--pc-clock` puts all of vdev there.
+- **Test rates.** The HIL cases run at the rates of the boards. Deterministic native tests cover exact timing.
 
 ## Limits
 
 vdev cannot:
 
 - make a UART fail to open on a link;
+- recover or update an aux on `bus.spi` (`bus.sim` does both), or host an aux on `bus.i2c`;
+- free a held I2C line by itself, as ESP-IDF may on the S3 when it finds the bus busy; only `bus.i2c`'s line clearing does;
+- follow the H723's shorter time from an I2C call to the START: `kI2cCallToRequestUs` is one constant, the S3's;
 - establish ESP image execution, eFuse compatibility, flash timing or power-loss
   behavior;
 - exercise the Task WDT panic reset; a native BenchStall exercises only the

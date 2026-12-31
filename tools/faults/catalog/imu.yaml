@@ -1,0 +1,273 @@
+# IMU. The format: tools/faults/README.md.
+area: imu
+entries:
+  - id: FC-IMU-01
+    behavior: The BNO055 driver waits 19 ms after it switches the sensor to CONFIG, as the datasheet asks.
+    fault:
+      file: firmware/components/mod_imu_i2c/src/bno055/driver.cpp
+      old: m_bus.delayMs(19); m_mode = 0;
+      new: m_bus.delayMs(5); m_mode = 0;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_imu_modules.cpp
+        case: IMU fake bus identity timing sample scales and complete publication
+    covers: []
+    covers_reason: The hardware case of this area, S3-14, only tests an absent sensor.
+    history: none
+    history_reason: The two defects of this driver that a sensor showed (PR 133), a stale error code and reserved bits read as part of the mode, are about other behaviors.
+  - id: FC-IMU-02
+    behavior: The MPU6050 driver waits 100 ms after the reset before it uses the sensor, as the datasheet asks.
+    fault:
+      file: firmware/components/mod_imu_i2c/include/mod_imu_i2c/mpu6050/driver.hpp
+      old: inline constexpr uint32_t kResetWaitMs = 100;
+      new: inline constexpr uint32_t kResetWaitMs = 10;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_imu_mpu6050.cpp
+        case: "mpu6050: start at 0x68 and 0x69: reset, identity, config, FIFO sources and readback"
+    covers: []
+    covers_reason: The hardware case of this area, S3-14, only tests an absent sensor.
+    history: none
+    history_reason: No defect of this wait is recorded.
+  - id: FC-IMU-04
+    behavior: An IMU without its sensor is reported as failed.
+    fault:
+      file: firmware/components/mod_imu_i2c/src/module.cpp
+      old: if (!started) {
+      new: if (!started && started.stage == kBus) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_imu_mpu6050.cpp
+        case: "mpu6050: a missing sensor fails stage 5 with arg1 0"
+    covers: [S3-14/failed-instance]
+    history: none
+    history_reason: No defect of the state is recorded.
+  - id: FC-IMU-05
+    behavior: InitFailed has the stage at which the driver stopped.
+    fault:
+      file: firmware/components/mod_imu_i2c/src/module.cpp
+      old: ctx.fail(started.stage, started.err, failure.arg1);
+      new: ctx.fail(kBus, started.err, failure.arg1);
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_imu_mpu6050.cpp
+        case: "mpu6050: a missing sensor fails stage 5 with arg1 0"
+    covers: [S3-14/init-entry, S3-29/imu-stage]
+    history: none
+    history_reason: No defect of the stage is recorded.
+  - id: FC-IMU-06
+    behavior: ARM is refused while an instance is failed.
+    fault:
+      file: firmware/components/core/src/safety.cpp
+      old: |2-
+            if (instancesFailed()) { return Status::fail(Result::Fault, Detail::StartFailed); }
+
+      new: ""
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_imu_modules.cpp
+        case: IMU initialization health errors gate ARM and readiness waits are bounded
+    covers: [S3-14/arm-refused]
+    history: none
+    history_reason: No defect of the refusal is recorded.
+  - id: FC-IMU-07
+    behavior: The BNO055 driver ignores the reserved bits of the register for the mode.
+    fault:
+      file: firmware/components/mod_imu_i2c/src/bno055/driver.cpp
+      old: |2-
+            mode &= 15; // OPR_MODE
+      new: |2-
+            // OPR_MODE
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_imu_modules.cpp
+        case: IMU ignores reserved OPR_MODE bits
+    covers: []
+    covers_reason: The hardware case of this area, S3-14, only tests an absent sensor.
+    history:
+      - defect: The start failed on a sensor that had a reserved bit of the mode register set.
+        pr: 133
+  - id: FC-IMU-08
+    behavior: The BNO055 driver ignores an old error code while the sensor reports that it runs.
+    fault:
+      file: firmware/components/mod_imu_i2c/src/bno055/driver.cpp
+      old: health[0] == 1 || health[0] > 6
+      new: health[1] != 0 || health[0] > 6
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_imu_modules.cpp
+        case: IMU ignores a stale SYS_ERR unless SYS_STATUS reports a system error
+    covers: []
+    covers_reason: The hardware case of this area, S3-14, only tests an absent sensor.
+    history:
+      - defect: The start failed on a sensor that held an error code from earlier.
+        pr: 133
+  - id: FC-IMU-09
+    behavior: A BNO055 that reports an error publishes no sample.
+    fault:
+      file: firmware/components/mod_imu_i2c/src/bno055/driver.cpp
+      old: |-
+        bytes[49] != (expected >= 8 ? 5 : 6) ||
+                
+      new: ""
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_imu_modules.cpp
+        case: IMU readable but unhealthy sensor never publishes a fresh sample
+    covers: []
+    covers_reason: The hardware case of this area, S3-14, only tests an absent sensor.
+    history: none
+    history_reason: No defect of a sample of a faulty sensor is recorded.
+  - id: FC-IMU-10
+    behavior: The BNO055 driver writes the calibration in the order of the registers.
+    fault:
+      file: firmware/components/mod_imu_i2c/src/bno055/driver.cpp
+      old: order[]{0,1,2,7,8,9,4,5,6,3,10}
+      new: order[]{0,1,2,4,5,6,7,8,9,3,10}
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_imu_modules.cpp
+        case: IMU calibration register order restore errors and independent devices
+    covers: []
+    covers_reason: The hardware case of this area, S3-14, only tests an absent sensor.
+    history: none
+    history_reason: No defect of the order is recorded.
+  - id: FC-IMU-11
+    behavior: The sample is not valid after a failed read.
+    fault:
+      file: firmware/components/mod_imu_i2c/src/sample_status.cpp
+      old: |2-
+            invalidate(now_us);
+            core_os::raiseDiag(code, instance);
+      new: |2-
+            age(now_us);
+            core_os::raiseDiag(code, instance);
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_imu_modules.cpp
+        case: IMU real module stale values recovery and restore failure
+    covers: []
+    covers_reason: The hardware case of this area, S3-14, only tests an absent sensor.
+    history: none
+    history_reason: No defect of an old sample that stayed valid is recorded.
+  - id: FC-IMU-12
+    behavior: The sample is not valid while the sensor starts again.
+    fault:
+      file: firmware/components/mod_imu_i2c/src/publisher.cpp
+      old: |2-
+                status.invalidate(core_os::nowUs());
+
+      new: ""
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_imu_i2c_model.cpp
+        case: "imu.i2c: the publisher keeps the sample on NoNewData and invalidates it on NotReady"
+    covers: []
+    covers_reason: The hardware case of this area, S3-14, only tests an absent sensor.
+    history: none
+    history_reason: No defect of an old sample that stayed valid is recorded.
+  - id: FC-IMU-13
+    behavior: The gyro bias of the MPU6050 is subtracted.
+    fault:
+      file: firmware/components/mod_imu_i2c/src/mpu6050/model.cpp
+      old: out.gyro[i] -= offsets.gyro_bias[i];
+      new: out.gyro[i] += offsets.gyro_bias[i];
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_imu_mpu6050.cpp
+        case: "mpu6050: samples in SI units, offsets then divisors, live bias"
+    covers: []
+    covers_reason: The hardware case of this area, S3-14, only tests an absent sensor.
+    history: none
+    history_reason: No defect of the sign of the bias is recorded.
+  - id: FC-IMU-14
+    behavior: The third failed transfer in a row starts the MPU6050 again.
+    fault:
+      file: firmware/components/mod_imu_i2c/src/mpu6050/model.cpp
+      old: if (++m_failures >= kFailuresForReinit) {
+      new: if (++m_failures > kFailuresForReinit) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_imu_mpu6050.cpp
+        case: "mpu6050: three consecutive failed transfers start a reinit, two don't"
+    covers: []
+    covers_reason: The hardware case of this area, S3-14, only tests an absent sensor.
+    history: none
+    history_reason: No defect of the count is recorded.
+  - id: FC-IMU-15
+    behavior: The MPU6050's configuration and its running state are read back in turn.
+    fault:
+      file: firmware/components/mod_imu_i2c/src/mpu6050/model.cpp
+      old: |-
+        return running ? m_driver.checkRunning() : m_driver.checkConfig(config());
+      new: return m_driver.checkConfig(config());
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_imu_mpu6050.cpp
+        case: "mpu6050: a runtime readback mismatch on either turn reinitializes"
+    covers: []
+    covers_reason: The hardware case of this area, S3-14, only tests an absent sensor.
+    history: none
+    history_reason: No defect of the check is recorded.
+  - id: FC-IMU-16
+    behavior: After a long gap the MPU6050 takes the new tilt at once.
+    fault:
+      file: firmware/components/mod_imu_i2c/src/mpu6050/model.cpp
+      old: if (!m_fusing || elapsed_us > gap_us) {
+      new: if (!m_fusing || elapsed_us > 100 * gap_us) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_imu_mpu6050.cpp
+        case: "mpu6050: a reinit, a replug or a long gap keeps the heading and takes the new tilt"
+    covers: []
+    covers_reason: The hardware case of this area, S3-14, only tests an absent sensor.
+    history: none
+    history_reason: No defect of the tilt after a gap is recorded.
+  - id: FC-IMU-17
+    behavior: The MPU6050's memory starts again after a read that broke off.
+    fault:
+      file: firmware/components/mod_imu_i2c/src/mpu6050/model.cpp
+      old: |2-
+                m_restart_fifo = true; // the FIFO may have given up part of a frame
+
+      new: ""
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_imu_mpu6050.cpp
+        case: "mpu6050: a FIFO read that fails part way restarts the FIFO and the turn goes on"
+    covers: []
+    covers_reason: The hardware case of this area, S3-14, only tests an absent sensor.
+    history: none
+    history_reason: No defect of a shifted frame is recorded.
+  - id: FC-IMU-18
+    behavior: A new tilt keeps the heading.
+    fault:
+      file: firmware/components/imu_fusion/src/orientation_filter.cpp
+      old: |-
+        const float heading = first ? 0.0F : nearestHeading(previous, tilt);
+      new: |-
+        (void)first;
+            const float heading = 0.0F * nearestHeading(previous, tilt);
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_imu_fusion.cpp
+        case: "imu_fusion: a relevel takes the new tilt and turns the sensor no more than that"
+    covers: []
+    covers_reason: The hardware case of this area, S3-14, only tests an absent sensor.
+    history: none
+    history_reason: No defect of the heading is recorded.
+  - id: FC-IMU-19
+    behavior: The BNO055 refuses the MPU6050's calibrate_gyro_bias with the reason WrongModel.
+    fault:
+      file: firmware/components/mod_imu_i2c/src/bno055/model.cpp
+      old: core::Detail::WrongModel); // imu_i2c/D-4
+      new: core::Detail::UnknownRef); // imu_i2c/D-4
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_imu_modules.cpp
+        case: "BNO055: calibrate_gyro_bias answers WrongModel with no bus transfer"
+    covers: []
+    covers_reason: On a board S3-16 leaves out the IMU, whose bus needs pins.
+    history:
+      - defect: The BNO055 refused the action as an unknown one.
+        issue: 579

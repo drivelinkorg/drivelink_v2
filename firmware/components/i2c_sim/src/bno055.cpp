@@ -13,6 +13,14 @@ constexpr uint8_t kOprMode = 0x3D, kSysTrigger = 0x3F, kSic = 0x43, kOffsets = 0
 constexpr size_t kOffsetBytes = 22;
 constexpr uint8_t kRstSys = 0x20; // SYS_TRIGGER bit 5
 
+/// BNO055 data sheet (BST-BNO055-DS000) 1.6, table 0-2: the gyroscope's noise density (in the condition of its output
+/// noise), the accelerometer's output noise density, zero-rate offset, and its change over temperature.
+constexpr ImuNoiseFigures kNoise{
+    .gyro_density = 0.014F, .accel_density = 150e-6F, .gyro_offset = 1.F, .gyro_offset_per_k = 0.015F};
+/// The filters as set at power-on and in every fusion mode (table 3-7), Hz.
+constexpr float kGyroHz = 32.F, kAccelHz = 62.5F;
+constexpr uint64_t kSampleMs = 10; // the fusion modes' 100 Hz output (§3.6.3)
+
 void put16(std::array<uint8_t, 128> &regs, uint8_t at, float value)
 {
     const auto v = static_cast<int16_t>(std::clamp(std::lround(value), -32768L, 32767L));
@@ -117,13 +125,21 @@ void Bno055::produce()
     const float eul = (units & 4U) ? 900.F : 16.F * 180.F / std::numbers::pi_v<float>;
     const uint64_t t_ms = nowMs();
     const float yaw = motion->yaw(static_cast<int64_t>(t_ms) * 1000);
-    const auto force = motion->accel();
+    // The sensor's own calibration doesn't correct them, and the fused outputs stay exact.
+    const auto errors = motion->noise.errors(kNoise, noise_id, t_ms / kSampleMs, kGyroHz, kAccelHz);
+    auto rate = motion->gyro();
+    const auto gravity = motion->accel();
+    auto force = gravity;
+    for (size_t i = 0; i < 3; ++i) {
+        rate[i] += errors.gyro[i];
+        force[i] += errors.accel[i];
+    }
     // The earth's field: 20 µT north along the world x axis, 40 µT down, in
     // the sensor frame as it turns (16 LSB/µT).
     const std::array<float, 3> mag{20.F * std::cos(yaw), -20.F * std::sin(yaw), -40.F};
     put3(regs, kAccelData, force, acc, (on & kAcc) != 0U);
     put3(regs, kMagData, mag, 16.F, (on & kMag) != 0U);
-    put3(regs, kGyroData, motion->gyro(), gyr, (on & kGyr) != 0U);
+    put3(regs, kGyroData, rate, gyr, (on & kGyr) != 0U);
     // Euler heading, roll, pitch; quaternion w, x, y, z (2^14 LSB); linear
     // acceleration and gravity in the accel unit. Only in fusion modes.
     put3(regs, kEulerData, {yaw, 0.F, 0.F}, eul, fusion);
@@ -131,8 +147,8 @@ void Bno055::produce()
     put16(regs, kQuaternionData + 2, 0.F);
     put16(regs, kQuaternionData + 4, 0.F);
     put16(regs, kQuaternionData + 6, fusion ? std::sin(yaw / 2.F) * 16384.F : 0.F);
-    put3(regs, kLinearData, {0.F, 0.F, 0.F}, acc, fusion);
-    put3(regs, kGravityData, force, acc, fusion);
+    put3(regs, kLinearData, errors.accel, acc, fusion);
+    put3(regs, kGravityData, gravity, acc, fusion);
     regs[kTemp] = (units & 0x10U) ? 38 : 25; // 25 °C, or 77 °F at 2 °F per LSB
 }
 

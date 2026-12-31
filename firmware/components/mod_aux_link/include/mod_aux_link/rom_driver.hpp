@@ -1,7 +1,7 @@
 #pragma once
 
-/// Recovers an aux's bootloader through the STM32 ROM bootloader (aux
-/// controller design §8, docs/protocol/aux-update.md "Recovery"). Pure C++
+/// Recovers an aux's bootloader through the STM32 ROM bootloader
+/// (docs/protocol/aux-update.md "Recovery"). Pure C++
 /// over `mod_bus::RomAccess` and `core::AuxUpdateJob`; `AuxLinkEngine` runs it
 /// in place of the link while it is active.
 ///

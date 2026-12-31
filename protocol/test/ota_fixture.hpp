@@ -1,5 +1,7 @@
 #pragma once
 #include "drivelink/protocol/ota_image.hpp"
+#include <algorithm>
+#include <array>
 #include <string_view>
 #include <vector>
 
@@ -42,6 +44,24 @@ inline std::vector<uint8_t> otaFixture(size_t data_bytes=4096,uint8_t seed=1,
     descriptor.appendBytes(reinterpret_cast<const uint8_t *>(image.data()),image.size());
     for (size_t i=288+p::kAppDescriptorBytes;i<32+data_bytes;++i) { bytes[i]=static_cast<uint8_t>(i+seed); }
     sealOtaFixture(bytes,data_bytes);
+    return bytes;
+}
+
+// An STM32H723 app as the loader expects it: a raw binary that starts with the
+// vector table and carries the app descriptor in its first 4 KiB. No ESP header,
+// so only the descriptor identifies it. Never to be flashed, like otaFixture().
+inline std::vector<uint8_t> h723OtaFixture(uint16_t board_id,uint32_t hwcaps_hash,size_t size=8192,uint8_t seed=11) {
+    namespace p=drivelink::protocol;
+    std::vector<uint8_t> bytes(size);
+    for (size_t i=0;i<size;++i) { bytes[i]=static_cast<uint8_t>((i*7+seed)&0x7f); }
+    p::wire::Writer vectors(bytes.data(),8);vectors.appendU32Le(0x24050000);vectors.appendU32Le(0x08020199);
+    p::wire::Writer d(bytes.data()+716,p::kAppDescriptorBytes);
+    d.appendBytes(p::kAppMagic.data(),p::kAppMagic.size());d.appendU8(p::kAppDescriptorVersion);d.appendU8(3);
+    d.appendU16Le(board_id);d.appendU32Le(hwcaps_hash);
+    std::array<uint8_t,32> version{};std::copy_n("0.3.2-h723",10,version.data());d.appendBytes(version.data(),version.size());
+    std::array<uint8_t,32> elf{};for (size_t i=0;i<elf.size();++i) { elf[i]=static_cast<uint8_t>(seed+i); }
+    d.appendBytes(elf.data(),8);d.appendBytes(elf.data(),elf.size());
+    std::array<uint8_t,16> image{};std::copy_n("stm32h723",9,image.data());d.appendBytes(image.data(),image.size());
     return bytes;
 }
 

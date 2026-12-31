@@ -31,7 +31,9 @@ The owner serializes task and timer lifecycle calls.
 - **Native:** every timed wait above goes through os_base's
   [TimedWait](../os_base/README.md#native-backend). On Windows the PeriodicTask
   and PeriodicTimer threads also run at time-critical priority, so other
-  programs don't take their CPU time (ci_gate/D-21).
+  programs don't take their CPU time (ci_gate/D-21). Deadlines are in
+  [device time](../rtos_util/README.md#device-time-in-the-native-backend), which
+  can wait for these threads.
 - **STM32H723:** TIM5 wakes periodic tasks and the callback service.
   Cancelling either callback timer fences the callback from other tasks. The
   watchdog and timer ownership rules are in the
@@ -88,11 +90,9 @@ The allocation and blocking constraints are the
 Natively, [os_base's real-time guard](../os_base/README.md#real-time-guard)
 counts allocations and blocking calls in a tick, and KV operations.
 
-- Vdev installs
-  [bounded diagnostic sinks](../diag/backend/native/include/core_os/native_diag.hpp)
-  before starting tasks and detaches them after joining.
-- Native counters use fixed atomic storage, and the recording sink the native
-  tests use preallocates 4096 reports (kept across `resetRecordedDiag()`), so
+- Each native program links the [diagnostics sink](../diag/README.md#the-core_os-sink) of its choice: vdev the
+  device's, most tests the recording one.
+- The recording sink's counters use fixed atomic storage, and it preallocates 4096 reports (kept across `resetRecordedDiag()`), so
   a record from a real-time tick does not allocate.
 
 ## Storage, reset and image state
@@ -157,6 +157,6 @@ counts allocations and blocking calls in a tick, and KV operations.
 
 ## Native test controls
 
-- [Scheduling and allocation](backend/native/include/core_os/native_task.hpp) supports manual loop and monitor advancement, running a manually scheduled `PeriodicTask` by its name (`runManualTask`, for a task a component owns privately, such as CoreLink's `core_cfg`), requested-affinity observation, and injected task-start, timer-restart and capture-allocation failures. Change scheduling mode or the start observer only while owners are stopped.
-- [KV faults](backend/native/include/core_os/native_kv.hpp) distinguish permanent write failure, a single failed write, and a truncated or corrupted blob whose write reports success. A read observer sees the state at each `get`. [Boot controls](backend/native/include/core_os/native_boot.hpp) provide reset and reboot observations.
+- [Scheduling and allocation](backend/native/include/core_os/native_task.hpp) supports manual loop and monitor advancement, running a manually scheduled `PeriodicTask` by its name (`runManualTask`, for a task a component owns privately, such as CoreLink's `core_cfg`), a wrapper around the body of the periodic tasks of one name (`wrapPeriodicTask`), requested-affinity observation, and injected task-start, timer-restart and capture-allocation failures. Change scheduling mode or the start observer only while owners are stopped.
+- [KV faults](backend/native/include/core_os/native_kv.hpp) distinguish permanent write failure, a single failed write, and a truncated or corrupted blob whose write reports success. A read observer sees the state at each `get`. [Boot controls](backend/native/include/core_os/native_boot.hpp) provide reset and reboot observations, and a handler for `reboot()`, which otherwise returns natively.
 - [OTA faults](backend/native/include/core_os/native_ota.hpp) can fail before an operation or after durable boot selection. Use the latter to exercise recovery when the caller receives an error after the commit.

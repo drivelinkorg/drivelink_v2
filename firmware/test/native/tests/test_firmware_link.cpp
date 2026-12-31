@@ -421,12 +421,14 @@ TEST_CASE("Firmware time responder keeps the production codec and malformed-requ
     REQUIRE(link::registerTimeResponder(rig.comm, registration, nullptr) == link::Result::Ok);
     const std::array<uint8_t, 2> malformed{1, 0};
     const std::array<uint8_t, 3> request{1, 0x32, 0x71};
+    const auto fed_at = static_cast<uint64_t>(core_os::nowUs());
     rig.io.feed(encode(protocol::defs::msg::kTimeRequest, malformed));
     rig.io.feed(encode(protocol::defs::msg::kTimeRequest, request));
     const auto writes = rig.io.writes(1);
     REQUIRE(writes.size() == 1);
     const auto reply = decodeTimeResponse(writes[0].bytes);
     CHECK(reply.id == 0x7132);
+    CHECK(reply.rx_us >= fed_at);
     CHECK(reply.rx_us <= reply.tx_us);
 }
 
@@ -565,6 +567,13 @@ TEST_CASE("Firmware link reclaims full RX FIFO and full TX command pool on recon
     // Both RX slots and both TX pool slots must be available on the new connection.
     const std::array<uint8_t, 1> new_payload{0x77};
     rig.io.feed(encode(kCommand, new_payload));
+    REQUIRE(rig.io.waitForInputDrain());
+    // The worker queues the frame before receive() could make room: its second step after the read comes later.
+    const auto drained = rig.comm.workerProgress().rx;
+    const auto queued_by = std::chrono::steady_clock::now() + 10s; // a hang guard
+    while (rig.comm.workerProgress().rx - drained < 2U && std::chrono::steady_clock::now() < queued_by) {
+        std::this_thread::sleep_for(1ms);
+    }
     link::FrameBuffer<kPayloadLimit> rx{};
     REQUIRE(rig.comm.receive(rx, 1000) == link::Result::Ok);
     CHECK(rx.header.connection != old_conn);
@@ -586,6 +595,12 @@ TEST_CASE("Firmware link enforces sendResponse/sendEvent message classes and ste
     CHECK(rig.comm.sendResponse(rig.io.connection(), 0xC0, payload.data(), 1) == link::Result::InvalidArgument);
     CHECK(rig.comm.sendEvent(kResponse, payload.data(), 1) == link::Result::InvalidArgument);
     CHECK(rig.comm.sendEvent(kCommand, payload.data(), 1) == link::Result::InvalidArgument);
+    CHECK(rig.comm.sendCommand(protocol::kStreamMin, payload.data(), 1) == link::Result::InvalidArgument);
+    CHECK(rig.comm.sendCommand(0x00, payload.data(), 1) == link::Result::InvalidArgument);
+    CHECK(rig.comm.sendCommand(0xFF, payload.data(), 1) == link::Result::InvalidArgument);
+    CHECK(rig.comm.sendCommand(kResponse, nullptr, 1) == link::Result::InvalidArgument);
+    REQUIRE(rig.comm.openStream(protocol::kStreamMin, 1) == link::Result::Ok);
+    CHECK(rig.comm.sendData(protocol::kStreamMin, nullptr, 1) == link::Result::InvalidArgument);
 
     // Steady-state RX callback -> sendResponse must not allocate on the RX worker or caller paths.
     link::CallbackRegistration reg;

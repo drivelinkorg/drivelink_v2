@@ -88,7 +88,7 @@
     },
     "device-settings": {
       "alt": "Device settings lists the limits with a pending limits.loops change, Current 4 to Pending 6, after reboot.",
-      "caption": "A staged capacity limit waits for Save and reboot. The Limits card still shows the running value.",
+      "caption": "A staged capacity limit waits for Save and reboot. The row still shows the running value.",
       "available": false,
       "lightUrl": "/drivelink_v2/images/screenshots/device-settings-light.png",
       "darkUrl": "/drivelink_v2/images/screenshots/device-settings-dark.png"
@@ -113,6 +113,13 @@
       "available": false,
       "lightUrl": "/drivelink_v2/images/screenshots/layout-auto-assign-light.png",
       "darkUrl": "/drivelink_v2/images/screenshots/layout-auto-assign-dark.png"
+    },
+    "layout-assign-all-review": {
+      "alt": "The Auto-assign all dialog lists the proposed pin and unit changes of several instances, grouped by instance.",
+      "caption": "One review covers every instance that was planned together.",
+      "available": false,
+      "lightUrl": "/drivelink_v2/images/screenshots/layout-assign-all-review-light.png",
+      "darkUrl": "/drivelink_v2/images/screenshots/layout-assign-all-review-dark.png"
     },
     "monitor-command-disarmed": {
       "alt": "The Manual command card shows duty_sp and velocity_sp while disarmed.",
@@ -200,7 +207,7 @@
     }
   },
   "protocol": {
-    "descriptorHash": "0x28873C28",
+    "descriptorHash": "0xEF325260",
     "systemTypeId": "0x00",
     "loopTypeId": "0x05",
     "msgTypes": [
@@ -8645,7 +8652,7 @@
         "loops": [
           "non_realtime"
         ],
-        "description": "I2C master shared by aux links and BNO055 sensors. Each device claims one 7-bit address.",
+        "description": "I2C master shared by aux links and I2C IMUs (BNO055, MPU6050). Each device claims one 7-bit address.",
         "params": [
           {
             "id": 1,
@@ -8864,7 +8871,7 @@
             ],
             "ref": null,
             "values": [],
-            "description": "Requested driver wait, rounded up to RTOS ticks with one added tick."
+            "description": "Requested driver wait, rounded up to RTOS ticks with one added tick. It must cover a whole transfer: on an STM32H723, a closed-loop aux at 100 kHz takes about 14.4 ms and needs 20."
           }
         ],
         "signals": [],
@@ -11080,7 +11087,8 @@
         "moduleType": "actuator.pwm_dir",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -11127,7 +11135,8 @@
         "moduleType": "actuator.pwm_dir",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -11154,7 +11163,8 @@
         "moduleType": "actuator.pwm_dir",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -11201,7 +11211,8 @@
         "moduleType": "actuator.pwm_dir",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -11227,7 +11238,8 @@
         "moduleType": "actuator.pwm_dir",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -11252,7 +11264,8 @@
         "moduleType": "actuator.pwm_dir",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -11278,7 +11291,8 @@
         "moduleType": "actuator.pwm_dir",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -11305,7 +11319,8 @@
         "moduleType": "actuator.pwm_dir",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -11332,7 +11347,8 @@
         "moduleType": "feedback.quadrature",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -11359,7 +11375,8 @@
         "moduleType": "feedback.quadrature",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -11385,7 +11402,8 @@
         "moduleType": "feedback.quadrature",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -11411,7 +11429,8 @@
         "moduleType": "feedback.quadrature",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -11437,7 +11456,8 @@
         "moduleType": "feedback.quadrature",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -11462,7 +11482,8 @@
         "moduleType": "feedback.quadrature",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -11488,7 +11509,8 @@
         "moduleType": "feedback.quadrature",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -11514,7 +11536,8 @@
         "moduleType": "feedback.quadrature",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -11541,7 +11564,8 @@
         "moduleType": "feedback.quadrature",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -15463,7 +15487,8 @@
         "moduleType": "bus.spi",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -15510,7 +15535,8 @@
         "moduleType": "bus.spi",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -15537,7 +15563,8 @@
         "moduleType": "bus.spi",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -15584,7 +15611,8 @@
         "moduleType": "bus.spi",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -15611,7 +15639,8 @@
         "moduleType": "bus.spi",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -15638,7 +15667,8 @@
         "moduleType": "bus.spi",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -15685,7 +15715,8 @@
         "moduleType": "bus.spi",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -15712,7 +15743,8 @@
         "moduleType": "bus.spi",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -15759,7 +15791,8 @@
         "moduleType": "bus.spi",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -15786,7 +15819,8 @@
         "moduleType": "bus.spi",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -15833,7 +15867,8 @@
         "moduleType": "bus.spi",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -15860,7 +15895,8 @@
         "moduleType": "bus.spi",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -15907,7 +15943,8 @@
         "moduleType": "bus.spi",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -15934,7 +15971,8 @@
         "moduleType": "bus.spi",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -15981,7 +16019,8 @@
         "moduleType": "bus.spi",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "runtime",
         "storage": "layout",
@@ -16007,7 +16046,8 @@
         "moduleType": "bus.spi",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -16033,7 +16073,8 @@
         "moduleType": "bus.spi",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -16060,7 +16101,8 @@
         "moduleType": "bus.spi",
         "targets": [
           "esp32s3",
-          "stm32h723"
+          "stm32h723",
+          "vdev"
         ],
         "layer": "boot",
         "storage": "layout",
@@ -18789,24 +18831,20 @@
             "name": "controller.cascade_pid"
           },
           {
-            "id": 35,
-            "name": "actuator.servo_pwm"
+            "id": 33,
+            "name": "actuator.pwm_dir"
           },
           {
-            "id": 66,
-            "name": "bus.sim"
-          },
-          {
-            "id": 65,
-            "name": "bus.i2c"
+            "id": 34,
+            "name": "feedback.quadrature"
           },
           {
             "id": 48,
             "name": "imu.i2c"
           },
           {
-            "id": 72,
-            "name": "link.aux"
+            "id": 35,
+            "name": "actuator.servo_pwm"
           },
           {
             "id": 36,
@@ -18823,6 +18861,22 @@
           {
             "id": 39,
             "name": "controller.aux_cascade_pid"
+          },
+          {
+            "id": 64,
+            "name": "bus.spi"
+          },
+          {
+            "id": 65,
+            "name": "bus.i2c"
+          },
+          {
+            "id": 72,
+            "name": "link.aux"
+          },
+          {
+            "id": 66,
+            "name": "bus.sim"
           }
         ],
         "moduleTypesSource": {
@@ -19211,8 +19265,8 @@
     },
     {
       "initiative": "aux_controller",
-      "path": "plans/aux_controller/decisions.md",
-      "frozen": false,
+      "path": "docs/decisions/aux_controller.md",
+      "frozen": true,
       "rows": [
         {
           "id": "aux_controller/D-1",
@@ -19949,13 +20003,22 @@
           "status": "active",
           "superseded_by": [],
           "cited_by": []
+        },
+        {
+          "id": "aux_controller/D-57",
+          "date": "2026-12-27",
+          "area": "Bench",
+          "text": "Phase 12 moves in full to the hardware tests initiative (hw_tests/D-15). ST-Link becomes the F411's default flash route there, and ROM DFU a case of its own (hw_tests/D-24); this changes D-1.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
         }
       ]
     },
     {
       "initiative": "ci_gate",
-      "path": "plans/ci_gate/decisions.md",
-      "frozen": false,
+      "path": "docs/decisions/ci_gate.md",
+      "frozen": true,
       "rows": [
         {
           "id": "ci_gate/D-1",
@@ -19992,12 +20055,15 @@
           "id": "ci_gate/D-4",
           "date": "2026-12-24",
           "area": "After a push",
-          "text": "The session turns on Auto-fix and stops. It is woken by a failure, a conflict or a review comment, and reports to the user when the same job fails after two fix attempts.",
-          "status": "active",
-          "superseded_by": [],
-          "cited_by": [
-            "docs/development.md"
-          ]
+          "text": "The session turns on Auto-fix and stops. It is woken by a failure, a conflict or a review comment, and reports to the user when the same job fails after two fix attempts. *Superseded by D-31.*",
+          "status": "superseded",
+          "superseded_by": [
+            {
+              "id": "ci_gate/D-31",
+              "partial": false
+            }
+          ],
+          "cited_by": []
         },
         {
           "id": "ci_gate/D-5",
@@ -20151,8 +20217,8 @@
           "status": "active",
           "superseded_by": [],
           "cited_by": [
-            "firmware/components/core_os/README.md",
-            "firmware/components/core_os/backend/native/include/core_os/detail/timed_wait.hpp",
+            "firmware/components/os_base/README.md",
+            "firmware/components/os_base/backend/native/include/core_os/detail/timed_wait.hpp",
             "host/test/test_native_wait.cpp"
           ]
         },
@@ -20160,15 +20226,15 @@
           "id": "ci_gate/D-20",
           "date": "2026-12-24",
           "area": "Refused ARM in tests",
-          "text": "Test helpers repeat a command that arms (`arm`, `testgen-run`, `cmd-run`) on Busy/`DisarmRaced` only, which guarantees no effect. The core's safety code stays unchanged.",
-          "status": "active",
-          "superseded_by": [],
-          "cited_by": [
-            "firmware/test/CLAUDE.md",
-            "host/agent/test/agent_integration.py",
-            "host/test/arm_retry.hpp",
-            "host/test/config_cli_integration.py"
-          ]
+          "text": "Test helpers repeat a command that arms (`arm`, `testgen-run`, `cmd-run`) on Busy/`DisarmRaced` only, which guarantees no effect. The core's safety code stays unchanged. *Superseded by D-32.*",
+          "status": "superseded",
+          "superseded_by": [
+            {
+              "id": "ci_gate/D-32",
+              "partial": false
+            }
+          ],
+          "cited_by": []
         },
         {
           "id": "ci_gate/D-21",
@@ -20179,7 +20245,7 @@
           "superseded_by": [],
           "cited_by": [
             "firmware/components/core_os/README.md",
-            "firmware/components/core_os/backend/native/include/core_os/detail/timed_wait.hpp",
+            "firmware/components/os_base/backend/native/include/core_os/detail/timed_wait.hpp",
             "host/test/test_native_wait.cpp",
             "host/vdev/README.md"
           ]
@@ -20280,6 +20346,31 @@
           "cited_by": [
             "docs/cloud.md",
             "tools/tests/repo/records/test_agent_files.py"
+          ]
+        },
+        {
+          "id": "ci_gate/D-31",
+          "date": "2026-12-25",
+          "area": "After a push",
+          "text": "The session turns on Auto-fix, watches CI and fixes the failures. Where Auto-fix is missing or blocked, it watches with one background loop over `python tools/pr.py checks`. It reports to the user when the same job fails after two fix attempts. Supersedes D-4, under which a session without Auto-fix stopped after its push.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/agent-workflow.md",
+            "docs/development.md"
+          ]
+        },
+        {
+          "id": "ci_gate/D-32",
+          "date": "2026-12-28",
+          "area": "Refused ARM",
+          "text": "The core waits out the disarmed monitor's stop gate, for a bounded time, and attempts the ARM or ACK_FAULT again itself; one that a real disarm cancelled stays refused. No client and no test helper repeats Busy/`DisarmRaced` any more. Supersedes D-20. Chosen over a detail code of its own for the sweep, on which the CLI, the GUI and the ROS plugin would each repeat.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "firmware/test/CLAUDE.md",
+            "host/test/bench/cli.py",
+            "host/test/bench/tests/test_cli.py"
           ]
         }
       ]
@@ -20386,7 +20477,7 @@
           "id": "code_duplication/D-10",
           "date": "2026-12-18",
           "area": "Reports",
-          "text": "For agents: jscpd's `ai` text grouped by component, plus a JSON file with every copy, its kind, size and component tags. For the user: SARIF annotations on PRs (GitHub code scanning; the repo is public), a Markdown job summary per run, the HTML report, the trend from `--history`, and one tracking issue. Agent text refined by D-21.",
+          "text": "For agents: jscpd's `ai` text grouped by component, plus a JSON file with every copy, its kind, size and component tags. For the user: SARIF annotations on PRs (GitHub code scanning; the repo is public), a Markdown job summary per run, the HTML report, the trend from `--history`, and one tracking issue. Agent text refined by D-21. The SARIF annotations are superseded by static_analysis/D-17.",
           "status": "active",
           "superseded_by": [],
           "cited_by": []
@@ -20468,11 +20559,15 @@
           "id": "code_duplication/D-18",
           "date": "2026-12-18",
           "area": "Baseline",
-          "text": "`tools/dup.py` owns one baseline, `tools/dup/baseline.yaml`, replacing jscpd's baseline and the separate accepted file (supersedes D-4, D-5). jscpd's baseline stores only token fingerprints and counts, no report exposes them, so reasons could not be tied to its entries. Each entry is keyed by the copy's SARIF `jscpdCloneHash/v1` (a hash of both copies' whole lines) and holds both files and line ranges, kind, tokens, category, reason, and a measurement or issue and expiry where the category needs one. The gate passes a copy whose key matches, or that overlaps an entry's file pair and lines without more tokens (reported as out of date); it fails on a new copy, a grown copy, or a stale entry nothing matches. No inline `jscpd:ignore` markers. Entry shape and matching superseded by D-23.",
+          "text": "`tools/dup.py` owns one baseline, `tools/dup/baseline.yaml`, replacing jscpd's baseline and the separate accepted file (supersedes D-4, D-5). jscpd's baseline stores only token fingerprints and counts, no report exposes them, so reasons could not be tied to its entries. Each entry is keyed by the copy's SARIF `jscpdCloneHash/v1` (a hash of both copies' whole lines) and holds both files and line ranges, kind, tokens, category, reason, and a measurement or issue and expiry where the category needs one. The gate passes a copy whose key matches, or that overlaps an entry's file pair and lines without more tokens (reported as out of date); it fails on a new copy, a grown copy, or a stale entry nothing matches. No inline `jscpd:ignore` markers. Entry shape and matching superseded by D-23 and D-65.",
           "status": "partly superseded",
           "superseded_by": [
             {
               "id": "code_duplication/D-23",
+              "partial": true
+            },
+            {
+              "id": "code_duplication/D-65",
               "partial": true
             }
           ],
@@ -20525,9 +20620,14 @@
           "id": "code_duplication/D-23",
           "date": "2026-12-18",
           "area": "Baseline",
-          "text": "One baseline entry per copy group, not per pair (entry shape and matching of D-18 superseded). jscpd 5.4.4 reports a group of three or more copies as pairs that share one copy, and reports other pairs once that copy is renamed or removed (design §12), so pair entries would fail the gate on a plain rename or on a reduction. `dup.py` builds groups from jscpd's pairs (places with the same file and lines are one place) and each entry lists the group's places, the SARIF keys of its pairs with the two places each joins, kind, tokens, category and reason. A place found again by key under another path or lines is out of date, not new. A new place in a known group fails as new, a place nothing matches fails as stale, and `update` follows renames and removals keeping the category. Chosen over pair entries with a group-aware `update` (bigger baseline) and the design as written (renames fail as new).",
-          "status": "active",
-          "superseded_by": [],
+          "text": "One baseline entry per copy group, not per pair (entry shape and matching of D-18 superseded). jscpd 5.4.4 reports a group of three or more copies as pairs that share one copy, and reports other pairs once that copy is renamed or removed (design §12), so pair entries would fail the gate on a plain rename or on a reduction. `dup.py` builds groups from jscpd's pairs (places with the same file and lines are one place) and each entry lists the group's places, the SARIF keys of its pairs with the two places each joins, kind, tokens, category and reason. A place found again by key under another path or lines is out of date, not new. A new place in a known group fails as new, a place nothing matches fails as stale, and `update` follows renames and removals keeping the category. Chosen over pair entries with a group-aware `update` (bigger baseline) and the design as written (renames fail as new). Recorded places, and passing an edited copy as out of date, superseded by D-65.",
+          "status": "partly superseded",
+          "superseded_by": [
+            {
+              "id": "code_duplication/D-65",
+              "partial": true
+            }
+          ],
           "cited_by": [
             "tools/dup.py"
           ]
@@ -20646,9 +20746,14 @@
           "id": "code_duplication/D-32",
           "date": "2026-12-18",
           "area": "Reduction phases",
-          "text": "From the first deep run on `main` (tracking issue #315), the reductions run as X2 host wire and library (`protocol/`, `host/libdrivelink`, `host/agent`), X3 firmware components, X4 board seams (`core_os`, `esp_idf`, `esp32s3`, `aux_controller`; after aux 9a and 9b), X5 the STM32 platform and H723 target (after aux 9a), X6 the GUI, X7 host tools, generators and the guide's entries, X8 the HIL fixture (after HIL D and E), X9a firmware and aux tests and X9b host, GUI and tool tests. X2, X3 and X6 can run in parallel. A phase is done when no `existing` entry is left among the groups it owns: each is removed or gets a real category and reason. X9b then makes the gate refuse `existing`. Chosen over reducing only and categorizing in a final phase, which would leave the reasons to someone without the area's context.",
-          "status": "active",
-          "superseded_by": [],
+          "text": "From the first deep run on `main` (tracking issue #315), the reductions run as X2 host wire and library (`protocol/`, `host/libdrivelink`, `host/agent`), X3 firmware components, X4 board seams (`core_os`, `esp_idf`, `esp32s3`, `aux_controller`; after aux 9a and 9b), X5 the STM32 platform and H723 target (after aux 9a), X6 the GUI, X7 host tools, generators and the guide's entries, X8 the HIL fixture (after HIL D and E), X9a firmware and aux tests and X9b host, GUI and tool tests. X2, X3 and X6 can run in parallel. A phase is done when no `existing` entry is left among the groups it owns: each is removed or gets a real category and reason. X9b then makes the gate refuse `existing`. Chosen over reducing only and categorizing in a final phase, which would leave the reasons to someone without the area's context. X8 and X9b waiting for HIL D and E superseded by D-50.",
+          "status": "partly superseded",
+          "superseded_by": [
+            {
+              "id": "code_duplication/D-50",
+              "partial": true
+            }
+          ],
           "cited_by": []
         },
         {
@@ -20827,6 +20932,340 @@
           "status": "active",
           "superseded_by": [],
           "cited_by": []
+        },
+        {
+          "id": "code_duplication/D-50",
+          "date": "2026-12-25",
+          "area": "HIL dependency",
+          "text": "X8 and X9b no longer wait for HIL D and E (amends D-32). Neither had started when the initiative was audited, so the two phases, and the gate refusing `existing`, had no date. Reducing the fixture first also gives D and E shared code to build on. Chosen over waiting for them.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "code_duplication/D-51",
+          "date": "2026-12-25",
+          "area": "X5 checks",
+          "text": "X5 also measures the F411 app and bootloader sizes and runs the F411 aux bench checks, because those images build many of the STM32 platform parts X5 changes. Chosen over the H723 alone, as the roadmap had it before the F411 target existed.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "code_duplication/D-52",
+          "date": "2026-12-25",
+          "area": "Late groups",
+          "text": "X5 takes two items that appeared in areas whose phase had merged: the I2C master groups that vdev's simulated master (imu_i2c I4) joined, and the aux link decoder pairs whose size cost was measured at `-Og` before the S3 images moved to `-Os` (#450). X5 already works on the STM32 I2C master and compares image sizes. Chosen over leaving them without a phase.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "code_duplication/D-53",
+          "date": "2026-12-25",
+          "area": "Missed test groups",
+          "text": "The 42 `existing` groups of test copies only in `host/ros/drivelink_hardware/test/`, `hwcaps/test/`, `tools/gen/tests/`, `tools/hwcaps/tests/` and `guide/tests/` go to X9b. D-33 gave them to X7, whose inventory left them out. Chosen over reopening X7.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "code_duplication/D-54",
+          "date": "2026-12-25",
+          "area": "Critical areas",
+          "text": "`aux_controller/bootloader/` joins the `critical` list in `tools/dup/components.yaml`: it boots and updates the F411 aux, as the STM32 boot code and `fw_update` already listed do.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "code_duplication/D-55",
+          "date": "2026-12-25",
+          "area": "X9a depth",
+          "text": "X9a moves repeated fixtures, helpers and set-up of the firmware and aux native tests into shared test support, and keeps the steps and checks of a single test case inline as `test-arrange` with a reason. Chosen over folding the repeated check sequences into helpers too, which would make failures point into helpers, and over mostly categorizing.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "code_duplication/D-56",
+          "date": "2026-12-25",
+          "area": "Aux test masters",
+          "text": "`DirectMaster` and `ConformanceMaster` share one link endpoint in `aux_controller/test/support/`: frame build and decode, mailbox pumping, CONFIGURE and START. Each keeps its own delivery (a direct call, a bus transfer). Both already used the same protocol codecs, so no independent check is lost. Chosen over keeping them apart as `independent-implementation`.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "code_duplication/D-57",
+          "date": "2026-12-25",
+          "area": "X9a and X5, bench",
+          "text": "X9a shares the interrupt model of the STM32 driver tests now, before X5 uses those tests to check its reductions; the register layouts and test cases stay as they are. It categorizes the copies in `firmware/test/uart_comm/`, which only a bench run could check, so X9a has no bench run. Chosen over leaving the STM32 tests to X5 and over sharing the UART scripts with a bench run.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "code_duplication/D-58",
+          "date": "2026-12-26",
+          "area": "X5 depth",
+          "text": "X5 shares code where one helper reads better than the copies, and gives field lists, unit tables and register orders the manual fixes a category with a reason. The start of an SPI transfer, which runs in the interrupt, stays as it is. The I2C masters of ESP-IDF, STM32, vdev and the native fake stay independent: each drives another API, and the last two exist to check the first two. Chosen over reducing every group and over mostly categorizing.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "code_duplication/D-59",
+          "date": "2026-12-26",
+          "area": "X5 boot and USB",
+          "text": "X5 also reduces the repeats in `stm32_boot` and the USB lifecycle, with the same record bytes, states and results, checked by the native tests and new ones. It costs a new H723 bootloader on the bench with its recovery checks. Chosen over leaving the boot and USB code alone.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "code_duplication/D-60",
+          "date": "2026-12-26",
+          "area": "X5 driver helpers",
+          "text": "The unit look-up, interrupt claim table and clock helper of the STM32 drivers go into `stm32_gpio` beside `IrqMask`, and the I2C and USART drivers link it. Chosen over a new component for four small headers.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "tools/dup/baseline.yaml"
+          ]
+        },
+        {
+          "id": "code_duplication/D-61",
+          "date": "2026-12-26",
+          "area": "X5 bench",
+          "text": "Every X5 bench run is in Part 2, with `/bench-run`; the building session runs native tests and compares image sizes. Chosen over running the bare-board checks while building.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "code_duplication/D-62",
+          "date": "2026-12-26",
+          "area": "Fixture codec",
+          "text": "Each fixture message has its wire field order in one place, and a bounds-checked writer and reader follow it to encode and decode. A plain message's order is its struct's member order; only a message with a counted array or a value to check lists its fields in `payload.hpp`. `encodePayload()` and `decodePayload()` overloads replace the named functions, and `main.cpp` answers requests through one handler. The wire bytes, status codes and errors stay the same. HIL D and E add a plain message with its struct alone. Chosen over a list for every message, which repeats the structs and made new duplicate groups, over small helpers under the named functions, which would leave many groups, and over mostly categorizing.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "code_duplication/D-63",
+          "date": "2026-12-26",
+          "area": "Fixture wire tests",
+          "text": "X8 adds the expected bytes of every fixture payload to the native tests, from `fixture/docs/protocol.md`, before it changes the codec. With one field order per message a round trip can't see a wrong one, so the tests also name every member. Chosen over the same vectors in the Python client's tests too, whose files PR 473 is changing, and over round trips and the bench alone.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "code_duplication/D-64",
+          "date": "2026-12-26",
+          "area": "X8 bench",
+          "text": "X8's Part 2 runs with `/bench-run`: the Pico 2 flashed and self-qualified, the ESP32-S3 `fixture` suite, and the H723 `fixture` and `recovery` suites. Chosen over running it in the building session and over the S3 suite alone with the H723 deferred.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "code_duplication/D-65",
+          "date": "2026-12-26",
+          "area": "Baseline",
+          "text": "`baseline.yaml` holds no line numbers: an entry is its files, keys, kind, tokens, category and reason. The gate scans the commit a change starts from as well and takes the lines from there. Moved code no longer changes the file, which caused most of its merge conflicts: 24 of 49 replayed merges conflicted in it, and 11 do without lines. A known copy that a change edits or renames now fails as changed until `update` refreshes its key, because its reason would be detached after the merge (about 1 landing in 10 had left one). An entry already out of step on the base commit passes. Matching edited copies by their files alone was rejected: it passed 29 copies the gate had refused. So were a file per source file with lines kept (23 of 49 still conflict), a merge driver (GitHub doesn't run it) and a CI refresh (the lines still collide).",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/development.md",
+            "tools/dup.py",
+            "tools/dup/README.md"
+          ]
+        },
+        {
+          "id": "code_duplication/D-66",
+          "date": "2026-12-27",
+          "area": "X9b HIL fixture",
+          "text": "`test_fixture.py` and `test_h723_fixture.py` share their helpers and their measurements in `host/test/hil/_fixture_checks.py`. Each board keeps its test cases, pins, capture channels, markers and tolerances. vdev can't run them, so the PR's Part 2 runs both boards' `fixture` suites with `/bench-run`. Chosen over sharing the helpers alone, which needs the same bench run and leaves each measurement to be fixed twice, and over categorizing without a bench run.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "code_duplication/D-67",
+          "date": "2026-12-27",
+          "area": "X9b depth",
+          "text": "X9b follows D-55 for the other host, ROS plugin and tool tests: repeated fixtures, helpers and set-up move into shared test support, and the steps and checks of a single test case stay inline as `test-arrange` with a reason. Chosen over folding the repeated checks into helpers too, and over mostly categorizing.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "code_duplication/D-68",
+          "date": "2026-12-27",
+          "area": "ROS check scripts",
+          "text": "What `ros_state_check.py`, `ros_command_check.py` and `ros_bringup_check.py` share goes into one module beside them. CI runs only the bringup check (`--mock`, in the `ros` jobs), so the `--mock` runs of all three in WSL before and after the change check it. The runs on a robot stay deferred. Chosen over categorizing the copies.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "code_duplication/D-69",
+          "date": "2026-12-27",
+          "area": "`existing`",
+          "text": "The category `existing` and `dup.py update --init` are removed, with the reports' `existing` counts. A baseline entry with that category, or without one, is an error that names it. The repo has its baseline, and a branch with such entries takes `main`'s. Chosen over keeping both and failing the gate on such an entry, which keeps code nothing uses.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        }
+      ]
+    },
+    {
+      "initiative": "gui_file_picker",
+      "path": "docs/decisions/gui_file_picker.md",
+      "frozen": true,
+      "rows": [
+        {
+          "id": "gui_file_picker/D-1",
+          "date": "2026-12-25",
+          "area": "Name",
+          "text": "Use `plans/gui_file_picker/`, phase prefix `FP`, and the `main` branch model. The plans branch is `gui_file_picker-plans`.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "gui_file_picker/D-2",
+          "date": "2026-12-25",
+          "area": "Escape and DISARM",
+          "text": "Preserve the documented Escape exception while focus is in the picker: Escape cancels the picker or its overwrite confirmation without sending DISARM. Outside the picker, the existing DISARM route still applies. The red DISARM button stays live whenever linked. Firmware and aux image requests retain the existing disarmed-only entry gates and ARM inhibit. Preserve existing update, lease, Tune and IMU protections.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "host/gui/CLAUDE.md",
+            "host/gui/app/TunePage.qml"
+          ]
+        },
+        {
+          "id": "gui_file_picker/D-3",
+          "date": "2026-12-25",
+          "area": "Release scope",
+          "text": "The first release covers single-file Open, Save and Select Directory and supports drop-to-select. Drops select a candidate; they never accept it or invoke the caller by themselves. Migrate all seven current dialogs. No existing workflow needs Select Directory.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "gui_file_picker/D-4",
+          "date": "2026-12-25",
+          "area": "Execution",
+          "text": "Develop on this PC, using Windows and WSL, Windows/Linux CI and vdev regression tests for device workflows. Desktop checks cover behavior the offscreen tests do not. The initiative is host GUI work and plans no physical-board step.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "gui_file_picker/D-5",
+          "date": "2026-12-25",
+          "area": "Architecture",
+          "text": "Use a single shell-hosted QML picker and a typed C++ filesystem backend with existing Qt modules. Prototype `QFileSystemModel` first. Keep it only if it meets the loading, error, stale-result and responsiveness criteria; otherwise use a small worker-backed model of the current directory.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "gui_file_picker/D-6",
+          "date": "2026-12-25",
+          "area": "Layout",
+          "text": "Center the picker under the status bar using the page scrim and a collapsible Places sidebar. Review the implemented states in the DriveLink gallery in both themes and at narrow sizes and display scales. Use the existing token and control set; no separate Figma pass.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "gui_file_picker/D-7",
+          "date": "2026-12-25",
+          "area": "Locations and settings",
+          "text": "Use standard Places and mounted roots plus one last accepted folder per workflow in the existing app settings. A current Tune session's folder takes priority. Fall back to usable Documents or Home when the stored path is unavailable. No user-managed favorites in the first release.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "gui_file_picker/D-8",
+          "date": "2026-12-25",
+          "area": "Responsive acceptance",
+          "text": "Move blocking filesystem reads, parsing and writes off the GUI thread as callers migrate. Preserve the existing device calls and GUI-thread model publication; discard stale results. Check the final normalized save target before writing and keep explicit overwrite confirmation.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "host/gui/backend/connection.hpp",
+            "host/gui/backend/file_jobs.hpp"
+          ]
+        },
+        {
+          "id": "gui_file_picker/D-9",
+          "date": "2026-12-25",
+          "area": "File activation",
+          "text": "Enter and double-click on a listed file set the candidate. Only the explicit Open or Save action accepts it. Folder activation navigates.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "host/gui/README.md"
+          ]
+        },
+        {
+          "id": "gui_file_picker/D-10",
+          "date": "2026-12-26",
+          "area": "Save target",
+          "text": "The picker hands the caller the destination it checked, beside the URL, and the writer compares it with the disk right before the commit. A file that appeared or changed since then is not overwritten; the user chooses again. Decided by the agent in FP2 under the user's delegation.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "host/gui/README.md",
+            "host/gui/backend/file_jobs.hpp",
+            "host/gui/backend/file_picker.hpp",
+            "host/gui/tests/test_tune.cpp"
+          ]
+        },
+        {
+          "id": "gui_file_picker/D-11",
+          "date": "2026-12-26",
+          "area": "File work after acceptance",
+          "text": "A read or write runs as a background job that holds its path until it ends. A Tune session has one save or open at a time, with Stop waiting. Opening is refused if the session changed since the user chose Open; saving clears the unsaved mark and the recovery file only for an unchanged session. Closing the app waits at most five seconds for Tune's writes and as long for a panel's. Decided by the agent in FP2 under the user's delegation.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "host/gui/backend/file_jobs.hpp",
+            "host/gui/backend/tune_view.hpp",
+            "host/gui/tests/test_tune.cpp"
+          ]
+        },
+        {
+          "id": "gui_file_picker/D-12",
+          "date": "2026-12-26",
+          "area": "Replacing an image",
+          "text": "The firmware and aux image reviews stay open under the picker for Choose another, and cancelling the picker returns to the review. The disarmed-only entry gate of the first choice also applies to a replacement; Choose another shows the reason while it is closed. The ARM inhibit covers an image request from opening the picker until it closes. Decided by the agent in FP3 under the user's delegation.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "host/gui/CLAUDE.md",
+            "host/gui/README.md"
+          ]
+        },
+        {
+          "id": "gui_file_picker/D-13",
+          "date": "2026-12-26",
+          "area": "Image inspection",
+          "text": "An accepted image is read and checked in a background job, one at a time, while the review shows that it is reading. The result counts only for the same connection and boot, with the entry gate still open and the aux still in the running layout. Otherwise the review says why and the image is not kept, so nothing can be installed until the user chooses again. ARM is not inhibited during the read; arming refuses the result. Decided by the agent in FP3 under the user's delegation.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "host/gui/CLAUDE.md",
+            "host/gui/README.md",
+            "host/gui/backend/connection.hpp"
+          ]
         }
       ]
     },
@@ -21508,6 +21947,593 @@
       "rows": []
     },
     {
+      "initiative": "hw_tests",
+      "path": "plans/hw_tests/decisions.md",
+      "frozen": false,
+      "rows": [
+        {
+          "id": "hw_tests/D-1",
+          "date": "2026-12-27",
+          "area": "Approval",
+          "text": "Flashing a wired board needs no question. *Narrowed by D-57.*",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/bench.md"
+          ]
+        },
+        {
+          "id": "hw_tests/D-2",
+          "date": "2026-12-27",
+          "area": "Approval",
+          "text": "Running a wired test asks the user first, because only the user can tell whether the wiring is right.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/bench.md"
+          ]
+        },
+        {
+          "id": "hw_tests/D-3",
+          "date": "2026-12-27",
+          "area": "ST-Link",
+          "text": "ST-Link may be used for anything without approval while no motor or driver supply is connected. Option bytes are not included until the user says so; until then nobody writes them.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/bench.md"
+          ]
+        },
+        {
+          "id": "hw_tests/D-4",
+          "date": "2026-12-27",
+          "area": "Release",
+          "text": "A release needs no hardware evidence for now. No release gate is planned.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-5",
+          "date": "2026-12-27",
+          "area": "Schedule",
+          "text": "No scheduled hardware runs. The user starts tests by hand from VS Code tasks: single tests, groups, one board, both boards, an aux pair, changed paths, or everything. *\"From VS Code tasks\" superseded by D-36.*",
+          "status": "partly superseded",
+          "superseded_by": [
+            {
+              "id": "hw_tests/D-36",
+              "partial": true
+            }
+          ],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-6",
+          "date": "2026-12-27",
+          "area": "Evidence",
+          "text": "The bench was never properly set up for the nightly, so its pass rate is not evidence about the runner.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-7",
+          "date": "2026-12-27",
+          "area": "Extensibility",
+          "text": "Other main or aux controllers may come. Adding one must not need a copy of the tests.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-8",
+          "date": "2026-12-27",
+          "area": "Scope",
+          "text": "Software-only CI, the vdev tests and the offline harness tests stay.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-9",
+          "date": "2026-12-27",
+          "area": "Safety",
+          "text": "Powered motor tests stay attended.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/bench.md"
+          ]
+        },
+        {
+          "id": "hw_tests/D-10",
+          "date": "2026-12-27",
+          "area": "Coverage",
+          "text": "Tests that must use the real path keep it: OTA, ROM DFU, physical reset and power loss. ST-Link doesn't replace them.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-11",
+          "date": "2026-12-27",
+          "area": "Approval",
+          "text": "**One wiring confirmation covers a session.** The runner stores it for one named harness. It ends when the declared wiring in the inventory changes, after 12 hours, or when the user withdraws it. Reruns inside it ask nothing. Each report records it. Sets the scope of D-2.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-12",
+          "date": "2026-12-27",
+          "area": "Approval",
+          "text": "The fixture harness follows the same session confirmation on both mains. It replaces the unasked S3 fixture run and the H723's `--confirm-pins` for each run.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-13",
+          "date": "2026-12-27",
+          "area": "ST-Link",
+          "text": "**Option bytes are never written**, by any tool, person's task or agent, not even after a question. Reading them is allowed. The shared SWD code refuses the write. Completes D-3.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/bench.md"
+          ]
+        },
+        {
+          "id": "hw_tests/D-14",
+          "date": "2026-12-27",
+          "area": "Approval",
+          "text": "An agent may start any run on boards with nothing wired, on the unloaded bench. For a wired run it asks the user in chat, unless the session confirmation of that harness is still valid.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/bench.md"
+          ]
+        },
+        {
+          "id": "hw_tests/D-15",
+          "date": "2026-12-27",
+          "area": "Boundaries",
+          "text": "**`hil_automation` phase E and `aux_controller` phase 12 move here in full:** the aux cases in the runner, the fixture on the aux bus (held lines, cuts, injected replies, decoding), the open aux device checks, captured timing and the powered aux acceptance. Both rows are removed there with a link to the phases here (not the recommended split).",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-16",
+          "date": "2026-12-27",
+          "area": "Boundaries",
+          "text": "`static_analysis` Q8 runs after the phases here that bring ST-Link flashing and the aux cases into the runner, as their first real use. The old script runs once beside the runner for each pair, so that a failure can be placed.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-17",
+          "date": "2026-12-27",
+          "area": "Front end",
+          "text": "**`tools/hil.py` is the one front end.** The aux cases become pytest cases that call the present bodies of `aux_hil_bench.py`. The runner supplies locks, recovery, rerun, restore and the report. The script's own command line, report and recovery file go away once every case has moved.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-18",
+          "date": "2026-12-27",
+          "area": "Front end",
+          "text": "The other bench programs enter the runner too: pin drive, UART link, H723 startup images. Steps that need a person become **attended** cases: listed and started the same way, but only with a person at the terminal. GUI, Pi and robot checks stay documented and appear in `hil.py list`.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-19",
+          "date": "2026-12-27",
+          "area": "Front end",
+          "text": "**Names by purpose:** a target (`s3`, `h723`, `all`, or a pair such as `h723+f411:spi`) and a group (`core`, `safety`, `outputs`, `clock`, `update`, `recovery`, `measured`, `aux`, `uart-link`, `everything`). The old suite names go in the same PR, without aliases. The exact group list is set in the design.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-20",
+          "date": "2026-12-27",
+          "area": "Boundaries",
+          "text": "`hil_automation` phase D (motor, BNO055 and UART emulators) stays there.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-21",
+          "date": "2026-12-27",
+          "area": "Main parity",
+          "text": "**A board adapter for each main** supplies endpoint, reboot, pins by role, images by purpose, flash and recovery. A shared case names the capabilities it needs and runs on every main that has them. An offline test with a made-up third board holds this.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-22",
+          "date": "2026-12-27",
+          "area": "Main parity",
+          "text": "**Everything shared runs on both mains.** Capture, test generator and mock-motor cases run only in full runs or when their code changed. Cases for hardware that one board lacks stay with their board.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-23",
+          "date": "2026-12-27",
+          "area": "Main parity",
+          "text": "The two fixture modules are merged onto the adapter, with a channel map and stated limits for each board. Both boards are requalified once before the old file goes. This comes after the safety gaps.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-24",
+          "date": "2026-12-27",
+          "area": "ST-Link",
+          "text": "ST-Link is the default way to flash the F411 aux, the last-resort rescue of the H723, and takes a register and crash dump into the report when a board stops answering. The H723 is still flashed by OTA before tests. Verdicts of watchdog, stall and timing cases never come from the probe.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-25",
+          "date": "2026-12-27",
+          "area": "ST-Link",
+          "text": "Debugging the H723 and F411 from VS Code comes as a small late phase.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-26",
+          "date": "2026-12-27",
+          "area": "ST-Link",
+          "text": "No genuine probe is bought. The two clones must do.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-27",
+          "date": "2026-12-27",
+          "area": "ST-Link",
+          "text": "**A probe is chosen by the chip behind it.** The tool reads the unique ID through each probe and uses the one that matches the board's `device_id` in the inventory; no match, no write. It holds for equal serials, a moved cable and a single probe that is moved between boards. If the two clones can't be connected together, they are used one at a time: the runner names the board that needs the probe.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-28",
+          "date": "2026-12-27",
+          "area": "Aux",
+          "text": "**One aux harness stays wired:** the H723 with the F411 on SPI and I2C, the S3 aux on the same I2C bus, and the fixture. Work on S3-main pairs and on the S3 aux over SPI is grouped into few wiring sessions.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-29",
+          "date": "2026-12-27",
+          "area": "Aux",
+          "text": "**Each aux case states what it exercises.** Traffic cases (`steady`, `hello`, disarmed closed loop) run for every pair and bus, aux cases once for each aux and bus, bus-driver cases once for each main and bus.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-30",
+          "date": "2026-12-27",
+          "area": "Aux",
+          "text": "S3 main with the F411 aux is supported, with the traffic cases only.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-31",
+          "date": "2026-12-27",
+          "area": "Aux",
+          "text": "The fixture pulls the reset lines of both aux boards, then in a later phase SDA and SCL, open-drain through 330 ohm. The fixture protocol gains what this needs.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-32",
+          "date": "2026-12-27",
+          "area": "Run time",
+          "text": "The clock cases run 75 s idle and 75 s under traffic on both mains. `--long` keeps 180 s. Basis: 105 recorded runs replayed with shorter windows ([planning.md](planning.md), facts); no recorded run failed, so the long run stays available.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-33",
+          "date": "2026-12-27",
+          "area": "Run time",
+          "text": "The generic S3 image runs only the cases that memory and flash modes can change: startup, storage, stacks, clock and OTA. They run in `everything` and when code that differs between the images changed.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-34",
+          "date": "2026-12-27",
+          "area": "Run time",
+          "text": "The UART HIL app runs only when transport code changed and in `everything`. The duplicate loop-placement case stays on vdev only. The per-case guard, the CLI processes, the source-timing and the stack windows stay as they are.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-35",
+          "date": "2026-12-27",
+          "area": "Selection",
+          "text": "**Changed paths select in two steps:** the board from the CI path map in `tools/validation/checks.py`, the group from one table of code areas. A path that no hardware test covers is reported. The new selection is compared with the old over the last 50 merged PRs before it replaces it.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-36",
+          "date": "2026-12-27",
+          "area": "VS Code",
+          "text": "**No tasks for hardware tests.** They appear in VS Code's built-in Testing panel. The user is considering the same for every other test of the repository. Supersedes the tasks of D-5.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-37",
+          "date": "2026-12-27",
+          "area": "Run time",
+          "text": "A run for both mains takes one board after the other. A later phase runs them in parallel once, compares the timing results and switches if they match. Fixture cases always run one after the other.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-38",
+          "date": "2026-12-27",
+          "area": "VS Code",
+          "text": "**Our own VS Code extension** shows and runs the hardware tests in the Testing panel through the runner (not the recommended pytest bridge).",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-39",
+          "date": "2026-12-27",
+          "area": "VS Code",
+          "text": "Unwired tests start at once when the selection is expected to take less than about 5 minutes. Above that, the extension first shows boards, number of tests and expected time, with \"start\" or \"skip hardware\". Wired tests always need the confirmation of D-11.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-40",
+          "date": "2026-12-27",
+          "area": "Approval",
+          "text": "The wiring question comes where the run was started: a dialog in VS Code, a prompt in a terminal. An agent asks in chat and records the user's yes with a command; the report says that an agent entered it.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-41",
+          "date": "2026-12-27",
+          "area": "VS Code",
+          "text": "**The extension is TypeScript without a build step,** in `.vscode/extensions/`. VS Code's own Node (24.22 in 1.151) runs `.ts` files by stripping the types, so only syntax that can be stripped is used, and CI checks the types. If a real extension host refuses it, the setup script compiles it instead.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-42",
+          "date": "2026-12-27",
+          "area": "VS Code",
+          "text": "Every other test of the repository joins the panel in the last phases here: Python and vdev tests in one, C++ tests in another, each shown case by case. Nothing waits for them.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-43",
+          "date": "2026-12-27",
+          "area": "Schedule",
+          "text": "**The private bench repository is retired:** schedule off, runner service removed, App key revoked, its open PR closed, repository archived. The user does these steps from a list. The runner loses `--build-host`, `--ci-result` and `release-check`. `status` and the panel show when each board and group last passed.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-44",
+          "date": "2026-12-27",
+          "area": "Evidence",
+          "text": "Raw run folders stay on the bench PC. A command lists those older than 90 days and deletes them only after the user's yes; failed runs and runs that an open check names stay. The hardware log row is permanent. All reports share one format with times.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-45",
+          "date": "2026-12-27",
+          "area": "Equipment",
+          "text": "Nothing is bought. Real power cuts stay attended cases that tell the person when to pull the plug. The bench-action interface has a power action, so a switch can be added without new tests.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-46",
+          "date": "2026-12-27",
+          "area": "Unstable cases",
+          "text": "Issues #419, #420, #437 and #493 are solved early here, before the cases move to the new structure. No limit is loosened without a cause. The runner counts reruns for each case.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-47",
+          "date": "2026-12-27",
+          "area": "GUI",
+          "text": "The GUI's board tests for OTA and for the link trial join the runner. The other GUI, agent and ROS checks stay documented and listed.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-48",
+          "date": "2026-12-27",
+          "area": "Approval",
+          "text": "**A board or the fixture is confirmed for one harness at a time.** Confirming a harness withdraws every other confirmation that shares a board or the fixture with it, and the question says so. Narrows D-11: moving wires from one harness to another changes no inventory digest, so the old confirmation would have stayed valid. From the review of the plans PR, like D-49 to D-53.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-49",
+          "date": "2026-12-27",
+          "area": "Approval",
+          "text": "**Attended and powered cases never start by accident.** Only `--attended` starts attended cases: `--ids`, `--failed`, `--changed`, `everything` and the panel's \"Run All\" leave them out. Their questions take an answer only from a terminal or a dialog of the extension, never from an agent or another client of the event stream. Powered cases also need a separate yes for each run. Completes D-9 and D-18.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-50",
+          "date": "2026-12-27",
+          "area": "Boundaries",
+          "text": "Q8 compares the old aux script with the runner for the pairs of harness A. The other pairs enter the runner in T12, which compares them itself. Narrows D-16.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-51",
+          "date": "2026-12-27",
+          "area": "ST-Link",
+          "text": "While a motor or a driver supply is declared, nothing connects to a board by SWD without the user's yes for that action: reading core registers halts the core, and motor outputs then hold their last value. Completes D-3.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/bench.md"
+          ]
+        },
+        {
+          "id": "hw_tests/D-52",
+          "date": "2026-12-27",
+          "area": "Approval",
+          "text": "Recovery after an interrupted run is never blocked by an ended confirmation: it uses the USB routes first. If it needs the fixture's reset line and the confirmation has ended, it asks.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-53",
+          "date": "2026-12-27",
+          "area": "Aux",
+          "text": "A case that drives pins as unconnected is refused on pins of a wired harness. The H723's cases for an aux bus without a peer and an absent IMU use the pins of harness A today: they get other free pins, or are reported as not run while A is wired.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "hw_tests/D-54",
+          "date": "2026-12-27",
+          "area": "Locks",
+          "text": "`aux_hil_bench.py` holds the F411's lock for a run with that aux, except while one of its own prompts asks the user to flash the F411. Then it takes the lock again; if another process holds it, the run fails and restores the layout. The main's lock stays held throughout.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/bench.md",
+            "host/test/aux_hil_bench.py",
+            "host/test/test_aux_hil_bench.py"
+          ]
+        },
+        {
+          "id": "hw_tests/D-55",
+          "date": "2026-12-27",
+          "area": "Locks",
+          "text": "`aux_bus_bench.py`, which every recovery hint names, takes the main's lock too. A run refuses a pending recovery record; `--restore` works with one, because recovery by hand uses it (`docs/bench.md`).",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "host/test/test_aux_bus_bench.py"
+          ]
+        },
+        {
+          "id": "hw_tests/D-56",
+          "date": "2026-12-27",
+          "area": "Approval",
+          "text": "Until T9a stores confirmations, an agent asks the user in chat before each run with wired cases, on both mains. The runner itself doesn't ask for the S3 fixture. Applies D-2 and D-14 to that time.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/bench.md"
+          ]
+        },
+        {
+          "id": "hw_tests/D-57",
+          "date": "2026-12-27",
+          "area": "Approval",
+          "text": "A flash needs no question only while no motor or driver supply is connected. With one declared, an agent asks first, by any route: a flash reboots the board, so its outputs restart. Narrows D-1, as D-51 does D-3. From the review of the T1 PR.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/bench.md"
+          ]
+        },
+        {
+          "id": "hw_tests/D-58",
+          "date": "2026-12-27",
+          "area": "Unstable cases",
+          "text": "**The rate search asks twice at the first baud rate** before it tries the others, in the library, so the CLI, the GUI and the agent gain too. One lost frame then costs 0.2 s, not about 1.8 s. The command loops of the tests use a 300 ms request timeout. The CLI processes stay (D-34).",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "host/libdrivelink/src/session.cpp",
+            "host/test/bench/README.md",
+            "host/test/bench/cli.py"
+          ]
+        },
+        {
+          "id": "hw_tests/D-59",
+          "date": "2026-12-27",
+          "area": "Unstable cases",
+          "text": "A test whose board disarmed because the PC paused fails at once and names the disarm reason and the longest time between two commands. It doesn't repeat the step; the runner's one rerun does, and the rerun counts show how often.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "host/test/bench/feed.py"
+          ]
+        },
+        {
+          "id": "hw_tests/D-60",
+          "date": "2026-12-27",
+          "area": "Unstable cases",
+          "text": "The runner's H723 OTA install reboots once after the confirmation, so every case starts in an ordinary boot. For the same reason the runner reboots an H723 that already runs the image, and before it reruns another case after the recovery cases. The stack case, its baseline and its allowance stay.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/bench.md",
+            "tools/h723_ota.py",
+            "tools/hil.py",
+            "tools/tests/hil/test_runner.py"
+          ]
+        }
+      ]
+    },
+    {
       "initiative": "imu_i2c",
       "path": "plans/imu_i2c/decisions.md",
       "frozen": false,
@@ -21727,8 +22753,6 @@
           "status": "active",
           "superseded_by": [],
           "cited_by": [
-            "host/gui/modules/imu.i2c/CalibrationPanel.qml",
-            "host/gui/modules/imu.i2c/README.md",
             "host/gui/modules/imu.i2c/calibration.hpp",
             "host/gui/tests/test_panels.cpp"
           ]
@@ -21990,6 +23014,7 @@
             "firmware/components/i2c_sim/include/i2c_sim/motion.hpp",
             "host/test/hil/_conformance.py",
             "host/test/imu_smoke.py",
+            "host/test/ros_checks.py",
             "host/test/ros_state_check.py",
             "host/vdev/README.md",
             "host/vdev/src/i2c_master_sim.hpp"
@@ -22278,6 +23303,56 @@
           "status": "active",
           "superseded_by": [],
           "cited_by": []
+        },
+        {
+          "id": "imu_i2c/D-64",
+          "date": "2026-12-25",
+          "area": "Panel values",
+          "text": "Layout's node map gains `numberParams`, the running value of every numeric param by name, beside `enumParams`, for any type and with no module name in the backend. The MPU6050 panel reads the gyro bias there. Chosen over leaving the values to the Params tab.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "host/gui/backend/connection_layout.cpp",
+            "host/gui/modules/imu.i2c/README.md",
+            "host/gui/modules/imu.i2c/gyro_bias.hpp"
+          ]
+        },
+        {
+          "id": "imu_i2c/D-65",
+          "date": "2026-12-25",
+          "area": "Panel structure",
+          "text": "One panel per model: `Panel.qml` picks the BNO055 calibration panel, the MPU6050 panel or a note from the running model. The orientation and last-operation cards and the action helper are shared. Chosen over adding the MPU6050 to the BNO055's panel.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "host/gui/modules/imu.i2c/Mpu6050Panel.qml",
+            "host/gui/modules/imu.i2c/Panel.qml",
+            "host/gui/modules/imu.i2c/README.md"
+          ]
+        },
+        {
+          "id": "imu_i2c/D-66",
+          "date": "2026-12-25",
+          "area": "Bias capture",
+          "text": "Capture opens an inline step that asks whether the robot stands still and shows the live gyro rates, then Start or Cancel, because a slow steady turn passes the device's check as bias (D-61). It is not a modal, so DISARM stays reachable. Chosen over a single click with the instruction beside it.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "host/gui/modules/imu.i2c/GyroBiasCard.qml",
+            "host/gui/modules/imu.i2c/README.md",
+            "host/gui/modules/imu.i2c/gyro_bias.hpp"
+          ]
+        },
+        {
+          "id": "imu_i2c/D-67",
+          "date": "2026-12-25",
+          "area": "Figma",
+          "text": "The MPU6050 panel gets no Figma frames: it uses the existing cards, controls and tokens, with no new control or icon. Chosen over drawing frames first.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "host/gui/design.md"
+          ]
         }
       ]
     },
@@ -23100,9 +24175,7 @@
           "text": "**The H723's standing pin approval is qualified in M10, not M8.** Before M10 the H723 registers only mock types, so nothing drives pins. M10's first TIM runs go under per-run approval. M10's encoder loopback and M11's SPI and I2C links to the S3 aux are wired harnesses: each run asks first, and the wiring follows the root rule for wired harnesses. Moves the timing of D-55.",
           "status": "active",
           "superseded_by": [],
-          "cited_by": [
-            "docs/bench.md"
-          ]
+          "cited_by": []
         },
         {
           "id": "multi_controller/D-75",
@@ -24343,7 +25416,7 @@
             "firmware/targets/stm32h723/app/main.cpp",
             "firmware/targets/stm32h723/src/uart_link.hpp",
             "firmware/test/native/tests/test_core_link.cpp",
-            "host/cli/src/main.cpp",
+            "host/cli/src/commands_device.cpp",
             "host/gui/README.md",
             "host/gui/backend/connection.cpp",
             "host/gui/backend/layout_model.cpp",
@@ -24423,7 +25496,7 @@
             "docs/protocol/core.md",
             "firmware/components/core/README.md",
             "firmware/components/core/include/core/link_settings.hpp",
-            "firmware/components/core/src/command_service.cpp",
+            "firmware/components/core/src/command_describe.cpp",
             "firmware/platforms/esp_idf/core/src/core_config_idf.cpp",
             "firmware/targets/stm32h723/src/core_config.cpp",
             "firmware/test/native/tests/test_core_link.cpp",
@@ -24454,8 +25527,8 @@
     },
     {
       "initiative": "pin_drive",
-      "path": "plans/pin_drive/decisions.md",
-      "frozen": false,
+      "path": "docs/decisions/pin_drive.md",
+      "frozen": true,
       "rows": [
         {
           "id": "pin_drive/D-1",
@@ -24703,7 +25776,8 @@
           "status": "active",
           "superseded_by": [],
           "cited_by": [
-            "aux_controller/common/src/link_slave.cpp"
+            "aux_controller/common/src/link_slave.cpp",
+            "host/test/pin_drive_bench.py"
           ]
         },
         {
@@ -24755,7 +25829,9 @@
           "status": "active",
           "superseded_by": [],
           "cited_by": [
-            "firmware/components/pin_drive/include/pin_drive/pin_drive.hpp"
+            "firmware/components/pin_drive/README.md",
+            "firmware/components/pin_drive/include/pin_drive/pin_drive.hpp",
+            "firmware/test/native/tests/test_pin_drive.cpp"
           ]
         },
         {
@@ -24851,6 +25927,845 @@
           "cited_by": []
         }
       ]
+    },
+    {
+      "initiative": "static_analysis",
+      "path": "plans/static_analysis/decisions.md",
+      "frozen": false,
+      "rows": [
+        {
+          "id": "static_analysis/D-1",
+          "date": "2026-12-25",
+          "area": "Scope",
+          "text": "Stack-frame limit, shared warnings, `[[nodiscard]]`, sanitizers, layer rules, a small clang-tidy profile, lint of Python, shell and workflows, CodeQL, qmllint for the GUI's style module, and a size and stack trend. Not in scope: qmllint for the whole app (about 2,600 findings), compile-time real-time checks with Clang's function effects, and the tools rejected in design §9.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "static_analysis/D-2",
+          "date": "2026-12-25",
+          "area": "Existing findings",
+          "text": "Fix every existing finding before a check blocks. Chosen over a baseline of old findings and over checks that only report.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "static_analysis/D-3",
+          "date": "2026-12-25",
+          "area": "False positives",
+          "text": "An inline suppression that names one rule and gives a reason. Nothing is suppressed by folder, file or a bare marker.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/development.md",
+            "ruff.toml",
+            "tools/lint.py",
+            "tools/tests/test_lint.py"
+          ]
+        },
+        {
+          "id": "static_analysis/D-4",
+          "date": "2026-12-25",
+          "area": "Large functions",
+          "text": "They are split before the complexity limit blocks. Chosen over a ceiling at each function's present score.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "static_analysis/D-5",
+          "date": "2026-12-25",
+          "area": "Complexity limit",
+          "text": "Cognitive complexity of at most 75 per function. Chosen over 50, which doubles the rewriting of working code, and 100.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "static_analysis/D-6",
+          "date": "2026-12-25",
+          "area": "Blocking",
+          "text": "Every check that runs on a pull request blocks its merge. The nightly sanitizers (D-7), the weekly CodeQL run on C++ and the size and stack trend report.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            ".github/workflows/codeql.yml"
+          ]
+        },
+        {
+          "id": "static_analysis/D-7",
+          "date": "2026-12-25",
+          "area": "Sanitizers",
+          "text": "Nightly only. Chosen over running them on ready PRs, which would lengthen CI.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            ".github/workflows/sanitizers.yml",
+            "docs/development.md"
+          ]
+        },
+        {
+          "id": "static_analysis/D-8",
+          "date": "2026-12-25",
+          "area": "Stack frames",
+          "text": "At most 1,024 bytes per function on every microcontroller build. Chosen over 512 bytes and over a limit per target.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "cmake/DriveLinkWarnings.cmake",
+            "docs/development.md"
+          ]
+        },
+        {
+          "id": "static_analysis/D-9",
+          "date": "2026-12-25",
+          "area": "Layers",
+          "text": "Seven layers (design §5): contracts and pure code; `rtos_util` and `core_os`; services; `core`; modules; platforms; the aux runtime and all targets. A component includes only lower layers. Chosen over merging `rtos_util` into `core_os` and over three coarse layers.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "tools/layers.py",
+            "tools/layers.yaml"
+          ]
+        },
+        {
+          "id": "static_analysis/D-10",
+          "date": "2026-12-25",
+          "area": "Layers",
+          "text": "The check covers the main and the aux firmware.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "static_analysis/D-11",
+          "date": "2026-12-25",
+          "area": "Layers",
+          "text": "Every firmware component is assigned to a layer by name. An unassigned one fails the check; it is never skipped.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "firmware/README.md",
+            "tools/layers.yaml"
+          ]
+        },
+        {
+          "id": "static_analysis/D-12",
+          "date": "2026-12-25",
+          "area": "Layers",
+          "text": "A same-layer dependency needs an exception that is directional, narrow and documented.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "firmware/README.md",
+            "tools/layers.yaml"
+          ]
+        },
+        {
+          "id": "static_analysis/D-13",
+          "date": "2026-12-25",
+          "area": "Layers",
+          "text": "Circular dependencies are refused, also where exceptions exist. The present cycles are removed first.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "firmware/README.md"
+          ]
+        },
+        {
+          "id": "static_analysis/D-14",
+          "date": "2026-12-25",
+          "area": "Layers",
+          "text": "A platform implementation never depends on another one. This holds for future platforms without a change to the rule.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "firmware/README.md"
+          ]
+        },
+        {
+          "id": "static_analysis/D-15",
+          "date": "2026-12-25",
+          "area": "Layers",
+          "text": "The layer check runs in CI on pull requests.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "tools/layers.py"
+          ]
+        },
+        {
+          "id": "static_analysis/D-16",
+          "date": "2026-12-25",
+          "area": "Test code",
+          "text": "Tests get the shared compiler warnings. clang-tidy and the complexity limit cover product code only.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "tools/tidy.py"
+          ]
+        },
+        {
+          "id": "static_analysis/D-17",
+          "date": "2026-12-25",
+          "area": "Duplication alerts",
+          "text": "The jscpd results are no longer uploaded to GitHub code scanning. The gate and the nightly tracking issue report the same copies.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "tools/tests/validate_tests/test_dup_check.py"
+          ]
+        },
+        {
+          "id": "static_analysis/D-18",
+          "date": "2026-12-25",
+          "area": "Order and bench",
+          "text": "The checks come first and the function splits last. Bench testing is the final phase, in place of a bare-board run in each phase that changes device behaviour. Exception: a change to boot, update or safety code gets its bench run in its own phase.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "static_analysis/D-19",
+          "date": "2026-12-25",
+          "area": "Name",
+          "text": "Folder `plans/static_analysis/`, phase prefix `Q`, branches `static_analysis-phase-<id>`.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "static_analysis/D-20",
+          "date": "2026-12-25",
+          "area": "One system",
+          "text": "Each check is an entry in `tools/validation/`, so selection by changed files, local runs, reports and the `CI passed` job stay as they are. No second gate and no hosted dashboard.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "static_analysis/D-21",
+          "date": "2026-12-25",
+          "area": "Local runs",
+          "text": "`quick` gains the checks that compile nothing and take seconds: `layers` and `lint`. clang-tidy, sanitizers and CodeQL stay in CI.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "static_analysis/D-22",
+          "date": "2026-12-25",
+          "area": "One rule, one tool",
+          "text": "Where two tools find the same thing, one owns it (design §2).",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            ".clang-tidy",
+            "tools/tidy.py"
+          ]
+        },
+        {
+          "id": "static_analysis/D-23",
+          "date": "2026-12-25",
+          "area": "Wait for duplication phases",
+          "text": "The splits wait for no phase of code_duplication: its remaining phases (X5, X8, X9a, X9b) don't touch the files that hold the 19 functions. The user's order was to wait where files overlap.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "static_analysis/D-24",
+          "date": "2026-12-25",
+          "area": "cppcheck",
+          "text": "One run while planning Q5a, to fix its real findings. Not a check: in 146 files it had 31 findings, of which one was real.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "static_analysis/D-25",
+          "date": "2026-12-25",
+          "area": "HIL fixture",
+          "text": "`fixture/` gets the shared warnings and the frame limit. It isn't in the layer table, because it shares no component with the firmware.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "static_analysis/D-26",
+          "date": "2026-12-25",
+          "area": "Layers",
+          "text": "A new small component, `os_base`, holds the clock, mutex, event and `TaskTimer`, in layer 2 between `rtos_util` and `core_os`. Include paths stay. Chosen over moving them into `rtos_util`. The aux S3 image needs the clock and can't link `core_os`.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "firmware/components/os_base/README.md"
+          ]
+        },
+        {
+          "id": "static_analysis/D-27",
+          "date": "2026-12-25",
+          "area": "Bench rule",
+          "text": "The root `CLAUDE.md` lets an initiative's `workflow.md` postpone bare-board checks where a recorded user decision says so, never for boot, update or safety changes. Without it, the root rule would override D-18.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "static_analysis/D-28",
+          "date": "2026-12-25",
+          "area": "Python lint",
+          "text": "ruff blocks on `F`, `E9`, `B` and `RUF100`. `RUF100` finds `noqa` markers that suppress nothing: 105 today, which would come back without it. `B905` stays: each `zip()` says whether its lengths must match. Chosen over the three groups of design §7 alone and over leaving `B905` out.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/development.md",
+            "ruff.toml",
+            "tools/tests/test_lint.py"
+          ]
+        },
+        {
+          "id": "static_analysis/D-29",
+          "date": "2026-12-25",
+          "area": "Workflow lint",
+          "text": "zizmor runs with its regular rules and offline, so a result depends on the commit alone and needs no token. Its `self-repository` rule is off: it asks for `uses: $/...`, which actionlint 1.7.12 refuses. It comes back when actionlint accepts the syntax. Chosen over a minimum severity and over the online rules.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            ".github/zizmor.yml",
+            "docs/development.md",
+            "tools/tests/test_lint.py"
+          ]
+        },
+        {
+          "id": "static_analysis/D-30",
+          "date": "2026-12-25",
+          "area": "Lint tools",
+          "text": "The four tools come from pip, with their pins in `tools/requirements-lint.txt`, on Windows, in cloud sessions and in CI, and through pipx on a Linux PC. The CI job runs on a plain runner, as `dup` does. No CI image holds them, as the roadmap had planned.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            ".github/workflows/ci.yml",
+            "tools/requirements-lint.txt",
+            "tools/validation/workspace.py"
+          ]
+        },
+        {
+          "id": "static_analysis/D-31",
+          "date": "2026-12-25",
+          "area": "Suppressions",
+          "text": "The rule of D-3 is checked by `tools/lint.py` for the markers of every tool in all first-party source files, before the tools of later phases exist.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/development.md",
+            "tools/lint.py"
+          ]
+        },
+        {
+          "id": "static_analysis/D-32",
+          "date": "2026-12-25",
+          "area": "Dropped results",
+          "text": "`[[nodiscard]]` goes on the firmware's result types and on every function that returns `core_os::Err` or `esp_err_t`. `Err` is an `int32_t`, so a mark on a type can't cover it: 144 functions, with four dropped results today. Chosen over the types alone and over making `Err` a type of its own.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/development.md",
+            "tools/tests/test_cmake_warnings.py"
+          ]
+        },
+        {
+          "id": "static_analysis/D-33",
+          "date": "2026-12-25",
+          "area": "Dropped results",
+          "text": "What a host `Client` call returns isn't marked: `Client` throws when the device refuses, so about 110 `(void)` casts would say nothing. Host results that report a failure by value are marked.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "static_analysis/D-34",
+          "date": "2026-12-25",
+          "area": "Proof of unchanged firmware",
+          "text": "A fix that must not change behaviour is checked by comparing the machine code per function before and after, with `tools/compare_code.py`. A difference in boot, update or safety code gets its bench run in the phase; any other gets a checklist row for Q8. Chosen over an extra bench run in every case and over comparing image sizes only.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/development.md",
+            "tools/compare_code.py"
+          ]
+        },
+        {
+          "id": "static_analysis/D-35",
+          "date": "2026-12-25",
+          "area": "Compiler policy",
+          "text": "The flags are applied per target by one CMake function, never to a whole ESP-IDF project, whose own components don't pass them. A test fails for a target without it, for a warning flag elsewhere and for an unmarked `Err` function.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "cmake/DriveLinkWarnings.cmake",
+            "docs/development.md",
+            "tools/tests/test_cmake_warnings.py"
+          ]
+        },
+        {
+          "id": "static_analysis/D-36",
+          "date": "2026-12-25",
+          "area": "Layers",
+          "text": "`os_base` also holds `core_os/types.hpp`, the state of the mutex and event in a header of its own (`core_os/detail/sync_types.hpp`), and the real-time guard (`core_os/realtime.hpp`). Without them `os_base` would depend on `core_os`. Include paths stay.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "firmware/components/os_base/README.md"
+          ]
+        },
+        {
+          "id": "static_analysis/D-37",
+          "date": "2026-12-25",
+          "area": "Layers",
+          "text": "A component's backend in a platform folder ranks as layer 6 but counts with its component when the check looks for cycles. Ranked with its component it couldn't use the platform's drivers; counted alone it would hide the cycles that ran through backends.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "firmware/README.md",
+            "tools/layers.py",
+            "tools/layers.yaml"
+          ]
+        },
+        {
+          "id": "static_analysis/D-38",
+          "date": "2026-12-25",
+          "area": "Banned calls",
+          "text": "`pdMS_TO_TICKS` is banned in all firmware, not only for small or configurable delays. A text search can't decide those, and `msToTicksCeil` gives the same value for a multiple of 10 ms. Chosen over allowing literals of whole ticks.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "firmware/README.md",
+            "firmware/test/native/tests/test_tick_util.cpp",
+            "tools/layers.py",
+            "tools/layers.yaml"
+          ]
+        },
+        {
+          "id": "static_analysis/D-39",
+          "date": "2026-12-25",
+          "area": "Bench",
+          "text": "Q4 gets a Part 2 on the bench PC: the S3's `bare-bench` suite with OTA, the H723's `bare` suite with the bus bench, and the F411 on USB alone. It moves safety and update code (D-18) and the timing code under every loop. The wired aux, generic-image and fixture runs stay in Q8. Chosen over the safety and update cases alone and over adding the wired aux runs.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "static_analysis/D-40",
+          "date": "2026-12-26",
+          "area": "Layers",
+          "text": "A backend in a platform folder may not use a component above its own component's layer, so `core_os`'s backends can't use `pin_drive` or `bus_master`. Extends D-37, under which only a cycle would show such a dependency. A dependency on its own platform's folders keeps D-37's rule.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "firmware/README.md",
+            "tools/layers.py",
+            "tools/layers.yaml"
+          ]
+        },
+        {
+          "id": "static_analysis/D-41",
+          "date": "2026-12-26",
+          "area": "Sanitizers",
+          "text": "Address and undefined behaviour share one build; thread has its own, since it can't be combined with address. The address build runs every native, aux, host and agent test, the integration tests and HIL on vdev included, so that vdev, the CLI and the agent are checked too. Chosen over two builds, which double the time, and over unit tests only.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            ".github/workflows/sanitizers.yml"
+          ]
+        },
+        {
+          "id": "static_analysis/D-42",
+          "date": "2026-12-26",
+          "area": "Sanitizers",
+          "text": "Warnings aren't errors in a sanitizer build. Its instrumentation gives false ones, two of them in GCC's own headers, and every pull request compiles the same files with the full policy (D-35). Chosen over exceptions for single warnings.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "cmake/DriveLinkSanitize.cmake",
+            "cmake/DriveLinkWarnings.cmake",
+            "docs/development.md",
+            "tools/tests/test_cmake_warnings.py"
+          ]
+        },
+        {
+          "id": "static_analysis/D-43",
+          "date": "2026-12-26",
+          "area": "Sanitizers",
+          "text": "The runs are checks of `tools/validation/` marked nightly: only `--only` and the nightly workflow run them, never `quick`, `affected`, `full` or a job of `ci.yml`. Chosen over commands in the workflow file alone, which departs from D-20 and leaves no local command.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "tools/validation/README.md",
+            "tools/validation/config.py"
+          ]
+        },
+        {
+          "id": "static_analysis/D-44",
+          "date": "2026-12-26",
+          "area": "Sanitizers",
+          "text": "A pull request that changes the sanitizer workflow, its tool or its CMake files runs the workflow and posts nothing, as `dup.yml` does. Others never run it, so D-7 holds. Chosen over a first run after the merge.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            ".github/workflows/sanitizers.yml",
+            ".github/workflows/size-trend.yml",
+            "docs/development.md"
+          ]
+        },
+        {
+          "id": "static_analysis/D-45",
+          "date": "2026-12-26",
+          "area": "Aux link decoders",
+          "text": "`decodeState` and `decodeReply` decode into the caller's state, which is unspecified after a refused frame. The versions that decode into a copy on the stack are removed: only tests called them. Chosen over a scratch parameter.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "static_analysis/D-46",
+          "date": "2026-12-26",
+          "area": "F411 bootloader",
+          "text": "The objects of its `main` become static and its main stack shrinks from 24 KB to 8 KB. Chosen over keeping 24 KB, which costs 17 KB of SRAM, and over a limit of its own, which D-8 rules out.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "aux_controller/targets/stm32f411/README.md"
+          ]
+        },
+        {
+          "id": "static_analysis/D-47",
+          "date": "2026-12-26",
+          "area": "Stack frames",
+          "text": "The shared CMake function sets the limit on every build that isn't for a desktop operating system, so a new microcontroller has it without a step of its own.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "cmake/DriveLinkWarnings.cmake",
+            "docs/development.md",
+            "tools/tests/test_cmake_warnings.py"
+          ]
+        },
+        {
+          "id": "static_analysis/D-48",
+          "date": "2026-12-26",
+          "area": "Diag task stack",
+          "text": "The diag reporter's task stack shrinks from 4,096 to 2,288 bytes on the S3 and the H723: the 1,808 bytes its object gained in Q2b, so the RAM estimate stays the same. Chosen by the user over a stricter estimate. The marks measured on both boards in Q2b's Part 2 confirm the size, or it changes there.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "firmware/targets/stm32h723/config/diag_platform_config.hpp"
+          ]
+        },
+        {
+          "id": "static_analysis/D-49",
+          "date": "2026-12-26",
+          "area": "CodeQL",
+          "text": "The rule set is `security-extended`. Quality stays with ruff, qmllint and the compilers (D-22): of the 28 errors and warnings that the wider set has on Python, none is a bug, and 24 are quality rules. Chosen over that set and over GitHub's default one, which leaves out the rules of medium precision.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/development.md",
+            "tools/codeql.py"
+          ]
+        },
+        {
+          "id": "static_analysis/D-50",
+          "date": "2026-12-26",
+          "area": "CodeQL",
+          "text": "It is a check of `tools/validation/` that runs CodeQL's command line through `tools/codeql.py`, with read permission and no upload on a pull request. Chosen over GitHub's action, which can't run on a PC, and over its alerts on the pull request, a second gate beside `CI passed`.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            ".github/workflows/ci.yml"
+          ]
+        },
+        {
+          "id": "static_analysis/D-51",
+          "date": "2026-12-26",
+          "area": "CodeQL",
+          "text": "The version is pinned with a hash per language and downloaded by CI and a PC alike, so a result depends on the commit alone. Chosen over the copy on GitHub's runners, whose version changes without a commit.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            ".github/workflows/ci.yml",
+            "docs/development.md",
+            "tools/codeql.py"
+          ]
+        },
+        {
+          "id": "static_analysis/D-52",
+          "date": "2026-12-26",
+          "area": "CodeQL",
+          "text": "The weekly C++ results go to code scanning, which only maintainers can read. The public log has their number and no more, because the code is on `main` already. This one job may write code scanning results; D-17 holds for the others. Chosen over a public log and over a count without details.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            ".github/workflows/codeql.yml",
+            "docs/development.md",
+            "tools/validation/plans.py"
+          ]
+        },
+        {
+          "id": "static_analysis/D-53",
+          "date": "2026-12-26",
+          "area": "CodeQL",
+          "text": "A finding or a failure of the weekly run turns it red and opens one issue that names the job only, as for the sanitizers. Chosen over a red run for failures alone. It blocks nothing (D-6).",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            ".github/workflows/codeql.yml",
+            "docs/development.md"
+          ]
+        },
+        {
+          "id": "static_analysis/D-54",
+          "date": "2026-12-26",
+          "area": "CodeQL",
+          "text": "`tools/codeql.py` reads the suppressions itself, and one that matches no finding fails. CodeQL has none for workflows, and code scanning ignores those it has. In the C++ such a one is only a note: without a build two runs can differ. One of four on a PC, and the first on GitHub's runner, lost the same three findings.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/development.md",
+            "tools/codeql.py"
+          ]
+        },
+        {
+          "id": "static_analysis/D-55",
+          "date": "2026-12-26",
+          "area": "clang-tidy",
+          "text": "The profile of [Q5a](phase-q5a.md#the-profile): the path analyser and about 20 named rules, with 48 findings. It has the rule on 32-bit multiplications that are widened to 64 bits, which can show an overflow in microsecond arithmetic. It leaves out the rules on static initialisers, which the design had as a candidate: the firmware has no exceptions.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            ".clang-tidy",
+            "docs/development.md",
+            "tools/tidy.py"
+          ]
+        },
+        {
+          "id": "static_analysis/D-56",
+          "date": "2026-12-26",
+          "area": "clang-tidy",
+          "text": "Whenever a file it reads changes, the check analyses everything. No nightly run and no tracking issue. Chosen over the affected files with a nightly full run: everything takes 2 to 3 minutes, and following headers could miss a file.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "static_analysis/D-57",
+          "date": "2026-12-26",
+          "area": "clang-tidy",
+          "text": "It covers the files that only the STM32 builds compile, after a trial on all 76 without a compile error. The 34 files that need ESP-IDF stay uncovered: they need Espressif's own, older clang. Chosen over the native builds alone.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/development.md",
+            "tools/tidy.py"
+          ]
+        },
+        {
+          "id": "static_analysis/D-58",
+          "date": "2026-12-26",
+          "area": "clang-tidy",
+          "text": "The program is PyPI's wheel, pinned with a hash per platform and downloaded by the check, on Linux and Windows alike. Chosen over Ubuntu's package, whose version moves and which Windows lacks, and over a new CI image.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/development.md",
+            "tools/tidy.py"
+          ]
+        },
+        {
+          "id": "static_analysis/D-59",
+          "date": "2026-12-26",
+          "area": "cppcheck",
+          "text": "The division before the zero check in `copyStoreToApp`, the one real finding of D-24's run, is fixed in Q7c, which has a bench run of the H723 anyway. It can't happen today. Chosen over a fix in Q5a with a bench run of its own.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "static_analysis/D-60",
+          "date": "2026-12-26",
+          "area": "Size trend",
+          "text": "A nightly workflow of its own builds the images of `main` and measures them. Chosen over numbers from every CI run of `main`, as design §8 had it: a push cancels the run before it, so those have gaps, and the code could only be tried after the merge. A growth is then known to a day's commits, not to one merge.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            ".github/workflows/size-trend.yml",
+            "docs/development.md"
+          ]
+        },
+        {
+          "id": "static_analysis/D-61",
+          "date": "2026-12-26",
+          "area": "Size trend",
+          "text": "A value is marked when it grew by over 1 % of its limit since the last run or by over 3 % in 30 days, and the largest frame when it grew by over 64 bytes. Chosen over a fixed number of bytes, since an app slot has 1,984 KB and a bootloader 32 KB, and over a share of the value itself.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/development.md",
+            "tools/size_trend.py"
+          ]
+        },
+        {
+          "id": "static_analysis/D-62",
+          "date": "2026-12-26",
+          "area": "Size trend",
+          "text": "The issue stays open and its text is edited. A new mark also adds a comment, because GitHub notifies nobody of an edit: each growth since the last run is a new mark, and the one for 30 days is new once and then stays. Chosen over the text alone, and over one mark per value, which hides a further growth for up to 30 days.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/development.md",
+            "tools/size_trend.py"
+          ]
+        },
+        {
+          "id": "static_analysis/D-63",
+          "date": "2026-12-27",
+          "area": "clang-tidy",
+          "text": "The host is one job, which may take up to 10 minutes on GitHub's runner instead of the 4 that design §6 aimed for. It was 8 until the first run took 9:09. The two host test jobs take 10, so CI gets no longer. Chosen over two parallel jobs and over leaving the path analyser out for the GUI, where it takes most of the time.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "static_analysis/D-64",
+          "date": "2026-12-27",
+          "area": "clang-tidy",
+          "text": "Every product file under `host/` is covered, also `config_yaml` and the ROS packages, which the roadmap didn't name. ROS gets a small job of its own in the Lyrical image, also on drafts. Chosen over a named exception for ROS, and over a step in the `ros` job, which runs twice and not on drafts.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "docs/development.md",
+            "tools/tidy.py"
+          ]
+        },
+        {
+          "id": "static_analysis/D-65",
+          "date": "2026-12-27",
+          "area": "Complexity",
+          "text": "The ROS packages have 10 functions above the limit of D-5. A new phase Q7d splits them, after measuring without the logging macros, which may raise the numbers. Chosen over adding them to Q7a, which grew from 5 functions to 16, and over leaving ROS without the limit. *Which functions Q7d splits: superseded in part by D-73.*",
+          "status": "partly superseded",
+          "superseded_by": [
+            {
+              "id": "static_analysis/D-73",
+              "partial": true
+            }
+          ],
+          "cited_by": []
+        },
+        {
+          "id": "static_analysis/D-66",
+          "date": "2026-12-27",
+          "area": "Complexity",
+          "text": "Q7a splits the CLI and vdev only. The 11 functions of the GUI are a phase of their own, Q7e, so that the code for close, ARM and the lease gets its own review. Chosen over one PR of about 5,000 lines, and over two phases for the GUI.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "static_analysis/D-67",
+          "date": "2026-12-27",
+          "area": "Complexity",
+          "text": "The limit of D-5 blocks everywhere but in the folders that `tools/tidy.py` lists as not split yet. Each phase of Q7 removes its folders from that list, so a new folder has the limit from the start. Chosen over a list of the folders that have it.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "tools/tidy.py"
+          ]
+        },
+        {
+          "id": "static_analysis/D-68",
+          "date": "2026-12-27",
+          "area": "Complexity",
+          "text": "Q7b splits the host's OTA upload without a bench run. The rule on update code (D-18) is for what runs on a device. The upload is tested against a simulated device with lost, malformed and refused replies. Chosen over one update and rollback on the H723.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "static_analysis/D-69",
+          "date": "2026-12-27",
+          "area": "Sanitizers",
+          "text": "A false report of the thread sanitizer is suppressed in `cmake/thread_sanitizer.supp`, by the name of one function and with a reason: the tool has no inline form, so this is an exception to D-3. The first entry is the release of a `std::exception_ptr`, whose reference count in libstdc++ the sanitizer can't see. It also hides a real race with the freeing of an exception. Chosen over returning the errors of agent requests as values, which changes working code for the tool.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "cmake/thread_sanitizer.supp",
+            "docs/development.md"
+          ]
+        },
+        {
+          "id": "static_analysis/D-70",
+          "date": "2026-12-28",
+          "area": "Complexity",
+          "text": "Q7c splits `dispatch` of the command service into files by topic, with one method per command family. Chosen over methods in the same file, which gives a diff that is easier to check.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "static_analysis/D-71",
+          "date": "2026-12-28",
+          "area": "Complexity",
+          "text": "Besides tests on the old code, Q7c compares the old and the new code on the same random commands, layouts, pin claims and start-ups, with a program that isn't committed. Chosen over tests alone, which miss a changed order of checks that no test names.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "static_analysis/D-72",
+          "date": "2026-12-28",
+          "area": "Complexity",
+          "text": "Q7c's bench part runs the bare suites on the S3 and the H723, the H723's recovery suite, and its safe mode by hand. The F411 aux, whose pin check changes too, waits for the wired harness of Q8. Chosen over wiring it in Q7c, and over start-up, update and rollback alone.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        },
+        {
+          "id": "static_analysis/D-73",
+          "date": "2026-12-28",
+          "area": "Complexity",
+          "text": "The rule ignores code inside macros (`IgnoreMacros`), in the whole profile. The logging macros of rclcpp caused the excess of nine of the ten ROS functions of D-65: `prepare_command_mode_switch` has 49 instead of 632. Q7d therefore splits only `resolve` (116). In the firmware and GUI files measured, the same functions stay above the limit. The arguments of a macro no longer count either. Chosen over splitting the ten functions, which would mostly have moved log lines in the code for ARM and the lease, and over also splitting the three long functions that are below the limit.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            ".clang-tidy",
+            "docs/development.md"
+          ]
+        },
+        {
+          "id": "static_analysis/D-74",
+          "date": "2026-12-28",
+          "area": "Complexity",
+          "text": "The GUI checks all of its command line before the window opens. The messages, their order and the exit code stay; a refused start no longer loads the window or creates the `--out` folder. Chosen over keeping each check where it is, spread over the start and the screenshot code.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": [
+            "host/gui/README.md",
+            "host/gui/app/options.hpp",
+            "host/gui/tests/options.py"
+          ]
+        },
+        {
+          "id": "static_analysis/D-75",
+          "date": "2026-12-28",
+          "area": "Complexity",
+          "text": "Q7e has no Part 2: neither the PC nor the bench runs anything, because no firmware changes and CI runs the GUI's tests on Windows. That the screens stay the same is shown in the cloud: every scenario is rendered on `main` twice and on the branch once and compared by pixel, as in code_duplication/D-40. Chosen over a run of the GUI's bench cases on an S3, over a look on Windows, and over rendering without a comparison.",
+          "status": "active",
+          "superseded_by": [],
+          "cited_by": []
+        }
+      ]
     }
   ],
   "initiatives": [
@@ -24937,385 +26852,6 @@
       ]
     },
     {
-      "name": "aux_controller",
-      "title": "Auxiliary controller",
-      "state": "active",
-      "base": "main",
-      "phases": [
-        {
-          "id": "0",
-          "scope": "Path-filtered CI for aux PRs",
-          "depends": [],
-          "difficulty": "",
-          "importance": "",
-          "state": "merged",
-          "prs": [
-            "https://github.com/taruntom1/drivelink_v2/pull/151"
-          ]
-        },
-        {
-          "id": "1",
-          "scope": "Link protocol library",
-          "depends": [],
-          "difficulty": "",
-          "importance": "",
-          "state": "merged",
-          "prs": [
-            "https://github.com/taruntom1/drivelink_v2/pull/152"
-          ]
-        },
-        {
-          "id": "2",
-          "scope": "Transport spike (SPI and I2C)",
-          "depends": [],
-          "difficulty": "",
-          "importance": "",
-          "state": "merged",
-          "prs": [
-            "https://github.com/taruntom1/drivelink_v2/pull/155"
-          ]
-        },
-        {
-          "id": "3",
-          "scope": "Core hook and shared logic",
-          "depends": [],
-          "difficulty": "",
-          "importance": "",
-          "state": "merged",
-          "prs": [
-            "https://github.com/taruntom1/drivelink_v2/pull/156",
-            "https://github.com/taruntom1/drivelink_v2/pull/157"
-          ]
-        },
-        {
-          "id": "4a",
-          "scope": "Aux firmware common: config and channels",
-          "depends": [],
-          "difficulty": "",
-          "importance": "",
-          "state": "merged",
-          "prs": [
-            "https://github.com/taruntom1/drivelink_v2/pull/158"
-          ]
-        },
-        {
-          "id": "4b",
-          "scope": "Aux firmware common: link slave",
-          "depends": [],
-          "difficulty": "",
-          "importance": "",
-          "state": "merged",
-          "prs": [
-            "https://github.com/taruntom1/drivelink_v2/pull/159"
-          ]
-        },
-        {
-          "id": "5a",
-          "scope": "DriveLink bus API, link.aux node and bus.sim",
-          "depends": [],
-          "difficulty": "",
-          "importance": "",
-          "state": "merged",
-          "prs": [
-            "https://github.com/taruntom1/drivelink_v2/pull/160"
-          ]
-        },
-        {
-          "id": "5b",
-          "scope": "Aux raw-I/O types and vdev",
-          "depends": [],
-          "difficulty": "",
-          "importance": "",
-          "state": "merged",
-          "prs": [
-            "https://github.com/taruntom1/drivelink_v2/pull/163"
-          ]
-        },
-        {
-          "id": "5c",
-          "scope": "SPI and I2C buses on the device",
-          "depends": [],
-          "difficulty": "",
-          "importance": "",
-          "state": "merged",
-          "prs": [
-            "https://github.com/taruntom1/drivelink_v2/pull/165"
-          ]
-        },
-        {
-          "id": "6",
-          "scope": "ESP32-S3 aux target",
-          "depends": [],
-          "difficulty": "",
-          "importance": "",
-          "state": "merged",
-          "prs": [
-            "https://github.com/taruntom1/drivelink_v2/pull/167",
-            "https://github.com/taruntom1/drivelink_v2/pull/168"
-          ]
-        },
-        {
-          "id": "7",
-          "scope": "Two-devkit HIL (first bring-up)",
-          "depends": [],
-          "difficulty": "",
-          "importance": "",
-          "state": "merged",
-          "prs": [
-            "https://github.com/taruntom1/drivelink_v2/pull/185"
-          ]
-        },
-        {
-          "id": "8a",
-          "scope": "Closed-loop wire codecs",
-          "depends": [],
-          "difficulty": "",
-          "importance": "",
-          "state": "merged",
-          "prs": [
-            "https://github.com/taruntom1/drivelink_v2/pull/188"
-          ]
-        },
-        {
-          "id": "8b",
-          "scope": "Closed-loop aux runtime and S3 timing",
-          "depends": [],
-          "difficulty": "",
-          "importance": "",
-          "state": "merged",
-          "prs": [
-            "https://github.com/taruntom1/drivelink_v2/pull/190"
-          ]
-        },
-        {
-          "id": "8c",
-          "scope": "DriveLink and host integration",
-          "depends": [],
-          "difficulty": "",
-          "importance": "",
-          "state": "merged",
-          "prs": [
-            "https://github.com/taruntom1/drivelink_v2/pull/193"
-          ]
-        },
-        {
-          "id": "8c follow-up",
-          "scope": "Review fixes and disarmed stack checks",
-          "depends": [],
-          "difficulty": "",
-          "importance": "",
-          "state": "merged",
-          "prs": [
-            "https://github.com/taruntom1/drivelink_v2/pull/197"
-          ]
-        },
-        {
-          "id": "9a",
-          "scope": "STM32 platform for the F4, USB CDC and DFU shared, F411 skeleton and `aux-f411` ([plan](phase-9a.md))",
-          "depends": [
-            "8c"
-          ],
-          "difficulty": "6",
-          "importance": "8",
-          "state": "merged",
-          "prs": [
-            "https://github.com/drivelinkorg/drivelink_v2/pull/312"
-          ]
-        },
-        {
-          "id": "9b",
-          "scope": "Shared aux runtime and seam Hal, S3 aux moved onto them, H723 closed-loop bench cases ([plan](phase-9b.md))",
-          "depends": [
-            "8c"
-          ],
-          "difficulty": "6",
-          "importance": "7",
-          "state": "merged",
-          "prs": [
-            "https://github.com/drivelinkorg/drivelink_v2/pull/313"
-          ]
-        },
-        {
-          "id": "9c",
-          "scope": "F411 board data, STM32 runtime adapters and SPI2 slave link ([plan](phase-9c.md))",
-          "depends": [
-            "9a",
-            "9b"
-          ],
-          "difficulty": "8",
-          "importance": "8",
-          "state": "merged",
-          "prs": [
-            "https://github.com/drivelinkorg/drivelink_v2/pull/331"
-          ]
-        },
-        {
-          "id": "9d",
-          "scope": "F411 I2C2 slave, I2C images, two aux on one I2C bus ([plan](phase-9d.md))",
-          "depends": [
-            "9c"
-          ],
-          "difficulty": "8",
-          "importance": "7",
-          "state": "merged",
-          "prs": [
-            "https://github.com/drivelinkorg/drivelink_v2/pull/334"
-          ]
-        },
-        {
-          "id": "10a",
-          "scope": "F411 aux bootloader, layout and aux link v4 update messages ([plan](phase-10a.md))",
-          "depends": [
-            "9d"
-          ],
-          "difficulty": "8",
-          "importance": "9",
-          "state": "merged",
-          "prs": [
-            "https://github.com/drivelinkorg/drivelink_v2/pull/352",
-            "https://github.com/drivelinkorg/drivelink_v2/pull/338"
-          ]
-        },
-        {
-          "id": "10b1",
-          "scope": "Aux updates from the host: core v15 family, in-loop update driver, library, CLI, vdev ([plan](phase-10b1.md))",
-          "depends": [
-            "10a"
-          ],
-          "difficulty": "8",
-          "importance": "9",
-          "state": "in progress",
-          "prs": []
-        },
-        {
-          "id": "10b2",
-          "scope": "Aux updates in the GUI: update card and dialog on a new page ([plan](phase-10b2.md))",
-          "depends": [
-            "10b1"
-          ],
-          "difficulty": "5",
-          "importance": "6",
-          "state": "in progress",
-          "prs": []
-        },
-        {
-          "id": "10b3",
-          "scope": "The GUI's Aux controllers page: status, settings, channels ([plan](phase-10b3.md))",
-          "depends": [
-            "10b2"
-          ],
-          "difficulty": "5",
-          "importance": "5",
-          "state": "in progress",
-          "prs": []
-        },
-        {
-          "id": "11",
-          "scope": "ROM recovery ([plan](phase-11.md))",
-          "depends": [
-            "10b1"
-          ],
-          "difficulty": "8",
-          "importance": "7",
-          "state": "in progress",
-          "prs": []
-        },
-        {
-          "id": "12",
-          "scope": "Three-microcontroller HIL and powered closed-loop acceptance",
-          "depends": [
-            "11",
-            "hil_automation:E"
-          ],
-          "difficulty": "7",
-          "importance": "8",
-          "state": "paused",
-          "prs": []
-        },
-        {
-          "id": "Promote",
-          "scope": "`aux_controller` → `main`, early, after Phase 8",
-          "depends": [],
-          "difficulty": "",
-          "importance": "",
-          "state": "merged",
-          "prs": [
-            "https://github.com/drivelinkorg/drivelink_v2/pull/221"
-          ]
-        }
-      ]
-    },
-    {
-      "name": "ci_gate",
-      "title": "CI gate",
-      "state": "active",
-      "base": "main",
-      "phases": [
-        {
-          "id": "G0",
-          "scope": "Design, decisions, roadmap and status",
-          "depends": [],
-          "difficulty": "2",
-          "importance": "7",
-          "state": "merged",
-          "prs": [
-            "https://github.com/drivelinkorg/drivelink_v2/pull/393"
-          ]
-        },
-        {
-          "id": "G1",
-          "scope": "Rules, `quick`, single tests and the tool tests",
-          "depends": [
-            "G0"
-          ],
-          "difficulty": "5",
-          "importance": "9",
-          "state": "merged",
-          "prs": [
-            "https://github.com/drivelinkorg/drivelink_v2/pull/394"
-          ]
-        },
-        {
-          "id": "G2",
-          "scope": "Reliable Windows host tests",
-          "depends": [
-            "G0"
-          ],
-          "difficulty": "7",
-          "importance": "9",
-          "state": "merged",
-          "prs": [
-            "https://github.com/drivelinkorg/drivelink_v2/pull/395"
-          ]
-        },
-        {
-          "id": "G3",
-          "scope": "Draft and ready CI, shorter runs, red `main`",
-          "depends": [
-            "G1",
-            "G2"
-          ],
-          "difficulty": "5",
-          "importance": "7",
-          "state": "merged",
-          "prs": [
-            "https://github.com/drivelinkorg/drivelink_v2/pull/408"
-          ]
-        },
-        {
-          "id": "G4",
-          "scope": "Cloud sessions",
-          "depends": [
-            "G1"
-          ],
-          "difficulty": "5",
-          "importance": "6",
-          "state": "in progress",
-          "prs": []
-        }
-      ]
-    },
-    {
       "name": "code_duplication",
       "title": "Code duplication",
       "state": "active",
@@ -25388,26 +26924,27 @@
           "id": "X4",
           "scope": "Board seams: `core_os`, `esp_idf`, `esp32s3`, `aux_controller` ([plan](phase-x4.md))",
           "depends": [
-            "X1b",
-            "aux_controller:9c"
+            "X1b"
           ],
           "difficulty": "7",
           "importance": "8",
-          "state": "in progress",
+          "state": "merged",
           "prs": [
             "https://github.com/drivelinkorg/drivelink_v2/pull/332"
           ]
         },
         {
           "id": "X5",
-          "scope": "STM32 platform and the H723 target",
+          "scope": "STM32 platform, the H723 target, the I2C masters and the aux link decoders ([plan](phase-x5.md))",
           "depends": [
             "X4"
           ],
           "difficulty": "6",
           "importance": "6",
-          "state": "planned",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/482"
+          ]
         },
         {
           "id": "X6",
@@ -25437,32 +26974,34 @@
         },
         {
           "id": "X8",
-          "scope": "HIL fixture",
+          "scope": "HIL fixture ([plan](phase-x8.md))",
           "depends": [
-            "X1b",
-            "hil_automation:D",
-            "hil_automation:E"
+            "X1b"
           ],
           "difficulty": "5",
           "importance": "5",
-          "state": "planned",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/481"
+          ]
         },
         {
           "id": "X9a",
-          "scope": "Firmware and aux tests",
+          "scope": "Firmware and aux tests ([plan](phase-x9a.md))",
           "depends": [
             "X3",
             "X4"
           ],
           "difficulty": "5",
           "importance": "5",
-          "state": "planned",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/465"
+          ]
         },
         {
           "id": "X9b",
-          "scope": "Host and tool tests; the gate refuses `existing`",
+          "scope": "Host and tool tests; the gate refuses `existing` ([plan](phase-x9b.md))",
           "depends": [
             "X2",
             "X3",
@@ -25471,13 +27010,11 @@
             "X6",
             "X7",
             "X8",
-            "X9a",
-            "hil_automation:D",
-            "hil_automation:E"
+            "X9a"
           ],
           "difficulty": "5",
           "importance": "5",
-          "state": "planned",
+          "state": "in progress",
           "prs": []
         }
       ]
@@ -25599,18 +27136,6 @@
           "prs": []
         },
         {
-          "id": "E",
-          "scope": "Aux bus tap and fault injection",
-          "depends": [
-            "C2b",
-            "aux_controller:7"
-          ],
-          "difficulty": "8",
-          "importance": "7",
-          "state": "planned",
-          "prs": []
-        },
-        {
           "id": "Promote",
           "scope": "`hil_automation` → `aux_controller` (#220), then `main` with the aux promote",
           "depends": [],
@@ -25620,6 +27145,285 @@
           "prs": [
             "https://github.com/drivelinkorg/drivelink_v2/pull/221"
           ]
+        }
+      ]
+    },
+    {
+      "name": "hw_tests",
+      "title": "Hardware tests",
+      "state": "active",
+      "base": "main",
+      "phases": [
+        {
+          "id": "T0",
+          "scope": "Audit, design, decisions, roadmap and status",
+          "depends": [],
+          "difficulty": "5",
+          "importance": "8",
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/514"
+          ]
+        },
+        {
+          "id": "T1",
+          "scope": "Lock fix and bench rules",
+          "depends": [
+            "T0"
+          ],
+          "difficulty": "3",
+          "importance": "8",
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/515"
+          ]
+        },
+        {
+          "id": "T2",
+          "scope": "Causes of the unstable cases",
+          "depends": [
+            "T0"
+          ],
+          "difficulty": "5",
+          "importance": "6",
+          "state": "in progress",
+          "prs": []
+        },
+        {
+          "id": "T3",
+          "scope": "ST-Link: probe by chip ID, F411 flash, rescue, dump",
+          "depends": [
+            "T0"
+          ],
+          "difficulty": "6",
+          "importance": "8",
+          "state": "planned",
+          "prs": []
+        },
+        {
+          "id": "T4",
+          "scope": "Board adapter, capabilities, coverage ledger",
+          "depends": [
+            "T2"
+          ],
+          "difficulty": "7",
+          "importance": "9",
+          "state": "planned",
+          "prs": []
+        },
+        {
+          "id": "T5",
+          "scope": "Safety cases on the H723, OTA on the S3",
+          "depends": [
+            "T4"
+          ],
+          "difficulty": "6",
+          "importance": "10",
+          "state": "planned",
+          "prs": []
+        },
+        {
+          "id": "T6",
+          "scope": "Names, list, events; the scheduled bench removed",
+          "depends": [
+            "T4"
+          ],
+          "difficulty": "5",
+          "importance": "8",
+          "state": "planned",
+          "prs": []
+        },
+        {
+          "id": "T7",
+          "scope": "VS Code extension",
+          "depends": [
+            "T6"
+          ],
+          "difficulty": "6",
+          "importance": "7",
+          "state": "planned",
+          "prs": []
+        },
+        {
+          "id": "T8",
+          "scope": "Shared cases on both mains, test depth",
+          "depends": [
+            "T5",
+            "T6"
+          ],
+          "difficulty": "5",
+          "importance": "7",
+          "state": "planned",
+          "prs": []
+        },
+        {
+          "id": "T9a",
+          "scope": "Harness entries, wiring confirmation, fixture pin plan",
+          "depends": [
+            "T6"
+          ],
+          "difficulty": "5",
+          "importance": "9",
+          "state": "planned",
+          "prs": []
+        },
+        {
+          "id": "T9b",
+          "scope": "Pairs in the runner, traffic cases",
+          "depends": [
+            "T3",
+            "T9a"
+          ],
+          "difficulty": "7",
+          "importance": "9",
+          "state": "planned",
+          "prs": []
+        },
+        {
+          "id": "T10",
+          "scope": "Selection by changed paths, evidence pruning",
+          "depends": [
+            "T8",
+            "T9b"
+          ],
+          "difficulty": "5",
+          "importance": "6",
+          "state": "planned",
+          "prs": []
+        },
+        {
+          "id": "T11",
+          "scope": "Bench actions and the other aux cases",
+          "depends": [
+            "T9b"
+          ],
+          "difficulty": "7",
+          "importance": "8",
+          "state": "planned",
+          "prs": []
+        },
+        {
+          "id": "T12",
+          "scope": "S3 main pairs, powered path, end of the old aux script",
+          "depends": [
+            "T11",
+            "static_analysis:Q8"
+          ],
+          "difficulty": "6",
+          "importance": "6",
+          "state": "planned",
+          "prs": []
+        },
+        {
+          "id": "T13a",
+          "scope": "The other bench programs",
+          "depends": [
+            "T11"
+          ],
+          "difficulty": "4",
+          "importance": "5",
+          "state": "planned",
+          "prs": []
+        },
+        {
+          "id": "T13b",
+          "scope": "Attended and loader checks",
+          "depends": [
+            "T5",
+            "T11"
+          ],
+          "difficulty": "5",
+          "importance": "6",
+          "state": "planned",
+          "prs": []
+        },
+        {
+          "id": "T14",
+          "scope": "One fixture suite for both mains, parallel trial",
+          "depends": [
+            "T8"
+          ],
+          "difficulty": "6",
+          "importance": "6",
+          "state": "planned",
+          "prs": []
+        },
+        {
+          "id": "T15",
+          "scope": "The fixture holds aux lines",
+          "depends": [
+            "T11"
+          ],
+          "difficulty": "6",
+          "importance": "6",
+          "state": "planned",
+          "prs": []
+        },
+        {
+          "id": "T16",
+          "scope": "The fixture reads the aux buses",
+          "depends": [
+            "T15"
+          ],
+          "difficulty": "9",
+          "importance": "5",
+          "state": "planned",
+          "prs": []
+        },
+        {
+          "id": "T17",
+          "scope": "Injected replies and captured timing",
+          "depends": [
+            "T16"
+          ],
+          "difficulty": "8",
+          "importance": "5",
+          "state": "planned",
+          "prs": []
+        },
+        {
+          "id": "T18",
+          "scope": "Powered aux acceptance",
+          "depends": [
+            "T12"
+          ],
+          "difficulty": "5",
+          "importance": "8",
+          "state": "planned",
+          "prs": []
+        },
+        {
+          "id": "T19",
+          "scope": "Debugging the STM32 boards from VS Code",
+          "depends": [
+            "T3"
+          ],
+          "difficulty": "3",
+          "importance": "4",
+          "state": "planned",
+          "prs": []
+        },
+        {
+          "id": "T20",
+          "scope": "Panel: Python and vdev tests",
+          "depends": [
+            "T7"
+          ],
+          "difficulty": "5",
+          "importance": "4",
+          "state": "planned",
+          "prs": []
+        },
+        {
+          "id": "T21",
+          "scope": "Panel: C++ tests",
+          "depends": [
+            "T20"
+          ],
+          "difficulty": "6",
+          "importance": "4",
+          "state": "planned",
+          "prs": []
         }
       ]
     },
@@ -25728,8 +27532,10 @@
           ],
           "difficulty": "7",
           "importance": "7",
-          "state": "in progress",
-          "prs": []
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/404"
+          ]
         },
         {
           "id": "I8",
@@ -25739,7 +27545,7 @@
           ],
           "difficulty": "4",
           "importance": "4",
-          "state": "planned",
+          "state": "in progress",
           "prs": []
         },
         {
@@ -25756,85 +27562,225 @@
       ]
     },
     {
-      "name": "pin_drive",
-      "title": "Pin drive",
+      "name": "static_analysis",
+      "title": "Static analysis",
       "state": "active",
       "base": "main",
       "phases": [
         {
-          "id": "P0",
+          "id": "Q0",
           "scope": "Design, decisions, roadmap and status",
           "depends": [],
-          "difficulty": "2",
+          "difficulty": "3",
           "importance": "7",
           "state": "merged",
           "prs": [
-            "https://github.com/drivelinkorg/drivelink_v2/pull/362"
+            "https://github.com/drivelinkorg/drivelink_v2/pull/471"
           ]
         },
         {
-          "id": "P1",
-          "scope": "Levels, `auto` and the generator",
+          "id": "Q1",
+          "scope": "Lint of Python, shell and workflows; no duplication upload",
           "depends": [
-            "P0"
+            "Q0"
           ],
           "difficulty": "4",
+          "importance": "6",
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/473"
+          ]
+        },
+        {
+          "id": "Q2a",
+          "scope": "One warning policy for all C++; `[[nodiscard]]`",
+          "depends": [
+            "Q0"
+          ],
+          "difficulty": "5",
           "importance": "8",
           "state": "merged",
           "prs": [
-            "https://github.com/drivelinkorg/drivelink_v2/pull/380"
+            "https://github.com/drivelinkorg/drivelink_v2/pull/475"
           ]
         },
         {
-          "id": "P2",
-          "scope": "Main controllers",
+          "id": "Q2b",
+          "scope": "The stack-frame limit on every microcontroller build",
           "depends": [
-            "P1"
+            "Q2a"
           ],
           "difficulty": "6",
           "importance": "8",
           "state": "merged",
           "prs": [
-            "https://github.com/drivelinkorg/drivelink_v2/pull/381"
+            "https://github.com/drivelinkorg/drivelink_v2/pull/495"
           ]
         },
         {
-          "id": "P3",
-          "scope": "Aux link and aux controllers",
+          "id": "Q3",
+          "scope": "Nightly sanitizers",
           "depends": [
-            "P2"
+            "Q0"
+          ],
+          "difficulty": "4",
+          "importance": "7",
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/496"
+          ]
+        },
+        {
+          "id": "Q4",
+          "scope": "Firmware layers and banned calls",
+          "depends": [
+            "Q0"
           ],
           "difficulty": "7",
           "importance": "9",
           "state": "merged",
           "prs": [
-            "https://github.com/drivelinkorg/drivelink_v2/pull/382"
+            "https://github.com/drivelinkorg/drivelink_v2/pull/474"
           ]
         },
         {
-          "id": "P4",
-          "scope": "Host library and GUI",
+          "id": "Q5a",
+          "scope": "clang-tidy: firmware, aux and shared libraries",
           "depends": [
-            "P3"
+            "Q2a",
+            "Q4"
+          ],
+          "difficulty": "5",
+          "importance": "7",
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/500"
+          ]
+        },
+        {
+          "id": "Q5b",
+          "scope": "clang-tidy: everything under `host/`, ROS included",
+          "depends": [
+            "Q5a"
+          ],
+          "difficulty": "5",
+          "importance": "6",
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/505"
+          ]
+        },
+        {
+          "id": "Q6a",
+          "scope": "CodeQL; qmllint for the style module",
+          "depends": [
+            "Q1"
           ],
           "difficulty": "5",
           "importance": "5",
           "state": "merged",
           "prs": [
-            "https://github.com/drivelinkorg/drivelink_v2/pull/383"
+            "https://github.com/drivelinkorg/drivelink_v2/pull/499"
           ]
         },
         {
-          "id": "P5",
-          "scope": "Bench",
+          "id": "Q6b",
+          "scope": "Size and stack trend",
           "depends": [
-            "P1",
-            "P2",
-            "P3",
-            "P4"
+            "Q2b"
+          ],
+          "difficulty": "4",
+          "importance": "4",
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/501"
+          ]
+        },
+        {
+          "id": "Q7a",
+          "scope": "Splits in the CLI and vdev",
+          "depends": [
+            "Q5b"
+          ],
+          "difficulty": "4",
+          "importance": "5",
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/507"
+          ]
+        },
+        {
+          "id": "Q7b",
+          "scope": "Splits in the host library",
+          "depends": [
+            "Q5b"
+          ],
+          "difficulty": "6",
+          "importance": "6",
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/510"
+          ]
+        },
+        {
+          "id": "Q7c",
+          "scope": "Splits in the firmware and `hwcaps`",
+          "depends": [
+            "Q5a",
+            "Q2b"
+          ],
+          "difficulty": "6",
+          "importance": "8",
+          "state": "in progress",
+          "prs": []
+        },
+        {
+          "id": "Q7d",
+          "scope": "Splits in the ROS packages",
+          "depends": [
+            "Q5b"
+          ],
+          "difficulty": "3",
+          "importance": "5",
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/523"
+          ]
+        },
+        {
+          "id": "Q7e",
+          "scope": "Splits in the GUI",
+          "depends": [
+            "Q5b",
+            "Q7a"
+          ],
+          "difficulty": "6",
+          "importance": "6",
+          "state": "merged",
+          "prs": [
+            "https://github.com/drivelinkorg/drivelink_v2/pull/524"
+          ]
+        },
+        {
+          "id": "Q8",
+          "scope": "Bench run of the changed firmware",
+          "depends": [
+            "Q2b",
+            "Q3",
+            "Q4",
+            "Q5b",
+            "Q6a",
+            "Q6b",
+            "Q7a",
+            "Q7b",
+            "Q7c",
+            "Q7d",
+            "Q7e",
+            "hw_tests:T8",
+            "hw_tests:T11"
           ],
           "difficulty": "5",
-          "importance": "8",
+          "importance": "9",
           "state": "planned",
           "prs": []
         }

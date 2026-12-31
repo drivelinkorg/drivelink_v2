@@ -1,6 +1,6 @@
 ---
 name: phase
-description: Run the next phase of a DriveLink initiative (plans/<initiative>/, such as hil_automation or aux_controller) from where the last session stopped, from plan to a PR ready for review. Use when the user says to continue, resume or start the next phase or sub-phase of an initiative, names one (D, 9, C2b ...), or invokes /phase. Arguments are optional, the initiative then the phase id; without them, list the initiatives with `python tools/phases.py list` and ask.
+description: Run the next phase of a DriveLink initiative (plans/<initiative>/, such as hil_automation or hw_tests) from where the last session stopped, from plan to a PR ready for review. Use when the user says to continue, resume or start the next phase or sub-phase of an initiative, names one (D, 9, C2b ...), or invokes /phase. Arguments are optional, the initiative then the phase id; without them, list the initiatives with `python tools/phases.py list` and ask.
 ---
 
 # Run a phase
@@ -65,9 +65,10 @@ the guide's human content: the code and the
 2. **Size it** (docs/agent-workflow.md, Sizing). Over about 4000 changed
    lines, propose sub-phases with their scope, gate, exit criteria and
    ratings. Re-rate the phase.
-3. **Bench:** decide with the user whether the bench runs in this session or
-   as Part 2 with `/bench-run` (docs/agent-workflow.md, Bench). Name the wired
-   runs, which need the user's yes each time
+3. **Bench:** see whether the phase
+   [needs a bench run](../../../docs/development.md#when-a-pr-needs-a-bench-run). If it does, decide with the user
+   whether the bench runs in this session or as Part 2 with `/bench-run` (docs/agent-workflow.md, Bench). Name the wired
+   runs, which need the user's yes to the harness
    ([approvals](../../../docs/bench.md#approvals)); agreeing the plan isn't that yes.
 4. Post a short plan summary (files, steps, tests, gate, bench runs, exit
    criteria, size) and build only after the user agrees.
@@ -101,7 +102,7 @@ the guide's human content: the code and the
 1. Single tests, `quick` and CI as in docs/agent-workflow.md, Checks, with
    the rows and `ci:full` triggers in workflow.md's Gate. After a
    push, watch CI and fix failures as that section says.
-2. Bench runs as in docs/agent-workflow.md, Bench, and workflow.md's Bench
+2. Bench runs, or the reason why none is needed, as in docs/agent-workflow.md, Bench, and workflow.md's Bench
    and Extra rules. A required check that is blocked gets reported; a
    deferred one becomes a file in `plans/hardware-checks/`, with a named later phase if one
    will run it.

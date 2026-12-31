@@ -13,6 +13,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import jtag
 from validation import config
+import vscode_files
 
 
 def app_desc(sha, version='0.2.0', project='drivelink_v2', magic=jtag.APP_DESC_MAGIC):
@@ -251,13 +252,9 @@ class ConfigTest(unittest.TestCase):
         self.assertNotIn('gdb-end', code)           # comes at every stop, not at the end
         self.assertIn('pre_shutdown_commands drivelink_release', code)
 
-    def vscode(self, name):
-        text = (config.ROOT / '.vscode' / name).read_text(encoding='utf-8')
-        return json.loads(re.sub(r'^\s*//.*$', '', text, flags=re.MULTILINE))
-
     def test_vscode_config_matches_the_tool(self):
-        tasks = {task['label']: task for task in self.vscode('tasks.json')['tasks']}
-        configurations = self.vscode('launch.json')['configurations']
+        tasks = {task['label']: task for task in vscode_files.read('tasks.json')['tasks']}
+        configurations = [entry for entry in vscode_files.read('launch.json')['configurations'] if entry['name'].startswith('JTAG')]
         self.assertEqual(len(configurations), 2)
         for configuration in configurations:
             paths = {'program': jtag.SESSION_ELF, 'init': jtag.SESSION_INIT}

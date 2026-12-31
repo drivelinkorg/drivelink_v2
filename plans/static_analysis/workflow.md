@@ -80,13 +80,12 @@ what this initiative adds.
   code that Q2a and Q2b change. Agree the order with the user when both are open. Both
   initiatives change `tools/dup/baseline.yaml`: whoever merges second runs
   `python tools/dup.py update`. Q1 removes the upload that X1a added; the gate stays.
-- [CI gate](../ci_gate/workflow.md): its rules on drafts, `quick` and the single gate
+- CI gate (finished, [log](../../docs/decisions/ci_gate.md)): its rules on drafts, `quick` and the single gate
   hold here. Q1 and Q4 add to `quick`, which must stay near one minute.
-- [Aux controller](../aux_controller/workflow.md): Q4's table covers its firmware, so
+- The aux controller (finished): Q4's table covers its firmware, so
   a new aux target joins the table in its own PR.
-- [HIL automation](../hil_automation/workflow.md): its phase D adds to the fixture and
+- [HIL automation](../hil_automation/workflow.md): its phase D (a UART endpoint) adds to the fixture and
   then follows Q2a's warnings and Q2b's limit.
 - [Hardware tests](../hw_tests/workflow.md): Q8 uses the runner as its T8 and T11 leave it.
-- [Pin drive](../pin_drive/workflow.md): its bench phase P5 uses the same boards. Run
-  it from a commit before Q2a, Q2b and Q4 merge, or record which of them it includes, so a
-  failure can be traced.
+- Pin drive (finished): its bench phase P5 ran on the same boards
+  ([#477](https://github.com/drivelinkorg/drivelink_v2/pull/477)).

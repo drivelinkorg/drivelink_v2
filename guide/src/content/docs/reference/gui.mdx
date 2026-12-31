@@ -3,23 +3,44 @@ title: Desktop app screens
 description: Quick map of every screen in the DriveLink desktop app and where to find each bench or remote task.
 ---
 
+import { Aside } from '@astrojs/starlight/components';
+
 Use this page to find a task in the DriveLink app. You need the [installed desktop app](/drivelink_v2/pc/install/). Open **Connect** first to start a session. After you connect, the rail on the left shows **Device**, **Layout**, **Tune** and **Monitor**, plus **Aux** when the layout has an aux controller, with **Settings** and **Disconnect** at the bottom.
 
 | Screen | Use it to |
 | --- | --- |
 | **Connect** | Choose a tab. **Serial** [opens a board on a serial port](/drivelink_v2/pc/connect/). **TCP (vdev)** opens a [virtual device](/drivelink_v2/reference/vdev/) at its `tcp://` address. **Agent (remote)** [connects through an agent](/drivelink_v2/pi/connect/). **Recent devices** lists the devices you connected to before. If the device speaks a different core protocol version, the app stops at **Protocol mismatch** and changes nothing on the device. |
-| **Device** | Check the device identity: **Device id**, **Endpoint**, **Firmware**, **Image**, **Board**, **MCU**, **Transport**, **PSRAM pins** (on boards with PSRAM pin groups), **Build id**, **Core protocol** and **Last reset**. Then use the **Arming**, **Faults**, **Loops**, **Configuration**, **Device settings** ([change a capacity limit](/drivelink_v2/pc/settings/)), **Firmware update**, **Limits** and **System diagnostics** cards. In remote mode, **Clients and lease** is here too. |
-| **Layout** | [Add loops and instances, choose pins and units from board-filtered pickers or **Auto-assign…**, and set parameters and wiring](/drivelink_v2/pc/layout/). Review pending edits and save them. |
+| **Device** | Check the device identity: **Device id**, **Endpoint**, **Firmware**, **Image**, **Board**, **MCU**, **Transport**, **PSRAM pins** (on boards with PSRAM pin groups), **Build id**, **Core protocol**, **Last reset**, **Max payload** and **Capture memory**. Then use the **Loops**, **Device settings** ([change a capacity limit](/drivelink_v2/pc/settings/)), **System diagnostics**, **Arming**, **Configuration** and **Firmware update** cards. **Device settings** starts closed: click its title. **Arming** also shows the last disarm and the fault counts. In remote mode, **Clients and lease** is here too. |
+| **Layout** | [Add loops and instances, choose pins and units from board-filtered pickers, **Auto-assign…** or **Auto-assign all…**, and set parameters and wiring](/drivelink_v2/pc/layout/). Review pending edits and save them. |
 | **Tune** | [Run step tests, set up a capture, compare traces, and identify the response](/drivelink_v2/pc/tune/). |
 | **Monitor** | [Plot live signals, save a **Snapshot CSV**, or find **Manual command**](/drivelink_v2/pc/monitor/). |
 | **Aux** | [Check an aux controller’s link, choose its board and update its firmware](/drivelink_v2/concepts/aux-controller/#the-aux-page). |
 | **Settings** | Change app preferences such as appearance and **Find agents on the network**. The **About** section shows the app version, the licence and the third-party notices. |
+
+## The window
+
+The bar at the top is also the window’s title bar. Drag an empty part of it to move the window, and double-click there to maximize or restore it. **DISARM** is in this bar on every page, left of the minimize, maximize and close buttons. On a small screen the app starts maximized, so that **DISARM** is always visible.
+
+## Choose a file
+
+For tuning sessions, CSV exports, IMU calibrations and firmware images, the app shows a file picker of its own. It opens inside the app’s window, below the top bar.
+
+- Pick a folder under **Places**, or press **Ctrl+L** and type a path. You can also drop a file onto the picker.
+- Clicking or dropping a file only selects it. **Open** or **Save** accepts it.
+- If the file exists already, the app asks before it replaces it.
+- The next time, the app starts in the folder you last used for that kind of file.
+
+<Aside type="danger" title="Safety">
+  While you use the file picker, **Esc** goes back a step or closes it, and does **not** disarm the board. Click **DISARM** in the top bar instead. It works the whole time.
+</Aside>
+
+You can choose a firmware image only while the board is disarmed, and **ARM** stays off until you have chosen or cancelled.
 
 ## Device details
 
 - **Link rate** appears only for a serial port that reports a baud rate. **Device settings** shows the **LINK** rows (`link.baud`, `link.tx_pin`, `link.rx_pin` and `link.transport`) on any board that offers a UART host link, including a board currently connected over USB CDC (such as the STM32H723), and hides them only on boards with no UART option.
 - **System diagnostics** shows nothing until you select **Read diagnostics**. It then lists each firmware task with its free stack bytes and, where known, the CPU it runs on. If the board last reset after a crash, **Last crash** shows whether it was a panic or a watchdog, the code address, the CPU and the task.
 
-The app’s [IMU calibration panel](/drivelink_v2/pc/imu/) opens from the IMU instance in **Layout**. Use [Arming and faults](/drivelink_v2/concepts/safety/) to interpret the status and diagnostic information.
+The app’s [IMU calibration panel](/drivelink_v2/pc/imu/) opens from the IMU instance in **Layout**. It differs for a BNO055 and an MPU6050. Use [Arming and faults](/drivelink_v2/concepts/safety/) to interpret the status and diagnostic information.
 
 To learn how this works inside, read [The desktop app](/drivelink_v2/handbook/host/desktop-app/) in the Engineering Handbook.

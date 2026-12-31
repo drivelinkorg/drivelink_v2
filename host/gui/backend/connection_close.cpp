@@ -177,7 +177,7 @@ void LocalConnection::followClose(bool lost) {
     } else if(m_reconnecting) {
         // A reconnect attempt after a requested reboot failed: retry within
         // the window. Only the link is reopened; REBOOT is never repeated.
-        const int window=m_linkExpectation?(m_linkWaitOverrideMs>0?m_linkWaitOverrideMs:m_linkWaitMs):m_reconnectWindowMs;
+        const int window=rebootWindowMs();
         const qint64 elapsed=m_linkExpectation && m_linkWaitElapsed.isValid()?m_linkWaitElapsed.elapsed():m_reconnectElapsed.elapsed();
         if(elapsed<window) {QTimer::singleShot(500,this,[this] {reconnectAfterReboot();});}
         else {giveUpReconnect();}
@@ -189,6 +189,11 @@ void LocalConnection::followClose(bool lost) {
         // Retry failed: keep the link-lost overlay with its error.
         m_afterLoss=false;m_linkLost=true;
     }
+}
+int LocalConnection::rebootWindowMs() const {
+    if(m_linkExpectation) {return m_linkWaitOverrideMs>0?m_linkWaitOverrideMs:m_linkWaitMs;}
+    if(!m_ota || !m_ota->active()) {return m_reconnectWindowMs;}
+    return m_reconnectWindowMs+int(otaInstallAllowance(m_ota->candidate.platform).count());
 }
 void LocalConnection::giveUpReconnect() {
     const bool wasLink=m_linkExpectation.has_value();

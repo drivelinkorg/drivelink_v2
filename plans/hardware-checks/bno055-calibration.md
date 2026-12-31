@@ -16,6 +16,8 @@ app, and the exact profile readback.
 
 Check the signal groups with the sensor stationary. Reach 3/3/3/3, apply the profile and test boot restore in CONFIG. Verify recovery to NDOF and restoration of the layout and settings.
 
+Invoke `calibrate_gyro_bias`, an action of the MPU6050, on the started BNO055 instance with `cli action`.
+
 ## Pass
 
-Fresh samples have plausible quaternion, gravity and temperature values. All four levels reach 3 before capture. The CONFIG profile reads back exactly and all staged parameters survive SAVE and reboot. Mode changes and cleanup pass, and every task retains more than 1 KB of stack space. Check physical orientation and calibration quality on the sensor.
+Fresh samples have plausible quaternion, gravity and temperature values. All four levels reach 3 before capture. The CONFIG profile reads back exactly and all staged parameters survive SAVE and reboot. Mode changes and cleanup pass, and every task retains more than 1 KB of stack space. `calibrate_gyro_bias` is refused with result 1 and detail 75 (`WrongModel`). Check physical orientation and calibration quality on the sensor.

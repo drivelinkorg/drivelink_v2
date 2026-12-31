@@ -69,3 +69,7 @@ the targets the guard is a no-op.
   it uses a high-resolution waitable timer, because MinGW ends a timed condition
   variable wait on a 15.6 ms step whatever timer resolution the process requests
   (ci_gate/D-19).
+- `nowUs()` and the timed waits follow the
+  [device time of rtos_util](../rtos_util/README.md#device-time-in-the-native-backend). `setClockWaits()`
+  ([native_clock.hpp](backend/native/include/core_os/native_clock.hpp)) makes it wait for the loops, and
+  `skipTime()` and `resetBootClock()` move `nowUs()` alone.

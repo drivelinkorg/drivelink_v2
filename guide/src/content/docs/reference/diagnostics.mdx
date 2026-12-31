@@ -36,7 +36,7 @@ Clearing the table resets the occurred state and the counts. It never clears an 
 On **Device**:
 
 - The identity card shows **Last reset**, such as **Power on**, **Panic** or **Task watchdog**, and the **Build id** of the running firmware.
-- The **Faults** card counts entries that are **active** and those that happened **since boot**. Select **Open faults** to see the entries. Each shows its name, source, instance, code in hex, severity and the number of occurrences, with **Active**, **Disarms** and **Blocks arm** tags. With no entries the panel reads **No diagnostic entries since boot**. Connected through an agent, the panel lists the board's entries under **This connection** and the device events that the agent recorded under **Agent history**.
+- The **Faults** row on the **Arming** card counts entries that are **active** and those that happened **since boot**. Select **Open** beside it to see the entries. Each shows its name, source, instance, code in hex, severity and the number of occurrences, with **Active**, **Disarms** and **Blocks arm** tags. With no entries the panel reads **No diagnostic entries since boot**. Connected through an agent, the panel lists the board's entries under **This connection** and the device events that the agent recorded under **Agent history**.
 - The **System diagnostics** card stays empty until you select **Read diagnostics**. It then lists each task with its free stack, such as `1832 bytes free`. Loops show as **Loop 0**, **Loop 1** and so on, with the CPU they run on, such as `· CPU 1`. If the board last reset after a crash, **Last crash** shows `Panic at 0x… · CPU n · task` or the same with **Watchdog**.
 
 The app doesn't show error categories, raw errors, record arguments or the heap. Use the CLI for those.

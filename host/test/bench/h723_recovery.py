@@ -1,7 +1,7 @@
 """The H723 recovery cases (M9c, multi_controller/D-153): the fixture resets the WeAct and reads its LED.
 
 Each case drives a running board through an interrupted install, an interrupted rollback, an
-unconfirmed image, an erased app or a startup fault, and ends with the normal image A running
+unconfirmed image, an erased app, a startup fault or a startup-test image, and ends with the normal image A running
 confirmed in the slot it started in. The pytest wrappers in `host/test/hil/test_h723_recovery.py`
 build a `Rig` and call these functions; `tools/tests/hil/test_h723_recovery.py` runs them against a
 fake board, fixture and DFU writer.
@@ -18,7 +18,7 @@ from pathlib import Path
 import time
 from typing import Callable
 
-from . import h723_led
+from . import h723_led, watchdog
 from .h723_led import BLINKS, DFU_ARMING, HEARTBEAT, INSTALL, ROLLBACK
 
 CORE_SOURCE = 4
@@ -27,9 +27,18 @@ DOUBLE_GAP_S = 0.2  # second NRST inside the loader's 0.5 s window (multi_contro
 LATE_GAP_S = 0.8  # second NRST after the window has closed: the loader only retries (multi_controller/D-150)
 APP_TIMEOUT_S = 30.0
 DFU_TIMEOUT_S = 10.0
-PATIENT_APP_TIMEOUT_S = 120.0  # a near-capacity install and its restore of A, past the CLI window
-RECONNECT_WINDOW_S = 30.0  # the CLI's reconnect window after an OTA reboot
-HOLD_FAULTS = {'fault': 7, 'hang': 8}  # LED blinks of the 3-failure hold: usage fault, watchdog
+PATIENT_APP_TIMEOUT_S = 120.0  # a near-capacity install and its restore of A
+RECONNECT_WINDOW_S = 90.0  # the CLI's reconnect window after an H723's OTA reboot (otaInstallAllowance)
+# LED blinks of the 3-failure hold: usage fault, watchdog.
+HOLD_FAULTS = {'fault': 7, 'hang': 8, 'late-start': 8}
+# The task that each image makes late once, on its first start.
+WATCHDOG_TASKS = {'starve': 'link_rx', 'tim5-stall': 'tim5_clock'}
+WATCHDOG_BLINKS = 8
+CODE_WAIT_S = 15.0  # a cut 8-blink burst and two whole ones take 10.5 s
+SELFTEST_PASS, SELFTEST_FAIL, SELFTEST_TIMING = 11, 12, 13  # the first group of the self-test's report
+SELFTEST_MOUNTED = 1  # its second group; 2 after it formatted a blank NOR
+# About 11 s of tests, then up to two reports of about 20 s before a whole one has passed.
+SELFTEST_WAIT_S = 90.0
 INSTALL_FRACTIONS = {'early': 0.15, 'middle': 0.5, 'late': 0.85}
 ROLLBACK_FRACTIONS = {'early': 0.2, 'late': 0.65}  # the whole pattern is about 3 s: 0.8 left 0.2 s of slack
 CAPACITY_MARGIN = 4096  # padded image size below the app slot
@@ -38,7 +47,10 @@ HOLD_WAIT_S = 45.0  # three failed starts of the fault or hang image, then the h
 # The hang image's three starts end on the loader's ~4 s IWDG each (about 12 s), and a hold that skipped
 # them shows its blink code within one 3.5 s cycle of the DFU window. The fault image fails within
 # microseconds of each start, so its retry is too short for the LED to tell apart.
-RETRY_MIN_S = {'fault': 0.0, 'hang': 8.0}
+# late-start: the supervisor stops at 5 s and the IWDG resets about 4 s later, three times. Its two times
+# are computed, not measured on the bench yet.
+RETRY_MIN_S = {'fault': 0.0, 'hang': 8.0, 'late-start': 24.0}
+HOLD_WAITS_S = {'late-start': 60.0}  # HOLD_WAIT_S for the others
 
 
 class RecoveryFailed(AssertionError):
@@ -53,7 +65,7 @@ class Rig:
     fixture: object  # FixtureClient bound to the H723 reset target by open_fixture_for_reset()
     target: int
     led_pin: int
-    images: dict  # 'normal', 'variant', 'fault', 'hang': bench_fw.AppImage
+    images: dict  # 'normal' and the adapter's recovery_images: bench_fw.AppImage
     slot: int  # the logical slot A runs confirmed in at the start
     dfu: Callable  # dfu(name) -> writer with write(slot, image) and erase_app(slot); allow_existing_dfu
     wait_dfu: Callable[[float], object]  # wait_dfu(timeout) -> DFU port or None
@@ -103,11 +115,24 @@ class Rig:
             raise RecoveryFailed(f'{what}: expected A confirmed in slot {self.slot}, got {describe(ota)}')
         return ota
 
+    def flash_a(self):
+        """A over ROM DFU, which keeps the slot (multi_controller/D-140): over the running app's
+        reboot-to-loader, or on a board that is already in ROM DFU. Returns once the app answers."""
+        writer = self.dfu('normal')
+        writer.allow_existing_dfu = True
+        writer.write(self.slot, self.images['normal'])
+        self.app()
+
+    def write_a(self, what):
+        """`flash_a`, and A must then run in the starting slot."""
+        self.flash_a()
+        return self.require_a(what)
+
     def back_to_a(self, log, patient=False):
         """From B (pending or confirmed) back to A over OTA, which flips the slot back.
 
-        `patient` stages A, reboots and waits for the app itself, because the CLI's 30 s reconnect
-        window can be shorter than the install after a near-capacity image."""
+        `patient` stages A, reboots and waits for the app itself, longer than the CLI's reconnect
+        window, for the install after a near-capacity image."""
         ota = self.ota()
         if ota['pending_confirm']:
             self.device('ota-confirm')
@@ -230,6 +255,18 @@ class StopAt:
         return self.found
 
 
+class StopAtReport:
+    """`until` callback: stop once the trace holds a whole report of digit groups."""
+
+    def __init__(self, decode_every=200):
+        self.decode_every = decode_every
+        self.count = 0
+
+    def __call__(self, samples):
+        self.count += 1
+        return self.count % self.decode_every == 0 and bool(h723_led.decode_groups(samples))
+
+
 # -- cases ------------------------------------------------------------------------------------------
 
 
@@ -253,6 +290,14 @@ def fixture_qual(rig):
     return {'uptime_after_us': uptime, 'samples': len(samples), 'released_at_us': released}
 
 
+def _require_b_pending(rig, when, *evidence):
+    """B runs in the other slot and awaits CONFIRM."""
+    ota = rig.ota()
+    require(ota['elf_sha256'].lower() == rig.images['variant'].elf_sha.lower() and ota['pending_confirm']
+            and ota['running_slot'] == 1 - rig.slot,
+            f'{when} B should run pending in slot {1 - rig.slot}: {describe(ota)}', *evidence)
+
+
 def calibrate_install(rig, log):
     """Install B start to finish with the LED traced; record the install pattern's length; back to A."""
     if 'install_s' in rig.calibration:
@@ -263,10 +308,7 @@ def calibrate_install(rig, log):
     found = span(segments, INSTALL)
     require(found is not None, 'no install pattern during the calibration install', segments)
     rig.app()
-    ota = rig.ota()
-    require(ota['elf_sha256'].lower() == rig.images['variant'].elf_sha.lower() and ota['pending_confirm']
-            and ota['running_slot'] == 1 - rig.slot,
-            f'calibration install did not leave B pending in slot {1 - rig.slot}: {describe(ota)}')
+    _require_b_pending(rig, 'after the calibration install')
     # The decoder drops a pulse cut by a pattern change, so this reads up to one pulse short at each end.
     rig.calibration['install_s'] = (found[1] - found[0]) / 1e6
     rig.back_to_a(log)
@@ -285,10 +327,7 @@ def install_reset(rig, where, log):
     resumed = shown_after(segments, INSTALL, watch.pulse[1])
     require(resumed is not None, 'the install pattern did not resume after the NRST', segments)
     rig.app()
-    ota = rig.ota()
-    require(ota['elf_sha256'].lower() == rig.images['variant'].elf_sha.lower() and ota['pending_confirm']
-            and ota['running_slot'] == 1 - rig.slot,
-            f'after the resumed install B should run pending in slot {1 - rig.slot}: {describe(ota)}', segments)
+    _require_b_pending(rig, 'after the resumed install', segments)
     count = rig.resumed()
     require(count >= 1, 'no OtaLoaderResumed diagnostic after the resumed install')
     hit_s = (watch.pulse[0] - watch.start_us) / 1e6
@@ -301,10 +340,7 @@ def _b_pending(rig):
     """Install B without confirming it: B runs pending in the other slot."""
     rig.upload('variant', '--no-confirm')
     rig.app()
-    ota = rig.ota()
-    require(ota['elf_sha256'].lower() == rig.images['variant'].elf_sha.lower() and ota['pending_confirm']
-            and ota['running_slot'] == 1 - rig.slot,
-            f'B should run unconfirmed in slot {1 - rig.slot}: {describe(ota)}')
+    _require_b_pending(rig, 'after an upload without CONFIRM')
 
 
 def unconfirmed_rollback(rig, log):
@@ -366,11 +402,7 @@ def _double_to_dfu_and_restore(rig, what):
     require(first_after(segments, HEARTBEAT, second[1]) is None
             and first_after(segments, BLINKS, second[1] + 500_000) is None,
             'the loader kept running after the double NRST', segments)
-    writer = rig.dfu('normal')
-    writer.allow_existing_dfu = True
-    writer.write(rig.slot, rig.images['normal'])
-    rig.app()
-    rig.require_a(f'after restoring A over DFU ({what})')
+    rig.write_a(f'after restoring A over DFU ({what})')
     return {'double_gap_s': round((second[0] - first[1]) / 1e6, 3)}
 
 
@@ -403,17 +435,18 @@ def _late_double_holds(rig, what, blinks):
 
 
 def startup_hold(rig, mode, log):
-    """The `fault` or `hang` startup image: after three failures the loader holds on its blink code;
-    one NRST shows the window and holds again on the same code, for `hang` only after three more
-    watchdog-length starts (RETRY_MIN_S; a `fault` start is too short to see); a double NRST reaches
-    ROM DFU; DFU restores A."""
-    blinks = HOLD_FAULTS[mode]
+    """The `fault`, `hang` or `late-start` image: after three failures the loader holds on its blink code;
+    one NRST shows the window and holds again on the same code, for `hang` and `late-start` only after
+    three more watchdog-length starts (RETRY_MIN_S; a `fault` start is too short to see); a double NRST
+    reaches ROM DFU; DFU restores A. The `late-start` app answers for a few seconds in each start, which
+    is no failure."""
+    blinks, wait_s = HOLD_FAULTS[mode], HOLD_WAITS_S.get(mode, HOLD_WAIT_S)
     rig.dfu(mode).write(rig.slot, rig.images[mode])
-    _, segments = rig.trace(f'{mode}-hold', HOLD_WAIT_S, until=StopAt(BLINKS, blinks=blinks))
+    _, segments = rig.trace(f'{mode}-hold', wait_s, until=StopAt(BLINKS, blinks=blinks))
     require(h723_led.find(segments, BLINKS, blinks=blinks) is not None,
             f'the loader did not hold on {blinks} blinks', segments)
     watch = StopAt(BLINKS, rig=rig, blinks=blinks)  # the NRST goes out inside the trace: the window is on it
-    _, retry = rig.trace(f'{mode}-retry', HOLD_WAIT_S, until=watch)
+    _, retry = rig.trace(f'{mode}-retry', wait_s, until=watch)
     pulse = watch.pulse
     window = first_after(retry, DFU_ARMING, pulse[1])
     require(window is not None, 'no DFU window after one NRST', retry)
@@ -426,6 +459,54 @@ def startup_hold(rig, mode, log):
     result = {'hold_blinks': blinks, 'retry_s': round(retry_s, 1)}
     result.update(_double_to_dfu_and_restore(rig, mode))
     return result
+
+
+def startup_watchdog(rig, mode, log):
+    """The `starve` or `tim5-stall` image makes one task late on its first start: one watchdog reset, whose
+    crash record names that task and this image, and the app shows the watchdog's blinks. It stays up for two
+    watchdog windows. ROM DFU writes the image, not OTA: a trial would roll back at the reset."""
+    rig.dfu(mode).write(rig.slot, rig.images[mode])
+    try:
+        record = watchdog.wait_record(rig.device, clock=rig)
+        watchdog.require_record(record, WATCHDOG_TASKS[mode], rig.images[mode].elf_sha)
+        uptime = watchdog.Uptime(rig.device, clock=rig)
+        steady = uptime.require_steady(uptime.read()[1])
+    except AssertionError as error:
+        raise RecoveryFailed(f'{mode}: {error}') from error
+    hold = StopAt(BLINKS, blinks=WATCHDOG_BLINKS)
+    _, segments = rig.trace(f'{mode}-code', CODE_WAIT_S, until=hold)
+    require(hold.found, f'{mode}: the app does not show {WATCHDOG_BLINKS} blinks', segments)
+    rig.write_a(f'after restoring A over DFU ({mode})')
+    return {'task': record['task'], 'steady_s': round(steady, 1), 'blinks': WATCHDOG_BLINKS}
+
+
+def _selftest_counter(rig, when):
+    """The boot counter from the self-test's LED report; anything but a pass fails with its digits."""
+    samples, segments = rig.trace(f'selftest-{when}', SELFTEST_WAIT_S, until=StopAtReport())
+    reports = h723_led.decode_groups(samples)
+    require(reports, f'selftest, {when}: no report of digit groups on the LED', segments)
+    first, *rest = groups = reports[-1].groups
+    what = f'selftest, {when}: LED groups {" ".join(map(str, groups))}'
+    if first == SELFTEST_FAIL and len(rest) >= 2:
+        raise RecoveryFailed(f'{what}: failed in stage {rest[0]} with error {h723_led.number(rest[1:])}')
+    if first == SELFTEST_TIMING and len(rest) >= 2:
+        raise RecoveryFailed(f'{what}: the timing failed (mount {rest[0]}, boot counter {h723_led.number(rest[1:])})')
+    counter = h723_led.number(rest[1:])
+    require(first == SELFTEST_PASS and counter is not None, f'{what}: not a report of the self-test')
+    require(rest[0] == SELFTEST_MOUNTED, f'{what}: it formatted the storage instead of mounting it')
+    return counter
+
+
+def startup_selftest(rig, log):
+    """The `selftest` image passes and reports its boot counter on the LED; one NRST later the counter is one
+    higher. ROM DFU writes it and then A."""
+    rig.dfu('selftest').write(rig.slot, rig.images['selftest'])
+    before = _selftest_counter(rig, 'first')
+    rig.pulse()
+    after = _selftest_counter(rig, 'after an NRST')
+    require(after == before + 1, f'selftest: the boot counter went from {before} to {after} over one NRST')
+    rig.write_a('after restoring A over DFU (selftest)')
+    return {'boot_counter': [before, after]}
 
 
 def padded_image(rig, directory: Path):
@@ -441,7 +522,7 @@ def padded_image(rig, directory: Path):
 
 def install_time_capacity(rig, directory, log):
     """A near-capacity install: the install time from the LED plus the confirm, against the CLI's
-    30 s reconnect window. A longer time is recorded for a follow-up, not failed."""
+    90 s reconnect window. A longer time is recorded for a follow-up, not failed."""
     path = padded_image(rig, directory)
     rig.upload('variant', '--upload-only', path=path)
     host_reboot = rig.monotonic()
@@ -462,18 +543,26 @@ def install_time_capacity(rig, directory, log):
             'fits_reconnect_window': confirmed_s <= RECONNECT_WINDOW_S}
 
 
+def _answering_image(rig, timeout=10.0):
+    """The name of the image that answers, or None: no app answers, or not for long."""
+    try:
+        rig.app(timeout=timeout)
+        sha = rig.ota()['elf_sha256'].lower()
+    except AssertionError:
+        return None
+    return next((name for name, image in rig.images.items() if image.elf_sha.lower() == sha), 'unknown')
+
+
 def restore_a(rig, log):
     """Bring the board back to A, confirmed in the starting slot, from whatever a failed case left:
-    a hold or ROM DFU (the double NRST and DFU), B pending or confirmed, an upload left staged.
+    a hold or ROM DFU (the double NRST and DFU), a startup-test image in A's place (DFU, which keeps the
+    slot), B pending or confirmed, an upload left staged.
     Returns at once when A already runs as expected. The double NRST goes out only when the LED shows
     a loader hold: on a board still installing it would only resume the install, and on B pending it
     would start a rollback."""
-    try:
-        rig.app(timeout=10.0)
-        answers = True
-    except AssertionError:
-        answers = False
-    if not answers:
+    running = _answering_image(rig)
+    # `late-start` answers for a few seconds in each start, too short for a DFU request: wait for its hold.
+    if running is None or running in HOLD_FAULTS:
         port = rig.wait_dfu(0)
         if port is None:
             # A fault or hang image may still be restarting, or an install or rollback still running:
@@ -481,10 +570,13 @@ def restore_a(rig, log):
             hold = StopAt(BLINKS)
             _, segments = rig.trace('restore-hold', HOLD_WAIT_S, until=hold)
             if hold.found:
-                rig.double_pulse()
-                port = rig.wait_dfu(DFU_TIMEOUT_S)
-                require(port is not None, 'restore: the loader held, but no ROM DFU device after a double NRST',
-                        segments)
+                # starve and tim5-stall blink 8 times from the running app (which answers CDC) rather
+                # than a loader hold, so only send a double NRST when no app answers CDC.
+                if _answering_image(rig, timeout=2.0) is None:
+                    rig.double_pulse()
+                    port = rig.wait_dfu(DFU_TIMEOUT_S)
+                    require(port is not None, 'restore: the loader held, but no ROM DFU device after a double NRST',
+                            segments)
             else:
                 try:
                     rig.app(timeout=PATIENT_APP_TIMEOUT_S)
@@ -492,14 +584,19 @@ def restore_a(rig, log):
                     require(False, 'restore: no CDC port, no ROM DFU device and no loader hold on the LED',
                             segments)
         if port is not None:
-            writer = rig.dfu('normal')
-            writer.allow_existing_dfu = True
-            writer.write(rig.slot, rig.images['normal'])
-            rig.app()
-    ota = rig.ota()
-    if ota['state'] != 0:
+            rig.flash_a()
+            return _restore_running(rig, log)
+        running = _answering_image(rig)
+    if rig.ota()['state'] != 0:
         rig.device('ota-abort')
-        ota = rig.ota()
+    if running not in ('normal', 'variant'):
+        rig.flash_a()
+    return _restore_running(rig, log)
+
+
+def _restore_running(rig, log):
+    """From A or B, answering and with no upload staged, to A confirmed in the starting slot."""
+    ota = rig.ota()
     a = rig.images['normal'].elf_sha.lower()
     if ota['elf_sha256'].lower() == a and not ota['pending_confirm'] and ota['running_slot'] == rig.slot:
         return rig.require_a('restore')
@@ -508,7 +605,5 @@ def restore_a(rig, log):
         if ota['pending_confirm']:
             rig.device('ota-confirm')
         rig.ota_update(rig.device, rig.images['variant'].path, rig.images['variant'].elf_sha, log=log)
-        rig.dfu('normal').write(rig.slot, rig.images['normal'])
-        rig.app()
-        return rig.require_a('restore')
+        return rig.write_a('restore')
     return rig.back_to_a(log)

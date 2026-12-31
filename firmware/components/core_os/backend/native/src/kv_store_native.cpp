@@ -3,7 +3,6 @@
 // firmware/test/native (and later the vdev, which adds a file-backed store).
 
 #include <atomic>
-#include <chrono>
 #include <cstring>
 #include <utility>
 #include <vector>
@@ -252,6 +251,8 @@ std::atomic<bool> s_reset_was_crash{false};
 std::atomic<uint32_t> s_crash_count{0};
 std::atomic<uint32_t> s_reboots{0};
 std::atomic<uint64_t> s_fw_version{0}; // major << 32 | minor << 16 | patch
+void (*s_reboot_handler)(void *ctx) = nullptr;
+void *s_reboot_ctx = nullptr;
 
 } // namespace
 
@@ -280,6 +281,7 @@ void storeCrashCount(uint32_t count)
 void reboot()
 {
     s_reboots.fetch_add(1U);
+    if (s_reboot_handler != nullptr) { s_reboot_handler(s_reboot_ctx); }
 }
 
 namespace native {
@@ -294,6 +296,12 @@ void setResetWasCrash(bool crash)
 uint32_t rebootCount()
 {
     return s_reboots.load();
+}
+
+void setRebootHandler(void (*handler)(void *ctx), void *ctx)
+{
+    s_reboot_handler = handler;
+    s_reboot_ctx = ctx;
 }
 
 void setFirmwareVersion(FirmwareVersion version)
@@ -332,11 +340,10 @@ Err OneShotTimer::start(const char *name, uint32_t delay_us, OneShotFn fn, void 
         m_state.cancel = false;
     }
     detail::OneShotState *state = &m_state;
-    m_state.thread = std::thread([state, delay_us, fn, ctx]() {
+    const int64_t due_us = rtos_util::native::deviceUs() + delay_us;
+    m_state.thread = std::thread([state, due_us, fn, ctx]() {
         std::unique_lock<std::mutex> lock(state->mutex);
-        const bool cancelled = state->wake.waitUntil(
-            lock, std::chrono::steady_clock::now() + std::chrono::microseconds(delay_us),
-            [state] { return state->cancel; });
+        const bool cancelled = state->wake.waitUntil(lock, due_us, [state] { return state->cancel; });
         if (!cancelled) {
             lock.unlock();
             fn(ctx);

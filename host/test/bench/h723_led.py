@@ -13,6 +13,10 @@ pulse" or "the loader holds with 7 blinks". The patterns are `stm32_boot::ledSta
 | `dfu_arming` (DFU request, double-NRST window) | 50 ms | 50 ms |
 | `blinks` (N-blink code) | N x (150 ms on, 150 ms off) | then 1100 ms more off |
 
+`decode_groups()` reads the reports of the self-test image, `ledGroupStateAt()`: groups of blinks with
+1100 ms more off after each, and 2200 ms more after the last. A blink code's decoder can't: it drops
+the last group and merges equal neighbours.
+
 A steady level for long enough is `off` or `on`. Anything else, including a burst cut by the start
 or end of the trace, is left out, so a missed poll or a pattern change costs a pulse, not a wrong
 answer. Nothing here talks to hardware.
@@ -39,6 +43,9 @@ GLITCH_MS = 15  # shorter runs are noise (the shortest real run is DFU arming's 
 # A blink burst counts only after an off this long (the code's pause, or the trace's quiet start),
 # so a burst cut by the start of the trace or following another pattern is not miscounted.
 _MIN_PAUSE_MS = BLINK_PAUSE_MS - 150
+
+GROUP_OFF_MS = BLINK_OFF_MS + BLINK_PAUSE_MS  # between two groups of a report
+REPORT_OFF_MS = GROUP_OFF_MS + 2 * BLINK_PAUSE_MS  # between two reports
 
 # (kind, nominal on ms, nominal off ms) for one pulse.
 _PULSES = (
@@ -200,6 +207,64 @@ def decode(samples: Iterable[tuple[int, int]]) -> list[LedSegment]:
         segments.append(token)
         previous = token
     return segments
+
+
+@dataclass(frozen=True)
+class GroupReport:
+    """One whole report of digit groups."""
+    groups: tuple[int, ...]  # the blinks of each group
+    start_us: int
+    end_us: int  # the end of its last blink
+
+
+def decode_groups(samples: Iterable[tuple[int, int]]) -> list[GroupReport]:
+    """The whole reports of digit groups in a trace, in time order.
+
+    A report counts only between two pauses of the length that separates reports, so one that the trace
+    cuts, or that holds a pulse or a pause of another length, is left out.
+    """
+    ordered = sorted(samples)
+    runs = _drop_glitches(_runs(ordered))
+    slack = _slack_ms(ordered)
+
+    def near(ms: float, nominal: float) -> bool:
+        return abs(ms - nominal) <= _tolerance(nominal, slack)
+
+    reports: list[GroupReport] = []
+    groups: list[int] | None = None  # None outside a report whose start is known
+    blinks = start_us = 0
+    for i, run in enumerate(runs):
+        if run.level == 0:
+            continue
+        before = runs[i - 1] if i else None
+        off = runs[i + 1] if i + 1 < len(runs) else None
+        if before is not None and not before.open_start and near(before.ms, REPORT_OFF_MS):
+            groups, blinks, start_us = [], 0, run.start_us
+        if groups is None:
+            continue
+        if off is None or run.open_end or not near(run.ms, BLINK_ON_MS):
+            groups = None
+            continue
+        blinks += 1
+        if near(off.ms, BLINK_OFF_MS) and not off.open_end:
+            continue
+        groups.append(blinks)
+        blinks = 0
+        if near(off.ms, GROUP_OFF_MS) and not off.open_end:
+            continue
+        # A pause that the trace cuts is long enough once it can't be the one between two groups.
+        if near(off.ms, REPORT_OFF_MS) or (off.open_end and off.ms > GROUP_OFF_MS + _tolerance(GROUP_OFF_MS, slack)):
+            reports.append(GroupReport(tuple(groups), start_us, run.end_us))
+        groups = None
+    return reports
+
+
+def number(groups: Iterable[int]) -> int | None:
+    """The number that digit groups show, ten blinks for a zero; None when a group is no digit."""
+    digits = list(groups)
+    if not digits or any(not 1 <= digit <= 10 for digit in digits):
+        return None
+    return int(''.join(str(digit % 10) for digit in digits))
 
 
 def find(segments: Iterable[LedSegment], kind: str, *, blinks: int | None = None, after_us: int | None = None,

@@ -4,15 +4,13 @@ Proxy the real vdev so all descriptors, limits, groups and ARM validation use
 the production protocol. Only the successful ARM reply is intentionally lost.
 """
 import json
-from pathlib import Path
 import socket
 import subprocess
-import sys
 import threading
 from urllib.parse import urlparse
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'firmware/test/uart_comm'))
-from protocol import UartCommProto, encode_frame
+from frame_proxy import frames
+from protocol import encode_frame
 
 
 def check(cli_path, endpoint, command):
@@ -25,24 +23,14 @@ def check(cli_path, endpoint, command):
     listener.bind(('127.0.0.1', 0)); listener.listen(); listener.settimeout(10)
 
     def pump(source, destination, incoming):
-        buffered = bytearray()
         try:
-            while not stopped.is_set():
-                try:
-                    chunk = source.recv(4096)
-                except socket.timeout:
+            for kind, body in frames(source, stopped):
+                if incoming and kind == 0x41 and len(body) >= 6 and body[2:4] == bytes((1, 2)):
+                    seen['applied_arm'] = body[4:6] == bytes((0, 0))
                     continue
-                if not chunk:
-                    break
-                buffered.extend(chunk)
-                while (frame := UartCommProto._scan(buffered)) is not None:
-                    kind, body = frame
-                    if incoming and kind == 0x41 and len(body) >= 6 and body[2:4] == bytes((1, 2)):
-                        seen['applied_arm'] = body[4:6] == bytes((0, 0))
-                        continue
-                    if not incoming and kind == 0x03 and len(body) == 4 and body[2:4] == bytes((1, 3)):
-                        seen['cleanup_disarm'] = True
-                    destination.sendall(encode_frame(kind, body))
+                if not incoming and kind == 0x03 and len(body) == 4 and body[2:4] == bytes((1, 3)):
+                    seen['cleanup_disarm'] = True
+                destination.sendall(encode_frame(kind, body))
         except (ConnectionResetError, BrokenPipeError):
             pass  # normal Session close can reset a TCP connection on Windows
         except OSError as error:

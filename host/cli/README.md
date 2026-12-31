@@ -42,7 +42,10 @@ drivelink-cli --endpoint tcp://127.0.0.1:8765 action 112:0:768 0.5
   thus names the `core.NvsWriteFailed` error, namespace and operation. Readable
   mode prints them on stderr as `diag:` lines.
 - **Watch commands** (`status`, `events`, `sub-stream`) print one envelope per
-  line (NDJSON).
+  line (NDJSON). `events` started while the device boots also prints the Boot event
+  and the records behind it: a Boot event that meets its opening GET_INFO doesn't end
+  it, as it does any other command (exit 6), unless the device keeps booting. On a
+  serial link give a fixed `--baud`: the search for the rate discards what arrives.
 - **CSV.** `sub-csv` and `capture-read --csv` print CSV to stdout; omit `--json`
   for them.
 - **Progress.** `ota-upload`, `aux-update` and `aux-recover` report it on stderr.
@@ -426,6 +429,8 @@ for waveforms, target requirements, clamping and hold behavior.
 - `testgen-start LOOP REF WAVE OFFSET AMPLITUDE F0 F1 DURATION_MS REPEAT` needs
   an armed device and an independently fed command watchdog; `testgen-wait` does
   not feed it. Use zero for unused frequencies.
+- `testgen-wait LOOP [TIMEOUT_MS]` returns once the test is done, with the
+  TestgenDone event when it arrived during the call or up to 500 ms after the end.
 - `testgen-stop` is idempotent.
 - `testgen-run GROUP PERIOD_MS TIMEOUT_MS LOOP REF WAVE OFFSET AMPLITUDE F0 F1 DURATION_MS REPEAT`
   arms, feeds prefix-only keepalives through an already configured GROUP, starts
@@ -439,6 +444,8 @@ reboots, verifies the running image and confirms it.
 
 - `--upload-only` stops before boot selection; `--no-confirm` leaves the
   candidate unconfirmed. The window defaults to 4.
+- It waits up to 30 s for the device to come back, 90 s for an H723, whose loader
+  installs the image first.
 - The JSON result is OTA STATUS plus `rebooted` and `confirmed`.
 - When the file's image name differs from the one the device reports (for
   example an r2-xip file for an r8-xip board), it prints a warning to stderr,
@@ -589,6 +596,8 @@ into `--help` in `src/main.cpp`.
 - It compares 32 readable and JSON outputs: events, action, subscription,
   capture and CSV, plus `info`, `types`, `items`, `get`/`set`, a device refusal
   and usage errors.
+- It boots the peer while a command connects: `events` prints the records of the
+  boot, and other commands exit with 6.
 - It asserts the argument-parsing contracts (exit codes, the JSON error
   envelope, `--help` and the option each error names) without recording their
   wording. They pass whether the CLI rejects bad arguments before or after

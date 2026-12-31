@@ -20,7 +20,7 @@ Measured on 2026-12-24 over the last 200 PRs (6 to 24 December).
 | Issues in the repository | 32, of which 9 open and 19 without a label |
 
 - **The `test_ccache` failure** is fixed by the CI gate's G4
-  ([roadmap](../ci_gate/roadmap.md)). It shows the gap and needs no report.
+  ([#428](https://github.com/drivelinkorg/drivelink_v2/pull/428)). It shows the gap and needs no report.
 - **Side findings end in PR descriptions,** which nobody collects after a merge.
 - **No rule says what to do with one.** The agent workflow covers only copies
   ([Duplication](../../docs/agent-workflow.md#duplication)) and notes for a later
@@ -99,7 +99,7 @@ python tools/feedback.py report [--post]                        # the summary is
   in a cloud session, it says that device IDs were not checked. This is a
   safeguard, not a guarantee: the agent still reads its text.
 - **REST only:** `gh api`, because `gh` commands that use GraphQL fail in cloud
-  sessions ([CI gate design §7](../ci_gate/design.md)).
+  sessions ([cloud sessions](../../docs/cloud.md)).
 
 ### Duplicates
 

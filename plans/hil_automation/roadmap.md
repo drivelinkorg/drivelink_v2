@@ -154,29 +154,22 @@ Expected to split into C1 (firmware skeleton) and C2 (capabilities).
 
 **Depends on:** A3. B is not required.
 
-## Phase D — Emulators (F5–F7)
+## Phase D — UART endpoint (F7)
 
-- **D1, plant emulator.** A DC motor model (gain, time constant, friction,
-  counts per revolution) reads PWM and DIR and drives quadrature. Tests:
-  - closed-loop velocity and position tracking,
-  - testgen step and chirp,
-  - Tune and plant identification against known parameters,
-  - `--stall` with the encoder stopping.
-- **D2, BNO055 I2C target.** A register model with faults (NACK, clock
-  stretch, held lines, bad data). Tests:
-  - IMU signals and #136 scaling,
-  - missing and late sensor,
-  - calibration save and restore.
-- **D3, UART endpoint.** The Runtime settings 5b real pin-change trial. It
-  drives a new TX pin, so its pins must be in `harness.roles`.
-- Gate: each emulator's native model tests, its fixture tests as cases of the
-  runner, and one bench run of each logged. There is no nightly any more (hw_tests/D-5).
+- The fixture becomes the other end of the S3's UART for the real pin-change trial (Runtime
+  settings 5b). It drives a new TX pin, so its pins must be in `harness.roles`.
+- The plant emulator (D1) and the BNO055 target (D2) are dropped: motor and sensor models grow in
+  the simulation (simulation/D-31).
+- Gate: the native tests of the fixture code, `uart-pin-change` as a case of the runner, and one bench
+  run of it logged. There is no nightly any more (hw_tests/D-5).
 
 **Depends on:** C2.
 
 **Notes from earlier phases:**
-- From hw_tests: T15 and T16 want the free fixture pins, `GP12`/`GP13` and `GP16`/`GP17`
-  included, which this phase reserves. Whoever comes first agrees the pin plan with the user.
+- From hw_tests: T15 and T17 want free fixture pins. This phase needs only `GP16`/`GP17`;
+  `GP12`/`GP13` can go to them; the fixture's firmware and its docs still reserve these for
+  the dropped I2C target. The [pin plan](../hw_tests/phase-t9a.md#the-pin-plan) (hw_tests/D-86) leaves this phase `GP16` and `GP17`, but
+  T17 captures the SPI CS on `GP16`, and T15 may put a switch on `GP17`. So its wires are never fitted together with T17's.
 - From C2b: Harness v1 is wired and qualified in `C:\hil\bench.local.toml`
   (`revision = "v1"`, `tags = ["bare", "fixture"]`, bare `pwm=6`, `dir=7`,
   `imu_sda=8`, `imu_scl=9`, `fixture_roles = {pwm=39, dir=40, servo=16,
@@ -186,15 +179,6 @@ Expected to split into C1 (firmware skeleton) and C2 (capabilities).
   queue up on the CH343, so never time anything with host clocks; opening
   native USB with DTR/RTS active can trigger `ESP_RST_USB`, so open any aux
   console capture (`COM5`) with DTR/RTS inactive.
-- From imu_i2c I0 (D2): imu_i2c I2 renames type 48 from `imu.bno055` to
-  `imu.i2c` with a `model` setting. I4 moved the BNO055 and MPU6050
-  register models into the native-only `i2c_sim` library
-  ([README](../../firmware/components/i2c_sim/README.md)), with an
-  address-keyed register bus, its fault hooks (NACK, timeout, unplug,
-  reset, a held SDA) and one motion source; the real `bus.i2c` and
-  `imu.i2c` run on vdev over it. I5 retired `imu.mock`. D2's fixture
-  register model and tests should target `imu.i2c` and may reuse those
-  models ([imu_i2c design](../imu_i2c/design.md) §8).
 - From code_duplication X8: a fixture message is now a payload struct whose
   members are in wire order, its bytes in `test_codec.cpp`, and one
   `answer<Request>()` line in `main.cpp`
@@ -205,8 +189,8 @@ Expected to split into C1 (firmware skeleton) and C2 (capabilities).
 
 The aux bus tap and fault injection moved to the hardware tests initiative on 2026-12-27
 (hw_tests/D-15): held lines in [T15](../hw_tests/roadmap.md#t15--the-fixture-holds-aux-lines),
-capture and decoding in [T16](../hw_tests/roadmap.md#t16--the-fixture-reads-the-aux-buses),
-injected replies and timing in [T17](../hw_tests/roadmap.md#t17--injected-replies-and-captured-timing).
+cutoff timing in [T17](../hw_tests/roadmap.md#t17--captured-cutoff-timing). Decoding was dropped
+(hw_tests/D-76), and injected replies went to the simulation (simulation/D-30).
 
 ## Promote
 

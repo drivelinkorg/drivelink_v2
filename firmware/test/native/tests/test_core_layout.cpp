@@ -324,7 +324,8 @@ TEST_CASE("Layout: pending_reboot follows the pending copy and the last SAVE")
     CHECK_FALSE(rig.core.pendingReboot());
 
     // After the reboot that applies a saved pending layout, it is clear.
-    rig.add(fx::kTypeId, kCtl, "a");
+    const uint8_t added = rig.add(fx::kTypeId, kCtl, "a");
+    REQUIRE(rig.set({{ref(fx::kTypeId, added, fx::kOffset), 7}}).accepted());
     REQUIRE(rig.core.save().ok());
     reset();
     core::Core next(testConfig());
@@ -333,6 +334,7 @@ TEST_CASE("Layout: pending_reboot follows the pending copy and the last SAVE")
     CHECK(next.instanceCount() == 3);
     CHECK(stateOf(next, fx::kTypeId, 0) == core::InstanceState::Running);
     CHECK(getParam(next, fx::kTypeId, 0, fx::kGain) == f(1.5f)); // the defaults
+    CHECK(getParam(next, fx::kTypeId, 0, fx::kOffset) == 7); // and what was set before the SAVE
 }
 
 TEST_CASE("Layout: ops are refused while armed and before boot")

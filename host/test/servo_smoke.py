@@ -3,7 +3,7 @@
 --modules vdev (default): exercises `actuator.servo_pwm` against drivelink-vdev
 (via --vdev <path> or an already-running --endpoint tcp://... / serial://...).
 
---modules real: runs against a physical ESP32-S3 over serial:// only.
+--modules real: runs against a physical board over serial:// only.
   --no-servo          bare bench board without a physical servo attached;
                       supports --pool-check (8 channels / 4 frequency timers).
   --confirm-first-run required when driving a real pin with a servo attached
@@ -23,7 +23,7 @@ import time
 
 from bench import Device, Vdev, preflight, preserve_layout
 from bench.feed import CommandFeed
-from motor_smoke import MOTOR_RESTORED, POOL_PINS, VDEV_LOOP_HZ, loop0_overruns, set_rates
+from motor_smoke import MOTOR_RESTORED, POOL_PINS, loop0_overruns, set_rates
 
 SERVO = 0x23  # 35: actuator.servo_pwm
 
@@ -80,6 +80,15 @@ def expected_pulse_us(pos, min_us, max_us, min_angle=CAL_MIN_ANGLE, max_angle=CA
     if invert:
         u = 1.0 - u
     return min_us + u * (max_us - min_us)
+
+
+def parked(angle, pulse_us):
+    """A sample check: the output is active and rests at `angle`, no command awaited."""
+    def check(frame):
+        _, position, pulse, active, waiting = frame['typed_values'][:5]
+        return (active is True and waiting is False and position is not None and abs(position - angle) < 1e-4
+                and abs(pulse - pulse_us) < 1.0)
+    return check
 
 
 class ServoIO:
@@ -252,7 +261,8 @@ def run_functional(cli, args, trace):
         # 3. Valid config, stop_pwm disarmed behavior & ARM waiting_for_command
         # Set reboot_required params first so the instance starts, then set
         # calibration/limit params (separate domain) and verify persistence.
-        cli('set', f'{base}:{P_PWM_PIN}={args.pwm_pin}', f'{base}:{P_UNIT}=0', f'{base}:{P_LEDC_TIMER}=0',
+        cli('set', f'{base}:{P_PWM_PIN}={args.pwm_pin}', f'{base}:{P_UNIT}={args.unit}',
+            f'{base}:{P_LEDC_TIMER}={args.ledc_timer}',
             f'{base}:{P_PWM_FREQ_HZ}={args.pwm_freq}')
         cli.reboot()
         rec = next(r for r in cli('instances') if r['type'] == SERVO and r['instance'] == inst)
@@ -374,13 +384,7 @@ def run_functional(cli, args, trace):
         cli('action', f'{base}:{A_PARK}')
         park_us = expected_pulse_us(0.0, args.min_us, args.max_us)
         f = io.wait_sample(
-            lambda fr: (
-                fr['typed_values'][3] is True
-                and fr['typed_values'][4] is False
-                and fr['typed_values'][1] is not None
-                and abs(fr['typed_values'][1]) < 1e-4
-                and abs(fr['typed_values'][2] - park_us) < 1.0
-            ),
+            parked(0.0, park_us),
             keepalive=True,
         )
         assert abs(f['typed_values'][0]) < 1e-4, f
@@ -433,15 +437,7 @@ def run_functional(cli, args, trace):
             f'{base}:{P_PARK_POSITION}={park_angle}',
             f'{base}:{P_DISARM_MODE}=1',
             f'{base}:{P_MAX_SPEED}=0.6')
-        f = io.wait_sample(
-            lambda fr: (
-                fr['typed_values'][3] is True
-                and fr['typed_values'][4] is False
-                and fr['typed_values'][1] is not None
-                and abs(fr['typed_values'][1] - park_angle) < 1e-4
-                and abs(fr['typed_values'][2] - park_us) < 1.0
-            )
-        )
+        f = io.wait_sample(parked(park_angle, park_us))
         assert abs(f['typed_values'][0] - park_angle) < 1e-4, f
 
         # ARM in hold_park: retains park output while waiting_for_command, then slews smoothly.
@@ -459,15 +455,7 @@ def run_functional(cli, args, trace):
 
         # Watchdog expiry in hold_park returns output to park_position.
         io.wait_watchdog()
-        f = io.wait_sample(
-            lambda fr: (
-                fr['typed_values'][3] is True
-                and fr['typed_values'][4] is False
-                and fr['typed_values'][1] is not None
-                and abs(fr['typed_values'][1] - park_angle) < 1e-4
-                and abs(fr['typed_values'][2] - park_us) < 1.0
-            )
-        )
+        f = io.wait_sample(parked(park_angle, park_us))
         assert abs(f['typed_values'][0] - park_angle) < 1e-4, f
         print('PASS watchdog stop_pwm and hold_park (smooth slew + watchdog return to park)', flush=True)
 
@@ -555,8 +543,9 @@ def run_pool_check(cli, args, *, pins=POOL_PINS):
               f'refused at SET ({overruns} overruns)', flush=True)
 
 
-def run(cli_path, endpoint, args):
-    cli = Device(cli_path, endpoint)
+def run(cli_path, endpoint, args, cli=None):
+    """`cli`: a connected device instead of one on `endpoint`, for a board whose port changes at a reboot."""
+    cli = cli or Device(cli_path, endpoint)
     info = cli.connect()
     if args.modules == 'real' and info['firmware_version'].endswith('-vdev'):
         sys.exit('servo_smoke.py: error: --modules real refused on vdev; no configuration was changed')
@@ -566,7 +555,7 @@ def run(cli_path, endpoint, args):
         run_pool_check(cli, args)
     if args.report:
         Path(args.report).write_text(
-            json.dumps({'pass': True, 'endpoint': endpoint, 'trace': trace}, indent=2),
+            json.dumps({'pass': True, 'endpoint': cli.endpoint, 'trace': trace}, indent=2),
             encoding='utf-8',
         )
 
@@ -582,11 +571,12 @@ def main():
     ap.add_argument('--confirm-first-run', action='store_true',
                     help='with --modules real (servo attached): confirm safe travel limits and clear path')
     ap.add_argument('--pwm-pin', type=int, default=None, help='servo PWM GPIO pin (default 4 on vdev)')
+    ap.add_argument('--unit', type=int, default=0, help='PWM unit of the pin: an LEDC channel, or the timer on an STM32')
+    ap.add_argument('--ledc-timer', type=int, default=0, help='LEDC frequency timer; 255 on a board without LEDC')
     ap.add_argument('--pwm-freq', type=int, default=50, help='LEDC PWM frequency in Hz (50..333, default 50)')
     ap.add_argument('--min-us', type=int, default=1000, help='minimum pulse width in us (300..2700, default 1000)')
     ap.add_argument('--max-us', type=int, default=2000, help='maximum pulse width in us (300..2700, default 2000)')
-    ap.add_argument('--loop-rate', type=int, default=None,
-                    help=f'control loop rate in Hz (default {VDEV_LOOP_HZ} on vdev, 1000 on real)')
+    ap.add_argument('--loop-rate', type=int, default=1000, help='control loop rate in Hz (default %(default)s)')
     ap.add_argument('--pool-check', action='store_true',
                     help='also verify 8-channel and 4-frequency-timer LEDC pool exhaustion')
     ap.add_argument('--report', help='write JSON sample trace report to PATH')
@@ -602,8 +592,6 @@ def main():
         ap.error('need 300 <= --min-us < --max-us <= 2700')
     if args.max_us * args.pwm_freq >= 1_000_000:
         ap.error('--max-us must be strictly less than PWM period (1_000_000 / --pwm-freq)')
-    if args.loop_rate is None:
-        args.loop_rate = 1000 if args.modules == 'real' else VDEV_LOOP_HZ
     if not 10 <= args.loop_rate <= 2000:
         ap.error('--loop-rate must be 10..2000 Hz')
     if not math.isfinite(args.stack_wait) or not 0 <= args.stack_wait <= 3600:

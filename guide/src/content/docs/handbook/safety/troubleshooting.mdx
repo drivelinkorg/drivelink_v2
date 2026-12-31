@@ -36,7 +36,7 @@ The device checks in the order of this table and answers with the first reason i
 | Answer | What the firmware found | What ends it |
 | --- | --- | --- |
 | `FaultLatched` | A fault is latched | ACK_FAULT, once its cause is gone |
-| `DisarmRaced` | An emergency stop was running, or something disarmed after the ARM arrived. While the device isn't armed the monitor repeats its stop every 10 ms, so this can also happen by chance. | Check why the device disarmed last, then send ARM again |
+| `DisarmRaced` | Something disarmed after the ARM arrived, or its connection closed. In rare cases a stop of the outputs didn't finish in time. | Check why the device disarmed last, then send ARM again |
 | `NotAtBoot` | The core isn't running yet, or is shutting down | Wait for the start to finish |
 | `SafeMode` | The device is in [safe mode](/drivelink_v2/handbook/safety/safe-mode/) | Repair the cause, then EXIT_SAFE_MODE |
 | `LayoutInvalid` | An entry of the saved layout failed the [check at boot](/drivelink_v2/handbook/configuration/validation/) | Correct the entry, SAVE, reboot |
@@ -57,7 +57,7 @@ No answer at all can mean that the connection was lost after the request was sen
 | --- | --- | --- |
 | `LockedWhileArmed` | The device is armed, so there is no fault to acknowledge | Nothing to do |
 | `FaultActive` | A code that disarms is still active | Remove its cause. The firmware clears the code by itself. |
-| `DisarmRaced` | An emergency stop was running, or something disarmed during the request | Read the codes again, then repeat |
+| `DisarmRaced` | Something disarmed, or a new fault appeared, during the request | Read the codes again, then repeat |
 
 ## The device disarmed by itself
 

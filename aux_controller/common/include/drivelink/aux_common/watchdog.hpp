@@ -1,6 +1,6 @@
 #pragma once
 
-/// The aux watchdog (design §6.1, docs/protocol/aux-link.md "Watchdog"):
+/// The aux watchdog (docs/protocol/aux-link.md "Watchdog"):
 /// no valid command for the configured timeout trips it. The trip is
 /// **latched**: it stays (STATUS bit 0, every motor forced) until a command
 /// carries an arm generation strictly newer than the one active at the trip,

@@ -6,6 +6,8 @@ sources:
   - tools
   - docs/setup.md
   - docs/development.md
+  - docs/cloud.md
+  - docs/agent-workflow.md
   - .vscode/tasks.json
 ---
 
@@ -53,7 +55,7 @@ Many tools can be in different places, or present in several versions. All scrip
 
 | Script | Purpose |
 | --- | --- |
-| `dev.py` | Short commands for daily work: build the ESP32-S3 firmware, build and test the host programs, start the virtual device, the desktop app or this site |
+| `dev.py` | Short commands for daily work: build the ESP32-S3 firmware, build and test the host programs, build and run the native tests, start the virtual device, the desktop app or this site |
 | `devenv.py` | Runs any single command with the environment of one compiler |
 
 For example, this starts the desktop app together with a [virtual device](/drivelink_v2/handbook/host/using-the-virtual-device/):
@@ -69,6 +71,8 @@ python tools/devenv.py s3 -- idf.py -C firmware/targets/esp32s3 build
 ```
 
 The tasks for the editor VS Code call the same scripts.
+
+On a Linux computer without the Qt library or the Arm compiler, `dev.py host` and many checks run themselves again in the container image that [CI](/drivelink_v2/handbook/testing/ci/) uses, if Docker is there. Coding agents that work in a cloud session build the host programs this way.
 
 ## Generate files
 
@@ -89,11 +93,24 @@ Generated files are part of the repository, so a build doesn't need the generato
 | --- | --- |
 | `validate.py` | Runs the [checks](/drivelink_v2/handbook/testing/ci/), the same ones as CI |
 | `dup.py` | Finds [copied code](/drivelink_v2/handbook/testing/duplication/) |
+| `lint.py`, `layers.py`, `tidy.py`, `codeql.py`, `sanitizers.py` | [Code analysis](/drivelink_v2/handbook/testing/code-analysis/). Each can also run for a few files. |
+| `compare_code.py` | Compares two firmware builds function by function. Shows whether a clean-up really left the machine code as it was. |
+| `size_trend.py` | Measures flash, RAM and the largest stack frames of finished firmware builds |
+| `unit_tests.py` | Runs the tests of these scripts |
 | `agent_docs.py` | Checks the links and decision IDs in the project's internal documentation |
 | `vendor.py` | Compares [third-party code](/drivelink_v2/handbook/platforms/vendor-libraries/) in the repository with its recorded checksums |
 | `guide.py` | Builds and checks this site |
 
 `validate.py` never writes to a board. It is safe to run while one is connected.
+
+## Work with GitHub
+
+| Script | Purpose |
+| --- | --- |
+| `pr.py` | Opens, reads and edits pull requests, and shows their checks |
+| `feedback.py` | Files a problem that somebody noticed outside their own task |
+
+Much of the project is written with coding agents. An agent that notices a problem outside its task doesn't fix it on the side. It files the problem with `feedback.py`, which first searches for a similar report and refuses text that contains a secret or a local path. A person then decides what gets fixed. A possible security problem goes into a private report and never into a public issue.
 
 ## Use a board
 
@@ -102,7 +119,8 @@ These scripts change or stop a real board, so they are separate from the checks.
 | Script | Purpose |
 | --- | --- |
 | `bench_fw.py` | Builds firmware and writes it to a board. It identifies the board first. |
-| `hil.py` | Runs the [hardware tests](/drivelink_v2/handbook/testing/hil/) |
+| `hil.py` | Runs the [hardware tests](/drivelink_v2/handbook/testing/hil/), and shows the state of all boards on the bench |
+| `hwchecks.py` | Lists the hardware checks that are still open, for example those that need a motor |
 | `jtag.py` | Looks into a running ESP32-S3: the tasks, their stacks, a variable. Also translates a [crash record](/drivelink_v2/handbook/safety/diagnostics/) into lines of source code, without a board. |
 | `wsl_serial.py` | Lends a serial adapter from Windows to its Linux system and takes it back |
 

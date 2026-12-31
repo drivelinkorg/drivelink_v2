@@ -13,8 +13,9 @@ from bench import Device, Vdev, wait_until
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'firmware/test/uart_comm'))
 from protocol import CORE_PROTOCOL_VERSION
 
-def run(cli, endpoint, probe=None, expected_id=None):
-    command = Device(cli, endpoint)
+def run(cli_path, endpoint, probe=None, expected_id=None, cli=None):
+    """`cli`: a connected device instead of one on `endpoint`, for a board whose port changes at a reboot."""
+    command = cli or Device(cli_path, endpoint)
 
     def dirty(expected):
         # CH343 can deliver queued frames. Poll the flag without treating
@@ -52,7 +53,7 @@ def run(cli, endpoint, probe=None, expected_id=None):
         if probe:
             mock = command('add', '112', 'identity_mock')['instance']
             command('save'); command.reboot(save=False)
-            result = subprocess.run([probe, endpoint], capture_output=True, encoding='utf-8', timeout=45)
+            result = subprocess.run([probe, command.endpoint], capture_output=True, encoding='utf-8', timeout=45)
             assert result.returncode == 0, (result.stdout, result.stderr)
             print(result.stdout, end='')
         print('PASS identity, byte limits, Unicode, SAVE/reboot, unsaved reboot and REVERT', flush=True)

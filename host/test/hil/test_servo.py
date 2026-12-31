@@ -5,13 +5,13 @@ import argparse
 
 import pytest
 
-from bench import as_endpoint
-from motor_smoke import VDEV_LOOP_HZ
 import servo_smoke
 
 
-@pytest.mark.hil(needs=('bare',), image='normal', targets=('vdev',))
+@pytest.mark.hil(group='outputs', needs=('bare',), image='normal', targets=('vdev',), checklist=('HIL-SERVO-VDEV',),
+                 every_vdev=True)
 def test_servo_vdev(bench, vdev, evidence):
+    pwm_pin = bench.inventory.pin_for('servo')
     args = argparse.Namespace(
         cli=bench.cli_path,
         endpoint=vdev.endpoint,
@@ -19,12 +19,13 @@ def test_servo_vdev(bench, vdev, evidence):
         modules='vdev',
         no_servo=False,
         confirm_first_run=False,
-        pwm_pin=4,
+        pwm_pin=pwm_pin,
+        **bench.board.module_units('actuator.servo_pwm', {'pwm_pin': pwm_pin}),
         pwm_freq=50,
         min_us=1000,
         max_us=2000,
-        loop_rate=VDEV_LOOP_HZ,
-        pool_check=True,
+        loop_rate=1000,
+        pool_check='ledc-pool' in bench.board.capabilities,
         report=str(evidence.path('servo_vdev.json')),
         stack_wait=0.0,
     )
@@ -32,23 +33,21 @@ def test_servo_vdev(bench, vdev, evidence):
 
 
 @pytest.mark.hil(
+    group='outputs',
     needs=('bare',),
     image='normal',
     drives=('servo',),
     checklist=('S5-1-FUNCTION',),
     targets=('bench',),
 )
-def test_servo_real_no_servo(bench, evidence):
-    assert bench.protocol_port is not None and bench.inventory is not None
-    endpoint = as_endpoint(bench.protocol_port)
+def test_servo_real_no_servo(device, bench, evidence):
+    pwm_pin = bench.inventory.pin_for('servo')
     args = argparse.Namespace(
-        cli=bench.cli_path,
-        endpoint=endpoint,
-        vdev=None,
         modules='real',
         no_servo=True,
         confirm_first_run=False,
-        pwm_pin=bench.inventory.pin_for('servo'),
+        pwm_pin=pwm_pin,
+        **bench.board.module_units('actuator.servo_pwm', {'pwm_pin': pwm_pin}),
         pwm_freq=50,
         min_us=1000,
         max_us=2000,
@@ -57,11 +56,11 @@ def test_servo_real_no_servo(bench, evidence):
         report=str(evidence.path('servo_real_no_servo.json')),
         stack_wait=0.0,
     )
-    servo_smoke.run(bench.cli_path, endpoint, args)
+    servo_smoke.run(bench.cli_path, device.endpoint, args, cli=device)
 
 
-@pytest.mark.hil(needs=('bare',), image='normal', targets=('bench',),
-                 pool=(9, tuple(servo_smoke.POOL_PINS)), checklist=('S5-1-POOL',))
+@pytest.mark.hil(group='outputs', needs=('bare', 'ledc-pool'), image='normal', targets=('bench',),
+                 pool=(9, 'ledc'), checklist=('S5-1-POOL',))
 def test_servo_pool(device, bench):
     args = argparse.Namespace(loop_rate=1000, modules='real')
-    servo_smoke.run_pool_check(device, args, pins=bench.inventory.pool_pins(servo_smoke.POOL_PINS)[:9])
+    servo_smoke.run_pool_check(device, args, pins=bench.pool('ledc')[:9])

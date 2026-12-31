@@ -31,6 +31,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <thread>
 
 namespace drivelink_hardware::test
 {
@@ -38,6 +39,19 @@ struct HarnessError : std::runtime_error
 {
     using std::runtime_error::runtime_error;
 };
+
+/// Polls `predicate` every `step`; false when it did not hold within `limit`.
+template <class F>
+bool waitFor(F predicate, std::chrono::milliseconds limit, std::chrono::milliseconds step = std::chrono::milliseconds(10))
+{
+    const auto deadline = std::chrono::steady_clock::now() + limit;
+    for (;;)
+    {
+        if (predicate()) { return true; }
+        if (std::chrono::steady_clock::now() >= deadline) { return false; }
+        std::this_thread::sleep_for(step);
+    }
+}
 
 enum class WheelLayout { Mock, RawAux, ClosedLoopAux };
 
@@ -67,8 +81,10 @@ class Harness
     //
     // RawAux uses separate PWM/DIR and quadrature channels on link.aux.
     // ClosedLoopAux places each cascade and its motor and encoder on one
-    // channel. Both use bus.sim with a 200 ms link timeout and keep the
-    // same controller labels and mapped item names.
+    // channel. Both use bus.sim ("aux_bus") under one link.aux node ("aux0")
+    // with a 200 ms link timeout and keep the same controller labels and
+    // mapped item names. setParam("aux_bus", "loss_permille", 1000) cuts the
+    // link: every exchange is lost while the simulated aux runs on. 0 mends it.
     //
     // `imu` is applied before the save.
     static std::unique_ptr<Harness> start(bool pty = false, WheelLayout wheels = WheelLayout::Mock,
@@ -144,6 +160,18 @@ class Harness
     // A live write of an Enum param by entry name, through the GUI client
     // (any client may write params). Throws on an unknown entry or a refusal.
     void setEnumParam(const std::string &label, const std::string &item, const std::string &entry);
+    // A live write of a number param (or a bool as 0 or 1), as param() reads it.
+    // Throws on a refusal.
+    void setParam(const std::string &label, const std::string &item, double value);
+    // A diagnostic code by name (e.g. "LinkDown") for an instance found by label:
+    // whether it is active now, and whether it has occurred since the device's
+    // boot. Throws when the instance's type has no such code.
+    struct Diagnostic
+    {
+        bool occurred = false;
+        bool active = false;
+    };
+    Diagnostic diagnostic(const std::string &label, const std::string &code);
     // Runs a loop action of an instance found by label through the GUI client
     // (Client::action), args as f32/bool bits by the action's descriptor order
     // (the test passes them already encoded). Throws on a refusal.
@@ -167,6 +195,8 @@ class Harness
     // a write of `<sequence> <action>` (e.g. `1 loop-stall 0 4000`) runs the
     // action once; the file is replaced atomically.
     void vdevScenario(unsigned sequence, const std::string &action);
+    // The aux layouts: true when the duty and the driver enable of both simulated
+    // motor channels are off (the scenario action `aux-outputs`).
     bool auxOutputsOff(unsigned sequence);
 
     // The children's recent stderr and exit status, for failure messages.

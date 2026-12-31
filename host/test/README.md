@@ -32,8 +32,10 @@ runs them as the gate does.
 
 | CTest | Program | Covers |
 |---|---|---|
-| `host-unit` | `host_tests` (doctest: `test_*.cpp` except `test_async.cpp` and `test_thread_exit.cpp`) | libdrivelink's client, time, tuning, OTA, aux update, model, ports, link, agent wire and discovery code; configuration files, planning, the allocation solver and the CLI's plan report |
+| `host-unit` | `host_tests` (doctest: `test_*.cpp` except `test_async.cpp`, `test_thread_exit.cpp` and `test_vdev_link.cpp`) | libdrivelink's client, time, tuning, OTA, aux update, model, ports, link, agent wire and discovery code; configuration files, planning, the allocation solver and the CLI's plan report |
+| `host-vdev-unit` | `vdev_tests` (`test_vdev_link.cpp`) | What stands between vdev's socket and the device's own link: the frames that a scenario loses, the Boot event that vdev loses, and the buffers under the real `Link`. `san-thread` runs it too |
 | `host-concurrency` | `host_concurrency_tests` (`test_async.cpp`, on MinGW also `test_thread_exit.cpp`), run alone | The async client under stress, and on MinGW that a service thread leaves no `thread_local` object to destroy. The nightly check `san-thread` runs it with the [thread sanitizer](../../docs/development.md#sanitizers-githubworkflowssanitizersyml) |
+| `host-vdev-models` | `vdev_model_tests` (doctest: `test_vdev_models.cpp`, `test_vdev_spi.cpp`) | [vdev](../vdev/README.md)'s peripheral models with the firmware's own adapters: each rule of `model_rules.hpp` on its board, the motor plant, the simulated SPI aux and the IMU. The nightly check `san-thread` runs it with the thread sanitizer |
 | `host-cli-replay` | `cli_replay.py` | The CLI's output and parsing against a scripted peer, `disarm` against one that never answers GET_INFO, and the refusal of one with another core version (both on Linux also over a PTY) |
 | `host-bench-lib` | `bench/tests` (unittest) | The bench library |
 | `host-hil-harness-unit` | `hil/tests` (pytest) | The HIL harness |
@@ -43,9 +45,10 @@ runs them as the gate does.
 
 | CTest | Script and probe | Covers |
 |---|---|---|
-| `host-integration` | `integration.py` | The CLI against a vdev process, including the loop placement, capture, test generator, OTA, motor, IMU and time smoke scripts |
+| `host-integration` | `integration.py` | The CLI against a vdev process, including the loop placement, capture, test generator, OTA, motor and time smoke scripts |
 | `host-cli-commands` | `cli_commands.py` | The CLI commands that no other test here runs (`factory-reset`, `reboot-to-loader`, `ota-confirm`), `testgen-wait` on a running test, and the messages of most refusals of wrong arguments or options, none of which may arm |
-| `host-hil-vdev-aux`, `-motor`, `-signals`, `-core` | [hil/](hil/README.md) with `--target vdev` | The HIL suite in four parts; a file that no part names in `CMakeLists.txt` runs in `-core`. It also runs most smoke scripts, and is the only CTest for the identity, servo and aux ones |
+| `host-hil-vdev-aux`, `-motor`, `-signals`, `-core` | [hil/](hil/README.md) with `--target vdev` | The HIL suite as the S3, in four parts; a file that no part names in `CMakeLists.txt` runs in `-core`. It also runs most smoke scripts, and is the only CTest for the identity, IMU, servo and aux ones and for the raw ones in `firmware/test/uart_comm/`, which speak to vdev over TCP |
+| `host-hil-vdev-h723`, `-h723-motor` | The same with `--vdev-board h723` | The cases that depend on the board, on vdev as an H723, in two parts |
 | `host-model` | `model_integration.py`, `model_probe` | The public snapshot consumer |
 | `host-async` | `async_integration.py`, `async_probe` | The async client on a real core |
 | `host-link` | `link_integration.py`, `link_probe` | Link trials and baud detection, over TCP and on Linux also a PTY |
@@ -64,7 +67,9 @@ runs them as the gate does.
   Windows, a raised priority.
 - **Helpers.** `ota_fixture.py` builds the non-executable OTA and aux images for vdev;
   never flash them. `ota_cli_failure.py` and `testgen_cli_failure.py` put a
-  frame proxy in front of vdev to lose replies.
+  frame proxy in front of vdev to lose replies (`frame_proxy.py` reads the
+  frames). `raw_connection.py` sends vdev single frames that the CLI cannot send, broken ones too, and reads its events. C++ tests share the scripted TCP peer (`peer.hpp`) and the model
+  type builders (`model_types.hpp`).
 - **Generated.** `tools/handbook/catalog.py` writes
   `handbook_module_types.json`, the module types `integration.py` expects vdev
   to register.
@@ -76,14 +81,16 @@ Usage, requirements and first-run rules of each script are in
 
 | Script | Exercises |
 |---|---|
-| `hardware_smoke.py` | The CLI on a bare ESP32-S3 |
+| `hardware_smoke.py` | The CLI on a bare main board |
 | `identity_smoke.py` | Name, device ID, SAVE and REVERT |
 | `motor_smoke.py` | Cascade controller on mocks or a real motor and encoder |
 | `imu_smoke.py` | `imu.i2c` on vdev's simulated sensors or a real IMU |
 | `servo_smoke.py` | `actuator.servo_pwm` |
-| `aux_smoke.py` | Aux types on vdev's plant |
+| `aux_smoke.py` | Aux types on vdev's plant, over `bus.sim` |
+| `aux_spi_smoke.py` | Its raw I/O and link loss over the real `bus.spi` on vdev; a module of the HIL suite, with no command line |
 | `aux_update_smoke.py` | Aux firmware updates on vdev |
 | `aux_bus_bench.py` | SPI and I2C masters with no aux connected |
+| `model_parity.py` | What vdev's models and the bare boards must agree on; a module of the HIL suite, with no command line |
 | `capture_smoke.py` | Capture |
 | `testgen_smoke.py` | Test generator |
 | `ota_smoke.py` | OTA campaign |
@@ -103,16 +110,17 @@ evidence.
 | `h723_uart_bench.py` | The H723's UART host link through the S3 devkit; it drives pins and needs `--confirm-pins` |
 | `pin_drive_bench.py` | Hardware pin-drive register checks (ST-Link SWD on H723/F411 and USB-JTAG on ESP32-S3), compensation-cell checks, and F411 bootloader updates; drives pins and needs `--confirm-pins` |
 | `swd_bench.py` | The ST-Link probes: which board each reaches, read and flash errors over speed, and what a halt does. Unloaded boards only |
-| `hil/h723_conformance.py` | Pinless conformance on the H723, without pytest |
 
-`python tools/hil.py run` is the unattended runner for the [HIL suite](hil/README.md)
-on a bench board.
+`python tools/hil.py run TARGET GROUP...` runs the [hardware tests](hil/README.md) of a bench board,
+and `list` shows them. Those that use a harness need the user's `confirm NAME`
+([wiring confirmation](../../docs/bench.md#wiring-confirmation)); the scripts above keep their own questions.
 
 ## ROS checks
 
 These run the installed `drivelink_hardware` plugin in `ros2_control_node`
 behind `drivelink-agent`. Each script's docstring has its setup and pass
-criteria.
+criteria; `ros_checks.py` holds what they share. CI runs only the bringup
+check. After a change to these files, run each with `--mock`.
 
 | Script | Does |
 |---|---|

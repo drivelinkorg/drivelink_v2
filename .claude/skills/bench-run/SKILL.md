@@ -40,10 +40,17 @@ Hard rules). The code and the
 
 ## 2. Run
 
-- Run the steps in order. Hold the board's lock. Ask before each run on a wired
-  harness, each rewiring and each reset line toggled outside an approved run.
+- Run the steps in order. Hold the board's lock. Ask before a run on a wired harness that isn't
+  confirmed, each rewiring and each reset line toggled outside an approved run.
   Flashing and unwired runs need no question. Never write option bytes
   ([approvals](../../../docs/bench.md#approvals)).
+- `python tools/hil.py list` shows the groups and cases of a runner step, and which are wired.
+  `python tools/hil.py confirm` shows which harness is confirmed and until when
+  ([wiring confirmation](../../../docs/bench.md#wiring-confirmation)). If it isn't, show the user its lines
+  (`confirm NAME --json`) in chat and ask; store a yes with `confirm NAME --by-agent`. Never pass
+  `--client vscode`. A bench script with a wiring flag of its own needs a yes for each run.
+- You can't start attended cases: give the user the
+  command with `--attended` for a terminal of their own.
 - Keep each run's evidence under the bench state folder and note its path.
 - A step that fails: find the cause before rerunning. A fix goes in a
   commit on the branch (`<id>: <what the bench found>`), with its tests, and
@@ -56,7 +63,8 @@ Hard rules). The code and the
 ## 3. Record
 
 1. One short row per actual run at the top of `plans/hardware-log.md`
-   (`python tools/hil.py log RUN --write` for HIL runs). Add a file
+   (`python tools/hil.py log RUN --write` for HIL runs, `python tools/full_bench.py record RUN RUN` for a
+   [full bench run on `main`](../../../docs/bench.md#full-bench-run-on-main) that passed). Add a file
    in `plans/hardware-checks/` for each new deferred check
    ([rules](../../../plans/hardware-checks/README.md)).
 2. Close the open checks that the runs proved, whatever their phase. Run

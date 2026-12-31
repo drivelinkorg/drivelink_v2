@@ -1,6 +1,6 @@
 // The `<pin>.drive` settings on a main controller: what the core refuses (pin_drive/D-16),
 // and the level each module gives its pins at open, live and after a reopen
-// (plans/pin_drive/design.md §5). `fake_pin_drive` records the levels.
+// (pin_drive/D-27). `fake_pin_drive` records the levels.
 
 #include "doctest.h"
 
@@ -27,6 +27,7 @@
 #include "fake_motor_hw.hpp"
 #include "fake_pin_drive.hpp"
 #include "fake_servo_hw.hpp"
+#include "hardware_bus_logic.hpp"
 #include "mod_aux_link/module.hpp"
 #include "mod_bus/bus.hpp"
 #include "mod_bus/modules.hpp"
@@ -336,7 +337,8 @@ TEST_CASE("Pin drive: auto on bus.spi follows the clock the driver took, up a le
             rig.c.findRecord(spi::kTypeId, 0)->object->queryInterface(mod_bus::kBusInterface));
         CHECK(bus->actualClockHz() == step.actual_hz);
         CHECK(bus->clockHz() == 60'000'000);
-        CHECK(bus->exchangeTimeUs(64, 64) > 0);
+        const uint32_t wire_hz = step.actual_hz != 0U ? step.actual_hz : bus->clockHz();
+        CHECK(bus->exchangeTimeUs(64, 64) == mod_bus::spiTimeUs(wire_hz, 64, 64));
 
         // Live: one pin leaves auto and returns to the level of the same clock.
         REQUIRE(rig.set(spi::kTypeId, spi::kMosiDrive, kLow).ok());

@@ -1,6 +1,6 @@
 #pragma once
 
-// The F411 aux's I2C transport (design §5.7, aux_controller/D-18, aux_controller/D-19): LinkSlave's
+// The F411 aux's I2C transport (aux_controller/D-18, aux_controller/D-19): LinkSlave's
 // transfers over the platform's I2C v1 target (firmware/platforms/stm32/
 // i2c_v1_slave/) on I2C2, PB10 SCL and PB3 SDA, at the board's node id.
 //

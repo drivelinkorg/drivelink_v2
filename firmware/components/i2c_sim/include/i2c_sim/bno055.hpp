@@ -64,6 +64,7 @@ public:
     unsigned bad_timing = 0;
     /// When set, the outputs follow it (see above).
     const Motion *motion = nullptr;
+    uint32_t noise_id = 0; ///< whose noise this sensor has: another number, other noise
 
 private:
     [[nodiscard]] core_os::Err transfer(bool write, uint8_t reg, size_t length);

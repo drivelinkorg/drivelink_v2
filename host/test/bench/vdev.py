@@ -1,15 +1,17 @@
 """Launch the production virtual device with isolated persistent state."""
 from collections import deque
+import ctypes
 import os
 from pathlib import Path
 import queue
+import signal
 import subprocess
 import sys
 import tempfile
 import threading
 import time
 
-from .wait import wait_until
+from .scenario import ScenarioRefused, publish
 
 
 def _read_stdout(stream, lines):
@@ -53,22 +55,9 @@ class Vdev:
         return self._lines.get(timeout=timeout)
 
     def scenario(self, path, sequence, action):
-        """Publish a scenario instruction and wait for vdev to apply it."""
-        replacement = path.with_suffix('.new')
-        replacement.write_text(f'{sequence} {action}\n', encoding='ascii')
-
-        def publish():
-            try:
-                replacement.replace(path)
-                return True
-            except PermissionError as error:
-                # Windows can deny replacement while vdev has the file open.
-                if getattr(error, 'winerror', None) not in (5, 32):
-                    raise
-                return False
-
+        """Publish a scenario instruction and wait for vdev to apply it. Fails at once if vdev refuses it."""
         expected = f'SCENARIO {sequence} {action.split()[0]}'
-        wait_until(publish, f'publishing {expected}', timeout=10)
+        publish(path, sequence, action)
         deadline = time.monotonic() + 10
         while (remaining := deadline - time.monotonic()) > 0:
             try:
@@ -77,6 +66,8 @@ class Vdev:
                 break
             if line == expected:
                 return
+            if line is not None and line.startswith(f'REFUSED {sequence} '):
+                raise ScenarioRefused(action, line)
             if line is None:
                 break
         raise AssertionError(f'vdev did not acknowledge {expected}')
@@ -126,6 +117,28 @@ class Vdev:
                 print(self.stderr_tail, file=sys.stderr, end='')
             self._process = self._endpoint = None
         return process.returncode
+
+    def pause(self, seconds):
+        """Halt the whole process for a while, as a busy PC can."""
+        process = self._process
+        if sys.platform == 'win32':
+            ntdll = ctypes.WinDLL('ntdll')
+            handle = ctypes.c_void_p(int(process._handle))
+            halt, resume = (lambda: ntdll.NtSuspendProcess(handle)), (lambda: ntdll.NtResumeProcess(handle))
+        else:
+            halt, resume = (lambda: os.kill(process.pid, signal.SIGSTOP)), (lambda: os.kill(process.pid, signal.SIGCONT))
+        assert not halt(), 'cannot halt vdev'
+        try:
+            time.sleep(seconds)
+        finally:
+            assert not resume(), 'cannot resume vdev'
+
+    def wait_exit(self, timeout=10):
+        """Wait until vdev ends by itself. Returns its exit code; stop() or restart() still follows."""
+        code = self._process.wait(timeout=timeout)
+        for reader in self._readers:
+            reader.join(timeout=2)
+        return code
 
     def restart(self, *extra):
         """Replace the process and its launch flags, reusing its state directory."""

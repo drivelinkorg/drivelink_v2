@@ -1,7 +1,6 @@
 // core_os, native backend: PeriodicTask and capture memory. The diag sink is
 // diag's (diag/backend/native). Built by firmware/test/native and the vdev.
 
-#include <chrono>
 #include <cstdint>
 #include <cstdlib>
 #include <map>
@@ -24,7 +23,7 @@ namespace {
 
 constexpr Err kNativeError = -1;
 
-using Clock = std::chrono::steady_clock;
+namespace clock = rtos_util::native;
 
 std::atomic<int32_t> s_start_after{-1};
 std::atomic<int32_t> s_period_after{-1};
@@ -41,6 +40,19 @@ bool sameName(const char *a, const char *b)
 {
     while (*a != '\0' && *a == *b) { ++a; ++b; }
     return *a == *b;
+}
+// native::wrapPeriodicTask, read when a task starts.
+const char *s_wrapped_name = nullptr;
+native::TaskWrapper s_wrapper = nullptr;
+void *s_wrapper_ctx = nullptr;
+// One call of a task's body, inside its wrapper if it has one.
+void runBody(const detail::PeriodicTaskState &task, uint32_t elapsed)
+{
+    if (task.wrapper != nullptr) {
+        task.wrapper(task.wrapper_ctx, task.fn, task.ctx, elapsed);
+    } else {
+        task.fn(task.ctx, elapsed);
+    }
 }
 
 } // namespace
@@ -76,26 +88,30 @@ PeriodicStartObserver setPeriodicStartObserver(PeriodicStartObserver observer)
     return previous;
 }
 bool manualScheduling() { return s_manual_scheduling.load(); }
+void wrapPeriodicTask(const char *name, TaskWrapper wrapper, void *ctx)
+{
+    s_wrapped_name = name;
+    s_wrapper = wrapper;
+    s_wrapper_ctx = ctx;
+}
 void failPeriodicStartAfter(int32_t successes) { s_start_after.store(successes); }
 void failNextPeriodChange() { s_period_after.store(0); }
 void failPeriodChangeAfter(int32_t successes) { s_period_after.store(successes); }
 bool runManualTask(const char *name, uint32_t elapsed)
 {
-    TickFn fn = nullptr;
-    void *ctx = nullptr;
+    const detail::PeriodicTaskState *found = nullptr;
     {
         std::lock_guard<std::mutex> lock(s_manual_mutex);
         for (const auto *task : s_manual_tasks) {
             if (task != nullptr && task->running.load() && task->name != nullptr &&
                 sameName(task->name, name)) {
-                fn = task->fn;
-                ctx = task->ctx;
+                found = task;
                 break;
             }
         }
     }
-    if (fn == nullptr) { return false; }
-    fn(ctx, elapsed);
+    if (found == nullptr) { return false; }
+    runBody(*found, elapsed);
     return true;
 }
 }
@@ -124,6 +140,9 @@ Err PeriodicTask::start(const char *name, uint32_t stack_bytes, uint8_t priority
     if (s_periodic_start_observer) { s_periodic_start_observer(name, core, priority); }
     m_state.fn = fn;
     m_state.ctx = ctx;
+    const bool wrapped = s_wrapper != nullptr && name != nullptr && sameName(name, s_wrapped_name);
+    m_state.wrapper = wrapped ? s_wrapper : nullptr;
+    m_state.wrapper_ctx = s_wrapper_ctx;
     m_state.period_us.store(period_us);
     {
         std::lock_guard<std::mutex> lock(m_state.mutex);
@@ -141,35 +160,32 @@ Err PeriodicTask::start(const char *name, uint32_t stack_bytes, uint8_t priority
     }
 
     detail::PeriodicTaskState *state = &m_state;
+    clock::startHolder(m_state.schedule, period_us, !wrapped);
     m_state.thread = std::thread([state]() {
         detail::preemptOthers();
-        auto period = std::chrono::microseconds(state->period_us.load());
-        Clock::time_point next = Clock::now() + period;
         std::unique_lock<std::mutex> lock(state->mutex);
         while (!state->stop) {
-            state->wake.waitUntil(lock, next, [state] { return state->stop || state->period_changed; });
+            state->wake.waitUntil(lock, state->schedule.nextUs(),
+                                  [state] { return state->stop || state->period_changed; });
             if (state->stop) {
                 break;
             }
             if (state->period_changed) {
                 // Restart the timer at the new period, as esp_timer_restart does.
                 state->period_changed = false;
-                period = std::chrono::microseconds(state->period_us.load());
-                next = Clock::now() + period;
+                clock::restartHolder(state->schedule, state->period_us.load());
                 continue;
             }
-            const Clock::time_point now = Clock::now();
-            if (now < next) {
-                continue; // spurious wake-up
+            const uint32_t elapsed = clock::beginBody(state->schedule);
+            if (elapsed == 0U) {
+                continue;
             }
-            // Catch-up count: every deadline that went by since the last call.
-            const auto late = now - next;
-            const uint32_t elapsed = 1U + static_cast<uint32_t>(late / period);
-            next += period * elapsed;
             lock.unlock();
-            state->fn(state->ctx, elapsed);
+            runBody(*state, elapsed);
+            clock::endBody(state->schedule);
             lock.lock();
         }
+        clock::stopHolder(state->schedule);
     });
     return kOk;
 }

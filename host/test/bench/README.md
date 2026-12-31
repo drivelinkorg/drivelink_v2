@@ -9,11 +9,18 @@ The Python package `bench`, shared by the smoke and bench scripts in
 | Module | Contract |
 |---|---|
 | `cli` | `Device` runs the shipped CLI ([CLI calls](#cli-calls)) |
+| `boards` | One adapter for each main board ([Board adapters](#board-adapters)) |
+| `groups` | The [groups](../hil/README.md#markers-and-deferral) of the cases, with one line each |
+| `ledger` | Reads, checks and updates the [coverage ledger](../hil/README.md#coverage-ledger) |
 | `endpoints` | Endpoint names, port lookup and vdev detection ([Endpoints](#endpoints)) |
 | `wait` | `wait_until` returns the first truthy value from a predicate; an expired poll raises with the supplied label. `sustained` and `wait_watchdog` build on it |
 | `feed` | `CommandFeed` tracks the time between the commands of a test's loop. If the board disarms after more than the watchdog's 1 s without a command, a failure in the loop becomes `Disarmed`, with the disarm reason, that time and the first error. Another failure keeps its own error, with a disarm as a note |
 | `vdev` | `Vdev` starts an isolated process and returns its TCP or PTY endpoint after READY. `restart` uses the same state directory with the supplied launch flags. Leaving the context stops the child and releases any state directory it created |
+| `documented` | `documented_inventory(kind)`: the board of the [template](../../../docs/bench.example.toml) as a bare one with every role in place, also the commented ones. The HIL suite takes vdev's pins and pools from it |
+| `scenario` | Sends an action to a running vdev through its scenario file ([Scenarios](#scenarios)) |
 | `layout` | Snapshot, layout guard and recovery ([Layout guard](#layout-guard)) |
+| `ota_return` | `bring_back` returns a board that an OTA campaign left partway to its confirmed baseline and slot, for `ota_smoke.py` after a failure and for the runner's restore. It refuses an image or slot that isn't of the campaign |
+| `watchdog` | Watchdog resets and their cause: `Uptime` finds one reset and a steady board after it, `require_record` checks the task and image of a crash record, `loop_attribution` is the case that stalls one loop |
 | `safety` | Read-only preflight and layout checks shared by the runner and pytest: board identity, a clean, disarmed, loops-only device with idle groups, capture and OTA, and snapshots |
 | `console` | `open_console` sets DTR and RTS inactive before opening (used for the aux devkit console). `capture` closes the console before returning decoded text; it stops at the duration or event, and optionally streams the original bytes to a new file |
 | `uart_hil` | `open_ready` opens the standalone UART HIL app and verifies its readiness ping |
@@ -21,8 +28,10 @@ The Python package `bench`, shared by the smoke and bench scripts in
 | `evidence` | `write_json` writes UTF-8 to a temporary file beside the destination and replaces the destination on success. `read_json` reads the complete report |
 | `inventory`, `lock` | Which board and harness a run may use, and exclusive access to it ([Inventory and locks](#inventory-and-locks)) |
 | `swd`, `swd_dump` | ST-Link access to the STM32 boards, and what it reads from one that stopped answering ([ST-Link](#st-link)) |
+| `confirm` | The stored wiring confirmations: `question` gives what a dialog shows, `confirm` stores the user's yes, `refresh` returns those that hold now and ends the others, `still_confirmed` is the check during a run |
+| `wiring` | The other end of each line of a harness: the fixture's pin or the aux's |
 | `fixture` | Fixture client ([Fixture](#fixture)) |
-| `h723_led` | Pure decoder for an H723 LED trace: heartbeat (120 ms per second), N-blink hold codes, install (400/100 ms), rollback (100/400 ms) and DFU arming (50/50 ms), each with its start on the fixture clock. `find` returns the first segment of a kind and `summary` prints a trace for evidence |
+| `h723_led` | Pure decoder for an H723 LED trace: heartbeat (120 ms per second), N-blink hold codes, install (400/100 ms), rollback (100/400 ms) and DFU arming (50/50 ms), each with its start on the fixture clock. `decode_groups` reads the self-test's reports of digit groups, `find` returns the first segment of a kind and `summary` prints a trace for evidence |
 | `h723_pins` | WeAct MiniSTM32H723 pin codes and usable timer, encoder and bus lookups (`timer_for`, `pwm_timer`, `encoder_timer`, `bus_unit`), matching `hwcaps` and the vendor pin data |
 | `h723_recovery` | The H723 loader's recovery cases as plain functions on a `Rig` (device, fixture, DFU writer, OTA update, evidence), so the HIL tests and the offline fakes in `tools/tests/hil/` share them. Each case leaves image A running confirmed |
 
@@ -51,6 +60,49 @@ Only physical aux console capture and USB port discovery require pyserial.
 - A readiness poll repeats only a read.
 - Use device timestamps and loop counters for timing assertions. Host
   timestamps bound waits.
+
+## Scenarios
+
+[vdev's scenario controls](../../vdev/README.md#scenario-controls) are driven in one of two ways.
+
+| Call | Reads the answer from | For |
+|---|---|---|
+| `Vdev.scenario(path, sequence, action)` | vdev's output | A vdev that the test started; the test counts the sequence |
+| `scenario.send(path, action, timeout=10)` | `PATH.answer` | Any vdev, also one that a debugger started |
+
+- `send` returns vdev's answer line. It raises `ScenarioRefused` with vdev's reason, or
+  `ScenarioTimeout` when no answer comes: no vdev reads the file, or a debugger holds it,
+  which may then still run the action. An action that vdev would ignore without an
+  answer (empty, more than one line, too long) is a `ValueError`.
+- Its sequence is the clock in ms, always above the last one it sent. After it, a small
+  sequence of `Vdev.scenario` is ignored by the same vdev.
+- It removes the scenario file in every case, so the next vdev on that path doesn't run
+  an old action. Only one sender may use a file at a time.
+- Both use `publish`, which replaces the file in one step and tries again while Windows
+  denies it because another program has the file open.
+
+## Board adapters
+
+`boards.adapter(kind)` returns what the cases, `conftest.py` and `tools/hil.py` need to
+know about a main board (hw_tests/D-21). In a case it is `bench.board`.
+
+| Members | Used for |
+|---|---|
+| `capabilities` | Which cases run on it. `CAPABILITIES` describes each one |
+| `identity`, `raw_baud`, `keeps_port`, `raw_args()` | How the raw smokes in `firmware/test/uart_comm/` reach the board (its port, or the USB serial number where the port goes away at a reboot) and GET_INFO's MCU, cores, board, transport and image, which they check |
+| `crash_records`, `crash_args()` | What the crash record holds after a BenchCrash and after a watchdog reset, for `smoke_safety_firmware.py --bench` |
+| `device()` | The CLI on the board: `Device` on the S3's UART, `CdcDevice` on the H723's USB port |
+| `images`, `recovery_images`, `pools` | The runner's images and their builds; the images that only the H723's recovery cases flash; the pins a pool case may draw from |
+| `module_pins()`, `module_units()`, `refused_gpio` | Which pins and units serve a module type, for the pin and bus cases and the GPIO conformance; a pin that SET refuses |
+| `vdev_board`, `vdev_uart_pins` | vdev's `--board` for this main, and the pins of its UART link if the HIL suite runs vdev on that |
+| `lock_env`, `stack_baseline`, `stack_images`, `conformance_target`, `fixture_capabilities` | Names and data of the board |
+| `build()`, `build_ota_candidate()`, `flash()`, `artifacts()`, `check_artifacts()`, `reach_for_restore()` | The runner's part: images into the run folder, the writer, the files that a recovery needs, and reaching a board that doesn't answer |
+| The flags with a default in `Board` | How the board differs, each with its reason |
+
+**A new main** adds a class to `ADAPTERS`, its inventory entry and its lock and recovery names in
+`lock.py`. It then gets every shared case. Give those it can't pass yet a gap in the ledger.
+The bench scripts outside the runner (`aux_hil_bench.py`, `pin_drive_bench.py`) and
+the inventory loader still know the boards by name.
 
 ## Endpoints
 
@@ -87,15 +139,18 @@ Before a run that drives pins, follow the [approvals](../../../docs/bench.md#app
 
 ## Inventory and locks
 
-`load_inventory(path, board)` validates the main-board identity, flash method,
-port, harness (`roles` and optional `fixture_roles`) and equipment. See the
-[template](../../../docs/bench.example.toml). Without a path it reads `inventory_path()`:
+`load_inventory(path, board)` gives the bench as one main has it: its identity, flash method, port, pins and
+equipment. `read_bench(path)` is the whole file with every harness. See the
+[template](../../../docs/bench.example.toml). Without a path they read `inventory_path()`:
 the configured inventory, else `bench.local.toml` at the repository root.
 
-- **Hash.** Its SHA-256 covers only the selected board's effective inventory:
-  the S3 with the shared tables, or the WeAct with `[bench]` and its own entry.
-- **S3** is the default without `board`, including for old `[boards.main]`
-  inventories.
+- **Pins.** `[boards.<main>.harness]` holds the loose pins, `[harness.<name>.<main>]` the lines of one harness.
+  `Inventory.harness` has the loose pins without those of the wired harness, and that harness's lines and name. So
+  `unattended_pin_reasons`, `pool_reasons` and `wired_pin_reasons` refuse a wired pin (hw_tests/D-53, hw_tests/D-87).
+- **Tags** `fixture` and `aux-pair` follow from the wired harness.
+- **Hash.** Its SHA-256 covers `[bench]`, the board's entry, the wired harness that holds the board with the entries of
+  its other boards, and `[fixture]` if that harness uses it. Notes stay out.
+- **S3** is the default without `board`.
 - **WeAct H723** has its own bare equipment flags, and a USB serial matching its
   complete device UID.
 - **`f411`** (the Black Pill aux) is the same as the WeAct, with its own USB ID,
@@ -103,7 +158,12 @@ the configured inventory, else `bench.local.toml` at the repository root.
   it.
 
 `list_boards(path)` returns every board of the inventory, the aux and the fixture
-included, with its kind, port and `note`. Notes stay out of the hash.
+included, with its kind, port and `note`.
+
+**Wiring confirmations** (`confirm`, [rules](../../../docs/bench.md#wiring-confirmation)) are files beside the shared
+`bench.lock`, one for each harness. Their digest covers the harness's lines, the identity, loose pins and equipment of
+its boards and the fixture's identity. `refresh` is the only reader that decides whether one holds, and it ends the
+others for good; `held_by` does that for one main. Every change of the files is under one guard.
 
 `board_lock_path` resolves a board's lock across worktrees, independent of the
 inventory label. It refuses an override that names another board's lock or
@@ -156,8 +216,7 @@ test cleanup. It attempts both outstanding stops and drops DTR on a stop
 failure to invoke the fixture's session teardown.
 
 **Physical resets.** Use `open_fixture_for_reset(inventory, board)` and the
-declared reset target (`main`, `aux`, or `h723` from
-`[boards.<h723>.fixture]`).
+reset target that the wired harness declares (`main`, or `h723`).
 
 - The context holds the target's board lock (`bench.lock`, or `bench-h723.lock`
   for the WeAct) before `fixture.lock` and verifies the Pico identity.

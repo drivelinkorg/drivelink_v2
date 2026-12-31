@@ -28,11 +28,15 @@ folders:
   firmware/components/velocity_estimator: {layer: 1}
   firmware/components/imu_fusion: {layer: 1}
   firmware/components/fw_update: {layer: 1}
-  firmware/components/rtos_util: {layer: 2}
+  firmware/components/rtos_util:
+    layer: 2
+    # The names of the kernel's headers over the native backend (simulation/D-34).
+    include: [backend/native/freertos/include]
+    sdk_headers: [backend/native/freertos/include/freertos/*]
   firmware/components/os_base: {layer: 2}
   firmware/components/core_os: {layer: 2}
   firmware/components/link: {layer: 3}
-  firmware/components/diag: {layer: 3}
+  firmware/components/diag: {layer: 3, include: [backend/freertos/src]}
   firmware/components/pin_drive: {layer: 3}
   firmware/components/bus_master: {layer: 3}
   firmware/components/i2c_sim: {layer: 3}
@@ -263,12 +267,12 @@ exceptions:
     reason: core_os builds on the clock, mutex, event and TaskTimer below it
   - from: core_os
     to: rtos_util
-    headers: [task_platform.hpp]
-    reason: The task statistics read the core that a task is pinned to
+    headers: [task_platform.hpp, rtos_native/clock_rule.hpp]
+    reason: The task statistics read the core that a task is pinned to. Native periodic tasks hold the device time
   - from: os_base
     to: rtos_util
-    headers: [tick_util.hpp]
-    reason: TaskTimer wakes a StoppableTask, and Event rounds its timeout to ticks
+    headers: [tick_util.hpp, rtos_native/device_clock.hpp]
+    reason: TaskTimer wakes a StoppableTask, and Event rounds its timeout to ticks. The native clock is the device time
   # Layer 3
   - from: diag
     to: link
@@ -555,6 +559,7 @@ cmake:
   read: [firmware/platforms/stm32/cmake, firmware/components/native.cmake]
   # The CMake modules that include() may name without being read.
   includes:
+    - cmake/DriveLinkSourcePaths.cmake
     - cmake/DriveLinkVersion.cmake
     - cmake/DriveLinkWarnings.cmake
     - $ENV{IDF_PATH}/tools/cmake/project.cmake

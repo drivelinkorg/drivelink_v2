@@ -1,7 +1,7 @@
 #include "doctest.h"
 #include "test_options.hpp"
 #include "test_dispatcher.hpp"
-#include "arm_retry.hpp"
+#include "peer.hpp"
 #include "drivelink/buffers.hpp"
 #include "drivelink/command.hpp"
 #include "drivelink/client.hpp"
@@ -19,30 +19,17 @@
 using namespace drivelink;
 namespace {
 namespace p=drivelink::protocol;
-using Socket=asio::ip::tcp::socket;
-struct Packet {uint8_t type;Bytes payload;};
-Packet read(Socket &socket) {
-    std::array<uint8_t,7> h{};asio::read(socket,asio::buffer(h));
-    const auto size=size_t(h[4])+(size_t(h[5])<<8);if(size>1024) {throw std::runtime_error("bad frame");}
-    Bytes b(size+2);asio::read(socket,asio::buffer(b));b.resize(size);return {h[3],std::move(b)};
-}
-void send(Socket &socket,uint8_t type,const Bytes &payload) {
-    Bytes b(p::frameSize(payload.size()));p::encodeFrame(b.data(),b.size(),type,payload.data(),payload.size());asio::write(socket,asio::buffer(b));
-}
-void answer(Socket &socket,const Packet &packet,const Bytes &body={}) {
-    const auto &r=packet.payload;Bytes b{p::core_wire::kVersion,r[1],r[2],r[3],0,0};b.insert(b.end(),body.begin(),body.end());send(socket,0x41,b);
-}
+using drivelink_test::GatedSession;
+using drivelink_test::Packet;
+using drivelink_test::Socket;
+Packet read(Socket &socket) {return drivelink_test::readPacket(socket);}
+void send(Socket &socket,uint8_t type,const Bytes &payload) {drivelink_test::sendFrame(socket,type,payload);}
+void answer(Socket &socket,const Packet &packet,const Bytes &body={}) {drivelink_test::answer(socket,packet.payload,body);}
 void untilClosed(Socket &socket) {try {for(;;) {(void)read(socket);}}catch(const asio::system_error &) {}}
-struct Peer {
-    asio::io_context io;asio::ip::tcp::acceptor acceptor{io,{asio::ip::address_v4::loopback(),0}};
-    std::exception_ptr error;std::thread worker; // The worker writes error, so it starts last.
-    explicit Peer(std::function<void(Socket &)> fn):worker([this,fn=std::move(fn)] {
-        try {Socket s(io);acceptor.accept(s);s.set_option(asio::ip::tcp::no_delay(true));fn(s);}
-        catch(...) {error=std::current_exception();}
-    }) {}
-    ~Peer() {worker.join();CHECK_NOTHROW(rethrow());}
+struct Peer:drivelink_test::Peer {
+    using drivelink_test::Peer::Peer;
+    ~Peer() {join();CHECK_NOTHROW(rethrow());}
     void rethrow() const {if(error) {std::rethrow_exception(error);}}
-    std::string endpoint() const {return "tcp://127.0.0.1:"+std::to_string(acceptor.local_endpoint().port());}
 };
 using drivelink_test::ManualDispatcher;
 Bytes boot() {Bytes b(17);p::wire::Writer w(b.data(),b.size());w.appendU8(p::diag_wire::kVersion);w.appendU16Le(1);w.appendU8(4);w.appendU8(0);w.appendU64Le(1);w.appendU8(0);w.appendU8(0);w.appendU8(0);w.appendU8(0);return b;}
@@ -88,25 +75,6 @@ TEST_CASE("async completions use the supplied dispatcher exactly once in reply o
     // session has read them all, without queueing another completion.
     (void)session.request(3,1);{std::lock_guard lock(dispatcher.mutex);CHECK(dispatcher.queue.empty());}
     session.close();CHECK(order.size()==3);
-}
-TEST_CASE("the tests' ARM is repeated only when it raced the monitor's sweep") {
-    using p::defs::Detail;using p::defs::Result;
-    std::atomic<unsigned> arms{0};
-    Peer peer([&](Socket &s) {
-        const auto refuse=[&](const Packet &r,Result result,Detail detail) {
-            send(s,p::defs::msg::kCoreResponse,{p::core_wire::kVersion,r.payload[1],1,2,uint8_t(result),uint8_t(detail)});
-        };
-        for(int i=0;i<2;++i) {const auto r=read(s);++arms;refuse(r,Result::Busy,Detail::DisarmRaced);}
-        auto r=read(s);++arms;answer(s,r);
-        r=read(s);++arms;refuse(r,Result::Busy,Detail::NotAtBoot);
-        try {(void)read(s);++arms;}catch(const asio::system_error &) {}
-    });
-    {
-        Session session(peer.endpoint(),testOptions());Client client(session);
-        CHECK_NOTHROW(drivelink_test::armDevice(client));CHECK(arms==3);
-        CHECK_THROWS_AS(drivelink_test::armDevice(client),Error);
-    }
-    peer.worker.join();peer.worker=std::thread([]{});CHECK(arms==4);
 }
 TEST_CASE("async cancel and close deliver errors without waiting for a stalled dispatcher") {
     std::promise<void> received;auto got=received.get_future();
@@ -306,6 +274,37 @@ TEST_CASE("an agent command that times out in the TX queue is never sent, and a 
     CHECK(seen==std::vector<uint8_t>{static_cast<uint8_t>(Op::ClientList),static_cast<uint8_t>(Op::LeaseTake),
                                      static_cast<uint8_t>(Op::ClientList)});
 }
+TEST_CASE("the limits of one request: its own timeout, no repeat, and the boot it is meant for") {
+    std::promise<void> asked;auto ready=asked.get_future();
+    std::atomic<unsigned> requests=0;
+    Peer peer([&](Socket &s) {
+        for(int i=0;i<4;++i) {(void)read(s);++requests;} // one attempt, then three: no answer
+        auto last=read(s);++requests;answer(s,last);
+        send(s,p::defs::msg::kDiagEvent,boot());
+        asked.set_value();untilClosed(s);
+    });
+    auto options=testOptions();options.timeout=std::chrono::seconds(20);options.read_retries=2;
+    Session session(peer.endpoint(),options);
+    const auto run=[&](RequestLimits limits) {
+        auto done=std::make_shared<std::promise<std::expected<Reply,Error>>>();auto result=done->get_future();
+        session.asyncRequest(3,1,{},[done](auto r){done->set_value(std::move(r));},limits);
+        REQUIRE(result.wait_for(std::chrono::seconds(10))==std::future_status::ready);
+        return result.get();
+    };
+    const auto once=run({.timeout=std::chrono::milliseconds(50),.retry=false});
+    REQUIRE_FALSE(once);CHECK(once.error().kind==ErrorKind::Timeout);
+    const auto repeated=run({.timeout=std::chrono::milliseconds(50)});
+    REQUIRE_FALSE(repeated);CHECK(repeated.error().kind==ErrorKind::Timeout);
+    const auto generation=session.generation();
+    CHECK(run({.generation=generation}).has_value());
+    CHECK(requests==5);
+    REQUIRE(passed(std::move(ready)));
+    const auto until=std::chrono::steady_clock::now()+std::chrono::seconds(10);
+    while(session.generation()==generation && std::chrono::steady_clock::now()<until) {std::this_thread::sleep_for(std::chrono::milliseconds(1));}
+    const auto stale=run({.generation=generation});
+    REQUIRE_FALSE(stale);CHECK(stale.error().boot_changed);CHECK_FALSE(stale.error().outcome_unknown);
+    CHECK(requests==5);
+}
 TEST_CASE("test-generator STATUS is a read that is never sent again, OTA WRITE a batched mutation") {
     std::atomic<unsigned> requests=0;
     Peer peer([&](Socket &s) {try {for(;;) {(void)read(s);++requests;}}catch(const asio::system_error &) {}});
@@ -352,7 +351,6 @@ TEST_CASE("close racing synchronous requests, time pings and agent requests ends
     }
 }
 TEST_CASE("DISARM reserves a TX entry when ordinary requests and command frames fill the queue") {
-    using namespace drivelink_test;
     std::promise<void> trigger,drained;auto start=trigger.get_future().share();auto all_sent=drained.get_future();
     Peer peer([&](Socket &s) {
         start.wait();send(s,0x80,{});
@@ -378,7 +376,6 @@ TEST_CASE("DISARM reserves a TX entry when ordinary requests and command frames 
     session.close();
 }
 TEST_CASE("DISARM cancels only older ARM requests that have not started writing") {
-    using namespace drivelink_test;
     namespace defs=p::defs;
     const auto system=static_cast<uint8_t>(defs::Family::System);
     const auto arm=static_cast<uint8_t>(defs::SystemOp::Arm);

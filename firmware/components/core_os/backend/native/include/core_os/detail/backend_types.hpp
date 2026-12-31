@@ -1,7 +1,7 @@
 #pragma once
 
 // Native backend state for the core_os types (std::thread, std::mutex,
-// steady_clock). The native build (firmware/test/native) puts this directory
+// the device clock of rtos_native/device_clock.hpp). The native build (firmware/test/native) puts this directory
 // on the include path; the IDF build uses its own copy of this header.
 
 #include <atomic>
@@ -14,6 +14,7 @@
 
 #include "core_os/detail/timed_wait.hpp"
 #include "core_os/types.hpp"
+#include "rtos_native/clock_rule.hpp"
 
 namespace core_os::detail {
 
@@ -23,11 +24,15 @@ struct PeriodicTaskState {
     TimedWait wake;
     bool stop = false;
     bool period_changed = false;
+    rtos_util::native::ClockHolder schedule;
     std::atomic<bool> running{false};
     std::atomic<uint32_t> period_us{0};
     TickFn fn = nullptr;
     void *ctx = nullptr;
     const char *name = nullptr; ///< for native::runManualTask
+    /// native::wrapPeriodicTask: called in place of `fn`, with it.
+    void (*wrapper)(void *ctx, TickFn body, void *body_ctx, uint32_t elapsed) = nullptr;
+    void *wrapper_ctx = nullptr;
 };
 
 /// The in-memory KvStore with its fault injection (core_os/native_kv.hpp).
@@ -56,6 +61,7 @@ struct PeriodicTimerState {
     std::mutex mutex;
     TimedWait wake;
     bool stop = false;
+    rtos_util::native::ClockHolder schedule;
 };
 
 } // namespace core_os::detail

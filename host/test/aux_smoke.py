@@ -13,7 +13,8 @@ controller.cascade_pid on the aux motor and encoder, then checks:
 - the aux vanishing while armed (present_mask 0): LinkLost disarms and
   LinkDown blocks ARM; it coming back brings the link and ARM back.
 
-vdev only: it needs bus.sim. Requires a clean loops-only layout with idle
+The HIL suite also runs it on bus.spi (aux_spi_smoke.py). vdev only: it needs
+the simulated auxes. Requires a clean loops-only layout with idle
 groups and restores the original saved layout and settings on exit.
 """
 import argparse
@@ -21,7 +22,8 @@ import math
 import sys
 
 from bench import Device, Vdev, is_vdev, preflight, preserve_layout, wait_until
-from motor_smoke import Groups, MOTOR_RESTORED, VDEV_LOOP_HZ, set_rates, track_velocity
+from bench.layout import add_modules
+from motor_smoke import Groups, MOTOR_RESTORED, set_rates, track_velocity
 
 PID, BUS_SIM, LINK, MOTOR, ENCODER, SERVO = 0x20, 0x42, 0x48, 0x24, 0x25, 0x26
 AUX_PID = 0x27
@@ -37,6 +39,29 @@ CYCLIC = 3                        # link.aux state
 
 def wiring(type_, instance):
     return (type_ << 8) | instance
+
+
+class SimBus:
+    """bus.sim with a simulated aux on node 0, and the pins of the aux by parameter."""
+    type = BUS_SIM
+    motor = dict(pwm_pin=1, dir_pin=2, unit=0)
+    encoder = dict(pin_a=3, pin_b=4, unit=0)
+    servo = dict(pwm_pin=5, unit=0, ledc_timer=0)
+    params: dict[str, int] = {}
+
+    def __init__(self, cli):
+        self.cli = cli
+
+    def unplug(self, bus):
+        self.cli('set', f'{BUS_SIM}:{bus}:{BUS_PRESENT_MASK}=0')
+
+    def replug(self, bus):
+        self.cli('set', f'{BUS_SIM}:{bus}:{BUS_PRESENT_MASK}=65535')
+
+
+def assignments(cli, type_id, instance, **params):
+    ids = {item['name']: item['id'] for item in cli('items', type_id)}
+    return [f'{type_id}:{instance}:{ids[name]}={value}' for name, value in params.items()]
 
 
 def check_discovery(cli):
@@ -61,23 +86,25 @@ def diag_active(cli, source, code, instance):
     return False
 
 
-def run(cli_path, endpoint, loop_rate=VDEV_LOOP_HZ):
+def run(cli_path, endpoint, loop_rate=1000, bus_of=SimBus):
+    """`bus_of(cli)` gives the bus with its aux: `SimBus`, or one with the same members."""
     cli = Device(cli_path, endpoint)
     info, snapshot = preflight(cli)
-    assert is_vdev(info), 'aux_smoke.py runs on vdev only (bus.sim)'
-    snapshot.temporary = [(BUS_SIM, 'aux_bus'), (LINK, 'aux0'), (MOTOR, 'aux_motor'),
+    assert is_vdev(info), 'aux_smoke.py runs on vdev only (simulated auxes)'
+    aux = bus_of(cli)
+    snapshot.temporary = [(aux.type, 'aux_bus'), (LINK, 'aux0'), (MOTOR, 'aux_motor'),
                           (ENCODER, 'aux_enc'), (SERVO, 'aux_servo'), (PID, 'aux_pid')]
-    created, trace = [], []
+    trace = []
     with preserve_layout(cli, info, snapshot, message=MOTOR_RESTORED):
         check_discovery(cli)
-        for type_, label in snapshot.temporary:
-            created.append((type_, cli('add', type_, label, 0)['instance']))
+        created = add_modules(cli, snapshot.temporary)
         bus, link, motor, encoder, servo, pid = (i for _, i in created)
         node = wiring(LINK, link)
-        cli('set', f'{LINK}:{link}:1={wiring(BUS_SIM, bus)}', f'{LINK}:{link}:2=0', f'{LINK}:{link}:4=500',
-            f'{MOTOR}:{motor}:6={node}', f'{MOTOR}:{motor}:1=1', f'{MOTOR}:{motor}:2=2', f'{MOTOR}:{motor}:7=0',
-            f'{ENCODER}:{encoder}:9={node}', f'{ENCODER}:{encoder}:1=3', f'{ENCODER}:{encoder}:2=4', f'{ENCODER}:{encoder}:10=0',
-            f'{SERVO}:{servo}:14={node}', f'{SERVO}:{servo}:1=5', f'{SERVO}:{servo}:15=0', f'{SERVO}:{servo}:16=0',
+        cli('set', *assignments(cli, aux.type, bus, **aux.params),
+            f'{LINK}:{link}:1={wiring(aux.type, bus)}', f'{LINK}:{link}:2=0', f'{LINK}:{link}:4=500',
+            *assignments(cli, MOTOR, motor, node=node, **aux.motor),
+            *assignments(cli, ENCODER, encoder, node=node, **aux.encoder),
+            *assignments(cli, SERVO, servo, node=node, **aux.servo),
             f'{PID}:{pid}:1={wiring(MOTOR, motor)}', f'{PID}:{pid}:2={wiring(ENCODER, encoder)}')
         set_rates(cli, info, loop_rate)
         # The desktop plant publishes counts on its own thread. Filter the
@@ -102,22 +129,23 @@ def run(cli_path, endpoint, loop_rate=VDEV_LOOP_HZ):
 
         cli('arm')
         start = io.sample()[0]
-        samples = io.drive([.3, 0, 0, .5], 1.5)
-        assert samples[-1][0] > start + 200, ('the aux encoder follows the aux motor', start, samples[-3:])
-        assert abs(samples[-1][2] - .3) < 1e-4, samples[-1]
         pulse = 1500 + .5 / (math.pi / 2) * 500
-        assert abs(samples[-1][3] - pulse) < 1.5, ('the servo pulse', samples[-1])
+        with io.feed.loop():  # the checks too: a watchdog disarm shows in the last samples
+            samples = io.drive([.3, 0, 0, .5], 1.5)
+            assert samples[-1][0] > start + 200, ('the aux encoder follows the aux motor', start, samples[-3:])
+            assert abs(samples[-1][2] - .3) < 1e-4, samples[-1]
+            assert abs(samples[-1][3] - pulse) < 1.5, ('the servo pulse', samples[-1])
         io.command()
         cli('set', f'{p}:16=1')  # velocity mode
-        velocity = io.drive([0, 2, 0, .5], 4)
-        tail = velocity[-5:]
-        assert tail and abs(sum(s[1] for s in tail) / len(tail) - 2) < .4, (
-            'a velocity loop through the aux', tail, cli('diag-entries'))
-        assert all(s[4] == CYCLIC and not s[7] for s in tail), ('raw motor stays released on a cyclic link', tail)
+        with io.feed.loop():
+            tail = io.drive([0, 2, 0, .5], 4)[-5:]
+            assert tail and abs(sum(s[1] for s in tail) / len(tail) - 2) < .4, (
+                'a velocity loop through the aux', tail, cli('diag-entries'))
+            assert all(s[4] == CYCLIC and not s[7] for s in tail), ('raw motor stays released on a cyclic link', tail)
         print('PASS open loop, velocity loop and servo through the aux', flush=True)
 
         # The aux vanishes while armed.
-        cli('set', f'{BUS_SIM}:{bus}:{BUS_PRESENT_MASK}=0')
+        aux.unplug(bus)
         def link_disarmed():
             # Keep the command watchdog fed while waiting for the aux link's
             # own fault. A prefix cannot refresh the motor setpoint.
@@ -131,7 +159,7 @@ def run(cli_path, endpoint, loop_rate=VDEV_LOOP_HZ):
         wait_until(lambda: not diag_active(cli, LINK, LINK_LOST, link), 'LinkLost to clear after disarm')
         cli('ack-fault')
         assert cli('arm', code=5)['detail'] == BLOCKS_ARM
-        cli('set', f'{BUS_SIM}:{bus}:{BUS_PRESENT_MASK}=65535')
+        aux.replug(bus)
         wait_until(lambda: io.sample()[4] == CYCLIC, 'the link back')
         wait_until(lambda: not diag_active(cli, LINK, LINK_DOWN, link), 'LinkDown to clear again')
         assert io.sample()[5] >= 1, 'the aux reset is counted'
@@ -142,16 +170,13 @@ def run(cli_path, endpoint, loop_rate=VDEV_LOOP_HZ):
         print('PASS aux gone: LinkLost disarmed, LinkDown blocked ARM; back: cyclic and ARM again', flush=True)
 
 
-def run_closed_loop(cli_path, endpoint, loop_rate=VDEV_LOOP_HZ):
+def run_closed_loop(cli_path, endpoint, loop_rate=1000):
     cli = Device(cli_path, endpoint)
     info, snapshot = preflight(cli)
     assert is_vdev(info)
     snapshot.temporary = [(BUS_SIM, 'closed_bus'), (LINK, 'closed_aux'), (AUX_PID, 'closed_pid')]
-    created = []
     with preserve_layout(cli, info, snapshot, message=MOTOR_RESTORED):
-        for type_, label in snapshot.temporary:
-            created.append((type_, cli('add', type_, label, 0)['instance']))
-        bus, node, pid = (i for _, i in created)
+        bus, node, pid = (i for _, i in add_modules(cli, snapshot.temporary))
         p = f'{AUX_PID}:{pid}'
         items = {i['name']: i['id'] for i in cli('items', AUX_PID)}
 
@@ -202,7 +227,7 @@ def main():
     ap.add_argument('--cli', required=True)
     ap.add_argument('--endpoint', help='a running vdev (tcp://...)')
     ap.add_argument('--vdev', help='spawn an isolated drivelink-vdev binary for this run')
-    ap.add_argument('--loop-rate', type=int, default=VDEV_LOOP_HZ,
+    ap.add_argument('--loop-rate', type=int, default=1000,
                     help='loop 0 rate in Hz (default %(default)s)')
     args = ap.parse_args()
     if bool(args.endpoint) == bool(args.vdev):

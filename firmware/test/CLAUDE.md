@@ -17,8 +17,12 @@ Commands/toolchains, check selection, logs and CI behavior are in
   than copy it: `module_test_support.hpp` (manual scheduling, layouts, boot,
   command groups, SETs, reports, the `CoreRig` base of a module fixture),
   `core_test_modules.hpp` (fixture modules and layouts for the core tests),
-  `aux_link_rig.hpp` and `aux_module_manual.hpp` (aux link), and
-  `stm32_irq_shim.hpp` (PRIMASK, NVIC and hooked registers for a driver shim).
+  `aux_link_rig.hpp` and `aux_module_manual.hpp` (aux link),
+  `core_link_rig.hpp` and `diag_reporter_rig.hpp` (the host's side of a native link), and
+  `stm32_h7_model/` and `stm32_f4_model/` (STM32 registers with the manuals'
+  rules, see [their README](native/tests/stm32_model/README.md)). A rule that a
+  driver breaks isn't loosened or left out: it stays off with its reason
+  (simulation/D-73).
   The aux link's test master and fakes are in `aux_controller/test/support/`.
   The steps and CHECKs of a case stay in the case.
 - Never assert a real-time latency or a fixed-time outcome: a loaded desktop
@@ -30,10 +34,11 @@ Commands/toolchains, check selection, logs and CI behavior are in
   allocation/blocking; suppress its sink only for deliberate violation tests.
   Capture concurrency tests sample directly: a scheduler-delayed whole `runTick`
   can count an overrun and allocate through the native diagnostic sink.
-- Test helpers may boundedly retry `Withdrawn`, group-only `StagingBusy` and an
-  ARM refused with Busy/`DisarmRaced` (ci_gate/D-20), which guarantee no
-  effect. Never extend this to timeout, opaque action Busy or expected-refusal
-  cases; production mutation retry policy stays unchanged.
+- Test helpers may boundedly retry `Withdrawn` (`module_test::retryWithdrawn()`) and
+  group-only `StagingBusy`, which guarantee no effect. Never extend this to an ARM refused with
+  Busy/`DisarmRaced`, which a real DISARM cancelled (ci_gate/D-32), nor to
+  timeout, opaque action Busy or expected-refusal cases; production mutation
+  retry policy stays unchanged.
 - Sparse diagnostic slots can run out across the test binary. Check a latched
   code through `diag_active.hpp`: `safetyActive()` for one that blocks ARM or
   disarms (without a slot it reads the safety overflow), `activeIs()` for any

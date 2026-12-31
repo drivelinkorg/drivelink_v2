@@ -11,7 +11,7 @@ calibration. Both main controllers and vdev register it.
 | [Sample publisher](src/publisher.cpp) | Model-independent: turns the model's read outcome into a published sample, applies the per-axis [measurement divisors](include/mod_imu_i2c/divisors.hpp) and the temperature divisor, and raises and clears `ReadFailed`. |
 | [Model interface](include/mod_imu_i2c/model.hpp) | `Model`, one per sensor model, the read outcome and init failure it reports, the instance `State` (both models' params, the fusion settings and the gyro and accel divisors) and the factory `makeModel`. |
 | [Sample status](src/sample_status.cpp) | Model-independent: validity, age, count, availability, the read midpoint and `ReadFailed`. |
-| [BNO055 model](src/bno055/model.cpp) | `mod_imu_i2c::bno055::Bno055`: the addresses 0x28 and 0x29, init with calibration restore, the sample read, mode availability and the calibration and mode actions. |
+| [BNO055 model](src/bno055/model.cpp) | `mod_imu_i2c::bno055::Bno055`: the addresses 0x28 and 0x29, init with calibration restore, the sample read, mode availability and the calibration and mode actions; `calibrate_gyro_bias` answers `WrongModel`. |
 | [BNO055 register driver](src/bno055/driver.cpp) | Sensor initialization, mode transitions, burst reads and calibration over `mod_bus::RegisterDevice`. |
 | [BNO055 sample state and calibration codec](src/bno055/state.cpp) | The published sample and the signal bindings of type 48. |
 | [MPU6050 configuration](src/mpu6050/config.cpp) | `mod_imu_i2c::mpu6050`: the range, DLPF and divider params as register bytes, LSB scales and the sample period; the bias and offset params. |

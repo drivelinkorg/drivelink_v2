@@ -9,6 +9,8 @@ cmake_minimum_required(VERSION 3.20)
 #   - time v1, diag and its slot table, the PID and the velocity estimator
 #   - the production CoreLink on the native Link, with test platform hooks
 #     (core_link_platform/)
+#   - the production diagnostics reporter on it, in diag_reporter_tests
+#     (diag_platform/)
 #   - the aux link node (mod_aux_link) and bus.sim (mod_bus), against the aux
 #     firmware's common code (aux_controller/common) and its test support
 # Non-core sources may include the sdkconfig shim (shim/sdkconfig.h). The core
@@ -110,6 +112,7 @@ set(TEST_SOURCES
     tests/test_core_ota.cpp
     tests/test_core_aux_update.cpp
     tests/test_core_link.cpp
+    tests/test_core_link_task.cpp
     tests/test_firmware_link.cpp
     tests/test_core_groups.cpp
     tests/test_core_capture.cpp
@@ -118,6 +121,7 @@ set(TEST_SOURCES
     tests/test_core_safety.cpp
     tests/test_configurable_loops.cpp
     tests/test_core_os.cpp
+    tests/test_device_clock.cpp
     tests/test_core_registry.cpp
     tests/test_core_bind.cpp
     tests/test_core_value.cpp
@@ -200,7 +204,6 @@ add_subdirectory(${STM32_PLATFORM_DIR}/spi_v1_slave ${CMAKE_CURRENT_BINARY_DIR}/
 add_subdirectory(${STM32_PLATFORM_DIR}/i2c_v1_slave ${CMAKE_CURRENT_BINARY_DIR}/stm32_i2c_slave)
 add_subdirectory(${STM32_PLATFORM_DIR}/usart ${CMAKE_CURRENT_BINARY_DIR}/stm32_usart)
 
-add_subdirectory(${COMPONENTS_DIR}/rtos_util ${CMAKE_CURRENT_BINARY_DIR}/rtos_util)
 add_subdirectory(${COMPONENTS_DIR}/core_os/backend/littlefs ${CMAKE_CURRENT_BINARY_DIR}/lfs_kv)
 add_subdirectory(${COMPONENTS_DIR}/link ${CMAKE_CURRENT_BINARY_DIR}/link)
 add_subdirectory(${FIXTURE_DIR}/common ${CMAKE_CURRENT_BINARY_DIR}/fixture_common)
@@ -213,7 +216,7 @@ add_executable(native_tests ${TEST_SOURCES} ${GEN_FIXTURE_HEADERS}
     ${COMPONENTS_DIR}/core/backend/freertos/src/core_link.cpp
     core_link_platform/core_link_platform_native.cpp)
 target_link_libraries(native_tests PRIVATE
-    drivelink::hwcaps drivelink::aux_test_support drivelink_core drivelink_diag drivelink_mod_mock drivelink_module_catalog
+    drivelink::hwcaps drivelink::aux_test_support drivelink_core drivelink_diag drivelink_diag_recording drivelink_mod_mock drivelink_module_catalog
     drivelink_mod_motor drivelink_mod_servo drivelink_mod_imu_i2c drivelink_mod_aux_link
     drivelink_bus_master drivelink_mod_bus drivelink_bus_sim drivelink_i2c_sim drivelink_link drivelink_rtos_util
     drivelink::aux_bootloader drivelink_fw_update drivelink_stm32_boot drivelink_stm32_nor drivelink_stm32_usb drivelink_stm32_tim_math drivelink_stm32_iwdg_math drivelink_stm32_i2c_timing drivelink_stm32_spi_math drivelink_stm32_slave_buffers drivelink_stm32_usart_math
@@ -286,6 +289,8 @@ set_tests_properties(stm32_timer_service_tests PROPERTIES TIMEOUT 20)
 # table in place of the H72x one.
 add_executable(stm32_tim_driver_tests
     tests/test_stm32_tim_driver.cpp
+    tests/stm32_h7_model/model.cpp
+    tests/stm32_model/units.cpp
     ${STM32_PLATFORM_DIR}/gpio/src/gpio.cpp
     ${STM32_PLATFORM_DIR}/gpio/src/family/h7/compensation.cpp
     ${STM32_PLATFORM_DIR}/module_adapters/src/pin_drive_stm32.cpp
@@ -293,7 +298,7 @@ add_executable(stm32_tim_driver_tests
     ${STM32_PLATFORM_DIR}/tim/src/timer.cpp
 )
 target_include_directories(stm32_tim_driver_tests PRIVATE
-    tests/stm32_tim_shim
+    tests/stm32_h7_model
     ${STM32_PLATFORM_DIR}/gpio/include
     ${STM32_PLATFORM_DIR}/gpio/src/family/h7
     ${STM32_PLATFORM_DIR}/module_adapters/include
@@ -304,17 +309,32 @@ target_link_libraries(stm32_tim_driver_tests PRIVATE drivelink_stm32_tim_math dr
 drivelink_warnings(stm32_tim_driver_tests)
 add_test(NAME stm32_tim_driver_tests COMMAND stm32_tim_driver_tests)
 
+# The H723 register model's own cases: every hardware rule broken and kept.
+add_executable(stm32_h7_rules_tests
+    tests/test_stm32_h7_rules.cpp
+    tests/stm32_h7_model/model.cpp
+    tests/stm32_model/units.cpp
+)
+target_include_directories(stm32_h7_rules_tests PRIVATE tests tests/stm32_h7_model)
+target_include_directories(stm32_h7_rules_tests SYSTEM PRIVATE third_party/doctest)
+target_compile_features(stm32_h7_rules_tests PRIVATE cxx_std_20)
+drivelink_warnings(stm32_h7_rules_tests)
+add_test(NAME stm32_h7_rules_tests COMMAND stm32_h7_rules_tests)
+
 # The same GPIO helper and TIM driver on the F4 register layout: ST's
 # stm32f411xe.h structs in host memory (tests/stm32_f4_shim, with a host
 # core_cm4.h), the F4 port clock file and a test unit table with F4 RCC bits.
 set(STM32_F4_VENDOR_INCLUDE ${CMAKE_CURRENT_LIST_DIR}/../../../vendor/cmsis_device_f4/Include)
 add_executable(stm32_f4_tim_driver_tests
     tests/test_stm32_f4_tim_driver.cpp
+    tests/stm32_f4_model/model.cpp
+    tests/stm32_model/units.cpp
     ${STM32_PLATFORM_DIR}/gpio/src/gpio.cpp
     ${STM32_PLATFORM_DIR}/gpio/src/family/f4/compensation.cpp
     ${STM32_PLATFORM_DIR}/tim/src/timer.cpp
 )
 target_include_directories(stm32_f4_tim_driver_tests PRIVATE
+    tests/stm32_f4_model
     tests/stm32_f4_shim
     ${STM32_PLATFORM_DIR}/gpio/include
     ${STM32_PLATFORM_DIR}/gpio/src/family/f4
@@ -325,6 +345,19 @@ target_compile_definitions(stm32_f4_tim_driver_tests PRIVATE STM32F411xE)
 target_link_libraries(stm32_f4_tim_driver_tests PRIVATE drivelink_stm32_tim_math)
 drivelink_warnings(stm32_f4_tim_driver_tests)
 add_test(NAME stm32_f4_tim_driver_tests COMMAND stm32_f4_tim_driver_tests)
+
+# The F411 register model's own cases: every hardware rule broken and kept.
+add_executable(stm32_f4_rules_tests
+    tests/test_stm32_f4_rules.cpp
+    tests/stm32_f4_model/model.cpp
+    tests/stm32_model/units.cpp
+)
+target_include_directories(stm32_f4_rules_tests PRIVATE tests tests/stm32_f4_model tests/stm32_f4_shim)
+target_include_directories(stm32_f4_rules_tests SYSTEM PRIVATE third_party/doctest ${STM32_F4_VENDOR_INCLUDE})
+target_compile_definitions(stm32_f4_rules_tests PRIVATE STM32F411xE)
+target_compile_features(stm32_f4_rules_tests PRIVATE cxx_std_20)
+drivelink_warnings(stm32_f4_rules_tests)
+add_test(NAME stm32_f4_rules_tests COMMAND stm32_f4_rules_tests)
 
 # The F411 unit table against the hwcaps stm32f411ceux pins.
 add_executable(stm32_f411_tim_units_tests
@@ -349,10 +382,13 @@ add_test(NAME stm32_f411_tim_units_tests COMMAND stm32_f411_tim_units_tests)
 # the F4 register layout, with a test unit in host memory.
 add_executable(stm32_f4_spi_slave_tests
     tests/test_stm32_f4_spi_slave.cpp
+    tests/stm32_f4_model/model.cpp
+    tests/stm32_model/units.cpp
     ${STM32_PLATFORM_DIR}/gpio/src/gpio.cpp
     ${STM32_PLATFORM_DIR}/spi_v1_slave/src/slave.cpp
 )
 target_include_directories(stm32_f4_spi_slave_tests PRIVATE
+    tests/stm32_f4_model
     tests/stm32_f4_shim
     ${STM32_PLATFORM_DIR}/spi_v1_slave/include
     ${STM32_PLATFORM_DIR}/gpio/include
@@ -389,10 +425,12 @@ add_test(NAME stm32_f4_i2c_slave_tests COMMAND stm32_f4_i2c_slave_tests)
 # The STM32 I2C v2 master on its own register and bus model (M11).
 add_executable(stm32_i2c_driver_tests
     tests/test_stm32_i2c_driver.cpp
+    tests/stm32_h7_model/model.cpp
+    tests/stm32_model/units.cpp
     ${STM32_PLATFORM_DIR}/i2c_v2/src/master.cpp
 )
 target_include_directories(stm32_i2c_driver_tests PRIVATE
-    tests/stm32_i2c_shim
+    tests/stm32_h7_model
     ${STM32_PLATFORM_DIR}/gpio/include
     ${STM32_PLATFORM_DIR}/i2c_v2/include
     ${STM32_PLATFORM_DIR}/i2c_v2/priv_include
@@ -405,12 +443,14 @@ add_test(NAME stm32_i2c_driver_tests COMMAND stm32_i2c_driver_tests)
 # The STM32 SPI DMA master and the GPIO helper on their register model (M11).
 add_executable(stm32_spi_driver_tests
     tests/test_stm32_spi_driver.cpp
+    tests/stm32_h7_model/model.cpp
+    tests/stm32_model/units.cpp
     tests/test_stm32_unit_table.cpp
     ${STM32_PLATFORM_DIR}/gpio/src/gpio.cpp
     ${STM32_PLATFORM_DIR}/spi_h7/src/master.cpp
 )
 target_include_directories(stm32_spi_driver_tests PRIVATE
-    tests/stm32_spi_shim
+    tests/stm32_h7_model
     ${STM32_PLATFORM_DIR}/gpio/include
     ${STM32_PLATFORM_DIR}/gpio/src/family/h7
     ${STM32_PLATFORM_DIR}/spi_h7/priv_include
@@ -420,13 +460,57 @@ target_link_libraries(stm32_spi_driver_tests PRIVATE drivelink_stm32_spi_math)
 drivelink_warnings(stm32_spi_driver_tests)
 add_test(NAME stm32_spi_driver_tests COMMAND stm32_spi_driver_tests)
 
+# The STM32's bus_master and module adapters with the drivers below them, on the
+# H723 register model and the real pin table.
+add_executable(stm32_joining_tests
+    tests/test_stm32_joining.cpp
+    tests/stm32_h7_model/model.cpp
+    tests/stm32_model/units.cpp
+    ${STM32_PLATFORM_DIR}/bus_master/src/gpio.cpp
+    ${STM32_PLATFORM_DIR}/bus_master/src/i2c.cpp
+    ${STM32_PLATFORM_DIR}/bus_master/src/spi.cpp
+    ${STM32_PLATFORM_DIR}/gpio/src/gpio.cpp
+    ${STM32_PLATFORM_DIR}/i2c_v2/src/master.cpp
+    ${STM32_PLATFORM_DIR}/module_adapters/src/motor_hw_stm32.cpp
+    ${STM32_PLATFORM_DIR}/module_adapters/src/pins.cpp
+    ${STM32_PLATFORM_DIR}/module_adapters/src/reset_line_stm32.cpp
+    ${STM32_PLATFORM_DIR}/module_adapters/src/servo_hw_stm32.cpp
+    ${STM32_PLATFORM_DIR}/spi_h7/src/master.cpp
+    ${STM32_PLATFORM_DIR}/tim/src/timer.cpp
+)
+target_include_directories(stm32_joining_tests PRIVATE
+    tests/stm32_h7_model
+    ${COMPONENTS_DIR}/bus_master/include
+    ${COMPONENTS_DIR}/core_os/include
+    ${COMPONENTS_DIR}/mod_aux_link/include
+    ${COMPONENTS_DIR}/mod_motor/include
+    ${COMPONENTS_DIR}/mod_servo/include
+    ${COMPONENTS_DIR}/os_base/include
+    ${STM32_PLATFORM_DIR}/boot/include
+    ${STM32_PLATFORM_DIR}/bus_master/src
+    ${STM32_PLATFORM_DIR}/cortex_m7/include
+    ${STM32_PLATFORM_DIR}/gpio/include
+    ${STM32_PLATFORM_DIR}/gpio/src/family/h7
+    ${STM32_PLATFORM_DIR}/i2c_v2/priv_include
+    ${STM32_PLATFORM_DIR}/module_adapters/include
+    ${STM32_PLATFORM_DIR}/spi_h7/priv_include
+    ${STM32_PLATFORM_DIR}/tim/priv_include
+)
+target_include_directories(stm32_joining_tests SYSTEM PRIVATE third_party/doctest)
+target_link_libraries(stm32_joining_tests PRIVATE
+    drivelink_stm32_i2c_timing drivelink_stm32_spi_math drivelink_stm32_tim_math drivelink::hwcaps drivelink::protocol)
+drivelink_warnings(stm32_joining_tests)
+add_test(NAME stm32_joining_tests COMMAND stm32_joining_tests)
+
 # The STM32 USART byte driver on its register and line model (M14).
 add_executable(stm32_usart_driver_tests
     tests/test_stm32_usart_driver.cpp
+    tests/stm32_h7_model/model.cpp
+    tests/stm32_model/units.cpp
     ${STM32_PLATFORM_DIR}/usart/src/usart.cpp
 )
 target_include_directories(stm32_usart_driver_tests PRIVATE
-    tests/stm32_usart_shim
+    tests/stm32_h7_model
     ${STM32_PLATFORM_DIR}/gpio/include
     ${STM32_PLATFORM_DIR}/usart/priv_include
 )
@@ -434,3 +518,26 @@ target_include_directories(stm32_usart_driver_tests SYSTEM PRIVATE third_party/d
 target_link_libraries(stm32_usart_driver_tests PRIVATE drivelink_stm32_usart_math)
 drivelink_warnings(stm32_usart_driver_tests)
 add_test(NAME stm32_usart_driver_tests COMMAND stm32_usart_driver_tests)
+
+# The device's diagnostics backend (diag's shared FreeRTOS code) on the native Link, over the FreeRTOS
+# names of rtos_util's native backend. A program of its own: native_tests records diagnostics instead.
+add_executable(diag_reporter_tests
+    tests/test_main.cpp
+    tests/test_diag_reporter.cpp
+    tests/test_diag_restart.cpp
+    tests/test_native_freertos.cpp
+    diag_platform/diag_platform_native.cpp
+)
+target_link_libraries(diag_reporter_tests PRIVATE drivelink_diag_device drivelink_core drivelink_link)
+target_include_directories(drivelink_diag_device PRIVATE diag_platform)
+target_include_directories(diag_reporter_tests PRIVATE
+    core_link_platform
+    diag_platform
+    tests
+    ${COMPONENTS_DIR}/diag/priv_include
+    ${COMPONENTS_DIR}/diag/backend/freertos/src)
+target_include_directories(diag_reporter_tests SYSTEM PRIVATE third_party/doctest)
+target_link_options(diag_reporter_tests PRIVATE -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc)
+drivelink_warnings(diag_reporter_tests)
+add_test(NAME diag_reporter_tests COMMAND diag_reporter_tests)
+set_tests_properties(diag_reporter_tests PROPERTIES TIMEOUT 120)

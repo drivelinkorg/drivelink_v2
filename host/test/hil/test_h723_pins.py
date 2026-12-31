@@ -1,19 +1,17 @@
-"""Bare pin cases on the WeAct H723 (M10a, multi_controller/D-159): the STM32 TIM backends on
+"""Shared timers on the bare WeAct H723 (multi_controller/D-159): the STM32 TIM backends on
 declared-unconnected header pins, checked through the device's own signals.
-Nothing is measured on the pins; the fixture harness does that in M10b.
+Nothing is measured on the pins; the fixture harness does that.
 
 The roles name STM32 pins in [boards.<h723>.harness.roles]; the timer of each
 comes from bench.h723_pins. The board must be unloaded and disarmed with the
-drive supply off. Every case restores the original layout and settings.
+drive supply off. The case restores the original layout and settings.
 """
-import argparse
 import math
 import time
 
 import pytest
 
 from bench import h723_pins, preflight, preserve_layout
-import motor_smoke
 from motor_smoke import (DETAIL_INVALID_UNIT, DETAIL_UNIT_BUSY, MOTOR_RESTORED, PWM_DIR, PWM_DIR_UNIT, QUAD,
                          QUAD_UNIT, RESULT_INVALID_ARGUMENT, Groups, set_rates)
 
@@ -29,31 +27,11 @@ def servo_pulse_us(position):
     return PARK_US + position / (math.pi / 2) * 500.0
 
 
-@pytest.mark.hil(targets=('bench',), boards=('h723',), drives=('pwm', 'dir', 'enc_a', 'enc_b'),
-                 checklist=('HIL-H723-MOTOR',))
-def test_h723_motor_no_motor(device, bench, evidence):
-    """motor_smoke's no-motor run on the H723: the modules start on timer pins, the force
-    follows arm, disarm and the watchdog, the duty cap holds and the pulled-up count stays 0."""
-    inv = bench.inventory
-    pins = {role: inv.pin_for(role) for role in ('pwm', 'dir', 'enc_a', 'enc_b')}
-    args = argparse.Namespace(
-        modules='real', no_motor=True, pool_check=False, freq_check=False, pwm_freq=None, glitch_ns=None,
-        confirm_first_run=False, pwm_pin=pins['pwm'], dir_pin=pins['dir'], enc_a=pins['enc_a'],
-        enc_b=pins['enc_b'], pwm_unit=h723_pins.pwm_timer(pins['pwm']),
-        quad_unit=h723_pins.encoder_timer(h723_pins.name(pins['enc_a']), h723_pins.name(pins['enc_b'])),
-        cpr=1440.0, gear=1.0, invert_motor=False, invert_encoder=False, no_pullup=False, duty_cap=0.2,
-        probe_duty=0.1, velocity_limit=4.0, vel_kp=0.02, vel_ki=0.1, pos_kp=2.0, pos_ki=0.0,
-        velocity_target=2.0, velocity_tolerance=0.5, position_step=1.0, position_tolerance=0.15,
-        loop_rate=LOOP_RATE, stall=False, stall_ms=2000, stack_wait=0.0,
-        report=str(evidence.path('motor_no_motor.json')))
-    motor_smoke.run_real(bench.cli_path, None, args, cli=device)
-
-
-@pytest.mark.hil(targets=('bench',), boards=('h723',),
+@pytest.mark.hil(group='outputs', needs=('bare', 'shared-timers'), targets=('vdev', 'bench'), every_vdev=True,
                  drives=('pwm', 'dir', 'pwm_b', 'dir_b', 'servo', 'enc_a', 'enc_b',
                          'pwm_freq', 'pwm_busy', 'pwm_reserved'),
                  checklist=('HIL-H723-SHARED',))
-def test_h723_shared_timer(device, bench, evidence):
+def test_h723_shared_timer(device, bench, evidence, bare):
     """Two PWM+DIR outputs on one timer, a servo on an advanced timer (MOE, multi_controller/D-158) and an
     encoder start together; both outputs report forced while disarmed and released when
     armed, and forced again at DISARM. These are the modules' own signals: that one

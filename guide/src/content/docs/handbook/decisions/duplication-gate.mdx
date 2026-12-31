@@ -9,9 +9,9 @@ sources:
   - tools/dup.py
 ---
 
-**Status:** accepted. [code_duplication/D-18](/drivelink_v2/handbook/decisions/#code_duplication-D-18) replaced [code_duplication/D-4](/drivelink_v2/handbook/decisions/#code_duplication-D-4) and [code_duplication/D-5](/drivelink_v2/handbook/decisions/#code_duplication-D-5), and [code_duplication/D-23](/drivelink_v2/handbook/decisions/#code_duplication-D-23) changed the form of the entries.
+**Status:** accepted. [code_duplication/D-18](/drivelink_v2/handbook/decisions/#code_duplication-D-18) replaced [code_duplication/D-4](/drivelink_v2/handbook/decisions/#code_duplication-D-4) and [code_duplication/D-5](/drivelink_v2/handbook/decisions/#code_duplication-D-5), and [code_duplication/D-23](/drivelink_v2/handbook/decisions/#code_duplication-D-23) changed the form of the entries. [code_duplication/D-65](/drivelink_v2/handbook/decisions/#code_duplication-D-65) later took the line numbers out of them.
 
-**Summarises:** [code_duplication/D-1](/drivelink_v2/handbook/decisions/#code_duplication-D-1), [D-3](/drivelink_v2/handbook/decisions/#code_duplication-D-3), [D-6](/drivelink_v2/handbook/decisions/#code_duplication-D-6), [D-12](/drivelink_v2/handbook/decisions/#code_duplication-D-12), [D-18](/drivelink_v2/handbook/decisions/#code_duplication-D-18), [D-22](/drivelink_v2/handbook/decisions/#code_duplication-D-22) and [D-23](/drivelink_v2/handbook/decisions/#code_duplication-D-23).
+**Summarises:** [code_duplication/D-1](/drivelink_v2/handbook/decisions/#code_duplication-D-1), [D-3](/drivelink_v2/handbook/decisions/#code_duplication-D-3), [D-6](/drivelink_v2/handbook/decisions/#code_duplication-D-6), [D-12](/drivelink_v2/handbook/decisions/#code_duplication-D-12), [D-18](/drivelink_v2/handbook/decisions/#code_duplication-D-18), [D-22](/drivelink_v2/handbook/decisions/#code_duplication-D-22), [D-23](/drivelink_v2/handbook/decisions/#code_duplication-D-23), [D-65](/drivelink_v2/handbook/decisions/#code_duplication-D-65) and [D-69](/drivelink_v2/handbook/decisions/#code_duplication-D-69).
 
 ## Context
 
@@ -19,7 +19,7 @@ DriveLink has two main controllers, two aux controllers, several host programs a
 
 ## Decision
 
-A check, the **gate**, compares each change with a list of known copies, the **baseline**. It fails if a copy is new or has grown, or if an entry no longer matches anything. The baseline can therefore only follow the code.
+A check, the **gate**, compares each change with a list of known copies, the **baseline**. It fails if a copy is new, has grown or was edited, or if an entry no longer matches anything. The baseline can therefore only follow the code.
 
 A copy may stay if it gets an entry with a category and a reason. "Shared code would be slower" counts only with a measurement or a proper argument.
 
@@ -33,10 +33,13 @@ The gate finds copies that are the same or differ only in names, from 50 tokens 
 - **Another size.** 30 tokens found mostly noise. 80 missed small helpers that really were copied ([code_duplication/D-22](/drivelink_v2/handbook/decisions/#code_duplication-D-22)).
 - **An entry for each pair of copies.** With three copies, renaming one would have changed the pairs and failed the check. An entry now lists the whole group ([code_duplication/D-23](/drivelink_v2/handbook/decisions/#code_duplication-D-23)).
 
+- **Line numbers in the entries.** The first version had them. Every change that moved code then changed the list, and two changes often conflicted there ([code_duplication/D-65](/drivelink_v2/handbook/decisions/#code_duplication-D-65)).
+
 ## Consequences
 
 - Each new copy is either removed or explained, and the reviewer sees the reason.
-- Copies from before the gate are in the baseline too, marked as not judged yet. They are worked off area by area.
+- Copies from before the gate were first marked as not judged yet and then worked off area by area. That mark no longer exists, and the gate refuses it ([code_duplication/D-69](/drivelink_v2/handbook/decisions/#code_duplication-D-69)).
+- Editing a known copy means updating the baseline, so somebody looks at its reason again.
 - Removing a copy also means updating the baseline.
 - A developer doesn't have to search for copies in advance. They act when the check reports one ([code_duplication/D-12](/drivelink_v2/handbook/decisions/#code_duplication-D-12)).
 

@@ -20,6 +20,20 @@ size_t checkLayout(const Board &board, std::span<const InstanceRequest> instance
     return checkLayout(checker, board, instances, out);
 }
 
+/// Only the last instance is refused, with `kind` against instance 0.
+template <size_t N>
+void checkLastConflicts(const Board &board, const std::array<InstanceRequest, N> &instances, ConflictKind kind)
+{
+    CAPTURE(static_cast<int>(kind));
+    std::array<CheckResult, N> out{};
+    CHECK(checkLayout(board, instances, out) == 1U);
+    for (size_t i = 0; i + 1U < N; ++i) {
+        CHECK(out[i].ok());
+    }
+    CHECK(out[N - 1U].conflict == kind);
+    CHECK(out[N - 1U].conflict_with_instance == 0U);
+}
+
 constexpr std::array<PinOverlay, 17> kTestS3Overlays{{
     {19U, pin_flag::kReserved, "USB_D-"},
     {20U, pin_flag::kReserved, "USB_D+"},
@@ -223,15 +237,13 @@ TEST_CASE("hwcaps checker: ESP32-S3 pooled limits, explicit units, and LEDC freq
     // Explicit unit out of range -> InvalidUnit; explicit unit collision -> UnitBusy.
     const std::array bad_unit{PinClaimRequest{1U, PinFunction::MotorPwm, 0U, PeripheralKind::Mcpwm, 6U}};
     CHECK(checkInstance(kTestS3Board, {0U, bad_unit}).conflict == ConflictKind::InvalidUnit);
+    const std::array last_unit{PinClaimRequest{1U, PinFunction::MotorPwm, 0U, PeripheralKind::Mcpwm, 5U}};
+    CHECK(checkInstance(kTestS3Board, {0U, last_unit}).ok());
 
     const std::array m0{PinClaimRequest{1U, PinFunction::MotorPwm, 0U, PeripheralKind::Mcpwm, 2U}};
     const std::array m1{PinClaimRequest{2U, PinFunction::MotorPwm, 0U, PeripheralKind::Mcpwm, 2U}};
     const std::array two_motors{InstanceRequest{0U, m0}, InstanceRequest{1U, m1}};
-    std::array<CheckResult, 2> out2{};
-    CHECK(checkLayout(kTestS3Board, two_motors, out2) == 1U);
-    CHECK(out2[0].ok());
-    CHECK(out2[1].conflict == ConflictKind::UnitBusy);
-    CHECK(out2[1].conflict_with_instance == 0U);
+    checkLastConflicts(kTestS3Board, two_motors, ConflictKind::UnitBusy);
 
     // LEDC: two servos on timer 0 at 50 Hz ok; 3rd on timer 0 at 100 Hz -> FrequencyConflict (multi_controller/D-70).
     const std::array s0{PinClaimRequest{1U, PinFunction::ServoPwm, 0U, PeripheralKind::Ledc, 0U, 0U, 50U}};
@@ -271,12 +283,7 @@ TEST_CASE("hwcaps checker: STM32 fixed-AF shared timers, encoders, buses, and co
     {
         const std::array insts{InstanceRequest{0U, pwm_a8}, InstanceRequest{1U, pwm_a9_same},
                                InstanceRequest{2U, pwm_a10_diff_freq}};
-        std::array<CheckResult, 3> out{};
-        CHECK(checkLayout(kTestH7Board, insts, out) == 1U);
-        CHECK(out[0].ok());
-        CHECK(out[1].ok());
-        CHECK(out[2].conflict == ConflictKind::FrequencyConflict);
-        CHECK(out[2].conflict_with_instance == 0U);
+        checkLastConflicts(kTestH7Board, insts, ConflictKind::FrequencyConflict);
     }
 
     // Two channels on same timer with explicit channel collision via resolved vs another pin on CH1 (PE9 = TIM1_CH1).
@@ -284,11 +291,7 @@ TEST_CASE("hwcaps checker: STM32 fixed-AF shared timers, encoders, buses, and co
         const std::array pe9_ch1{PinClaimRequest{stm32Pin('E', 9), PinFunction::MotorPwm, 0U, PeripheralKind::Timer, 1U,
                                                  kNoUnit, 25000U}};
         const std::array insts{InstanceRequest{0U, pwm_a8}, InstanceRequest{1U, pe9_ch1}};
-        std::array<CheckResult, 2> out{};
-        CHECK(checkLayout(kTestH7Board, insts, out) == 1U);
-        CHECK(out[0].ok());
-        CHECK(out[1].conflict == ConflictKind::ChannelConflict);
-        CHECK(out[1].conflict_with_instance == 0U);
+        checkLastConflicts(kTestH7Board, insts, ConflictKind::ChannelConflict);
     }
 
     // Encoder group: PA6 (TIM3_CH1) + PA7 (TIM3_CH2) ok, and TIM3 becomes UnitBusy for PWM on PB0 (TIM3_CH3).
@@ -298,11 +301,7 @@ TEST_CASE("hwcaps checker: STM32 fixed-AF shared timers, encoders, buses, and co
         const std::array pwm_b0_tim3{PinClaimRequest{stm32Pin('B', 0), PinFunction::MotorPwm, 0U, PeripheralKind::Timer,
                                                      3U, kNoUnit, 20000U}};
         const std::array insts{InstanceRequest{0U, enc3}, InstanceRequest{1U, pwm_b0_tim3}};
-        std::array<CheckResult, 2> out{};
-        CHECK(checkLayout(kTestH7Board, insts, out) == 1U);
-        CHECK(out[0].ok());
-        CHECK(out[1].conflict == ConflictKind::UnitBusy);
-        CHECK(out[1].conflict_with_instance == 0U);
+        checkLastConflicts(kTestH7Board, insts, ConflictKind::UnitBusy);
     }
 
     // Encoder pins on different timers with group=1 -> GroupMismatch.

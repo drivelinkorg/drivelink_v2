@@ -1,0 +1,1470 @@
+# Core services. The format: tools/faults/README.md.
+area: core
+entries:
+  - id: FC-CORE-01
+    behavior: REVERT brings back the saved device name.
+    fault:
+      file: firmware/components/core/src/core.cpp
+      old: |-
+        m_name = cfg.name;
+            if (!m_pending.active()) {
+      new: |-
+        if (!m_pending.active()) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_persistence.cpp
+        case: Device name is live while armed, SAVE persists, REVERT restores and reset clears
+      - runs: vdev
+        file: host/test/hil/test_identity.py
+        case: test_identity
+        body: [host/test/identity_smoke.py]
+    covers: [S3-06/revert]
+    history: none
+    history_reason: No defect of REVERT is recorded.
+  - id: FC-CORE-02
+    behavior: A capture with divider n records every n-th control tick.
+    fault:
+      file: firmware/components/core/src/capture_service.cpp
+      old: m_phase = 0;
+      new: m_phase = 1;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_capture.cpp
+        case: Capture dividers, wraparound and irregular spacing
+    covers: [S3-07/divider]
+    history: none
+    history_reason: No defect of the divider is recorded.
+  - id: FC-CORE-03
+    behavior: The trigger index that a finished capture reports is that of the sample that fired.
+    fault:
+      file: firmware/components/core/src/capture_service.cpp
+      old: s.trigger_index = std::min(trigger_total - 1U, m_pre);
+      new: s.trigger_index = std::min(trigger_total, m_pre) - 1U;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_capture.cpp
+        case: A manual capture records pre-trigger history around a forced trigger
+      - runs: vdev
+        file: host/test/hil/test_capture.py
+        case: test_capture_mock
+        body: [host/test/capture_smoke.py]
+    covers: [S3-07/trigger-index]
+    history: none
+    history_reason: No defect of the trigger index is recorded.
+  - id: FC-CORE-04
+    behavior: A test generator run ends by itself after its repeats, also when it has only one.
+    fault:
+      file: firmware/components/core/src/testgen_service.cpp
+      old: if (s.active.repeat && count >= s.active.repeat) {
+      new: if (s.active.repeat > 1 && count >= s.active.repeat) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_testgen.cpp
+        case: Testgen completion holds the last emitted value and events fence restart
+    covers: [S3-08/completion]
+    history: none
+    history_reason: No defect of the end of a run is recorded.
+  - id: FC-CORE-05
+    behavior: The Boot event waits until a host is connected.
+    fault:
+      file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp
+      old: |2-
+            if (sendEvent(tx_buf.data(), len)) {
+                boot_pending = false;
+            }
+      new: |2-
+            (void)sendEvent(tx_buf.data(), len);
+            boot_pending = false;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_diag_reporter.cpp
+        case: "Diagnostics Boot: without a host it waits for the first one, and records wait behind it"
+    covers: []
+    covers_reason: The hardware cases that read diagnostics check that the queries are answered and what is listed, and none checks this.
+    history: none
+    history_reason: No defect of the Boot event is recorded.
+  - id: FC-CORE-06
+    behavior: A record carries the time of its report, not that of its sending.
+    fault:
+      file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp
+      old: rec.timestamp_us = ev.timestamp_us;
+      new: |-
+        rec.timestamp_us = detail::wallClockUs();
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_diag_reporter.cpp
+        case: "Diagnostics Boot: it comes first and once, then the records from before with the time of their report"
+    covers: []
+    covers_reason: The hardware cases that read diagnostics check that the queries are answered and what is listed, and none checks this.
+    history: none
+    history_reason: No defect of the time of a record is recorded.
+  - id: FC-CORE-07
+    behavior: A condition that ends sends Cleared once, however often it is cleared.
+    fault:
+      file: firmware/components/diag/backend/freertos/src/diag.cpp
+      old: |2-
+            if (!s_table.clearActive(slot)) {
+                return;
+            }
+      new:     (void)s_table.clearActive(slot);
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_diag_reporter.cpp
+        case: "Diagnostics latched: one that ends sends Cleared once"
+    covers: []
+    covers_reason: The hardware cases that read diagnostics check that the queries are answered and what is listed, and none checks this.
+    history: none
+    history_reason: No defect of a condition cleared twice is recorded.
+  - id: FC-CORE-08
+    behavior: Of a raise and a clear that wait together the present state goes out last.
+    fault:
+      file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp
+      old: |-
+        for (const auto bit : {active ? 2U : 1U, active ? 1U : 2U}) {
+      new: |-
+        for (const auto bit : {active ? 1U : 2U, active ? 2U : 1U}) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_diag_reporter.cpp
+        case: "Diagnostics latched: a raise and a clear before the reporter wakes both go out, the present state last"
+    covers: []
+    covers_reason: The hardware cases that read diagnostics check that the queries are answered and what is listed, and none checks this.
+    history: none
+    history_reason: No defect of the order of latched transitions is recorded.
+  - id: FC-CORE-09
+    behavior: The end of a latched condition sends Cleared.
+    fault:
+      file: firmware/components/diag/backend/freertos/src/diag.cpp
+      old: |-
+        if (code.kind == CodeKind::Latched) { s_table.markDirty(slot, 2); return; }
+      new: |-
+        if (code.kind == CodeKind::Latched) { s_table.markDirty(slot); return; }
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_diag_reporter.cpp
+        case: "Diagnostics latched: each instance has a state of its own"
+      - runs: vdev
+        file: host/test/hil/test_diag_reporter.py
+        case: test_condition_comes_and_goes
+    covers: []
+    covers_reason: The hardware cases that read diagnostics check that the queries are answered and what is listed, and none checks this.
+    history: none
+    history_reason: No defect of the end of a latched condition is recorded.
+  - id: FC-CORE-10
+    behavior: A latched condition that finds the link full is sent later.
+    fault:
+      file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp
+      old: if (!sendEvent(tx_buf.data(), len)) { table.markDirty(slot, dirty); return; }
+      new: if (!sendEvent(tx_buf.data(), len)) { return; }
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_diag_reporter.cpp
+        case: "Diagnostics on a full link: a condition waits and goes out once"
+    covers: []
+    covers_reason: The hardware cases that read diagnostics check that the queries are answered and what is listed, and none checks this.
+    history: none
+    history_reason: No defect of a latched condition on a full link is recorded.
+  - id: FC-CORE-11
+    behavior: A record that finds the link full stays in the queue.
+    fault:
+      file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp
+      old: |2-
+                if (!sendEvent(buf, len)) {
+                    return; // TX queue full: keep the event queued and retry later
+                }
+                detail::popEvent();
+      new: |2-
+                detail::popEvent();
+                if (!sendEvent(buf, len)) {
+                    return; // TX queue full: keep the event queued and retry later
+                }
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_diag_reporter.cpp
+        case: "Diagnostics on a full link: records wait and go out once each"
+    covers: []
+    covers_reason: The hardware cases that read diagnostics check that the queries are answered and what is listed, and none checks this.
+    history: none
+    history_reason: No defect of a record on a full link is recorded.
+  - id: FC-CORE-12
+    behavior: A record that finds the queue full is counted as dropped.
+    fault:
+      file: firmware/components/diag/backend/freertos/src/diag.cpp
+      old: |2-
+            if (!tryEnqueue(ev)) {
+                s_table.add(codes::diag::kRecordDropped.slot, 1U);
+            }
+      new:     (void)tryEnqueue(ev);
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_diag_reporter.cpp
+        case: "Diagnostics record queue: what is over its depth is dropped and counted"
+    covers: []
+    covers_reason: The hardware cases that read diagnostics check that the queries are answered and what is listed, and none checks this.
+    history: none
+    history_reason: No defect of the count of dropped records is recorded.
+  - id: FC-CORE-13
+    behavior: A counter event carries the change since the last one.
+    fault:
+      file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp
+      old: last_sent[slots[i]] = now[slots[i]];
+      new: last_sent[i] = now[slots[i]];
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_diag_reporter.cpp
+        case: "Diagnostics counters: an event carries the change since the last one and the total"
+    covers: []
+    covers_reason: The hardware cases that read diagnostics check that the queries are answered and what is listed, and none checks this.
+    history: none
+    history_reason: No defect of the counter deltas is recorded.
+  - id: FC-CORE-14
+    behavior: A frame with a wrong CRC is counted.
+    fault:
+      file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp
+      old: |-
+        fold(codes::uart_comm::kCrcError, counters.crc_errors, uart_last.crc_errors);
+      new: |-
+        fold(codes::uart_comm::kCrcError, counters.header_crc_errors, uart_last.crc_errors);
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_diag_reporter.cpp
+        case: "Diagnostics link errors: a frame with a wrong CRC appears as a counter"
+      - runs: vdev
+        file: host/test/hil/test_diag_reporter.py
+        case: test_link_errors_are_counted
+    covers: []
+    covers_reason: The hardware cases that read diagnostics check that the queries are answered and what is listed, and none checks this.
+    history: none
+    history_reason: No defect of the link's error counters is recorded.
+  - id: FC-CORE-15
+    behavior: GetInfo tells dropped records from lost answers.
+    fault:
+      file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp
+      old: |-
+        info.records_dropped = table.read(codes::diag::kRecordDropped.slot).count;
+      new: |-
+        info.records_dropped = table.read(codes::diag::kEventTxDropped.slot).count;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_diag_reporter.cpp
+        case: "Diagnostics GetInfo: the boot, the uptime, the losses and the version"
+    covers: []
+    covers_reason: The hardware cases that read diagnostics check that the queries are answered and what is listed, and none checks this.
+    history: none
+    history_reason: No defect of GetInfo is recorded.
+  - id: FC-CORE-16
+    behavior: GetEntries lists the codes of instances too.
+    fault:
+      file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp
+      old: |2-
+            for (size_t slot = 0; slot < detail::kRuntimeSlots; ++slot) {
+                snaps[slot] = table.read(slot);
+      new: |2-
+            for (size_t slot = 0; slot < kSlotCount; ++slot) {
+                snaps[slot] = table.read(slot);
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_diag_reporter.cpp
+        case: "Diagnostics GetEntries: every slot comes once, over several pages"
+    covers: [S3-14/init-entry]
+    history: none
+    history_reason: No defect of GetEntries is recorded.
+  - id: FC-CORE-17
+    behavior: A Clear for both occurred bits and counts zeros the counts.
+    fault:
+      file: firmware/components/diag/backend/freertos/src/diag_reporter.cpp
+      old: |-
+        if ((what & protocol::kClearCounts) != 0U) {
+      new: |-
+        if (what == protocol::kClearCounts) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_diag_reporter.cpp
+        case: "Diagnostics Clear: occurred bits, counts or both go, and an active condition stays"
+      - runs: vdev
+        file: host/test/hil/test_diag_reporter.py
+        case: test_clear_keeps_an_active_condition
+    covers: []
+    covers_reason: The hardware cases that read diagnostics check that the queries are answered and what is listed, and none checks this.
+    history: none
+    history_reason: No defect of Clear is recorded.
+  - id: FC-CORE-18
+    behavior: Every occurrence of a condition that disarms reaches the disarm handler, also while it is active.
+    fault:
+      file: firmware/components/diag/backend/freertos/src/diag.cpp
+      old: |2-
+            if (s_table.latch(slot)) { s_table.markDirty(slot); }
+            s_observer.notify(code);
+      new:     if (s_table.latch(slot)) { s_table.markDirty(slot); s_observer.notify(code); }
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_diag_reporter.cpp
+        case: "Diagnostics safety: the disarm handler hears every occurrence of a code that disarms"
+    covers: []
+    covers_reason: The hardware cases that read diagnostics check that the queries are answered and what is listed, and none checks this.
+    history: none
+    history_reason: No defect of the disarm handler is recorded.
+  - id: FC-CORE-19
+    behavior: A condition that disarms reaches the disarm handler when no slot is left for it.
+    fault:
+      file: firmware/components/diag/backend/freertos/src/diag.cpp
+      old: |-
+        if (slot >= detail::kRuntimeSlots) { s_table.safetyOverflow(code,instance); s_observer.notify(code); s_table.add(codes::diag::kRecordDropped.slot, 1); return; }
+      new: |-
+        if (slot >= detail::kRuntimeSlots) { s_table.safetyOverflow(code,instance); s_table.add(codes::diag::kRecordDropped.slot, 1); return; }
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_diag_reporter.cpp
+        case: "Diagnostics safety: a condition that finds no slot still disarms and blocks ARM until it clears"
+    covers: []
+    covers_reason: The hardware cases that read diagnostics check that the queries are answered and what is listed, and none checks this.
+    history: none
+    history_reason: No defect of the disarm handler without a free slot is recorded.
+  - id: FC-CORE-20
+    behavior: GET_INFO has the ID of the device.
+    fault:
+      file: firmware/components/core/src/command_system.cpp
+      old: writeDeviceId(w, m_info.device_id)
+      new: writeDeviceId(w, {})
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_commands.cpp
+        case: SET_NAME validates the entire request before applying and GET_INFO exposes identity
+    covers: [S3-06/device-id]
+    history: none
+    history_reason: No defect of the device ID is recorded.
+  - id: FC-CORE-21
+    behavior: A new name marks the settings as unsaved.
+    fault:
+      file: firmware/components/core/src/core.cpp
+      old: |-
+        m_name = next;
+            m_params.setNvsDirty(true);
+      new: m_name = next;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_persistence.cpp
+        case: Device name is live while armed, SAVE persists, REVERT restores and reset clears
+    covers: [S3-06/rename]
+    history: none
+    history_reason: No defect of the mark for unsaved settings is recorded.
+  - id: FC-CORE-22
+    behavior: A device name with a control character is refused.
+    fault:
+      file: protocol/include/drivelink/protocol/identity_codec.hpp
+      old: cp < 0x20 || (cp >=
+      new: (cp >=
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_commands.cpp
+        case: SET_NAME validates the entire request before applying and GET_INFO exposes identity
+    covers: [S3-06/name-control]
+    history: none
+    history_reason: No defect of the check of a name is recorded.
+  - id: FC-CORE-23
+    behavior: SAVE writes the device name.
+    fault:
+      file: firmware/components/core/src/persistence.cpp
+      old: encodeLayoutBlob(gen, records, name);
+      new: encodeLayoutBlob(gen, records, {});
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_persistence.cpp
+        case: Device name is live while armed, SAVE persists, REVERT restores and reset clears
+    covers: [S3-06/save]
+    history: none
+    history_reason: No defect of the saved name is recorded.
+  - id: FC-CORE-24
+    behavior: A new name is not saved before SAVE.
+    fault:
+      file: firmware/components/core/src/core.cpp
+      old: |-
+        m_name = next;
+            m_params.setNvsDirty(true);
+            return Status::success();
+      new: |-
+        m_name = next;
+            m_params.setNvsDirty(true);
+            if (!m_params.armed()) { return save(); }
+            return Status::success();
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_persistence.cpp
+        case: Device name is live while armed, SAVE persists, REVERT restores and reset clears
+    covers: [S3-06/unsaved]
+    history: none
+    history_reason: No defect of a name that was saved too early is recorded.
+  - id: FC-CORE-25
+    behavior: A capture that was not configured can't be armed.
+    fault:
+      file: firmware/components/core/src/capture_service.cpp
+      old: if (!m_info.configured || active(
+      new: if (active(
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_capture.cpp
+        case: Capture CONFIG validates everything before changing the capture
+    covers: [S3-07/unconfigured]
+    history: none
+    history_reason: No defect of the states of a capture is recorded.
+  - id: FC-CORE-26
+    behavior: A rising threshold fires where the value goes up through it, a falling one where it goes down.
+    fault:
+      file: firmware/components/core/src/capture_service.cpp
+      old: edge == CaptureEdge::Rising ? (previous
+      new: edge == CaptureEdge::Falling ? (previous
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_capture.cpp
+        case: Threshold triggers compare in the item's type on either edge
+    covers: [S3-07/threshold]
+    history: none
+    history_reason: No defect of the threshold is recorded.
+  - id: FC-CORE-27
+    behavior: A capture keeps the samples before its trigger that were asked for.
+    fault:
+      file: firmware/components/core/src/capture_service.cpp
+      old: m_post = samples - pre_trigger;
+      new: m_post = samples;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_capture.cpp
+        case: A manual capture records pre-trigger history around a forced trigger
+    covers: [S3-07/history]
+    history: none
+    history_reason: No defect of the samples before the trigger is recorded.
+  - id: FC-CORE-28
+    behavior: With divider 1 a capture records every tick.
+    fault:
+      file: firmware/components/core/src/capture_service.cpp
+      old: if (++m_phase < m_divider) { return; }
+      new: if (++m_phase <= m_divider) { return; }
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_capture.cpp
+        case: A manual capture records pre-trigger history around a forced trigger
+    covers: [S3-07/every-tick, S3-07/divider]
+    history: none
+    history_reason: No defect of a skipped tick is recorded.
+  - id: FC-CORE-29
+    behavior: TRIGGER fires a capture of the manual kind.
+    fault:
+      file: firmware/components/core/src/capture_service.cpp
+      old: bool fire = m_force.exchange(false, std::memory_order_acq_rel);
+      new: bool fire = m_trigger.kind != CaptureTriggerKind::Manual && m_force.exchange(false, std::memory_order_acq_rel);
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_capture.cpp
+        case: A manual capture records pre-trigger history around a forced trigger
+    covers: [S3-07/manual-trigger]
+    history: none
+    history_reason: No defect of TRIGGER is recorded.
+  - id: FC-CORE-30
+    behavior: The event at the end of a capture has the number of samples first, then the trigger index.
+    fault:
+      file: firmware/components/core/src/command_service.cpp
+      old: w.appendU32Le(snap.recorded); w.appendU32Le(snap.trigger_index);
+      new: w.appendU32Le(snap.trigger_index); w.appendU32Le(snap.recorded);
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_capture.cpp
+        case: Capture wire ops, STATUS, READ paging and the done event
+    covers: [S3-07/done-event]
+    history: none
+    history_reason: No defect of the event is recorded.
+  - id: FC-CORE-31
+    behavior: ABORT keeps the configuration of the capture.
+    fault:
+      file: firmware/components/core/src/capture_service.cpp
+      old: |-
+        if (!claimWait()) { return Status::fail(Result::Busy, Detail::StagingBusy); }
+            m_state.store(
+      new: |-
+        if (!claimWait()) { return Status::fail(Result::Busy, Detail::StagingBusy); }
+            m_info = {};
+            m_state.store(
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_capture.cpp
+        case: ABORT discards the recording and keeps the configuration
+    covers: [S3-07/abort]
+    history: none
+    history_reason: No defect of ABORT is recorded.
+  - id: FC-CORE-32
+    behavior: A capture takes as many values as its limit says.
+    fault:
+      file: firmware/components/core/src/capture_service.cpp
+      old: if (refs.size() > m_max_refs) {
+      new: if (refs.size() >= m_max_refs) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_capture.cpp
+        case: Capture CONFIG validates everything before changing the capture
+    covers: [S3-07/sixteen-refs]
+    history: none
+    history_reason: No defect of the limit is recorded.
+  - id: FC-CORE-33
+    behavior: STOP without a run changes nothing and sends no event.
+    fault:
+      file: firmware/components/core/src/testgen_service.cpp
+      old: if (s.generating) { s.finish(TestgenReason::Stopped, now); }
+      new: s.finish(TestgenReason::Stopped, now);
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_testgen.cpp
+        case: Testgen completion holds the last emitted value and events fence restart
+    covers: [S3-08/idle-stop]
+    history: none
+    history_reason: No defect of STOP without a run is recorded.
+  - id: FC-CORE-34
+    behavior: A test generator run is refused while the device is disarmed.
+    fault:
+      file: firmware/components/core/src/testgen_service.cpp
+      old: bool armed(uint32_t w) { return (w & (ArmState::kArmed | ArmState::kFault | ArmState::kStopping)) == ArmState::kArmed; }
+      new: bool armed(uint32_t w) { return (w & (ArmState::kArmed | ArmState::kFault | ArmState::kStopping)) != ArmState::kFault; }
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_testgen.cpp
+        case: Testgen validates START without altering inputs and can withdraw it
+    covers: [S3-08/refusals]
+    history: none
+    history_reason: No defect of the refusal is recorded.
+  - id: FC-CORE-35
+    behavior: A step has its amplitude from the first sample.
+    fault:
+      file: firmware/components/core/src/testgen_service.cpp
+      old: |-
+        case TestgenWaveform::Step: break;
+      new: |-
+        case TestgenWaveform::Step: shape = t > 0 ? 1 : 0; break;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_testgen.cpp
+        case: Testgen waveforms have explicit phase, duration and chirp integration
+      - runs: vdev
+        file: host/test/hil/test_testgen.py
+        case: test_testgen_mock
+        body: [host/test/testgen_smoke.py]
+    covers: [S3-08/step]
+    history: none
+    history_reason: No defect of the step is recorded.
+  - id: FC-CORE-36
+    behavior: The phase of a linear chirp is the integral of its frequency.
+    fault:
+      file: firmware/components/core/src/testgen_service.cpp
+      old: .5 * (f1 - f0) * t * t
+      new: (f1 - f0) * t * t
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_testgen.cpp
+        case: Testgen waveforms have explicit phase, duration and chirp integration
+    covers: [S3-08/chirp]
+    history: none
+    history_reason: No defect of the chirp is recorded.
+  - id: FC-CORE-37
+    behavior: The amplitude is the peak of the wave, not its effective value.
+    fault:
+      file: firmware/components/core/src/testgen_service.cpp
+      old: static_cast<double>(c.amplitude) * shape
+      new: static_cast<double>(c.amplitude) * 1.41421356 * shape
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_testgen.cpp
+        case: Testgen waveforms have explicit phase, duration and chirp integration
+    covers: [S3-08/amplitude]
+    history: none
+    history_reason: No defect of the amplitude is recorded.
+  - id: FC-CORE-38
+    behavior: The start trigger of a capture belongs to the first generated sample.
+    fault:
+      file: firmware/components/core/src/testgen_service.cpp
+      old: if (s.first) { m_impl->capture.testgenStarted(loop); s.first = false; }
+      new: |-
+        if (!s.first) { m_impl->capture.testgenStarted(loop); }
+                s.first = false;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_testgen.cpp
+        case: Testgen capture trigger belongs to the loop and consumes the next due sample
+    covers: [S3-08/start-trigger]
+    history: none
+    history_reason: No defect of the start trigger is recorded.
+  - id: FC-CORE-39
+    behavior: The last generated value stays after STOP.
+    fault:
+      file: firmware/components/core/src/testgen_service.cpp
+      old: |-
+        binding.gate->testgen_active = false;
+
+      new: |-
+        binding.gate->testgen_active = false;
+                value = 0; storeValue(defs::ValueType::F32, binding.storage, value);
+
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_testgen.cpp
+        case: Testgen suppresses only its target and discards delayed mailboxes after STOP
+    covers: [S3-08/stop-holds]
+    history: none
+    history_reason: No defect of the last value is recorded.
+  - id: FC-CORE-40
+    behavior: A command to an input that the test generator drives is dropped.
+    fault:
+      file: firmware/components/core/src/group_service.cpp
+      old: (gate->testgen_active || s.command_us <= gate->command_after_us)
+      new: s.command_us <= gate->command_after_us
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_testgen.cpp
+        case: Testgen suppresses only its target and discards delayed mailboxes after STOP
+    covers: []
+    covers_reason: The generator writes its own value in the same tick, so S3-08 can't tell whether the command was dropped.
+    history: none
+    history_reason: No defect of such a command is recorded.
+  - id: FC-CORE-41
+    behavior: A source in the same loop is read after its producer ran in the same tick.
+    fault:
+      file: firmware/components/core/src/loop.cpp
+      old: |-
+        if (m_sources) { m_sources->beforeInstance(m_instances[i].source_index); }
+                m_instances[i].instance->tick(t);
+      new: |-
+        m_instances[i].instance->tick(t);
+                if (m_sources) { m_sources->beforeInstance(m_instances[i].source_index); }
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_sources.cpp
+        case: "Sources: same-loop chains use current producer output despite reverse layout order"
+      - runs: vdev
+        file: host/test/hil/test_core.py
+        case: test_smoke_sources_firmware
+        body: [firmware/test/uart_comm/smoke_sources_firmware.py]
+    covers: [S3-05/same-loop]
+    history: none
+    history_reason: No defect of sources in one loop is recorded.
+  - id: FC-CORE-42
+    behavior: A value that arrived from another loop is valid.
+    fault:
+      file: firmware/components/core/src/source_service.cpp
+      old: |2-
+            m_valid = true;
+
+      new: ""
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_sources.cpp
+        case: "Sources: cross-loop snapshots, freshness, aging and arm retention"
+    covers: [S3-05/cross-loop, S3-05/sixteen-links]
+    history: none
+    history_reason: No defect of values between loops is recorded.
+  - id: FC-CORE-43
+    behavior: The limit for linked values counts values, not bytes.
+    fault:
+      file: firmware/components/core/src/layout_validation.cpp
+      old: if (refs.size() > config.link_values) {
+      new: if (refs.size() * sizeof(uint32_t) > config.link_values) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_layout.cpp
+        case: "Layout validation: values between loops count once for each pair of loops"
+    covers: [S3-05/sixteen-links]
+    history: none
+    history_reason: No defect of the limit is recorded.
+  - id: FC-CORE-44
+    behavior: The last page of a list says that it is the last.
+    fault:
+      file: firmware/components/core/priv_include/command_helpers.hpp
+      old: |2-
+            w.patchU8(3, static_cast<uint8_t>(cursor >> 8));
+
+      new: ""
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_commands.cpp
+        case: Core describe fits whole descriptors and makes paging progress
+    covers: [S3-01/discovery, S3-03/paging]
+    history: none
+    history_reason: No defect of the pages is recorded.
+  - id: FC-CORE-45
+    behavior: SET on an instance that waits for the reboot answers PendingReboot.
+    fault:
+      file: firmware/components/core/src/param_service.cpp
+      old: return Status::fail(Result::PendingReboot, Detail::None);
+      new: return Status::success();
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_layout.cpp
+        case: "Layout: pending SETs, mixed batches and GET_PENDING"
+      - runs: vdev
+        file: host/test/hil/test_core.py
+        case: test_hardware_smoke
+        body: [host/test/hardware_smoke.py]
+    covers: [S3-01/pending, S3-03/pending]
+    history: none
+    history_reason: No defect of the pending layout is recorded.
+  - id: FC-CORE-46
+    behavior: A loop starts at the rate that its instance has.
+    fault:
+      file: firmware/components/core/src/core.cpp
+      old: m_config.max_instances, periodUsFromHz(instance.rate), &instance.signals);
+      new: m_config.max_instances, periodUsFromHz(1000), &instance.signals);
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_configurable_loops.cpp
+        case: "Configurable loops: factory defaults and a one-loop build"
+    covers: []
+    covers_reason: S3-01 reads the rate that GET_INFO reports, not how often the loop runs.
+    history: none
+    history_reason: No defect of the rate of a new loop is recorded.
+  - id: FC-CORE-47
+    behavior: A new rate of a running loop reaches the loop itself, not only its timer.
+    fault:
+      file: firmware/components/core/src/core.cpp
+      old: |2-
+            self->m_loops[slot]->setPeriodUs(period);
+
+      new: ""
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_params.cpp
+        case: "Param set: system params apply on the caller and set the loop periods"
+    covers: []
+    covers_reason: S3-01 reads the rate back and does not measure the loop.
+    history: none
+    history_reason: No defect of a live rate is recorded.
+  - id: FC-CORE-48
+    behavior: An action gets the bytes that came with it.
+    fault:
+      file: firmware/components/core/src/command_service.cpp
+      old: args.blob={blob.data(),n};
+      new: ""
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_commands.cpp
+        case: "Command service: RUN returns an action's values and data, and needs room for both first"
+    covers: [S3-01/action-blob, S3-03/action-blob]
+    history: none
+    history_reason: No defect of an action's bytes is recorded.
+  - id: FC-CORE-49
+    behavior: STATUS counts the loops that run, and has one overrun counter for each.
+    fault:
+      file: firmware/components/core/backend/freertos/src/core_link.cpp
+      old: w.appendU8(static_cast<uint8_t>(core.loopCount()));
+      new: w.appendU8(static_cast<uint8_t>(core.loopCapacity()));
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_link_task.cpp
+        case: CoreLink's status carries each condition in its own flag
+    covers: [S3-01/status-loops, S3-03/status-stream, H7-01/status-stream]
+    history: none
+    history_reason: No defect of the loops in STATUS is recorded.
+  - id: FC-CORE-50
+    behavior: An answer of the diagnostics repeats the number of its request.
+    fault:
+      file: firmware/components/diag/src/diag_protocol.cpp
+      old: |-
+        w.appendU8(header.seq);
+            w.appendU8(header.subcommand);
+            w.appendU8(static_cast<uint8_t>(result));
+      new: |-
+        w.appendU8(header.subcommand);
+            w.appendU8(header.seq);
+            w.appendU8(static_cast<uint8_t>(result));
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_diag_protocol.cpp
+        case: diag GetEntries body and response framing
+    covers: [S3-02/diag-info, S3-02/diag-entries]
+    history: none
+    history_reason: No defect of the head of an answer is recorded.
+  - id: FC-CORE-51
+    behavior: A page of the diagnostics says how many entries it has.
+    fault:
+      file: firmware/components/diag/src/diag_protocol.cpp
+      old: |2-
+            w.appendU8(next);
+            w.appendU8(static_cast<uint8_t>(n));
+            for (size_t i = 0; i < n; ++i) {
+                appendCodeRef(w, entries[i].source
+      new: |2-
+            w.appendU8(next);
+            for (size_t i = 0; i < n; ++i) {
+                appendCodeRef(w, entries[i].source
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_diag_protocol.cpp
+        case: diag GetEntries body and response framing
+    covers: [S3-01/diagnostics]
+    history: none
+    history_reason: No defect of the entries is recorded.
+  - id: FC-CORE-52
+    behavior: An image without the bench commands refuses BenchCrash.
+    fault:
+      file: firmware/components/core/src/command_system.cpp
+      old: |2-
+                if(!m_info.bench_crash) { return bad(Detail::Unsupported); }
+
+      new: ""
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_commands.cpp
+        case: "Command service: BENCH_CRASH and REBOOT_TO_LOADER act after the reply, on images that have them"
+    covers: [S3-01/crash-refused, S3-03/crash-refused]
+    history: none
+    history_reason: No defect of the refusal is recorded.
+  - id: FC-CORE-53
+    behavior: An instance that was removed is not in the layout that SAVE writes.
+    fault:
+      file: firmware/components/core/src/pending_layout.cpp
+      old: |2-
+                m_entries.erase(m_entries.begin() + static_cast<std::ptrdiff_t>(index));
+
+      new: ""
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_layout.cpp
+        case: "Layout: add picks the lowest free id; remove, label and discard"
+    covers: [S3-01/remove, S3-03/remove, S3-16/remove, H7-04/remove, S3-17/remove]
+    history: none
+    history_reason: No defect of a removed instance is recorded.
+  - id: FC-CORE-54
+    behavior: SAVE writes the values of the pending layout.
+    fault:
+      file: firmware/components/core/src/core.cpp
+      old: |-
+        [&e](size_t k) { return PendingLayout::valueAt(e, k); }
+      new: |-
+        [&e](size_t k) { return e.desc->items[k].default_bits; }
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_layout.cpp
+        case: "Layout: pending_reboot follows the pending copy and the last SAVE"
+      - runs: vdev
+        file: host/test/hil/test_core.py
+        case: test_smoke_core_firmware
+        body: [firmware/test/uart_comm/smoke_core_firmware.py]
+    covers: [S3-03/save-reboot]
+    history: none
+    history_reason: No defect of the layout that SAVE writes is recorded.
+  - id: FC-CORE-55
+    behavior: A boot reads the parameters from the slot that SAVE wrote them to.
+    fault:
+      file: firmware/components/core/src/persistence.cpp
+      old: |-
+        : store.set(ns.text, kParamKeys[slot], blob.data(), blob.size());
+      new: |-
+        : store.set(ns.text, kParamKeys[0], blob.data(), blob.size());
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_persistence.cpp
+        case: "Persistence: SAVE, then a reboot loads the same values"
+    covers: [S3-16/persistence, H7-04/persistence, S3-17/persistence]
+    history: none
+    history_reason: No defect of the slots is recorded.
+  - id: FC-CORE-56
+    behavior: A parameter that isn't saved has its default after a boot.
+    fault:
+      file: firmware/components/core/src/persistence.cpp
+      old: |-
+        (item.kind == defs::ItemKind::Param) ? item.default_bits : 0U;
+      new: |-
+        (item.kind == defs::ItemKind::Param && defs::hasFlag(item, defs::ItemFlag::Persist)) ? item.default_bits : 0U;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_persistence.cpp
+        case: "Persistence: unknown, retired and non-persist ids are ignored; bad values default, others clamp"
+    covers: []
+    covers_reason: Every parameter of the catalog is saved, so no hardware case has one that is not.
+    history: none
+    history_reason: No defect of parameters that aren't saved is recorded.
+  - id: FC-CORE-57
+    behavior: GET returns the value that a live SET applied.
+    fault:
+      file: firmware/components/core/src/param_service.cpp
+      old: |-
+        *e.shadow = e.bits;
+      new: (void)e;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_params.cpp
+        case: "Param set: applied values are clamped, and get returns them"
+    covers: []
+    covers_reason: S3-16 reads the answer of SET, and GET only for values that were there before.
+    history: none
+    history_reason: No defect of GET after SET is recorded.
+  - id: FC-CORE-58
+    behavior: A new instance has the default of each parameter.
+    fault:
+      file: firmware/components/core/src/pending_layout.cpp
+      old: |-
+        e.values[i] = (item.kind == defs::ItemKind::Param) ? item.default_bits : 0U;
+      new: |-
+        e.values[i] = item.has_min ? item.min_bits : 0U;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_layout.cpp
+        case: "Layout: pending_reboot follows the pending copy and the last SAVE"
+    covers: [S3-16/defaults, H7-04/defaults, S3-17/defaults]
+    history: none
+    history_reason: No defect of the defaults is recorded.
+  - id: FC-CORE-59
+    behavior: SET on a read-only parameter is refused.
+    fault:
+      file: firmware/components/core/src/param_service.cpp
+      old: if (defs::hasFlag(item, defs::ItemFlag::ReadOnly)) {
+      new: if (defs::hasFlag(item, defs::ItemFlag::ReadOnly) && armed()) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_params.cpp
+        case: "Param set: each validation rule"
+    covers: []
+    covers_reason: No type of the catalog has a read-only parameter, so no hardware case sets one.
+    history: none
+    history_reason: No defect of read-only parameters is recorded.
+  - id: FC-CORE-60
+    behavior: A value above the highest is set to the highest.
+    fault:
+      file: firmware/components/core/src/value.cpp
+      old: |-
+        v > item.max_bits) {
+                return item.max_bits;
+      new: |-
+        v > item.max_bits) {
+                return item.min_bits;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_value.cpp
+        case: "checkValue: u8 must fit, then is clamped to min/max"
+    covers: [S3-16/clamp-high, H7-04/clamp-high, S3-17/clamp-high]
+    history: none
+    history_reason: No defect of the limits is recorded.
+  - id: FC-CORE-61
+    behavior: A number that an enumeration doesn't list is refused.
+    fault:
+      file: firmware/components/core/src/value.cpp
+      old: return reject(Detail::BadEnum);
+      new: return accept(bits);
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_value.cpp
+        case: "checkValue: an enum must be a listed value"
+    covers: []
+    covers_reason: The host library refuses such a number in S3-16, so it doesn't reach the device.
+    history: none
+    history_reason: No defect of enumerations is recorded.
+  - id: FC-CORE-62
+    behavior: A pin that the board reserves is refused.
+    fault:
+      file: firmware/components/core/src/layout_validation.cpp
+      old: |-
+        case K::PinReserved: return invalid(Detail::GpioNotAllowed);
+      new: |-
+        return invalid(Detail::GpioNotAllowed);
+                case K::PinReserved: return Status::success();
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_layout.cpp
+        case: "Layout: pins must be allowed and unique; 0xFF claims nothing"
+    covers: [S3-17/pin-reserved]
+    history: none
+    history_reason: No defect of reserved pins is recorded.
+  - id: FC-CORE-63
+    behavior: A wiring reference to an instance that doesn't exist is refused.
+    fault:
+      file: firmware/components/core/src/layout_validation.cpp
+      old: |2-
+                links.push_back(RefLink{k, target,
+      new: |2-
+                if (target == kNoEntry) {
+                    continue;
+                }
+                links.push_back(RefLink{k, target,
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_layout.cpp
+        case: "Layout: wiring must name an instance of its category, in the same loop"
+    covers: [S3-16/wiring-ref, H7-04/wiring-ref, S3-17/wiring-ref]
+    history: none
+    history_reason: No defect of such a reference is recorded.
+  - id: FC-CORE-64
+    behavior: A source reference to a signal that doesn't exist is refused.
+    fault:
+      file: firmware/components/core/src/layout_validation.cpp
+      old: |2-
+                if (value) {
+
+      new: |2-
+                if (value && findEntry(entries, defs::sourceRefType(value), defs::sourceRefInstance(value)) != kNoEntry) {
+
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_sources.cpp
+        case: "Sources: pending validation is atomic, deduplicates refs and protects targets"
+    covers: [S3-16/source-ref, H7-04/source-ref, S3-17/source-ref]
+    history: none
+    history_reason: No defect of such a reference is recorded.
+  - id: FC-CORE-65
+    behavior: An action that ran frees the slot of its loop for the next one.
+    fault:
+      file: firmware/components/core/src/core.cpp
+      old: |2-
+            out = slot.out;
+            slot.state.store(ActionState::Empty,std::memory_order_release);
+      new: |2-
+            out = slot.out;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_commands.cpp
+        case: Mock actions run through loop and paused handoffs after save and reboot
+    covers: [S3-16/actions, H7-04/actions, S3-17/actions]
+    history: none
+    history_reason: No defect of the slot is recorded.
+  - id: FC-CORE-66
+    behavior: Clearing a command group waits for a command frame that holds the group for a moment.
+    fault:
+      file: firmware/components/core/src/group_service.cpp
+      old: bool claim(Slot &s) { return detail::claimWait(s.owned, claim_wait); }
+      new: bool claim(Slot &s) { return s.claim(); }
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_groups.cpp
+        case: A clear isn't refused because a command frame holds the group for a moment
+    covers: []
+    covers_reason: No hardware case can time a frame against the change of a group.
+    history:
+      - defect: A valid clear, configure or enable of a group was refused while a command frame arrived.
+        issue: 322
+  - id: FC-CORE-67
+    behavior: Of several instances of one type each is a source of its own.
+    fault:
+      file: firmware/components/core/src/source_service.cpp
+      old: |2-
+                            link->signals[index].ref.instance != signal.ref.instance ||
+
+      new: ""
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_sources.cpp
+        case: "Sources: sixteen values between two loops each reach their own consumer"
+    covers: []
+    covers_reason: S3-05 checks only the age where it links several instances of one type.
+    history: none
+    history_reason: No defect of mixed up instances is recorded.
+  - id: FC-CORE-68
+    behavior: The samples of a capture are read in the order they were recorded, also when the memory wrapped.
+    fault:
+      file: firmware/components/core/src/capture_service.cpp
+      old: |-
+        const uint32_t oldest = total >= m_samples ? m_head : 0U;
+      new: const uint32_t oldest = 0U;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_capture.cpp
+        case: Capture dividers, wraparound and irregular spacing
+    covers: [S3-07/values, S3-07/history]
+    history: none
+    history_reason: No defect of the order of the samples is recorded.
+  - id: FC-CORE-69
+    behavior: The generated value reaches the input of its target.
+    fault:
+      file: firmware/components/core/src/testgen_service.cpp
+      old: |2-
+                storeValue(defs::ValueType::F32, s.binding.storage, s.value);
+
+      new: ""
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_testgen.cpp
+        case: Testgen repeats by device time and an overrun does not slow the waveform
+    covers: [S3-08/controller-input]
+    history: none
+    history_reason: No defect of the generated input is recorded.
+  - id: FC-CORE-70
+    behavior: Generating doesn't feed the command timeout.
+    fault:
+      file: firmware/components/core/src/safety.cpp
+      old: expired = available && now - latest
+      new: expired = available && !m_testgen.running() && now - latest
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_testgen.cpp
+        case: Testgen does not feed the command watchdog
+    covers: [S3-08/watchdog]
+    history: none
+    history_reason: No defect of a timeout that generating held off is recorded.
+  - id: FC-CORE-71
+    behavior: After a run of the test generator commands reach the input again.
+    fault:
+      file: firmware/components/core/src/testgen_service.cpp
+      old: |2-
+                binding.gate->testgen_active = false;
+
+      new: ""
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_testgen.cpp
+        case: Testgen suppresses only its target and discards delayed mailboxes after STOP
+    covers: [S3-08/command-ignored]
+    history: none
+    history_reason: No defect of a command after a run is recorded.
+  - id: FC-CORE-72
+    behavior: SET on a live parameter of a running instance is taken.
+    fault:
+      file: firmware/components/core/src/param_service.cpp
+      old: "!t.record->bindings[t.index].bound) {"
+      new: t.record->bindings[t.index].bound) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_params.cpp
+        case: "Param set: applied values are clamped, and get returns them"
+    covers: [S3-16/live-params, H7-04/live-params, S3-17/live-params, S3-01/live-rate]
+    history: none
+    history_reason: No defect of a live SET is recorded.
+  - id: FC-CORE-73
+    behavior: Each value that an enumeration lists is taken, 0 included.
+    fault:
+      file: firmware/components/core/src/value.cpp
+      old: if (bits <= 0xFFU) {
+      new: if (bits > 0U && bits <= 0xFFU) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_value.cpp
+        case: "checkValue: an enum must be a listed value"
+    covers: [S3-16/enum, H7-04/enum, S3-17/enum]
+    history: none
+    history_reason: No defect of enumerations is recorded.
+  - id: FC-CORE-74
+    behavior: GET_INFO gives each loop its own rate.
+    fault:
+      file: firmware/components/core/src/command_system.cpp
+      old: const Ref rate{defs::kLoopTypeId,l->id(),
+      new: const Ref rate{defs::kLoopTypeId,0,
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_commands.cpp
+        case: "Command service: GET_INFO gives each loop with its ID and its rate"
+    covers: [S3-01/new-loop]
+    history: none
+    history_reason: No defect of the rates in GET_INFO is recorded.
+  - id: FC-CORE-75
+    behavior: A limit below what the layout uses is refused.
+    fault:
+      file: firmware/components/core/src/pending_layout.cpp
+      old: const ValidationConfig now = limits(m_system);
+      new: const ValidationConfig now = limits(before_system);
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_system_settings.cpp
+        case: "Limits: one below what the pending layout uses is refused; a raised one can be used at once"
+    covers: [S3-04/limit-too-low]
+    history: none
+    history_reason: No defect of the limits is recorded.
+  - id: FC-CORE-76
+    behavior: An armed capture takes no new configuration.
+    fault:
+      file: firmware/components/core/src/capture_service.cpp
+      old: return s == CaptureState::Armed || s == CaptureState::Triggered;
+      new: return s == CaptureState::Triggered;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_capture.cpp
+        case: A manual capture records pre-trigger history around a forced trigger
+    covers: [S3-07/armed-config]
+    history: none
+    history_reason: No defect of the states of a capture is recorded.
+  - id: FC-CORE-77
+    behavior: TRIGGER is refused once a capture has ended.
+    fault:
+      file: firmware/components/core/src/capture_service.cpp
+      old: "!= CaptureState::Armed) { return wrongState(); }"
+      new: "== CaptureState::Idle) { return wrongState(); }"
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_capture.cpp
+        case: A manual capture records pre-trigger history around a forced trigger
+    covers: [S3-07/late-trigger]
+    history: none
+    history_reason: No defect of the states of a capture is recorded.
+  - id: FC-CORE-78
+    behavior: A value below the lowest is set to the lowest.
+    fault:
+      file: firmware/components/core/src/value.cpp
+      old: |2-
+        v < item.min_bits) {
+                return item.min_bits;
+      new: |2-
+        v < item.min_bits) {
+                return item.default_bits;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_value.cpp
+        case: "checkValue: u8 must fit, then is clamped to min/max"
+    covers: [S3-16/clamp-low, H7-04/clamp-low, S3-17/clamp-low]
+    history: none
+    history_reason: No defect of the limits is recorded.
+  - id: FC-CORE-79
+    behavior: A device name can have 16 bytes.
+    fault:
+      file: protocol/include/drivelink/protocol/identity_codec.hpp
+      old: n > kDeviceNameBytes
+      new: n >= kDeviceNameBytes
+    tests:
+      - runs: native
+        file: protocol/test/test_wire_codec.cpp
+        case: Device names validate Unicode scalars and exact byte limits
+    covers: [S3-06/name-lengths]
+    history: none
+    history_reason: No defect of the length of a name is recorded.
+  - id: FC-CORE-80
+    behavior: A device name of 17 bytes is refused.
+    fault:
+      file: protocol/include/drivelink/protocol/identity_codec.hpp
+      old: if (name.size() > kDeviceNameBytes) { return false; }
+      new: if (name.size() > kDeviceNameBytes + 1U) { return false; }
+    tests:
+      - runs: native
+        file: protocol/test/test_wire_codec.cpp
+        case: Device names validate Unicode scalars and exact byte limits
+    covers: [S3-06/name-too-long]
+    history: none
+    history_reason: No defect of the length of a name is recorded.
+  - id: FC-CORE-81
+    behavior: SAVE without a pending layout writes the values that run.
+    fault:
+      file: firmware/components/core/src/core.cpp
+      old: "[&r](size_t k) { return r.shadow[k]; }"
+      new: "[&r](size_t k) { return r.desc->items[k].default_bits; }"
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_persistence.cpp
+        case: "Persistence: SAVE, then a reboot loads the same values"
+    covers: [S3-01/live-rate-saved]
+    history: none
+    history_reason: No defect of the values that SAVE writes is recorded.
+  - id: FC-CORE-82
+    behavior: An action needs no storage, so it keeps no instance from starting.
+    fault:
+      file: firmware/components/core/src/core.cpp
+      old: if (record.desc->items[i].kind != defs::ItemKind::Action && !record.bindings[i].bound) {
+      new: if (!record.bindings[i].bound) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_commands.cpp
+        case: Mock actions run through loop and paused handoffs after save and reboot
+    covers: [S3-16/starts, H7-04/starts, S3-17/starts]
+    history: none
+    history_reason: No defect of an instance that did not start is recorded.
+  - id: FC-CORE-83
+    behavior: A boot loads the newer of two complete layouts.
+    fault:
+      file: firmware/components/core/src/persistence.cpp
+      old: slots[1].gen > slots[0].gen
+      new: slots[1].gen < slots[0].gen
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_persistence.cpp
+        case: "Persistence: a power loss after any number of writes leaves the previous generation"
+    covers: [S3-09/wiring-saved, S3-06/save]
+    history: none
+    history_reason: No defect of the order of the layouts is recorded.
+  - id: FC-CORE-84
+    behavior: SAVE never writes over the layout that runs, so a cut leaves that one.
+    fault:
+      file: firmware/components/core/src/core.cpp
+      old: if (m_complete_gen != 0U && (gen & 1U) == (m_complete_gen & 1U)) {
+      new: if (m_complete_gen == 0U && (gen & 1U) == (m_complete_gen & 1U)) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_persistence.cpp
+        case: "Persistence: SAVE goes to the slot of the incomplete generation, not of the one that runs"
+    covers: []
+    covers_reason: No hardware case cuts the power or tears a write during SAVE.
+    history: none
+    history_reason: No defect of the place that SAVE writes to is recorded.
+  - id: FC-CORE-85
+    behavior: A layout with a missing instance is not loaded; the boot takes the older one.
+    fault:
+      file: firmware/components/core/src/persistence.cpp
+      old: |-
+        complete = false;
+                        break;
+      new: complete = !instances.empty() || complete;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_persistence.cpp
+        case: "Persistence: a torn layout blob or a torn instance blob falls back to the previous generation"
+    covers: []
+    covers_reason: No hardware case cuts the power or tears a write during SAVE.
+    history: none
+    history_reason: No defect of the older layout is recorded.
+  - id: FC-CORE-86
+    behavior: The parameters of an instance count only for the layout that they were saved with.
+    fault:
+      file: firmware/components/core/src/persistence.cpp
+      old: blob_gen == gen;
+      new: blob_gen >= gen;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_persistence.cpp
+        case: "Persistence: after an incomplete newer generation, SAVE never overwrites the complete one"
+    covers: []
+    covers_reason: No hardware case cuts the power or tears a write during SAVE.
+    history: none
+    history_reason: No defect of the numbers of the layouts is recorded.
+  - id: FC-CORE-87
+    behavior: Saved bytes with a wrong CRC are not used.
+    fault:
+      file: firmware/components/core/src/config_blob.cpp
+      old: return r.readU32Le() == crc32(blob.data(), body);
+      new: return r.readU32Le() == crc32(blob.data(), body) || r.ok();
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_blob.cpp
+        case: "Instance blob: a bad CRC, truncation, a wrong count or format are rejected"
+    covers: []
+    covers_reason: No hardware case cuts the power or tears a write during SAVE.
+    history: none
+    history_reason: No defect of the CRC is recorded.
+  - id: FC-CORE-88
+    behavior: The CRC of the saved bytes is that of IEEE 802.3.
+    fault:
+      file: firmware/components/core/src/crc32.cpp
+      old: uint32_t c = previous ^ 0xFFFFFFFFU;
+      new: uint32_t c = previous;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_blob.cpp
+        case: "CRC-32: the IEEE check value"
+    covers: []
+    covers_reason: A device writes and reads with the same CRC. Only layouts from another firmware would show it.
+    history: none
+    history_reason: No defect of the CRC is recorded.
+  - id: FC-CORE-89
+    behavior: Saved parameters of another format are not used.
+    fault:
+      file: firmware/components/core/src/config_blob.cpp
+      old: fmt != kBlobFormat ||
+      new: fmt == 0U ||
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_blob.cpp
+        case: "Instance blob: a bad CRC, truncation, a wrong count or format are rejected"
+    covers: []
+    covers_reason: The hardware cases save and load with one firmware.
+    history: none
+    history_reason: No defect of other formats is recorded.
+  - id: FC-CORE-90
+    behavior: A layout of the format before device names keeps its instances.
+    fault:
+      file: firmware/components/core/src/config_blob.cpp
+      old: const bool legacy = fmt == 2;
+      new: const bool legacy = fmt == 1;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_blob.cpp
+        case: Layout name commits with the CRC; LP format 2 migrates without losing records
+    covers: []
+    covers_reason: The hardware cases save and load with one firmware.
+    history: none
+    history_reason: No defect of the older format is recorded.
+  - id: FC-CORE-91
+    behavior: A label of 16 bytes is saved whole.
+    fault:
+      file: firmware/components/core/src/config_blob.cpp
+      old: boundedLen(rec.label, kLabelBytes)
+      new: boundedLen(rec.label, kLabelBytes - 1U)
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_blob.cpp
+        case: "Layout blob: round trip, labels padded to 16 bytes"
+    covers: []
+    covers_reason: The labels of the hardware cases are shorter.
+    history: none
+    history_reason: No defect of the labels is recorded.
+  - id: FC-CORE-92
+    behavior: Each instance has a place of its own in the storage.
+    fault:
+      file: firmware/components/core/src/persistence.cpp
+      old: n.text[4] = kHex[instance >> 4U];
+      new: n.text[4] = kHex[instance & 0xFU];
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_blob.cpp
+        case: "Namespaces: t<type>i<inst> in lower-case hex"
+    covers: []
+    covers_reason: Without this only instances from number 16 on would share a place.
+    history: none
+    history_reason: No defect of the places is recorded.
+  - id: FC-CORE-93
+    behavior: SAVE erases what it had saved for instances that are gone.
+    fault:
+      file: firmware/components/core/src/persistence.cpp
+      old: (void)store.listNamespaces(&eraseDropped, &ctx);
+      new: (void)ctx;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_persistence.cpp
+        case: "Persistence: SAVE erases the namespaces of removed instances"
+    covers: []
+    covers_reason: The hardware cases do not list the storage.
+    history: none
+    history_reason: No defect of the leftovers is recorded.
+  - id: FC-CORE-94
+    behavior: SAVE keeps the parameters of the system.
+    fault:
+      file: firmware/components/core/src/persistence.cpp
+      old: kSystemTypeId && !c->keep.empty()
+      new: kSystemTypeId && c->keep.empty()
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_persistence.cpp
+        case: "Persistence: SAVE, then a reboot loads the same values"
+    covers: [S3-09/wiring-saved]
+    history: none
+    history_reason: No defect of the parameters of the system is recorded.
+  - id: FC-CORE-95
+    behavior: FACTORY_RESET erases the saved parameters of all instances.
+    fault:
+      file: firmware/components/core/src/persistence.cpp
+      old: if (!parseInstanceNamespace(ns, type_id, instance)) {
+      new: if (!parseInstanceNamespace(ns, type_id, instance) || c->keep.empty()) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_persistence.cpp
+        case: "Persistence: FACTORY_RESET erases every core namespace"
+    covers: []
+    covers_reason: No hardware case resets the settings of the shared boards.
+    history: none
+    history_reason: No defect of FACTORY_RESET is recorded.
+  - id: FC-CORE-96
+    behavior: SAVE answers with an error when a write fails.
+    fault:
+      file: firmware/components/core/src/persistence.cpp
+      old: |-
+        if (!writeInstance(s.type_id, s.instance, s.pairs)) {
+                    return Status::fail(Result::Fault, Detail::StorageFailed);
+      new: |-
+        if (!writeInstance(s.type_id, s.instance, s.pairs)) {
+                    return Status::success();
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_persistence.cpp
+        case: "Persistence: SAVE is refused while armed, and a write failure answers Fault"
+    covers: []
+    covers_reason: No hardware case makes the storage fail.
+    history: none
+    history_reason: No defect of the answer is recorded.
+  - id: FC-CORE-97
+    behavior: A saved value outside the range of today is brought into it.
+    fault:
+      file: firmware/components/core/src/persistence.cpp
+      old: shadow[i] = check.applied_bits;
+      new: shadow[i] = p.value;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_persistence.cpp
+        case: "Persistence: unknown, retired and non-persist ids are ignored; bad values default, others clamp"
+    covers: []
+    covers_reason: The hardware cases save and load with one firmware.
+    history: none
+    history_reason: No defect of values outside the range is recorded.

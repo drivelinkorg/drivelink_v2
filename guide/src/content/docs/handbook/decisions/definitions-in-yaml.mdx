@@ -25,7 +25,7 @@ Three rules go with it:
 
 - **The generated files are committed**, and the checks fail if they don't match their source. Nobody edits them by hand.
 - **Settings, inputs, signals and actions of a type share one series of numbers.** The generator refuses a number that is used twice.
-- **A number is never used again**, even after its item is gone. A saved configuration or an old recording can't come to mean something else.
+- **A number is never used again**, even after its item is gone. A saved configuration or an old recording can't come to mean something else. The same holds for the number and name of a whole module type that was removed.
 
 What a module's pins must be able to do is part of the same file. The generator puts it in the firmware's table of types and in a **planning catalogue**, a data file that the host tools ship with. It isn't sent over the link.
 

@@ -6,10 +6,13 @@
 #include "i2c_sim/bus.hpp"
 #include "i2c_sim/motion.hpp"
 #include "i2c_sim/mpu6050.hpp"
+#include "i2c_sim/noise.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <numbers>
+#include <utility>
+#include <vector>
 
 namespace {
 using i2c_sim::kNack;
@@ -464,4 +467,151 @@ TEST_CASE("i2c_sim MPU6050 FIFO: a read that fails part way, stray bytes, a stal
     const unsigned before = r.count();
     r.mpu.advance(51'000);
     CHECK(r.count() == before + 50U * 14U);
+}
+
+namespace {
+
+/// One axis over many samples.
+struct Spread {
+    double mean = 0, sigma = 0;
+    explicit Spread(const std::vector<double> &values)
+    {
+        for (const double v : values) { mean += v / static_cast<double>(values.size()); }
+        for (const double v : values) { sigma += (v - mean) * (v - mean) / static_cast<double>(values.size()); }
+        sigma = std::sqrt(sigma);
+    }
+};
+
+constexpr size_t kNoiseSamples = 4000;
+/// The mean of that many samples is within 5 sigma / sqrt(n), and their spread within 5 / sqrt(2n).
+constexpr double kMeanTolerance = 5.0 / 63.0, kSigmaTolerance = 5.0 / 89.0;
+
+/// The MPU6050's raw samples of an axis: `reg` is its high byte. DLPF 44 Hz, 1 kHz, smallest ranges.
+std::vector<double> mpuSamples(Rig &r, uint8_t reg, int64_t step_us = 1000, size_t count = kNoiseSamples)
+{
+    REQUIRE(writeReg(r.bus, 0x68, 0x6B, 0x01) == core_os::kOk);
+    REQUIRE(writeReg(r.bus, 0x68, 0x1A, 0x03) == core_os::kOk);
+    std::vector<double> out;
+    std::array<uint8_t, 2> raw{};
+    for (size_t i = 0; i < count; ++i) {
+        r.mpu.advance(step_us);
+        REQUIRE(readRegs(r.bus, 0x68, reg, raw) == core_os::kOk);
+        out.push_back(be16(raw.data()));
+    }
+    return out;
+}
+
+/// The BNO055's samples of an axis in NDOF, one for each 10 ms.
+std::vector<double> bnoSamples(Rig &r, uint8_t reg)
+{
+    r.bnoMode(12);
+    std::vector<double> out;
+    std::array<uint8_t, 2> raw{};
+    for (size_t i = 0; i < kNoiseSamples; ++i) {
+        r.bus.sleep(10);
+        REQUIRE(readRegs(r.bus, 0x28, reg, raw) == core_os::kOk);
+        out.push_back(le16(raw.data()));
+    }
+    return out;
+}
+
+} // namespace
+
+TEST_CASE("i2c_sim noise: the MPU6050's samples have its datasheet's spread and an offset within its tolerance")
+{
+    Rig r;
+    r.motion.setRate(0.F, 0);
+    r.motion.noise = {.scale = 1.F, .seed = 3};
+    // 131 LSB/(°/s): 0.005 (°/s)/√Hz over 44 Hz. The drift is still over 4 s.
+    const Spread gyro(mpuSamples(r, 0x43));
+    CHECK(gyro.sigma == doctest::Approx(0.005 * std::sqrt(44.0) * 131.0).epsilon(kSigmaTolerance));
+    CHECK(std::abs(gyro.mean) > 131.0); // this seed's offset is above 1 °/s
+    CHECK(std::abs(gyro.mean) < (20.0 + 0.32) * 131.0);
+    // 16384 LSB/g: 400 µg/√Hz.
+    const double sigma = 400e-6 * std::sqrt(44.0) * 16384.0;
+    const Spread flat(mpuSamples(r, 0x3B));
+    CHECK(flat.sigma == doctest::Approx(sigma).epsilon(kSigmaTolerance));
+    CHECK(std::abs(flat.mean) < sigma * kMeanTolerance);
+    const Spread down(mpuSamples(r, 0x3F));
+    CHECK(std::abs(down.mean - 16384.0) < sigma * kMeanTolerance);
+}
+
+TEST_CASE("i2c_sim noise: the BNO055's samples have its datasheet's spread, and its fused outputs stay exact")
+{
+    Rig r;
+    r.motion.setRate(0.F, 0);
+    r.motion.noise = {.scale = 2.F, .seed = 3};
+    // 900 LSB/(rad/s), 100 LSB/(m/s²), at twice the figures.
+    const double dps = std::numbers::pi / 180.0 * 900.0 * 2.0;
+    const Spread gyro(bnoSamples(r, 0x14));
+    CHECK(gyro.sigma == doctest::Approx(0.014 * std::sqrt(32.0) * dps).epsilon(kSigmaTolerance + 0.03)); // rounded to an LSB
+    CHECK(std::abs(gyro.mean) < (1.0 + 0.015) * dps);
+    REQUIRE(writeReg(r.bus, 0x28, 0x3D, 0) == core_os::kOk);
+    r.bus.sleep(19);
+    const Spread accel(bnoSamples(r, 0x08));
+    const double sigma = 150e-6 * std::sqrt(62.5) * 9.80665 * 100.0 * 2.0;
+    CHECK(accel.sigma == doctest::Approx(sigma).epsilon(kSigmaTolerance + 0.03));
+    const auto out = r.block();
+    CHECK(le16(&out[0x1A - 0x08]) == 0);     // heading
+    CHECK(le16(&out[0x20 - 0x08]) == 16384); // quaternion w
+    CHECK(le16(&out[0x32 - 0x08]) == 981);   // gravity z
+    CHECK(le16(&out[0x28 - 0x08]) == le16(&out[0])); // linear x is the accelerometer's error alone
+}
+
+TEST_CASE("i2c_sim noise: the offset drifts slowly within its bound")
+{
+    constexpr i2c_sim::ImuNoiseFigures kDriftOnly{
+        .gyro_density = 0.F, .accel_density = 0.F, .gyro_offset = 0.F, .gyro_offset_per_k = 0.32F};
+    const i2c_sim::ImuNoise noise{.scale = 1.F, .seed = 9};
+    const auto at = [&](uint64_t n) { return noise.errors(kDriftOnly, 5, n, 44.F, 44.F).gyro[1] * 180.F / kPi; };
+    float largest = 0, step = 0;
+    for (uint64_t n = 0; n < i2c_sim::ImuNoise::kDriftSamples; n += 1000) {
+        largest = std::max(largest, std::abs(at(n)));
+        step = std::max(step, std::abs(at(n + 1000) - at(n)));
+    }
+    CHECK(largest == doctest::Approx(0.32F).epsilon(0.001));
+    CHECK(step < 0.32F * 2.F * kPi * 1000.F / 600'000.F * 1.01F);
+    CHECK(noise.errors(kDriftOnly, 5, 123, 44.F, 44.F).accel == std::array<float, 3>{});
+}
+
+TEST_CASE("i2c_sim noise: it depends on seed, sensor, axis and sample number, not on the reading pace")
+{
+    const auto samples = [](uint32_t seed, uint32_t id, uint8_t reg, int64_t step_us) {
+        Rig r;
+        r.motion.noise = {.scale = 1.F, .seed = seed};
+        r.mpu.noise_id = id;
+        return mpuSamples(r, reg, step_us, 400);
+    };
+    const auto first = samples(1, 0, 0x3B, 1000);
+    CHECK(samples(1, 0, 0x3B, 1000) == first);
+    const auto slow = samples(1, 0, 0x3B, 4000); // every fourth sample
+    for (size_t i = 0; i < 100; ++i) {
+        CAPTURE(i);
+        CHECK(slow[i] == first[4 * i + 3]);
+    }
+    CHECK(samples(2, 0, 0x3B, 1000) != first);
+    CHECK(samples(1, 1, 0x3B, 1000) != first);
+    CHECK(samples(1, 0, 0x3D, 1000) != first);
+}
+
+TEST_CASE("i2c_sim noise: off, the registers are those of the motion, whatever the seed")
+{
+    const auto registers = [](uint32_t seed) {
+        Rig r;
+        r.motion.noise.seed = seed;
+        REQUIRE(writeReg(r.bus, 0x68, 0x6B, 0x01) == core_os::kOk);
+        r.mpu.advance(10'000);
+        std::array<uint8_t, 14> mpu{};
+        REQUIRE(readRegs(r.bus, 0x68, 0x3B, mpu) == core_os::kOk);
+        r.bnoMode(12);
+        return std::pair{mpu, r.block()};
+    };
+    const auto [mpu, bno] = registers(1);
+    CHECK(registers(77) == std::pair{mpu, bno});
+    CHECK(be16(&mpu[0]) == 0);
+    CHECK(be16(&mpu[4]) == 16384);
+    CHECK(be16(&mpu[12]) == 751); // 0.1 rad/s at 131 LSB/(°/s)
+    CHECK(le16(&bno[0]) == 0);
+    CHECK(le16(&bno[4]) == 981);
+    CHECK(le16(&bno[0x18 - 0x08]) == 90);
 }

@@ -30,9 +30,7 @@ it; the `hil_automation` feature branch is retired.
   Reset lines are open-drain only. Restore the configuration afterwards.
 - Neither main MCU keeps a text console (multi-controller D-38): stack gates
   read `GetTaskStats` over the link, and only `aux_console` remains.
-  `hil.py --board` selects one main-board inventory entry per run; the
-  private nightly runs both boards at one SHA and resolves `main` for
-  scheduled runs.
+  A run names its target: `hil.py run s3 ...`, `h723`, or `all` for one main after the other.
 - Keep `-p no:pytest_embedded` in `host/test/hil/pytest.ini` (or set
   `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1`). On Windows, Debug host binaries need
   `C:\Qt\Tools\mingw1310_64\bin` on `PATH`.
@@ -56,5 +54,7 @@ Harness v1 (qualified in C2b) or a newer qualified harness.
 - [Hardware tests](../hw_tests/workflow.md) took over Phase E and changes the runner,
   the inventory and the fixture protocol that Phase D builds on. It retires the scheduled
   bench of B1.
+- [Simulation](../simulation/workflow.md) takes over the motor and sensor models that Phase D planned
+  (simulation/D-31).
 - Aux phases also PR into `main`: expect conflicts in `host/test/aux_*`,
   `tools/validate.py` and `docs/bench.md`.

@@ -14,6 +14,14 @@ constexpr uint8_t kUserCtrl = 0x6A, kFifoCountH = 0x72, kFifoCountL = 0x73, kFif
 constexpr uint8_t kUserFifoEn = 0x40, kUserFifoReset = 0x04;
 constexpr int64_t kResetUs = 100'000;
 
+/// MPU-6000/MPU-6050 Product Specification (PS-MPU-6000A-00) 3.2, tables 6.1 and 6.2: rate noise spectral density,
+/// noise power spectral density, initial ZRO tolerance, and ZRO variation over temperature, +/-20 °/s from 25 °C to
+/// either end of -40 to +85 °C, 62.5 K on average.
+constexpr ImuNoiseFigures kNoise{
+    .gyro_density = 0.005F, .accel_density = 400e-6F, .gyro_offset = 20.F, .gyro_offset_per_k = 20.F / 62.5F};
+/// The bandwidth by DLPF_CFG, Hz (RM 4.0 §4.3: the accelerometer's; the gyro's differ by at most 5 %).
+constexpr std::array<float, 8> kBandwidth{260.F, 184.F, 94.F, 44.F, 21.F, 10.F, 5.F, 5.F};
+
 void put(std::array<uint8_t, 128> &regs, uint8_t at, int16_t v)
 {
     regs[at] = static_cast<uint8_t>(static_cast<uint16_t>(v) >> 8U);
@@ -83,9 +91,11 @@ void Mpu6050::motionSample(std::array<int16_t, 3> &a, std::array<int16_t, 3> &g,
     const float accel_lsb = 16384.F / static_cast<float>(1U << ((m_regs[kAccelConfig] >> 3U) & 3U));
     const auto rate = motion->gyro();
     const auto force = motion->accel();
+    const float bandwidth = kBandwidth[m_regs[kConfig] & 7U];
+    const auto errors = motion->noise.errors(kNoise, noise_id, m_samples, bandwidth, bandwidth);
     for (size_t i = 0; i < 3; ++i) {
-        g[i] = saturate(rate[i] * (180.F / std::numbers::pi_v<float>) * gyro_lsb);
-        a[i] = saturate(force[i] / Motion::kGravity * accel_lsb);
+        g[i] = saturate((rate[i] + errors.gyro[i]) * (180.F / std::numbers::pi_v<float>) * gyro_lsb);
+        a[i] = saturate((force[i] + errors.accel[i]) / Motion::kGravity * accel_lsb);
     }
     t = saturate((25.F - 36.53F) * 340.F); // °C = TEMP_OUT/340 + 36.53 (RM 4.0 §4.19)
 }

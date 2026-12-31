@@ -1,4 +1,5 @@
 """Tests for ccache and WSL/FetchContent cache environment configuration."""
+import contextlib
 import os
 from pathlib import Path
 import sys
@@ -8,6 +9,24 @@ from unittest import mock
 
 from ._helpers import Output, windows_toolchains
 from validation import cli, config, plans, runner, toolchains
+
+
+def pinned_ccache(local):
+    """The pinned ccache.exe, installed under the LOCALAPPDATA folder `local`."""
+    pinned = local / 'drivelink' / 'tools' / f'ccache-{config.CCACHE_WIN_VERSION}' / 'ccache.exe'
+    pinned.parent.mkdir(parents=True)
+    pinned.write_bytes(b'pinned')
+    return pinned
+
+
+@contextlib.contextmanager
+def linux_with_ccache(**env):
+    """A native Linux PC with /usr/bin/ccache and only `env` as its environment."""
+    with mock.patch.object(config, 'WINDOWS', False), \
+            mock.patch.object(toolchains, 'linux_probe', return_value=None), \
+            mock.patch.object(toolchains, 'find_ccache', return_value='/usr/bin/ccache'), \
+            mock.patch.dict(os.environ, {'HOME': '/home/u', **env}, clear=True):
+        yield
 
 
 class CcacheEnvTest(unittest.TestCase):
@@ -27,9 +46,7 @@ class CcacheEnvTest(unittest.TestCase):
             self.assertEqual(runner.check_ccache_status('host-win', [config.Step('b', ['cmake'], env=disabled)]), 'off')
 
             # Install pinned ccache.exe -> picked up exclusively.
-            pinned = local / 'drivelink' / 'tools' / f'ccache-{config.CCACHE_WIN_VERSION}' / 'ccache.exe'
-            pinned.parent.mkdir(parents=True)
-            pinned.write_bytes(b'pinned')
+            pinned = pinned_ccache(local)
             self.assertEqual(toolchains.find_ccache(base_env, windows=True), pinned.as_posix())
             enabled = toolchains.ccache_env(base_env, basedir=root / 'wt', windows=True)
             self.assertEqual(enabled['CMAKE_C_COMPILER_LAUNCHER'], pinned.as_posix())
@@ -41,12 +58,28 @@ class CcacheEnvTest(unittest.TestCase):
             self.assertEqual(enabled['CCACHE_MAXSIZE'], config.CCACHE_LOCAL_MAXSIZE)
             self.assertEqual(runner.check_ccache_status('host-win', [config.Step('b', ['cmake'], env=enabled)]), 'on')
 
+    def test_only_the_host_debug_builds_take_no_object_of_another_worktree(self):
+        # Its debug information names that worktree's folder, so no breakpoint would bind.
+        probe = (['wsl.exe'], {}, '/home/u', '/home/u/.cache/drivelink/wt', '/usr/bin/ccache')
+        for ci in (False, True):
+            with self.subTest(ci=ci), mock.patch.object(config, 'CI', ci), linux_with_ccache(PATH='/usr/bin'):
+                kept = '1' if ci else None
+                self.assertEqual(toolchains.host_env().get('CCACHE_NOHASHDIR'), kept)
+                for wsl in (None, probe):
+                    toolchains.linux_probe.return_value = wsl
+                    for steps in (plans.plan_host_linux('4'), plans.plan_agent('4')):
+                        self.assertEqual({step.env.get('CCACHE_NOHASHDIR') for step in steps}, {kept})
+                        self.assertTrue(all(step.env['CCACHE_BASEDIR'] for step in steps))
+                self.assertEqual(toolchains.ccache_env()['CCACHE_NOHASHDIR'], '1')
+
+    def test_the_windows_host_plan_has_the_host_environment(self):
+        with mock.patch.object(toolchains, 'host_env', return_value={'A': 'b'}):
+            self.assertEqual([step.env for step in plans.plan_host_win('4')], [{'A': 'b'}] * 4)
+
     def test_ccache_env_respects_overrides_and_disable_flag(self):
         with tempfile.TemporaryDirectory() as folder:
             local = Path(folder)
-            pinned = local / 'drivelink' / 'tools' / f'ccache-{config.CCACHE_WIN_VERSION}' / 'ccache.exe'
-            pinned.parent.mkdir(parents=True)
-            pinned.write_bytes(b'pinned')
+            pinned_ccache(local)
             env = {'LOCALAPPDATA': str(local), 'CCACHE_MAXSIZE': '750M', 'CCACHE_DIR': str(local / 'ci-cache')}
             enabled = toolchains.ccache_env(env, windows=True)
             self.assertEqual(enabled['CCACHE_MAXSIZE'], '750M')
@@ -72,22 +105,24 @@ class CcacheEnvTest(unittest.TestCase):
     def test_idf_builds_use_the_pinned_ccache_and_the_shared_folder(self):
         with tempfile.TemporaryDirectory() as folder:
             local = Path(folder)
-            pinned = local / 'drivelink' / 'tools' / f'ccache-{config.CCACHE_WIN_VERSION}' / 'ccache.exe'
-            pinned.parent.mkdir(parents=True)
-            pinned.write_bytes(b'pinned')
+            pinned = pinned_ccache(local)
             idf_ccache = 'C:/Users/u/.espressif/tools/ccache/4.11.2'
-            env = toolchains.idf_ccache_env({'LOCALAPPDATA': str(local), 'PATH': idf_ccache,
-                                             'IDF_CCACHE_ENABLE': '1'}, windows=True)
+            with mock.patch.object(config, 'CI', False):
+                env = toolchains.idf_ccache_env({'LOCALAPPDATA': str(local), 'PATH': idf_ccache,
+                                                 'IDF_CCACHE_ENABLE': '1'}, windows=True)
             self.assertEqual(env['PATH'].split(';'), [str(pinned.parent), idf_ccache])
             self.assertEqual(env['CCACHE_DIR'], str(local / 'drivelink' / 'ccache'))
             self.assertEqual(env['CCACHE_MAXSIZE'], config.CCACHE_LOCAL_MAXSIZE)
             self.assertEqual(env['CCACHE_COMPILERCHECK'], 'content')
             self.assertEqual(env['CCACHE_BASEDIR'], str(config.ROOT))
             self.assertEqual(env['CCACHE_NOHASHDIR'], '1')
-            # CI's ccache action names its own folder and size.
-            ci = toolchains.idf_ccache_env({'LOCALAPPDATA': str(local), 'PATH': '', 'CCACHE_DIR': '/ci/cache',
-                                            'CCACHE_MAXSIZE': '500M'}, windows=True)
+            # CI's ccache action names its own folder and size. The base folder would hide source
+            # paths from the images' paths check.
+            with mock.patch.object(config, 'CI', True):
+                ci = toolchains.idf_ccache_env({'LOCALAPPDATA': str(local), 'PATH': '', 'CCACHE_DIR': '/ci/cache',
+                                                'CCACHE_BASEDIR': '/ci/repo', 'CCACHE_MAXSIZE': '500M'}, windows=True)
             self.assertEqual((ci['CCACHE_DIR'], ci['CCACHE_MAXSIZE']), ('/ci/cache', '500M'))
+            self.assertNotIn('CCACHE_BASEDIR', ci)
             # Without the pinned ccache, IDF's own stays as it was.
             bare = toolchains.idf_ccache_env({'LOCALAPPDATA': str(local / 'none'), 'PATH': idf_ccache},
                                              windows=True)
@@ -100,10 +135,7 @@ class CcacheEnvTest(unittest.TestCase):
         steps_no_deps = plans.plan_host('linux', 'linux', '4', env={})
         self.assertFalse(any(arg.startswith('-DFETCHCONTENT_BASE_DIR=') for arg in steps_no_deps[0].argv))
 
-        with mock.patch.object(config, 'WINDOWS', False), \
-                mock.patch.object(toolchains, 'linux_probe', return_value=None), \
-                mock.patch.object(toolchains, 'find_ccache', return_value='/usr/bin/ccache'), \
-                mock.patch.dict(os.environ, {'HOME': '/home/u', 'DRIVELINK_DEPS_CACHE': '/cache/deps'}, clear=True):
+        with linux_with_ccache(DRIVELINK_DEPS_CACHE='/cache/deps'):
             agent_steps = plans.plan_agent('4')
         self.assertIn('-DFETCHCONTENT_BASE_DIR=/cache/deps', agent_steps[0].argv)
         self.assertEqual(agent_steps[0].env['CMAKE_CXX_COMPILER_LAUNCHER'], '/usr/bin/ccache')
@@ -171,10 +203,7 @@ class CcacheEnvTest(unittest.TestCase):
             inst_steps = plans.plan_installer('4')
         self.assertEqual(inst_steps[0].env['CMAKE_CXX_COMPILER_LAUNCHER'], 'C:/tools/ccache.exe')
 
-        with mock.patch.object(config, 'WINDOWS', False), \
-                mock.patch.object(toolchains, 'linux_probe', return_value=None), \
-                mock.patch.object(toolchains, 'find_ccache', return_value='/usr/bin/ccache'), \
-                mock.patch.dict(os.environ, {'HOME': '/home/u', 'PATH': '/usr/bin'}, clear=True):
+        with linux_with_ccache(PATH='/usr/bin'):
             with mock.patch.dict(sys.modules, {'package_linux': mock.Mock(
                     os_release=mock.Mock(return_value=('ubuntu', '26.04')),
                     gui_supported=mock.Mock(return_value=True))}):

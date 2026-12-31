@@ -6,7 +6,7 @@ devices use. Runtime settings come from the type YAML; there is no Kconfig.
 | Type | Generated reference | Definition | Registered by |
 |---|---|---|---|
 | `bus.sim` | [bus.sim.md](../../../docs/protocol/types/bus.sim.md) | [YAML](../../../protocol/defs/bus.sim.yaml) | Native tests and vdev |
-| `bus.spi` | [bus.spi.md](../../../docs/protocol/types/bus.spi.md) | [YAML](../../../protocol/defs/bus.spi.yaml) | Both main controllers |
+| `bus.spi` | [bus.spi.md](../../../docs/protocol/types/bus.spi.md) | [YAML](../../../protocol/defs/bus.spi.yaml) | Both main controllers, and vdev over simulated auxes |
 | `bus.i2c` | [bus.i2c.md](../../../docs/protocol/types/bus.i2c.md) | [YAML](../../../protocol/defs/bus.i2c.yaml) | Both main controllers, and vdev over simulated sensors |
 
 Diagnostic codes are in [diag codes](../../../docs/protocol/diag-codes.md).
@@ -158,10 +158,13 @@ an edge at either level; its CRC covers that.
 the real clock plus 26 µs, measured on the S3.
 
 **The real clock** (`Bus::actualClockHz()`, the signal `actual_clock_hz`) is the one the
-unit runs at, at or below `clock_hz`. The `auto` drive of the bus pins follows it
-(pin_drive/D-21). It is 0 while not known, on an S3 bus with no chip select, and `auto`
-then gives the default level. It is fixed from start on: `clock_hz` needs a restart, and
-nothing reopens the unit.
+unit runs at, which can differ from `clock_hz`. The STM32H723 never runs faster than asked.
+The ESP32-S3 takes the nearest rate that its divider makes, which can be higher: a board
+reports 7.272 MHz for 7 MHz, and by the source of ESP-IDF 5.5.2, 15 MHz gives 16 MHz and
+35 MHz gives 40 MHz. Set `clock_hz` so that the real clock suits the aux and its wiring.
+The `auto` drive of the bus pins follows the real clock (pin_drive/D-21). It is 0 while not
+known, on an S3 bus with no chip select, and `auto` then gives the default level. It is
+fixed from start on: `clock_hz` needs a restart, and nothing reopens the unit.
 
 | | ESP32-S3 | STM32H723 |
 |---|---|---|
@@ -215,7 +218,9 @@ A simulated bus for the native tests and vdev. Its definition is in
 `protocol/defs`, so a device lists it in GetTypes, but the firmware does not
 register it: adding one on a device fails with `NoFactory`.
 
-- **The simulated aux.** Each node that attaches gets its own: the aux
+- **The simulated aux** ([`sim_aux.hpp`](src/sim/sim_aux.hpp); vdev's
+  [SPI auxes](../../../host/vdev/README.md#simulated-spi-auxes) are built from it too, on real aux boards).
+  Each node that attaches gets its own: the aux
   firmware's common code (`drivelink::aux_common::LinkSlave`, from
   [aux_controller/common](../../../aux_controller/common/README.md)) on a
   built-in ESP32-S3-like board (GPIO 1..18, each a motor PWM, DIR, encoder pin

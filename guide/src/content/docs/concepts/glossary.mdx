@@ -20,6 +20,7 @@ The Engineering Handbook has its own [glossary](/drivelink_v2/handbook/glossary/
 | Controller | A module that takes a command and sets motor output. See [Actuators, encoders, and controllers](/drivelink_v2/concepts/control/). |
 | Crash record | What the board keeps after a panic or watchdog reset: the reset reason, the program counter, the task name, and the SHA-256 of the crashed firmware’s ELF file. Read it with `drivelink-cli crash-record`. |
 | Descriptor hash | A 32-bit CRC over the shared definitions and the module types the running board registers. Hosts use it to cache the board’s schema, and boards with different types report different hashes. See [Wire protocol and self-description](/drivelink_v2/concepts/protocol/). |
+| Drive level | How strongly an output pin pushes its signal, from `low` to `very_high`, or `auto`. See [Pins, units, and planning](/drivelink_v2/concepts/pins/#set-how-strongly-a-pin-drives). |
 | Duty | The on fraction of the motor drive signal. A low cap limits the maximum drive requested. |
 | Encoder | A sensor for the rotation of a shaft. A quadrature encoder uses A and B signals to tell direction. |
 | Error category | A portable class of error, such as `no_mem` or `timeout`, that each diagnostic record carries beside the board’s raw error code. |

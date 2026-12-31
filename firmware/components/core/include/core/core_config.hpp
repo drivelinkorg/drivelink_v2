@@ -68,6 +68,9 @@ struct CoreConfig {
     LinkTrialTimes link_trial;
     /// How long after a normal boot the crash counter is cleared (safe mode).
     uint32_t crash_clear_delay_us = 30000000;
+    /// How many 10 ms sleeps (two ticks each on a device) ARM and ACK_FAULT
+    /// wait for the monitor's stop gate. Only tests change it.
+    uint16_t stop_gate_sleeps = 10;
     /// The system type's descriptor (type id 0x00). Only test setups replace
     /// it, with a copy of the generated one that has more items.
     const drivelink::protocol::defs::TypeDesc *system_type = &drivelink::protocol::defs::system::kDesc;
@@ -77,7 +80,7 @@ struct CoreConfig {
 };
 
 /// The pin groups to close for the PSRAM that came up: `octal` when octal PSRAM
-/// did, `psram` when any PSRAM did (ESP32-S3 images design §7), and `psram`
+/// did, `psram` when any PSRAM did (this component's README, Pins), and `psram`
 /// when the build looked and found none, since a chip of the other mode may
 /// still sit on the select line. Pure.
 uint8_t closedPinGroups(core_os::PsramMode mode);

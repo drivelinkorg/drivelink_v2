@@ -14,6 +14,7 @@
 # control loops). The deep level's priority score adds 3 points to a copy
 # group with a copy under one of them (design §11, code_duplication/D-31).
 components:
+  .vscode/: vscode
   aux_controller/: aux_controller
   cmake/: cmake
   firmware/components/*/: "*"

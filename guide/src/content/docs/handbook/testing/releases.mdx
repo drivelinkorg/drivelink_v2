@@ -19,7 +19,7 @@ DriveLink has one version number for everything: firmware, host programs, packag
 ```mermaid
 sequenceDiagram
   accTitle: A release from start to end
-  accDescr: A maintainer starts the release script. It checks the state of the repository, writes the version number, runs a check, and pushes the commit and the tag. CI runs all checks and builds all packages. If all needed jobs pass, it creates the GitHub release, then signs the package repository and builds the site, and finally publishes both.
+  accDescr: A maintainer starts the release script. It checks the state of the repository, writes the version number, runs a check, and pushes the commit and the tag. CI runs all checks and builds all packages. If all of them pass, it creates the GitHub release, then signs the package repository and builds the site, and finally publishes both.
   actor M as Maintainer
   participant S as release.py
   participant C as CI
@@ -70,7 +70,7 @@ Before the tag, a maintainer also makes sure that a full [hardware run](/driveli
 
 ### After the tag
 
-The tag starts every job, without prepared images or saved compiler results. The job that publishes waits for the native tests, the host tests, the firmware builds for the main and aux controllers, the packages, their test installations and a preview build of this site. It then checks that:
+The tag starts every job, without prepared images or saved compiler results. The job that publishes waits until every check has passed: all tests, all firmware builds, the code analysis, the packages with their test installations and a preview build of this site. A job that was skipped doesn't count as passed. It then checks that:
 
 - the tag and the file `VERSION` say the same;
 - all three firmware files and all 30 Ubuntu and ROS packages are there;
@@ -92,13 +92,10 @@ A build environment that has no git information can pass the full version in the
 
 | Situation | What happens |
 | --- | --- |
-| A job that the release waits for fails | Nothing is published. The tag stays, without a release. |
+| A check fails | Nothing is published. The tag stays, without a release. |
 | A package is missing or has the wrong version | The same |
-| The preview build of this site fails | Nothing is published, as for any other job the release waits for |
 | Signing the `apt` repository or building the site for the release fails, after that | The GitHub release exists already. The website and the `apt` repository stay as they were. |
 | The tag was made without the script | The number in `VERSION` still has to match, or nothing is published |
-
-Not all jobs hold up a release. Four jobs run for the tag as well, but the release doesn't wait for them: the search for copied code (`dup`), the check of the internal documentation (`docs`), the tests of the bench tools (`hil-unit`) and the build of the [test fixture's](/drivelink_v2/handbook/testing/fixture/) firmware (`fixture`).
 
 ## Decisions
 

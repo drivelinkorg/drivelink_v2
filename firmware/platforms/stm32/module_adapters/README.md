@@ -70,4 +70,8 @@ module starts. Until then every open fails. The STM32
   (`firmware/test/native/tests/test_stm32_tim_driver.cpp`), which also covers
   the pin lookups.
 - The module logic runs on the fake backends (`fake_motor_hw`, `fake_servo_hw`).
-- The backends themselves run on the board, in the HIL bare suite.
+- The motor, encoder, servo and reset line backends run on the
+  [H723 register model](../../../test/native/tests/stm32_model/README.md) in `test_stm32_joining.cpp`:
+  DIR before the duty, the encoder's direction with A on either channel, a capped
+  filter, two outputs on one timer, the servo's scaling and stop.
+- On the board they run in `tools/hil.py run h723 outputs`.

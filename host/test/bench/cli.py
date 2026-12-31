@@ -58,19 +58,15 @@ class CliError(AssertionError):
 def retryable_rejection(command, result):
     """Only explicit rejections that guarantee the command had no effect.
 
-    A group publisher can lose its single atomic claim to the loop, and
-    `arm`/`ack-fault` can hit DisarmRaced from Core::monitor()'s disarmed
-    kStopping sweep or a settling disarm. `testgen-run` and `cmd-run` ARM
-    before they start or send anything, and only ARM (or `ack-fault`) answers
-    Busy/DisarmRaced: a START that races a disarm answers NotArmed. Unknown
-    outcomes/timeouts and opaque module-action Busy responses are not retried.
+    A group publisher can lose its single atomic claim to the loop. An ARM
+    refused with DisarmRaced is not repeated: a real DISARM cancelled it
+    (ci_gate/D-32). Unknown outcomes/timeouts and opaque module-action Busy
+    responses are not retried.
     """
     if result.get('result') != 5:
         return False
     if result.get('detail') == 15:  # Withdrawn, before application
         return True
-    if result.get('detail') == 42 and command[0] in ('arm', 'ack-fault', 'testgen-run', 'cmd-run'):
-        return True  # DisarmRaced: kStopping sweep or settling disarm, before application
     return result.get('detail') == 14 and command[0] in (
         'sub-config', 'sub-enable', 'sub-clear', 'cmd-config', 'cmd-clear')
 
@@ -88,15 +84,16 @@ class Device:
         """The arguments that name this board to a bench script's --restore."""
         return ['--endpoint', self.endpoint]
 
-    def argv(self, *command, json_mode=True):
+    def argv(self, *command, json_mode=True, baud=None):
+        rate = self.baud if baud is None else baud
         short = is_serial(self.endpoint) and command and command[0] in LOOP_COMMANDS
         return [str(self.cli_path), '--endpoint', self.endpoint,
-                *(['--baud', str(self.baud)] if self.baud else []),
+                *(['--baud', str(rate)] if rate else []),
                 *(['--timeout-ms', str(LOOP_REQUEST_TIMEOUT_MS)] if short else []),
                 *(['--json'] if json_mode else []), *map(str, command)]
 
-    def _run(self, command, timeout):
-        argv = self.argv(*command)
+    def _run(self, command, timeout, *, baud=None):
+        argv = self.argv(*command, baud=baud)
         began = time.monotonic()
         try:
             result = subprocess.run(argv, capture_output=True, encoding='utf-8', env=self.env,
@@ -224,12 +221,12 @@ class Device:
                 last = error
             time.sleep(min(.05, max(0, deadline - time.monotonic())))
 
-    def reboot(self, save=True, *, probe='info'):
-        """Request REBOOT once, then poll the selected readiness read."""
+    def reboot(self, save=True, *, probe='info', timeout=20):
+        """Request REBOOT once, then poll the selected readiness read for up to `timeout` seconds."""
         if save:
             self('save')
         self('reboot')
-        return self.connect(probe=probe)
+        return self.connect(timeout, probe)
 
 
 class CdcDevice(Device):
@@ -247,12 +244,12 @@ class CdcDevice(Device):
         return ['--main', 'h723', '--inventory', str(self.inventory.path.resolve()),
                 '--board', self.inventory.main.name]
 
-    def _run(self, command, timeout):
+    def _run(self, command, timeout, *, baud=None):
         try:
             self.endpoint = as_endpoint(self.port_spec.resolve())
         except PortUnavailable as error:
             raise CliError(command, 3, None, '', str(error)) from error
-        return super()._run(command, timeout)
+        return super()._run(command, timeout, baud=baud)
 
 
 def run_json(cli_path, endpoint, *command, timeout, baud=None):

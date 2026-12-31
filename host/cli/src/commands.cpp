@@ -1,4 +1,5 @@
 #include "commands.hpp"
+#include "drivelink/protocol/gen/registry.hpp"
 #include <algorithm>
 #include <array>
 #include <iostream>
@@ -79,6 +80,18 @@ Frame nextFrame(Session &session, std::chrono::steady_clock::time_point deadline
     const auto remaining = timeLeft(deadline);
     if (remaining.count() <= 0 || !session.nextEvent(frame, remaining)) { throw Error(ErrorKind::Timeout, what); }
     return frame;
+}
+Json lateEvent(const Invocation &in, const std::function<bool(const Event &)> &wanted)
+{
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
+    for (;;) {
+        Frame frame;
+        const auto left = timeLeft(deadline);
+        if (left.count() <= 0 || !in.session.nextEvent(frame, left)) { return nullptr; }
+        if (frame.type != protocol::defs::msg::kCoreEvent) { continue; }
+        const auto event = in.client.event(frame);
+        if (wanted(event)) { return toJson(event); }
+    }
 }
 void printCsvHeader(const char *columns, std::span<const Ref> refs)
 {

@@ -91,7 +91,7 @@ class SwdTest(unittest.TestCase):
 
     def test_a_declared_supply_on_any_board_refuses_reads_too(self):
         text = EXAMPLE_TOML.read_text(encoding='utf-8')
-        h723, s3 = text.index('[boards.h723.equipment]'), text.index('\n[equipment]')
+        h723, s3 = text.index('[boards.h723.equipment]'), text.index('[boards.main.equipment]')
         for start, name in ((h723, 'h723'), (s3, 'main')):
             for key in ('driver_supply', 'motor'):
                 changed = text[:start] + text[start:].replace(f'\n{key} = false', f'\n{key} = true', 1)

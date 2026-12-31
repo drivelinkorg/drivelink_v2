@@ -5,6 +5,7 @@
 #include "mod_aux_link/module.hpp"
 #include "mod_bus/modules.hpp"
 #include "mod_imu_i2c/bno055/driver.hpp"
+#include "mod_imu_i2c/bno055/model.hpp"
 #include "mod_imu_i2c/modules.hpp"
 #include "mod_mock/modules.hpp"
 #include "core/core.hpp"
@@ -86,11 +87,15 @@ struct Fixture {
         REQUIRE(r->object != nullptr); REQUIRE(i!=core::detail::kNoItem);
         return core::loadValue(r->desc->items[i].type,r->bindings[i].ptr);
     }
+    // Repeats `fn` while it is Withdrawn. A REVERT sets its params in several batches, so a
+    // later one can be withdrawn after an earlier one was applied: it then sets the same
+    // saved values again.
     template <typename Fn> core::Status configure(Fn fn) {
-        return imu_test::whileTicking(fn, [&] { tick(); });
+        return module_test::retryWithdrawn([&] { return imu_test::whileTicking(fn, [&] { tick(); }); });
     }
     core::Status action(uint16_t id, core::ActionOut &out, std::span<const uint8_t> blob={}, uint32_t value=0) {
-        return configure([&] { core::ActionArgs in; in.blob=blob; in.values[0]=value; return c->runAction({type,0,id},in,out); });
+        core::ActionArgs in; in.blob=blob; in.values[0]=value;
+        return configure([&] { return c->runAction({type,0,id},in,out); });
     }
 };
 std::array<uint8_t,kCalibrationBlobBytes> blob(int value=123) {
@@ -496,6 +501,27 @@ TEST_CASE("BNO055 samples reach consumers in the same tick and paused actions re
     REQUIRE(f.action(kCalibrationApply, out).ok());
     REQUIRE(f.action(kCalibrationRead, out).ok());
     CHECK(f.action(kSetMode, out, {}, 12).ok());
+}
+
+TEST_CASE("BNO055: calibrate_gyro_bias answers WrongModel with no bus transfer") {
+    constexpr uint16_t kCalibrateGyroBias = defs::imu_i2c::kCalibrateGyroBias;
+    core::ActionOut out;
+    {
+        Fixture f;
+        const auto status = f.action(kCalibrateGyroBias, out);
+        CHECK(status.result == core::Result::InvalidArgument);
+        CHECK(status.detail == core::Detail::WrongModel);
+    }
+
+    // On the model itself: no transfer at all.
+    fake_imu_bus::Device device;
+    mod_imu_i2c::State state;
+    mod_imu_i2c::bno055::Bno055 model(0, device, state);
+    const auto before = device.transfers;
+    const core::ActionArgs in;
+    CHECK(model.runAction(kCalibrateGyroBias, in, out).detail == core::Detail::WrongModel);
+    CHECK(model.runAction(775, in, out).detail == core::Detail::UnknownRef);
+    CHECK(device.transfers == before);
 }
 
 TEST_CASE("IMU reset and internal errors retain sample count and recover on healthy data") {

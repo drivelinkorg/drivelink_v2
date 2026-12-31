@@ -1,0 +1,35 @@
+# Module catalog. The format: tools/faults/README.md.
+area: catalog
+entries:
+  - id: FC-CATALOG-01
+    behavior: Each type of the catalog is registered, and none twice.
+    fault:
+      file: firmware/components/module_catalog/src/module_types.cpp
+      old: |2-
+            mod_mock::kTypes[2],
+      new: |2-
+            mod_mock::kTypes[1],
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_module_catalog.cpp
+        case: "module_catalog: the targets' declared module types, in registration order"
+      - runs: native
+        file: firmware/test/native/tests/test_module_catalog.cpp
+        case: "startCore: the targets' module types start a core, and the Boot summary counts it"
+    covers: [S3-16/registered, H7-04/registered, S3-17/registered]
+    history: none
+    history_reason: No defect of the list of types is recorded.
+  - id: FC-CATALOG-02
+    behavior: A core with a type that is registered twice doesn't start.
+    fault:
+      file: firmware/components/core/src/registry.cpp
+      old: for (size_t j = 0; j < i; ++j) {
+      new: for (size_t j = 1; j < i; ++j) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_module_catalog.cpp
+        case: "startCore: a registry failure is reported at the registry stage, with the failing entry"
+    covers: []
+    covers_reason: The catalog has no double type, so no hardware case can show it.
+    history: none
+    history_reason: No defect of a double type is recorded.

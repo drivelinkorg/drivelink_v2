@@ -108,6 +108,8 @@ TEST_CASE("Testgen completion holds the last emitted value and events fence rest
     CHECK(f.g().stageStart(f.cfg,other).ok()); CHECK(other!=f.run);
     CHECK(f.g().complete(0,0).detail==core::Detail::Withdrawn);
     REQUIRE(f.g().stageStop(0).ok()); f.tick(f.now+11000); REQUIRE(f.g().complete(0,0).ok());
+    uint8_t loop; core::TestgenSnapshot none; CHECK_FALSE(f.g().takeDone(loop,none)); // STOP without a run: no event
+    CHECK(f.snap().reason==Reason::Completed);
     CHECK(core_os::realtimeViolations()==violations);
 }
 TEST_CASE("Testgen repeats by device time and an overrun does not slow the waveform") {
@@ -148,6 +150,15 @@ TEST_CASE("Testgen binds runs to arm generation, including a rapid disarm and re
     CHECK(f.snap().reason==Reason::Disarmed);
     REQUIRE(f.c.arm().ok()); f.c.loop(0).runTick(1);
     CHECK(f.value()==0); f.doneEvent(Reason::Disarmed); CHECK_FALSE(f.g().running());
+}
+TEST_CASE("Testgen does not feed the command watchdog") {
+    Generator f; REQUIRE(f.g().stageStart(f.cfg,f.run).ok()); f.c.loop(0).runTick(1); REQUIRE(f.g().complete(0,0).ok());
+    const auto base=core_os::nowUs(); f.c.monitor(base);
+    f.c.loop(0).runTick(1); f.c.loop(1).runTick(1); // both loops go on
+    REQUIRE(f.g().running()); f.c.monitor(base+200001);
+    CHECK(f.c.armStatus()==core::ArmStatus::Disarmed);
+    CHECK(f.c.lastDisarmReason()==core::DisarmReason::Watchdog);
+    f.c.loop(0).runTick(1); f.doneEvent(Reason::Disarmed);
 }
 TEST_CASE("Testgen capture trigger belongs to the loop and consumes the next due sample") {
     Generator f; core::CaptureTrigger trigger{core::CaptureTriggerKind::TestgenStart,{},core::CaptureEdge::Rising,0};
@@ -213,6 +224,19 @@ TEST_CASE("Testgen routes by sparse loop id rather than capacity index") {
     REQUIRE(f.g().stageStop(7).ok()); f.tick(f.now+1,7); REQUIRE(f.g().complete(7,0).ok());
     uint8_t loop; core::TestgenSnapshot s; REQUIRE(f.g().takeDone(loop,s)); CHECK(loop==7);
 }
+TEST_CASE("retryWithdrawn repeats Withdrawn and nothing else") {
+    using core::Detail;
+    unsigned calls=0;
+    CHECK(module_test::retryWithdrawn([&] {
+        return ++calls<3 ? core::Status::fail(core::Result::Busy,Detail::Withdrawn) : core::Status{};
+    }).ok());
+    CHECK(calls==3);
+    for (const auto detail : {Detail::DisarmRaced,Detail::StagingBusy,Detail::NotAtBoot}) {
+        calls=0;
+        CHECK(module_test::retryWithdrawn([&] { ++calls; return core::Status::fail(core::Result::Busy,detail); }).detail==detail);
+        CHECK(calls==1);
+    }
+}
 TEST_CASE("Testgen terminal event cannot be replaced by a concurrent restart") {
     Generator f; f.cfg.duration_ms=1;
     std::atomic<bool> stop{false};
@@ -224,7 +248,8 @@ TEST_CASE("Testgen terminal event cannot be replaced by a concurrent restart") {
     for (unsigned i=0; i<100; ++i) {
         CAPTURE(i);
         uint32_t run=0;
-        auto status=f.g().start(f.cfg,run);
+        // The writer thread may come too late for a start; a refusal for another reason stays one.
+        const auto status=module_test::retryWithdrawn([&] { return f.g().start(f.cfg,run); });
         if (!status.ok()) { MESSAGE("start refused"); valid=false; break; }
         uint8_t loop=255; core::TestgenSnapshot s;
         // A hang guard only: the writer thread may wait long for the CPU.

@@ -33,7 +33,7 @@ SPI master for aux links. Each node claims one configured CS slot.
 
 | Id | Name | Type | Unit | Range | Default | Flags | Description |
 |---|---|---|---|---|---|---|---|
-| 0x0100 | `actual_clock_hz` | u32 | Hz |  |  |  | The clock the SPI driver runs at, which can be below clock_hz. The auto drive levels follow it. 0: not known, on an ESP32-S3 bus with no CS wired. |
+| 0x0100 | `actual_clock_hz` | u32 | Hz |  |  |  | The clock the SPI driver runs at. An ESP32-S3 takes the nearest rate, also above clock_hz; an STM32H723 never exceeds it. The auto drive levels follow it. 0: not known, on an ESP32-S3 bus with no CS wired. |
 
 ## Pin needs
 

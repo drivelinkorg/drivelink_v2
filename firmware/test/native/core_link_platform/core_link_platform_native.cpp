@@ -1,11 +1,12 @@
 // What the production CoreLink needs natively besides the native Link and
 // core_os: its platform hooks (core_link_platform.hpp), the device identity
-// it reads at construction, and the two diag calls it makes (the diag
-// component's FreeRTOS backend isn't built natively).
+// it reads at construction, and the two diag calls it makes (this program
+// links the recording diagnostics sink, not the device's diag.cpp).
 
 #include <cstdlib>
 
 #include "core_link_platform.hpp"
+#include "core_link_rig.hpp"
 #include "core_os/device_identity.hpp"
 #include "core_os/diag_sink.hpp"
 #include "diag.hpp"
@@ -14,7 +15,7 @@ namespace core::platform {
 
 void benchCrash() { std::abort(); } // kBenchCrash is false: never called
 void prepareRebootToLoader() {}
-std::array<uint8_t, 2> sampleCpuLoad(int64_t) { return {255, 255}; }
+std::array<uint8_t, 2> sampleCpuLoad(int64_t) { return core_link_test::kCpuLoad; }
 
 } // namespace core::platform
 
@@ -38,7 +39,6 @@ namespace diag {
 
 // Recorded by the native diag sink (core_os::native::counterTotal).
 void count(Code code, uint32_t n, uint8_t instance) { core_os::countDiag(code, n, instance); }
-// Only the status stream reads it; no native test checks that field.
-uint8_t activeErrorCount() { return 0; }
+uint8_t activeErrorCount() { return core_link_test::g_active_errors.load(); }
 
 } // namespace diag

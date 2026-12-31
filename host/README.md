@@ -86,8 +86,8 @@ Flash normal main firmware, then run:
 python host/test/hardware_smoke.py --cli <cli> --port COM3
 ```
 
-- It requires a bare ESP32-S3 with UART0 on COM3. Do not use this smoke script
-  with motors or sensors attached.
+- It requires a bare ESP32-S3 (UART0, here on COM3) or H723 (its USB port). Do not use
+  this smoke script with motors or sensors attached.
 - It refuses pending edits, dirty configuration, invalid layout or safe mode.
 - It creates temporary mock instances, checks persistence, actions, status and
   diag, and restores the original layout, loop rates and system status rate.
@@ -115,14 +115,17 @@ freshness, watchdog stop and re-arm, then restores layout and settings.
 
 #### Real modules
 
-`--modules real` uses `actuator.pwm_dir` and `feedback.quadrature`, over serial
-only (the vdev has no pins).
+`--modules real` uses `actuator.pwm_dir` and `feedback.quadrature`, on a board or on
+vdev, whose [plant](vdev/README.md#plant) is the motor. There the pins, units and limits
+are those of vdev's board, and the loops run at 10 Hz. `test_motor.py` of the HIL suite runs it
+on vdev with the simulated motor and without.
 
 | Options | Set |
 |---|---|
 | `--pwm-pin`, `--dir-pin`, `--enc-a`, `--enc-b` | Pins |
 | `--cpr`, `--gear` | Scaling |
 | `--invert-motor`, `--invert-encoder`, `--no-pullup` | Polarity and pull-ups |
+| `--pwm-unit`, `--quad-unit` | MCPWM and PCNT unit, or on an H723 the timers of the pins |
 | `--duty-cap` (default 0.2), `--pwm-freq`, `--glitch-ns` | Duty cap, PWM frequency, encoder filter |
 | `--probe-duty`, `--velocity-*`, `--position-*`, `--vel-k*`, `--pos-k*` | Tuning, targets and tolerances |
 
@@ -198,8 +201,8 @@ It requires and restores a clean loops-only layout with idle groups. See the
   shows as `Stalled`: a config readback can notice it first, and then only
   `Reinit` counts.
 - `--missing-sensor` by an unplug before REBOOT.
-- Integration runs the sim smoke for both models, recovery, those faults and a
-  missing sensor, in a vdev of its own.
+- The HIL suite (`test_imu.py`) runs all of these on vdev, for both models and as both mains. With the sensors' noise
+  on, it also checks the mean rate after `calibrate_gyro_bias`, the tilt, and the refusal at 1 rad/s.
 
 **Real BNO055.**
 
@@ -246,8 +249,9 @@ CTest `host-hil-vdev-signals`):
 
 It requires and restores a clean loops-only layout with idle groups.
 
-On a physical ESP32-S3 over serial, pass
-`--modules real --endpoint serial://COM3 --pwm-pin P` with either:
+On a physical board over serial, pass
+`--modules real --endpoint serial://COM3 --pwm-pin P` (on an H723 also `--unit` with the timer
+of the pin and `--ledc-timer 255`) with either:
 
 - `--no-servo` (and optional `--pool-check`) on a bare bench board, or
 - `--confirm-first-run` (with `--min-us`/`--max-us` and `--pwm-freq`) when a
@@ -261,8 +265,9 @@ python host/test/aux_update_smoke.py --cli <cli> --vdev <vdev>
 
 It updates `bus.sim`'s aux through `link.aux`
 ([aux updates](../docs/protocol/aux-update.md)): the refusals, a full update, an
-image of another version, and the CLI killed mid-update. `test_aux.py` runs it
-in the CTest `host-hil-vdev-aux`.
+image of another version, and the CLI killed mid-update. It also checks that
+aborting a partial bootloader recovery releases the second aux and that a full
+recovery restores the target. `test_aux.py` runs it in the CTest `host-hil-vdev-aux`.
 
 ### Aux smoke
 
@@ -283,6 +288,8 @@ CTest `host-hil-vdev-aux`.
   disarms, `LinkDown` blocks ARM) and coming back.
 - **Closed loop:** an I2C-paced `controller.aux_cascade_pid` driving the vdev
   plant.
+- **Over `bus.spi`:** `test_aux.py` also runs the raw I/O and the link loss (`spi-unplug`, `spi-replug`) on the real SPI bus
+  module with the [simulated SPI aux](vdev/README.md#simulated-spi-auxes) of the board.
 
 It requires and restores a clean loops-only layout with idle groups.
 
@@ -301,9 +308,8 @@ It checks the device's SPI and I2C masters without a connected aux.
 
 - **Pins (ESP32-S3):** SPI GPIO10–13, I2C GPIO4–5 and BOOT0 GPIO14–15. Run it
   only after the bench operator confirms those pins are disconnected.
-- **H723 main:** `--main h723` takes the endpoint and the aux harness pins from
-  the bench inventory (`--inventory`, `--board`), and adds an `imu.i2c` with no
-  sensor fitted.
+- **H723 main:** `--main h723` takes the endpoint and the `aux_*` roles of the bare
+  board from the bench inventory (`--inventory`, `--board`).
 - **Checks:** instance startup, save/reboot, overload detection and clearing,
   and `LinkDown` as the sole ARM blocker.
 - **Requires** a clean loops-only layout with idle groups, a real-time loop and
@@ -331,7 +337,7 @@ It adds three `actuator.mock` instances to the control loop and checks:
 
 Sample spacing is proven from the captured loop tick counter. Integration runs
 it on vdev at 200 Hz; on the bare board use
-`--endpoint serial://COM3 --expect-psram`. It requires and restores a clean
+`--endpoint serial://COM3`, with `--expect-psram` on an ESP32-S3. It requires and restores a clean
 loops-only layout with idle groups.
 
 ### Test generator smoke
@@ -413,6 +419,9 @@ python host/test/ota_smoke.py --cli <cli> --endpoint serial://COM3 --baseline fi
 - It checks retried, conflicting and gapped chunks, incomplete and hash-invalid
   FINISH, partial reset, prepared cancellation, confirmed boot, unconfirmed
   rollback, NVS settings and baseline restoration.
+- After a failure it brings the board back to the confirmed baseline in its
+  slot. `tools/hil.py` runs the same campaign as a case on both mains and builds the
+  candidate itself.
 - `--stack-wait` pauses before reset while the candidate layout is active.
 - Host integration runs the same campaign on vdev with non-executable fixtures;
   those fixtures are never for hardware.

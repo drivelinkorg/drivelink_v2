@@ -3,8 +3,8 @@
 --modules mock (default): controller.cascade_pid with actuator.mock and
 feedback.mock, over TCP (vdev) or UART (bare board).
 
---modules real: actuator.pwm_dir and feedback.quadrature on real pins, UART
-only. Two forms:
+--modules real: actuator.pwm_dir and feedback.quadrature on real pins, or on
+vdev's simulated ones (host/vdev/README.md, Models by board). Two forms:
   --no-motor     bare bench board, nothing attached: the modules start on real
                  pins, the hardware force follows arm, disarm and the watchdog,
                  the duty cap holds and the count stays still. --pool-check
@@ -42,11 +42,12 @@ from collections import deque
 import json
 import math
 from pathlib import Path
-import sys
 import time
 
 from bench import Device, is_vdev, preflight, preserve_layout, sustained, wait_until, wait_watchdog
+from bench.boards import Esp32S3
 from bench.feed import CommandFeed
+from bench.layout import add_modules
 
 PID, MOCK_ACT, MOCK_FB, PWM_DIR, QUAD = 0x20, 112, 113, 0x21, 0x22
 PWM_DIR_UNIT, QUAD_UNIT = 6, 9  # the MCPWM and PCNT unit params (multi_controller/D-87)
@@ -54,24 +55,18 @@ RESULT_INVALID_ARGUMENT, DETAIL_INVALID_UNIT, DETAIL_UNIT_BUSY = 1, 68, 72
 MOCK_MOTOR_LAYOUT = ((MOCK_ACT, 'motor_smoke'), (MOCK_FB, 'encoder_smoke'), (PID, 'pid_smoke'))
 REAL_MOTOR_LAYOUT = ((PWM_DIR, 'motor_real'), (QUAD, 'encoder_real'), (PID, 'pid_real'))
 MOTOR_RESTORED = 'PASS motor smoke restored original layout and settings'
-# Bench pins for the extra pool-check instances. They avoid the strapping pins
-# (0, 3, 45, 46), the example IMU's I2C (8, 9), possible RGB LEDs (38, 48),
-# USB (19, 20), PSRAM (26-37) and the protocol UART (43, 44).
-POOL_PINS = [1, 2, 10, 11, 12, 13, 14, 15, 16, 17, 18, 21, 39, 40, 41, 42, 47, 6, 7]
+POOL_PINS = Esp32S3.pools['mcpwm']  # for the extra pool-check instances
 # One per MCPWM operator: the ends of the range, frequencies the default timer
 # divides exactly and one it rounds (33 kHz).
 PWM_FREQS = [5000, 10000, 20000, 33000, 50000, 100000]
 # A controller that settles at the wrong speed or position passes through the
 # right one on its way: let the speed settle, then require the result to last.
 SETTLE_S, HOLD_S = 5, 1
-# A busy PC can pause vdev for longer than the 65 ms that a 50 Hz loop may miss
-# before the safety monitor disarms. 10 Hz allows 305 ms on every loop.
-VDEV_LOOP_HZ = 10
 
 
 def set_rates(cli, info, loop_rate):
-    rates = [f"5:{loop['id']}:1={loop_rate if loop['id'] == 0 else VDEV_LOOP_HZ if is_vdev(info) else loop['rate_hz']}"
-             for loop in info['loops']]
+    """Loop 0 runs at `loop_rate`, the others at the rate they have."""
+    rates = [f"5:{loop['id']}:1={loop_rate if loop['id'] == 0 else loop['rate_hz']}" for loop in info['loops']]
     cli('set', *rates, '0:0:4=1000')
 
 
@@ -176,7 +171,7 @@ def loop0_overruns(status):
     return next(o['overruns'] for o in status['overruns'] if o['loop_id'] == 0)
 
 
-def stall_check(cli, io, values, stall_ms, loop_rate, real=False, motor=None):
+def stall_check(cli, io, values, stall_ms, loop_rate, real=False, motor=None, status_during_stall=True):
     """Stall control loop 0 while armed and driving `values`.
 
     Samples are (pos, vel, duty, ...); index 5 is the applied duty, and with
@@ -190,10 +185,19 @@ def stall_check(cli, io, values, stall_ms, loop_rate, real=False, motor=None):
     therefore receive a frame sent during the stall, so status is read at the
     link's known rate: finding the rate can take as long as the stall
     (Device.frames).
+
+    On a board with one core the stalled loop blocks the task that sends STATUS
+    (`status_during_stall=False`, hw_tests/D-84). The first Fault frame then comes
+    after the stall, and the check shows less: Fault/LoopStalled, the overruns of
+    the stall, zero duty, and ACK_FAULT with re-ARM.
     """
     # One CLI call between watchdog feeds, as in Stream.drive: on the CH343
     # two calls can outlast the 1 s watchdog.
     io.command(values)
+    before_stall = None
+    if not status_during_stall:
+        before_stall = loop0_overruns(cli('status'))
+        io.command(values)
     baud = cli.link_baud()
     end = time.monotonic() + .3
     while True:
@@ -214,16 +218,18 @@ def stall_check(cli, io, values, stall_ms, loop_rate, real=False, motor=None):
         frames += cli.frames('status', 10, baud=baud)
         if fault is None:
             fault = next((f for f in frames if f['arm_state'] == 2), None)
-        if fault is not None and loop0_overruns(frames[-1]) >= loop0_overruns(fault) + jump:
+        if fault is not None and before_stall is None:
+            before_stall = loop0_overruns(fault)
+        if fault is not None and loop0_overruns(frames[-1]) >= before_stall + jump:
             break
     assert fault is not None, ('no Fault after the stall request',
                                {'count': len(frames), 'last_frames': frames[-3:]})
     assert fault['last_disarm_reason'] == 4, ('Fault, but not LoopStalled',
                                             {'count': len(frames), 'last_frames': frames[-3:]})
-    assert loop0_overruns(frames[-1]) >= loop0_overruns(fault) + jump, (
+    assert loop0_overruns(frames[-1]) >= before_stall + jump, (
         'the stall\'s overruns were already counted when Fault was reported: not provably '
-        'the monitor during the stall', 'fault_overruns', loop0_overruns(fault),
-        {'count': len(frames), 'last_frames': frames[-3:]})
+        'the monitor during the stall' if status_during_stall else 'the stall added no overruns',
+        'overruns before', before_stall, {'count': len(frames), 'last_frames': frames[-3:]})
     after, deadline = None, time.monotonic() + 5
     while time.monotonic() < deadline:  # skip samples queued from before the stall
         after = io.sample()
@@ -246,7 +252,8 @@ def stall_check(cli, io, values, stall_ms, loop_rate, real=False, motor=None):
     if real:
         assert s[6] is False, ('re-arm releases the force', s)
     print(f'PASS loop stall: Fault/LoopStalled sent with loop-0 overruns at {loop0_overruns(fault)}, '
-          f'before the stall added {loop0_overruns(frames[-1]) - loop0_overruns(fault)}; '
+          f'{"before" if status_during_stall else "after"} the stall added '
+          f'{loop0_overruns(frames[-1]) - before_stall}; '
           'zero duty after it, ACK_FAULT and re-arm')
 
 
@@ -264,6 +271,16 @@ def check_receive_unpinned(cli, info):
     core = next(row['effective'] for row in cli('task-stats') if row['name'] == 'link_rx')
     assert core == -1, ('the receive task is pinned to a core (-2: the firmware does not report it): '
                         'something on it uses the FPU', core)
+
+
+def add_mock_motor(cli, layout):
+    """Add `layout`'s mock motor, encoder and controller and wire them. Returns motor, encoder and the
+    controller's TYPE:INSTANCE."""
+    motor, encoder, controller = (i for _, i in add_modules(cli, layout))
+    pid = f'{PID}:{controller}'
+    cli('set', f'{MOCK_FB}:{encoder}:1={(MOCK_ACT << 8) | motor}',
+        f'{pid}:1={(MOCK_ACT << 8) | motor}', f'{pid}:2={(MOCK_FB << 8) | encoder}')
+    return motor, encoder, pid
 
 
 def mock_bounded(s):
@@ -300,24 +317,18 @@ def repeat_boots(cli, pid, motor, loop_rate, trace, boots):
     assert not failures, ('boots failed before or while tracking', failures)
 
 
-def run(cli_path, endpoint, loop_rate=None, report=None, stack_wait=0, stall_ms=0, boots=0):
-    """`boots`: only repeat the start and the velocity check, on that many boots."""
-    cli = Device(cli_path, endpoint)
+def run(cli_path, endpoint, loop_rate=50, report=None, stack_wait=0, stall_ms=0, boots=0, cli=None,
+        status_during_stall=True):
+    """`boots`: only repeat the start and the velocity check, on that many boots. `cli` as in `run_real`."""
+    cli = cli or Device(cli_path, endpoint)
     info, snapshot = preflight(cli, stall_ms=stall_ms)
-    loop_rate = loop_rate or (VDEV_LOOP_HZ if is_vdev(info) else 50)
     snapshot.temporary = list(MOCK_MOTOR_LAYOUT)
-    created, trace = [], []
+    trace = []
     with preserve_layout(cli, info, snapshot, message=MOTOR_RESTORED):
-        for type_, label in snapshot.temporary:
-            created.append((type_, cli('add', type_, label, 0)['instance']))
-        motor, encoder, controller = [i for _, i in created]
-        pid = f'{PID}:{controller}'
-        cli('set', f'{MOCK_FB}:{encoder}:1={(MOCK_ACT << 8) | motor}',
-            f'{pid}:1={(MOCK_ACT << 8) | motor}', f'{pid}:2={(MOCK_FB << 8) | encoder}')
+        motor, encoder, pid = add_mock_motor(cli, snapshot.temporary)
         cli.reboot()
         assert cli('get', f'{pid}:1', f'{pid}:2')['typed_values'] == [(MOCK_ACT << 8) | motor, (MOCK_FB << 8) | encoder]
         set_rates(cli, info, loop_rate)
-        # Gains that are stable at VDEV_LOOP_HZ too.
         cli('set', f'{pid}:32=0.02', f'{pid}:33=0.3', f'{pid}:48=1.5', f'{pid}:49=0.5',
             f'{pid}:17=0.4', f'{pid}:18=4')
         cli.reboot()
@@ -329,7 +340,7 @@ def run(cli_path, endpoint, loop_rate=None, report=None, stack_wait=0, stall_ms=
             return
         io = start_tracking(cli, pid, motor, loop_rate, trace)
         if stall_ms:
-            stall_check(cli, io, [0, 2, 0], stall_ms, loop_rate)
+            stall_check(cli, io, [0, 2, 0], stall_ms, loop_rate, status_during_stall=status_during_stall)
         io.command()
         cli('set', f'{pid}:16=2')
         io.command(); held = io.sample(); assert held[4] is True
@@ -359,7 +370,7 @@ def run(cli_path, endpoint, loop_rate=None, report=None, stack_wait=0, stall_ms=
             time.sleep(stack_wait)
         print('PASS cascade velocity/position, mode freshness, persistence, watchdog and re-arm')
     if report:
-        Path(report).write_text(json.dumps({'pass': True, 'endpoint': endpoint, 'trace': trace}, indent=2))
+        Path(report).write_text(json.dumps({'pass': True, 'endpoint': cli.endpoint, 'trace': trace}, indent=2))
 
 
 def setup_real(cli, a, created):
@@ -367,15 +378,12 @@ def setup_real(cli, a, created):
 
     Record the runtime instance IDs for the caller's startup checks.
     """
-    for type_, label in REAL_MOTOR_LAYOUT:
-        created.append((type_, cli('add', type_, label, 0)['instance']))
+    created += add_modules(cli, REAL_MOTOR_LAYOUT)
     motor, encoder, controller = [i for _, i in created]
     pid = f'{PID}:{controller}'
     flag = lambda value: 'true' if value else 'false'
-    # The S3's MCPWM and PCNT unit 0; on the H723 the timers the pins reach.
-    pwm_unit, quad_unit = getattr(a, 'pwm_unit', 0), getattr(a, 'quad_unit', 0)
     cli('set', f'{PWM_DIR}:{motor}:1={a.pwm_pin}', f'{PWM_DIR}:{motor}:2={a.dir_pin}',
-        f'{PWM_DIR}:{motor}:{PWM_DIR_UNIT}={pwm_unit}', f'{QUAD}:{encoder}:{QUAD_UNIT}={quad_unit}',
+        f'{PWM_DIR}:{motor}:{PWM_DIR_UNIT}={a.pwm_unit}', f'{QUAD}:{encoder}:{QUAD_UNIT}={a.quad_unit}',
         f'{PWM_DIR}:{motor}:3={flag(a.invert_motor)}', f'{PWM_DIR}:{motor}:4={a.duty_cap}',
         f'{QUAD}:{encoder}:1={a.enc_a}', f'{QUAD}:{encoder}:2={a.enc_b}',
         f'{QUAD}:{encoder}:3={flag(not a.no_pullup)}', f'{QUAD}:{encoder}:4={a.cpr}',
@@ -391,15 +399,10 @@ def setup_real(cli, a, created):
 
 
 def run_real(cli_path, endpoint, a, cli=None):
-    """`cli`: a connected device to use instead of one on `endpoint` (the H723's CdcDevice)."""
+    """`cli`: a connected device instead of one on `endpoint`, for a board whose port changes at a reboot."""
     cli = cli or Device(cli_path, endpoint)
-    # Read-only, before any change: a vdev (TCP or a serial PTY) has no pins
-    # and does not register the hardware types. The type list cannot tell: it
-    # describes every generated type, registered or not.
-    if is_vdev(cli.connect()):
-        sys.exit('motor_smoke.py: error: the device is a vdev, which has no pins and no '
-                 'actuator.pwm_dir/feedback.quadrature; no configuration was changed')
     info, snapshot = preflight(cli, stall_ms=a.stall_ms if a.stall else 0)
+    a.loop_rate = a.loop_rate or 1000
     snapshot.temporary = list(REAL_MOTOR_LAYOUT)
     created, trace = [], []
     with preserve_layout(cli, info, snapshot, message=MOTOR_RESTORED):
@@ -446,7 +449,7 @@ def run_real(cli_path, endpoint, a, cli=None):
     if a.freq_check:
         freq_check(cli, a, trace)
     if a.report:
-        Path(a.report).write_text(json.dumps({'pass': True, 'endpoint': endpoint, 'trace': trace}, indent=2))
+        Path(a.report).write_text(json.dumps({'pass': True, 'endpoint': cli.endpoint, 'trace': trace}, indent=2))
 
 
 def run_no_motor(cli, io, a, bounded):
@@ -467,8 +470,8 @@ def run_motor(cli, io, a, pid, bounded):
     # Polarity first, in open loop at a small duty: positive duty must count up.
     # A reversed encoder would make every closed loop run away.
     start = io.sample()[7]
-    io.drive([a.probe_duty, 0, 0], .6, bounded)
-    moved = io.sample()[7] - start
+    samples = io.drive([a.probe_duty, 0, 0], .6, bounded)
+    moved = samples[-1][7] - start
     io.drive([0, 0, 0], .4, bounded)
     assert moved > 0, (f'positive duty moved the encoder by {moved} counts: check wiring, '
                        'or set --invert-encoder (or --invert-motor); nothing ran closed-loop')
@@ -597,7 +600,7 @@ def main():
     ap.add_argument('--cli', required=True)
     ap.add_argument('--endpoint', default='serial://COM3')
     ap.add_argument('--modules', choices=['mock', 'real'], default='mock')
-    ap.add_argument('--loop-rate', type=int, default=None, help=f'control loop rate (mock 50, or {VDEV_LOOP_HZ} on vdev; real 1000)')
+    ap.add_argument('--loop-rate', type=int, default=None, help='control loop rate (default: mock 50, real 1000)')
     ap.add_argument('--report')
     ap.add_argument('--boots', type=int, default=0,
                     help='mock modules: only repeat the start and the velocity check on this many boots, about 12 s each')
@@ -619,6 +622,8 @@ def main():
     real.add_argument('--dir-pin', type=int)
     real.add_argument('--enc-a', type=int)
     real.add_argument('--enc-b', type=int)
+    real.add_argument('--pwm-unit', type=int, default=0, help='MCPWM unit, or the timer of the PWM pin on an STM32')
+    real.add_argument('--quad-unit', type=int, default=0, help='PCNT unit, or the timer of the encoder pins on an STM32')
     real.add_argument('--cpr', type=float, default=1440, help='counts per motor revolution (4x decoded)')
     real.add_argument('--gear', type=float, default=1)
     real.add_argument('--invert-motor', action='store_true')
@@ -641,12 +646,10 @@ def main():
     if args.boots < 0 or args.boots and (args.stall or args.report or args.stack_wait or args.modules != 'mock'):
         ap.error('--boots repeats the mock modules, without --stall, --report or --stack-wait')
     if args.modules == 'mock':
-        run(args.cli, args.endpoint, args.loop_rate, args.report, args.stack_wait,
+        run(args.cli, args.endpoint, args.loop_rate or 50, args.report, args.stack_wait,
             args.stall_ms if args.stall else 0, args.boots)
         return
     # Refuse before any connection or configuration change.
-    if not args.endpoint.startswith('serial://'):
-        ap.error('real modules need the device over serial (a vdev has no pins); no configuration was changed')
     if None in (args.pwm_pin, args.dir_pin, args.enc_a, args.enc_b):
         ap.error('--pwm-pin, --dir-pin, --enc-a and --enc-b are required')
     if not 0 < args.duty_cap <= 1 or not 0 < args.probe_duty <= args.duty_cap:
@@ -656,7 +659,6 @@ def main():
     if not args.no_motor and not args.confirm_first_run:
         ap.error('a motor run needs --confirm-first-run: wheels off the ground, a current-limited supply, '
                  'a low duty cap and a hand on the power switch')
-    args.loop_rate = args.loop_rate or 1000
     run_real(args.cli, args.endpoint, args)
 
 

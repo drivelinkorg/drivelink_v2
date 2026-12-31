@@ -43,14 +43,15 @@ One class for each main kind, in `host/test/bench/`, built from code that exists
 |---|---|---|
 | Endpoint, device object, reopening after a reboot | Serial port, `Device` | CDC port found again by UID, `CdcDevice` |
 | Expected identity | MCU, cores, board, transport | same fields |
-| Images by purpose | `normal`, `fault` (the `bench` overlay), `update-pair`, `generic` | `normal`, `fault` (`crash`), `update-pair` (`variant`), startup images |
+| Images by purpose | `normal`, `bench` (fault injection), `update-pair`, `generic` | `normal`, `bench` (the `crash` build, T5; D-65), `update-pair` (`variant`), startup images |
 | Flash, recovery | Slot write | OTA, then ROM DFU; T3 adds ST-Link as the last step |
 | Pins by role, pools | GPIO numbers | STM32 pin names |
 | Lock, recovery record | `bench.lock` | `bench-h723.lock` |
 | Capabilities | see below | see below |
 
 **Capabilities.** A case names what it needs with `needs=`; a case that names none runs on
-every main. Capabilities that one board lacks today:
+every main, unless the ledger has a gap for that board (D-64). Capabilities that one board
+lacks today:
 
 | Capability | S3 | H723 | Cases |
 |---|---|---|---|
@@ -60,14 +61,16 @@ every main. Capabilities that one board lacks today:
 | `shared-timers` | – | yes | Timer conflicts |
 | `loader` | – | yes | Install, rollback and hold cases |
 | `usb-link` | – | yes | Disarm on USB loss |
+| `uart-app` | yes | – | The UART transport app |
 | `image-variants` | yes | – | Generic image |
 
 A board's limits (stack floor, tolerances, timer width) are data of its adapter, each with
 its reason. No case file compares a board kind. An offline test registers a made-up third
-board and checks that every shared case is selected for it (D-21).
+board and checks that every shared case is selected for it (D-21). Code: `bench/boards.py`.
 
 **Raw smokes.** The scripts in `firmware/test/uart_comm/` take the endpoint and the expected
-identity from the adapter in place of a fixed baud and `assert (mcu,…)==(1,…)`.
+identity from the adapter in place of a fixed baud and `assert (mcu,…)==(1,…)`. T5 adds opening
+the USB port again after a reboot (D-66).
 
 ## 4. Names
 
@@ -77,20 +80,22 @@ board. **Group:**
 | Group | Holds | Today |
 |---|---|---|
 | `core` | Protocol, layout, storage, identity, conformance, capture, test generator, stacks, placement | S3-01 to 03, 06 to 08, 16 to 19, 27; H7-01, 03, 04 |
-| `safety` | Arm, disarm, timeouts, stall, watchdog, crash record, safe mode, startup images | S3-04, 09, 23 to 26; BX-09 |
+| `safety` | Arm, disarm, timeouts, stall, watchdog, crash record, safe mode | S3-04, 09, 23 to 26; BX-09 |
 | `outputs` | Motor, encoder and servo paths, timers, pin drive | S3-10 to 13; H7-05, 06; BX-02 |
 | `buses` | Absent IMU, aux bus without a peer | S3-14, 15; BX-01 |
 | `clock` | Clock model, command sources and link timing | S3-05, 21; H7-02 |
 | `link` | Rate trial, UART app, H723 UART link | S3-20, 28; BX-06 |
 | `update` | OTA with confirm and rollback | S3-22; the H723's OTA |
-| `recovery` | Interrupted installs, holds, rollback | H7-R1 to R7 |
+| `recovery` | Interrupted installs, holds, rollback, startup images | H7-R1 to R7 |
 | `measured` | Outputs measured by the fixture | S3-F1 to F9, H7-F1 to F9 |
 | `aux` | Main and aux pairs, the F411's ROM DFU flash | AX-01 to 20, BX-03, 04, 10 |
 | `gui` | GUI OTA and link trial on a board | part of GU-01 |
 | `everything` | All of the above that the connected boards and the wiring allow | – |
 
 The old suite names go without aliases (D-19). **Depth:** `--long` uses 180 s clock runs.
-Capture, test generator and mock motor run in `everything` or when their code changed (D-22).
+Capture, test generator, mock motor and the UART app are full-only (D-22, D-34, D-81): a run of named
+groups lists them as not run. They run in `everything`, by name, or when their code changed.
+The generic S3 image runs a chosen set (D-82).
 
 **Attended cases** (D-18) carry `attended=True`. Every run lists them as "needs a person" and
 starts them only with `--attended`, also when they are named: `--ids`, `--failed`, `--changed`,
@@ -127,10 +132,12 @@ question. Typical times come from the last passing reports.
 
 ## 6. Wiring confirmation
 
-- The inventory gains `[harness.<name>]` entries: boards, lines and the cases they allow.
-  The present `aux_roles`, `motor_roles` and `fixture_roles` move there.
+- The inventory gains `[harness.<name>]` entries: `wired`, and the lines of each board. The cases that they
+  allow follow from the lines (D-87, D-90). The present `aux_roles`, `motor_roles` and `fixture_roles` move there.
+  One entry holds both mains on the fixture (D-88).
 - `confirm` stores harness, digest of its declared wiring, time, and who entered it, beside
-  the locks. It ends after 12 hours, with another digest, or by `--withdraw` (D-11).
+  the locks. It ends after 12 hours, with another digest, or by `--withdraw` (D-11). A run that
+  has started isn't cut off by the 12 hours; a withdrawal stops it before its next wired session (D-90).
 - **One harness at a time** (D-48): `confirm` withdraws every other confirmation that shares a
   board or the fixture, and the question names them.
 - **Unwired cases on wired pins** (D-53): the inventory refuses a case that drives pins as
@@ -212,12 +219,14 @@ both, and the PR shows both reports.
   unpacked workspace extensions since 1.89
   ([notes](https://code.visualstudio.com/updates/v1_89)); the user accepts it once.
 - It uses the [Testing API](https://code.visualstudio.com/api/extension-guides/testing): a tree
-  target, group, case; run profiles "Run" and "Run long"; buttons for changed, failed and
-  everything; tags for wired and attended.
+  target, group, case, with the cases on the S3's `generic` image in a node of their own (D-93); run
+  profiles "Run" and, once `--long` exists (T8), "Run long"; buttons for changed, failed and everything; tags for
+  wired and attended.
 - It holds no test rule. It starts `hil.py` through `tools/devenv.py`, shows events, answers
   questions with dialogs. The runner sends a question before unwired runs that are expected to
   take more than 5 minutes (D-39).
-- No dependency at run time. CI checks types and tests it against a recorded event stream.
+- No dependency at run time. CI checks types, tests it against a recorded event stream, and runs it in a
+  real VS Code with a fake runner (D-92).
 - Later, other tests join as further sources (D-42): Python through unittest and pytest
   collection, C++ through the case lists of doctest and Qt Test.
 
@@ -225,14 +234,16 @@ both, and the PR shows both reports.
 
 1. **Board:** the path map in `tools/validation/checks.py`: a path that enters `fw-s3`,
    `fw-h723`, `aux-f411`, `aux-s3`, `fw-s3-hil-app` or `fixture` concerns that board.
-2. **Group:** one table from code areas to groups and cases, for all boards. A changed test
-   file selects the cases that import it. An unknown path below a board's build selects all
-   unwired groups of that board.
+2. **Cases:** one table of code areas, for all boards, names the cases of each area by their ledger IDs,
+   with its portable and its platform paths apart (D-79). Each main that a firmware path concerns also runs its
+   startup case. An unknown path in a board's build selects all unwired cases of that board. A changed test file
+   selects the cases that use it, found from the imports and script names in the source. Paths that differ between the S3
+   images repeat the selected cases marked `generic` on that image (D-82). [The README](../../tools/hilrun/README.md#code-areas) has the keys.
 3. **Shared code:** `host/cli/`, `host/libdrivelink/`, `host/test/bench/`, the harness files in
-   `host/test/hil/`, `tools/hil.py`, `tools/bench_fw.py`, `tools/h723_ota.py` and what they import
-   enter no firmware build. They concern every board, and the same table names their groups.
-4. **Report:** the selection, wired cases that would apply but have no confirmation, and paths
-   that no hardware test covers.
+   `host/test/hil/`, `tools/hil.py`, `tools/bench_fw.py` and what they import
+   enter no firmware build. They concern every board and select a short set of cases (D-78).
+4. **Report:** the selection by area, wired cases that would apply but have no confirmation, checks that are run by
+   hand, and paths that no hardware test covers.
 
 Checked against the old rules over the last 50 merged PRs (D-35).
 
@@ -241,21 +252,19 @@ Checked against the old rules over the last 50 merged PRs (D-35).
 | Step | Adds | Pins |
 |---|---|---|
 | T9a | The pin plan for all steps below, before anything is wired | – |
-| T11 | A reset target for the F411 beside the S3 aux's (`GP20`) | `GP28` proposed |
-| T15 | Hold SDA or SCL, open-drain through 330 Ω; release on SCL edges; cut the request line | `GP12`, `GP13` proposed, one more if the cut needs a switch |
-| T16 | Capture and decode SPI (4 lines) and I2C (2 lines) | By the pin plan |
-| T17 | Injected replies, timing from bus to output | – |
+| T11 | A reset target for the F411 beside the S3 aux's (`GP20`) | `GP28`, locked from T9a on (D-89) |
+| T15 | Hold SDA or SCL, open-drain through 330 Ω; release on SCL edges; cut the request line | `GP12`, `GP13`; `GP17` for a switch in the request line |
+| T17 | Edges of one bus line, CS or SCL, as the start of the cutoff time | `GP16` (CS) or `GP13` (SCL); the aux's PWM, DIR and servo on `GP6` to `GP8`, in place of the S3 main's |
 
-Five pins are unused: `GP28`, and `GP12`/`GP13` and `GP16`/`GP17`, which are reserved for
-`hil_automation` phase D. That is too few for every step, so the plan looks at sharing the
-channels that capture the S3's outputs, and settles with that roadmap who gets what. If the
-pins don't suffice, T16 and T17 stop and their checks stay open. Each change of the fixture protocol is agreed with the user.
+The [pin plan](phase-t9a.md#the-pin-plan) (D-86) shares `GP16` and `GP17` with the UART endpoint of `hil_automation` phase D,
+and `GP6` to `GP8` with the S3 main: neither is wired together with T17. Each change of the fixture protocol is agreed with the user.
 
 ## 13. Coverage ledger
 
-Every case names the checklist IDs it proves. A committed file lists each ID with its
-targets. An offline test fails when an ID or a target disappears without a line in the
-`retired` list with its reason. It also gives the parity table: shared IDs that a main lacks.
+Every case names the checklist IDs it proves. `host/test/hil/coverage.toml` lists each ID with its
+targets and the number of cases on each. An offline test fails when an ID or a target disappears
+without a line in the `retired` list with its reason. Its gaps are the shared IDs that a main
+lacks: they are the parity table, and they keep those cases from being selected (D-64).
 
 When a case moves, old and new form run once on the same firmware, and the PR shows both.
 
@@ -282,9 +291,6 @@ that must be moved, Pi, robot and most GUI checks, and wiring itself.
 |---|---|
 | Both ST-Links together: the second was not visible to the PC on 2026-12-27 | T3 |
 | SWD speed and error rate; what a halt does to the watchdog with each tool | T3 |
-| A real extension host loads `.ts` files | T7 |
-| Which shared S3 cases need other limits on the H723 | T5, T8 |
+| Which shared S3 cases need other limits on the H723. Known: [phase-t8.md](phase-t8.md), step 2 | T5, T8 |
 | Whether parallel runs disturb timing cases (D-37) | T14 |
-| Fixture pins for T11, T15 and T16 together | T9a |
-| Fixture bandwidth for the bus capture | T16 |
-| Free pins for the H723's bus cases beside harness A (D-53) | T8 |
+| Free pins for the H723's bus cases beside harness A (D-53): settled by D-80 | T8 |

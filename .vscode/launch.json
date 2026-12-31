@@ -1,8 +1,10 @@
 {
-  // JTAG debugging with the C/C++ extension (cppdbg). docs/development.md,
-  // "JTAG debugging", has the setup. tools/jtag.py picks the matching ELF and
-  // writes build/jtag/. Run `python tools/doctor.py --write-jtag` once to write
-  // drivelink.jtagGdb into the gitignored .vscode/settings.json.
+  // Debugging with the C/C++ extension (cppdbg). docs/development.md has the setup:
+  // "JTAG debugging" and "Debugging vdev and the native tests". For JTAG,
+  // tools/jtag.py picks the matching ELF and writes build/jtag/. Run
+  // `python tools/doctor.py --write-jtag` once, and on Windows `--write-debug`, to write
+  // the gdb paths into the gitignored .vscode/settings.json. tools/tests/test_dev.py
+  // compares the paths, boards and programs below with tools/dev.py and CMake.
   "version": "0.2.0",
   "configurations": [
     {
@@ -32,6 +34,98 @@
       "setupCommands": [
         { "text": "source ${workspaceFolder}/build/jtag/init.gdb" }
       ]
+    },
+    {
+      // With the defaults of `dev.py vdev`, so `dev.py scenario --board ID` reaches it.
+      // On Windows each entry puts its compiler's runtime DLLs before any other MinGW on PATH.
+      "name": "vdev: debug",
+      "type": "cppdbg",
+      "request": "launch",
+      "preLaunchTask": "vdev build",
+      "program": "${workspaceFolder}/host/superbuild/build/linux/vdev/drivelink-vdev",
+      "args": ["--state", "${workspaceFolder}/build/dev/vdev/${input:vdevBoard}", "--port", "8765",
+               "--scenario-file", "${workspaceFolder}/build/dev/vdev/${input:vdevBoard}/scenario",
+               "--board", "${input:vdevBoard}"],
+      "cwd": "${workspaceFolder}",
+      "MIMode": "gdb",
+      "setupCommands": [
+        { "text": "-enable-pretty-printing", "ignoreFailures": true }
+      ],
+      "windows": {
+        "program": "${workspaceFolder}/host/superbuild/build/windows-mingw/vdev/drivelink-vdev.exe",
+        "environment": [{ "name": "PATH", "value": "${config:drivelink.hostBin};${env:PATH}" }],
+        "miDebuggerPath": "${config:drivelink.hostGdb}"
+      }
+    },
+    {
+      "name": "Native test: debug",
+      "type": "cppdbg",
+      "request": "launch",
+      "preLaunchTask": "Native debug build",
+      "program": "${workspaceFolder}/build/dev/debug/native/${input:nativeProgram}",
+      "args": ["-tc=*${input:testCase}*"],
+      "cwd": "${workspaceFolder}/build/dev/debug/native",
+      "MIMode": "gdb",
+      "setupCommands": [
+        { "text": "-enable-pretty-printing", "ignoreFailures": true }
+      ],
+      "windows": {
+        "program": "${workspaceFolder}/build/dev/debug/native/${input:nativeProgram}.exe",
+        "environment": [{ "name": "PATH", "value": "${config:drivelink.nativeBin};${env:PATH}" }],
+        "miDebuggerPath": "${config:drivelink.nativeGdb}"
+      }
+    },
+    {
+      "name": "Aux native test: debug",
+      "type": "cppdbg",
+      "request": "launch",
+      "preLaunchTask": "Aux native debug build",
+      "program": "${workspaceFolder}/build/dev/debug/aux-native/aux_native_tests",
+      "args": ["-tc=*${input:testCase}*"],
+      "cwd": "${workspaceFolder}/build/dev/debug/aux-native",
+      "MIMode": "gdb",
+      "setupCommands": [
+        { "text": "-enable-pretty-printing", "ignoreFailures": true }
+      ],
+      "windows": {
+        "program": "${workspaceFolder}/build/dev/debug/aux-native/aux_native_tests.exe",
+        "environment": [{ "name": "PATH", "value": "${config:drivelink.nativeBin};${env:PATH}" }],
+        "miDebuggerPath": "${config:drivelink.nativeGdb}"
+      }
+    }
+  ],
+  "inputs": [
+    {
+      "id": "vdevBoard",
+      "type": "pickString",
+      "description": "The main board that vdev simulates",
+      "options": ["esp32s3_devkit", "weact_mini_stm32h723"],
+      "default": "esp32s3_devkit"
+    },
+    {
+      "id": "nativeProgram",
+      "type": "pickString",
+      "description": "Test program (native_tests has every case but those of the drivers, the diagnostics reporter and the pin solver)",
+      "options": ["native_tests",
+                  "stm32_timer_service_tests",
+                  "stm32_tim_driver_tests",
+                  "stm32_h7_rules_tests",
+                  "stm32_f4_tim_driver_tests",
+                  "stm32_f4_rules_tests",
+                  "stm32_f411_tim_units_tests",
+                  "stm32_f4_spi_slave_tests",
+                  "stm32_f4_i2c_slave_tests",
+                  "stm32_i2c_driver_tests",
+                  "stm32_spi_driver_tests",
+                  "stm32_joining_tests",
+                  "stm32_usart_driver_tests",
+                  "diag_reporter_tests", "host_allocation_tests"],
+      "default": "native_tests"
+    },
+    {
+      "id": "testCase",
+      "type": "promptString",
+      "description": "Part of the case's name (empty: every case). Write ? for a comma"
     }
   ]
 }
