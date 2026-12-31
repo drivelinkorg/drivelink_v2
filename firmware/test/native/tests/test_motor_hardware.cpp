@@ -454,6 +454,21 @@ TEST_CASE("Quadrature feedback scales, inverts across the int32 range and keeps 
     f.c.disarm(); f.c.loop(0).runTick(1); CHECK(f.count() == -INT32_MAX);
 }
 
+TEST_CASE("An arm transition keeps the count of an encoder and restarts its speed") {
+    Hw f;
+    f.tick();
+    counters[0].count = 720; f.c.loop(0).runTick(1);
+    CHECK(f.get(kQuad, quad::kVelocity) != 0);
+    REQUIRE(f.tryArm().ok());
+    counters[0].count = 1440; f.c.loop(0).runTick(1);
+    CHECK(f.count() == 1440); CHECK(f.get(kQuad, quad::kVelocity) == 0);
+    counters[0].count = 2160; f.c.loop(0).runTick(1);
+    CHECK(f.get(kQuad, quad::kVelocity) != 0);
+    f.c.disarm();
+    counters[0].count = 2880; f.c.loop(0).runTick(1);
+    CHECK(f.count() == 2880); CHECK(f.get(kQuad, quad::kVelocity) == 0);
+}
+
 /// A counter whose samples carry their own times, read by the feedback alone.
 struct Measured : Hw {
     Measured()

@@ -398,7 +398,7 @@ richer model than today's could. *Image*: perhaps, by running the real image in 
 | HD-24 | 2026-12-24 | H723 I2C stays BUSY after an aux reset, loop overrun of 31 ms (`1f028eda`) | AX-19 | No | A native test exists since; the state itself came from the wires |
 | HD-25 | 2026-12-23 | F411's ROM doesn't answer with a USB data cable attached ([PR 355](https://github.com/drivelinkorg/drivelink_v2/pull/355)) | AX-19 | No | ROM behavior |
 | HD-26 | 2026-12-21 | H723 save request times out, 3 of about 1,500 ([#435](https://github.com/drivelinkorg/drivelink_v2/issues/435)) | Stress run | Open | – |
-| HD-27 | 2026-12-24 | `motor_mock` fails in its setup on 3 of 67 fresh boots ([#420](https://github.com/drivelinkorg/drivelink_v2/issues/420)) | S3-09 | Open | – |
+| HD-27 | 2026-12-24 | `motor_mock` fails in its setup on 3 of 67 fresh boots ([#420](https://github.com/drivelinkorg/drivelink_v2/issues/420)) | S3-09 | No | Explained since (D-100): a lost frame, fixed in [PR 516](https://github.com/drivelinkorg/drivelink_v2/pull/516), and pauses of the PC beyond the command watchdog of 1 s |
 | HD-28 | 2026-12-26 | S3 aux has the fault of HD-07 (`41f57474`) | BX-03 | Yes | The settings check that `bench_fw.py` has for the main, applied to the aux |
 | HD-29 | 2026-12-26 | S3 aux loses all frames at 10 MHz with medium drive on the jumper harness ([PR 477](https://github.com/drivelinkorg/drivelink_v2/pull/477)) | BX-03 | No | Signal quality, inferred from an A/B run as in HD-18, not measured |
 
@@ -607,7 +607,7 @@ jobs out.
    emulator, up to four of the past defects would have been in reach.
 5. What vdev lacks most often in section 4: motor and encoder types over simulated MCPWM, PCNT and TIM,
    `bus.spi`, and a serial port on Windows for the raw smokes. SIM1b judges the effort.
-6. HD-10, HD-12, HD-19, HD-26 and HD-27 have no proven cause. A software test can't claim to cover them.
+6. HD-10, HD-12, HD-19 and HD-26 have no proven cause. A software test can't claim to cover them. HD-27 had none until D-100.
 
 ## Appendix: scripts
 

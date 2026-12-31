@@ -302,6 +302,21 @@ class CheckTest(Tree):
         self.cases['cases']['S3-06'] = {**case, 'behaviors': None}
         self.assertIn('keep: needs the behaviors', self.problems()[0])
 
+    def test_a_case_of_several_tests(self):
+        case = self.cases['cases']['S3-14']
+        good = f'{HIL_TEST}::test_name'
+        for node, problem in (([good, f'{HIL_TEST}::test_gone'], 'does not define test_gone once'),
+                              ([good, good], 'one twice'), ([], 'names no test')):
+            with self.subTest(problem):
+                self.cases['cases']['S3-14'] = {**case, 'node': node}
+                self.assertIn(problem, ' '.join(self.problems()))
+        self.write(HIL_TEST, FILES[HIL_TEST] + '\n\ndef test_other(bench):\n    pass\n')
+        nodes = [good, f'{HIL_TEST}::test_other']
+        self.cases['cases']['S3-14'] = {**case, 'node': nodes}
+        self.assertEqual(self.problems(), [])
+        self.assertEqual(faults.node_text(nodes), f'{good} and 1 more')
+        self.assertEqual(faults.node_text(good), good)
+
     def test_a_case_without_behaviors_says_what_stays_on_hardware(self):
         case = self.cases['cases']['S3-14']
         self.cases['cases']['S3-14'] = {**case, 'behaviors': {}}

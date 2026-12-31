@@ -1,0 +1,567 @@
+# The motor and encoder modules. The format: tools/faults/README.md.
+area: motor
+entries:
+  - id: FC-MOTOR-01
+    behavior: After a change of the mode a value from before does not count as a command.
+    fault:
+      file: firmware/components/mod_motor/src/controller.cpp
+      old: .fresh = m_receipts[index] > m_boundary_us,
+      new: .fresh = m_receipts[index] > 0,
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_motor_modules.cpp
+        case: A mode boundary excludes queued values keepalives and repeated mode writes do not create a new boundary
+    covers: [S3-09/mode-wait]
+    history: none
+    history_reason: No defect of the change of the mode is recorded.
+  - id: FC-MOTOR-02
+    behavior: In velocity mode the motor settles at the speed that was asked for.
+    fault:
+      file: firmware/components/mod_motor/src/controller.cpp
+      old: m_position = measurement.position; m_velocity = measurement.velocity;
+      new: m_position = measurement.position; m_velocity = -measurement.velocity;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_motor_modules.cpp
+        case: Motor controller shares quantized feedback and controls velocity and position
+    covers: [S3-09/velocity]
+    history: none
+    history_reason: No defect of the velocity loop is recorded.
+  - id: FC-MOTOR-03
+    behavior: In position mode the motor settles at the position that was asked for.
+    fault:
+      file: firmware/components/cascade/src/cascade.cpp
+      old: pos.compute(s.position, m_hold[2], s.dt_s, s.velocity_limit)
+      new: pos.compute(m_hold[2], s.position, s.dt_s, s.velocity_limit)
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_cascade.cpp
+        case: "cascade: position mode feeds the velocity loop from the position PID"
+    covers: [S3-09/position]
+    history: none
+    history_reason: No defect of the position loop is recorded.
+  - id: FC-MOTOR-04
+    behavior: After ARM the controller holds the position that it measures, not the old target.
+    fault:
+      file: firmware/components/cascade/src/cascade.cpp
+      old: m_hold[1] = 0; m_hold[2] = s.position;
+      new: m_hold[1] = 0;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_cascade.cpp
+        case: "cascade: arming holds position at the measurement until a fresh command"
+    covers: [S3-09/rearm]
+    history: none
+    history_reason: No defect of the old target is recorded.
+  - id: FC-MOTOR-05
+    behavior: After a DISARM the duty of the controller is 0.
+    fault:
+      file: firmware/components/cascade/src/cascade.cpp
+      old: if (!m_armed) { duty = 0; return duty; }
+      new: if (!m_armed) { duty = s.duty_limit; return duty; }
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_cascade.cpp
+        case: "cascade: disarmed, every step drives zero"
+    covers: [S3-09/watchdog]
+    history: none
+    history_reason: No defect of the duty after a DISARM is recorded.
+  - id: FC-MOTOR-06
+    behavior: The PWM output starts with the pins and the unit that were saved.
+    fault:
+      file: firmware/components/mod_motor/src/pwm_dir.cpp
+      old: hw.unit != defs::kNoUnit, hw.drives
+      new: hw.unit == defs::kNoUnit, hw.drives
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_motor_hardware.cpp
+        case: PWM+DIR output is forced from creation, gated while disarmed and released only by ARM
+    covers: [S3-10/starts, S3-11/all-units]
+    history: none
+    history_reason: No defect of the start of the output is recorded.
+  - id: FC-MOTOR-07
+    behavior: The encoder starts with the pins and the unit that were saved.
+    fault:
+      file: firmware/components/mod_motor/src/quadrature.cpp
+      old: hw.unit != defs::kNoUnit, [&]
+      new: hw.unit == defs::kNoUnit, [&]
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_motor_hardware.cpp
+        case: Quadrature feedback scales, inverts across the int32 range and keeps its count across arm transitions
+    covers: [S3-10/starts, S3-11/all-units]
+    history: none
+    history_reason: No defect of the start of the encoder is recorded.
+  - id: FC-MOTOR-08
+    behavior: Before the first ARM the output is forced low.
+    fault:
+      file: firmware/components/mod_motor/src/pwm_dir.cpp
+      old: std::atomic<bool> m_stopped{true};
+      new: std::atomic<bool> m_stopped{false};
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_motor_hardware.cpp
+        case: PWM+DIR output is forced from creation, gated while disarmed and released only by ARM
+    covers: []
+    covers_reason: The first DISARM of the start forces the output too, so S3-10 and H7-06 pass with this fault.
+    history: none
+    history_reason: No defect of the force is recorded.
+  - id: FC-MOTOR-09
+    behavior: ARM releases the output.
+    fault:
+      file: firmware/components/mod_motor/src/pwm_dir.cpp
+      old: m_stopped.store(false, std::memory_order_seq_cst);
+      new: m_stopped.store(armed, std::memory_order_seq_cst);
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_motor_hardware.cpp
+        case: PWM+DIR output is forced from creation, gated while disarmed and released only by ARM
+    covers: [S3-10/released, H7-06/forced]
+    history: none
+    history_reason: No defect of the release is recorded.
+  - id: FC-MOTOR-10
+    behavior: After a DISARM or the command timeout the output takes no duty and reports that it is forced.
+    fault:
+      file: firmware/components/mod_motor/src/pwm_dir.cpp
+      old: m_stopped.store(true, std::memory_order_seq_cst);
+      new: m_stopped.store(false, std::memory_order_seq_cst);
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_motor_hardware.cpp
+        case: The monitor's force stops the output without a loop transition and holds until re-ARM
+    covers: [S3-10/forced, S3-10/watchdog, S3-10/disarm, H7-06/forced]
+    history: none
+    history_reason: No defect of the force is recorded.
+  - id: FC-MOTOR-11
+    behavior: The controller keeps to its duty limit.
+    fault:
+      file: firmware/components/cascade/src/cascade.cpp
+      old: |-
+        duty = std::clamp(m_hold[0], -s.duty_limit, s.duty_limit);
+                velocity_target = 0;
+      new: |-
+        duty = m_hold[0];
+                velocity_target = 0;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_cascade.cpp
+        case: "cascade: open loop holds until a fresh command, then follows it within the duty limit"
+    covers: [S3-10/duty-cap]
+    history: none
+    history_reason: No defect of the duty limit is recorded.
+  - id: FC-MOTOR-12
+    behavior: The output keeps to its duty limit, whatever the controller asks for.
+    fault:
+      file: firmware/components/mod_motor/src/pwm_dir.cpp
+      old: std::clamp(duty, -m_limit, m_limit)
+      new: std::clamp(duty, -1.F, std::max(1.F, m_limit))
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_motor_hardware.cpp
+        case: The actuator caps duty, applies invert and passes a reversal through one zero tick
+    covers: []
+    covers_reason: In S3-10 the controller has the same limit, and holds it first.
+    history: none
+    history_reason: No defect of the duty limit is recorded.
+  - id: FC-MOTOR-13
+    behavior: The duty that the controller asks for reaches the driver.
+    fault:
+      file: firmware/components/mod_motor/src/pwm_dir.cpp
+      old: |-
+        m_out->write(m_invert ? -duty : duty)
+      new: |-
+        m_out->write((m_invert ? -duty : duty) * .5F)
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_motor_hardware.cpp
+        case: PWM+DIR output is forced from creation, gated while disarmed and released only by ARM
+    covers: [S3-F2/duty, H7-F2/duty]
+    history: none
+    history_reason: No defect of the duty is recorded.
+  - id: FC-MOTOR-14
+    behavior: The PWM frequency that was saved reaches the driver.
+    fault:
+      file: firmware/components/mod_motor/src/pwm_dir.cpp
+      old: hw.dir_pin, hw.pwm_freq_hz, err);
+      new: hw.dir_pin, 25'000U, err);
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_motor_hardware.cpp
+        case: The PWM frequency and the glitch filter reach the driver at their defaults and as saved
+    covers: [S3-F2/frequency, H7-F2/frequency]
+    history: none
+    history_reason: No defect of the frequency is recorded.
+  - id: FC-MOTOR-15
+    behavior: A reversal passes through a tick with a duty of 0.
+    fault:
+      file: firmware/components/mod_motor/src/pwm_dir.cpp
+      old: (duty < 0 && m_prev_request > 0)) { duty = 0; }
+      new: (duty < 0 && m_prev_request > 0)) { duty = requested; }
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_motor_hardware.cpp
+        case: The actuator caps duty, applies invert and passes a reversal through one zero tick
+    covers: [S3-F4/zero-tick, H7-F5/zero-tick]
+    history: none
+    history_reason: No defect of the reversal is recorded.
+  - id: FC-MOTOR-16
+    behavior: With the inverted direction the count has the other sign.
+    fault:
+      file: firmware/components/mod_motor/src/quadrature.cpp
+      old: const int32_t count = m_invert ?
+      new: const int32_t count = (m_invert && raw < 0) ?
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_motor_hardware.cpp
+        case: Quadrature feedback scales, inverts across the int32 range and keeps its count across arm transitions
+    covers: [S3-F7/invert, H7-F8/invert]
+    history: none
+    history_reason: No defect of the direction is recorded.
+  - id: FC-MOTOR-17
+    behavior: The time of the glitch filter that was saved reaches the driver.
+    fault:
+      file: firmware/components/mod_motor/src/quadrature.cpp
+      old: hw.pullup, hw.glitch_ns, err);
+      new: hw.pullup, 1'000U, err);
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_motor_hardware.cpp
+        case: The PWM frequency and the glitch filter reach the driver at their defaults and as saved
+    covers: [S3-F7/filter, H7-F8/filter]
+    history: none
+    history_reason: No defect of the filter is recorded.
+  - id: FC-MOTOR-18
+    behavior: A filter time that the counter does not have is reported, with the time that it uses.
+    fault:
+      file: firmware/components/mod_motor/src/quadrature.cpp
+      old: if (counter->glitchCapped(applied_ns)) {
+      new: if (counter->glitchCapped(applied_ns) && applied_ns == 0U) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_motor_hardware.cpp
+        case: A filter longer than the counter has starts capped and warns once (multi_controller/D-156)
+    covers: [H7-F8/filter-capped]
+    history: none
+    history_reason: No defect of the report is recorded.
+  - id: FC-MOTOR-19
+    behavior: An encoder that cannot be read gives no number, and the output stops.
+    fault:
+      file: firmware/components/mod_motor/src/quadrature.cpp
+      old: std::numeric_limits<float>::quiet_NaN();
+      new: 0.F;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_motor_hardware.cpp
+        case: A failed encoder read reports NaN, raises ReadFailed and the controller drives zero
+    covers: []
+    covers_reason: No hardware case makes the encoder do that.
+    history: none
+    history_reason: No defect of failed reads is recorded.
+  - id: FC-MOTOR-20
+    behavior: The controller stops when a measurement is not a number.
+    fault:
+      file: firmware/components/cascade/src/cascade.cpp
+      old: if (!std::isfinite(s.position) || !std::isfinite(s.velocity)) {
+      new: if (!std::isfinite(s.position) && !std::isfinite(s.velocity)) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_cascade.cpp
+        case: "cascade: a nonfinite measurement drives zero and resets both PIDs"
+    covers: []
+    covers_reason: No hardware case makes the encoder do that.
+    history: none
+    history_reason: No defect of failed reads is recorded.
+  - id: FC-MOTOR-21
+    behavior: A change of the mode keeps the duty in the first tick.
+    fault:
+      file: firmware/components/cascade/src/cascade.cpp
+      old: vel.track(s.velocity, s.velocity, m_hold[0], s.duty_limit);
+      new: vel.track(s.velocity, s.velocity, 0, s.duty_limit);
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_cascade.cpp
+        case: "cascade: an armed mode change is bumpless and waits a step even for a fresh command"
+    covers: []
+    covers_reason: S3-09 checks where the loop settles, not how it gets there.
+    history: none
+    history_reason: No defect of the change of the mode is recorded.
+  - id: FC-MOTOR-22
+    behavior: A command that arrives in the tick of the mode change is used only in the next one.
+    fault:
+      file: firmware/components/cascade/src/cascade.cpp
+      old: waiting = true; m_switch_pending = false;
+      new: waiting = !s.fresh; m_switch_pending = false;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_cascade.cpp
+        case: "cascade: an armed mode change is bumpless and waits a step even for a fresh command"
+    covers: []
+    covers_reason: The host cannot hit that tick.
+    history: none
+    history_reason: No defect of the change of the mode is recorded.
+  - id: FC-MOTOR-23
+    behavior: The speed that the position loop asks for stays within the velocity limit.
+    fault:
+      file: firmware/components/cascade/src/cascade.cpp
+      old: |-
+        std::clamp(m_hold[1], -s.velocity_limit, s.velocity_limit);
+                duty
+      new: |-
+        m_hold[1];
+                duty
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_cascade.cpp
+        case: "cascade: velocity mode drives the velocity PID toward the clamped setpoint"
+    covers: []
+    covers_reason: S3-09 asks for speeds below the limit.
+    history: none
+    history_reason: No defect of the velocity limit is recorded.
+  - id: FC-MOTOR-24
+    behavior: ARM and DISARM clear the integrators.
+    fault:
+      file: firmware/components/pid/include/pid_kernel.hpp
+      old: void reset() { error = p = i = d
+      new: void reset() { error = p = d
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_cascade.cpp
+        case: "cascade: re-arming clears both integrators; at rest the position hold drives exactly zero"
+    covers: []
+    covers_reason: S3-09 checks where the loop settles, not how it gets there.
+    history: none
+    history_reason: No defect of the integrators is recorded.
+  - id: FC-MOTOR-25
+    behavior: The integral does not grow while the output is at its limit.
+    fault:
+      file: firmware/components/pid/include/pid_kernel.hpp
+      old: (proposed > limit && delta < 0)
+      new: (proposed > limit && delta > 0)
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_pid.cpp
+        case: "Kernel integrates conditionally: never further into saturation, always back out"
+    covers: []
+    covers_reason: S3-09 checks where the loop settles, not how it gets there.
+    history: none
+    history_reason: No defect of the integral is recorded.
+  - id: FC-MOTOR-26
+    behavior: The integral follows the time between the ticks.
+    fault:
+      file: firmware/components/pid/include/pid_kernel.hpp
+      old: const float delta = ki * error * dt;
+      new: const float delta = ki * error * .01F;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_pid.cpp
+        case: Kernel integral scales with dt
+    covers: []
+    covers_reason: S3-09 checks where the loop settles, not how it gets there.
+    history: none
+    history_reason: No defect of the integral is recorded.
+  - id: FC-MOTOR-27
+    behavior: A step of the target gives no kick through the derivative.
+    fault:
+      file: firmware/components/pid/include/pid_kernel.hpp
+      old: last_input, error, dt, cutoff, false, rate)
+      new: last_input, error, dt, cutoff, true, rate)
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_pid.cpp
+        case: "Kernel derivative acts on the measurement: no kick on the first sample or a setpoint step"
+    covers: []
+    covers_reason: The gains of S3-09 have no derivative part.
+    history: none
+    history_reason: No defect of the derivative is recorded.
+  - id: FC-MOTOR-28
+    behavior: A result that is not a number becomes 0.
+    fault:
+      file: firmware/components/pid/include/pid_kernel.hpp
+      old: if (!std::isfinite(output)) { reset(); return 0; }
+      new: if (!std::isfinite(dt)) { reset(); return 0; }
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_pid.cpp
+        case: Kernel resets and outputs 0 when its output is not finite
+    covers: []
+    covers_reason: The host library refuses such a gain.
+    history: none
+    history_reason: No defect of such results is recorded.
+  - id: FC-MOTOR-29
+    behavior: Each gain and each signal of the controller has its own place.
+    fault:
+      file: firmware/components/mod_motor/src/controller.cpp
+      old: bindPid(ctx, m_cascade.pos, d::kPosKp, d::kPosError)
+      new: bindPid(ctx, m_cascade.pos, d::kPosKp, d::kVelError)
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_motor_modules.cpp
+        case: Cascade PID binds each gain and telemetry signal to its own field
+    covers: []
+    covers_reason: S3-09 does not read the signals of the two loops.
+    history: none
+    history_reason: No defect of the signals is recorded.
+  - id: FC-MOTOR-30
+    behavior: An actuator takes orders from one controller only.
+    fault:
+      file: firmware/components/mod_motor/include/mod_motor/interfaces.hpp
+      old: if (m_port->claimed) {
+      new: if (!m_port) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_motor_modules.cpp
+        case: Actuator ownership rejects duplicate controllers unwired refs and direct drive overrides
+    covers: []
+    covers_reason: No hardware case has two controllers on an actuator.
+    history: none
+    history_reason: No defect of two controllers is recorded.
+  - id: FC-MOTOR-31
+    behavior: The speed includes the gear ratio.
+    fault:
+      file: firmware/components/velocity_estimator/src/velocity_estimator.cpp
+      old: return counts_per_sec * kTwoPi / (counts_per_rev * gear_ratio);
+      new: return counts_per_sec * kTwoPi / (counts_per_rev + 0.F * gear_ratio);
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_velocity_estimator.cpp
+        case: "VelocityEstimator: unfiltered estimate is delta / dt in rad/s"
+    covers: []
+    covers_reason: The hardware cases use a ratio of 1.
+    history: none
+    history_reason: No defect of the gear ratio is recorded.
+  - id: FC-MOTOR-32
+    behavior: The speed stays right when the count passes the end of its range.
+    fault:
+      file: firmware/components/velocity_estimator/src/velocity_estimator.cpp
+      old: |-
+        const int32_t delta = static_cast<int32_t>(
+                static_cast<uint32_t>(count) - static_cast<uint32_t>(m_prev_count));
+      new: const int64_t delta = int64_t{count} - m_prev_count;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_velocity_estimator.cpp
+        case: "VelocityEstimator: an int32 wrap between samples gives the right delta"
+    covers: []
+    covers_reason: The fixture turns the encoder past 16 bits, not past 32.
+    history: none
+    history_reason: No defect of the end of the range is recorded.
+  - id: FC-MOTOR-33
+    behavior: The first count after a start gives no speed.
+    fault:
+      file: firmware/components/velocity_estimator/src/velocity_estimator.cpp
+      old: |-
+        m_estimate = 0.0f;
+                m_skipped_s = 0.0f;
+                m_primed = true;
+      new: |-
+        m_estimate = static_cast<float>(count);
+                m_skipped_s = 0.0f;
+                m_primed = true;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_velocity_estimator.cpp
+        case: "VelocityEstimator: the first sample only primes"
+    covers: []
+    covers_reason: The encoders of the hardware cases start at 0.
+    history: none
+    history_reason: No defect of the first count is recorded.
+  - id: FC-MOTOR-34
+    behavior: The speed after ARM starts from the count of that moment.
+    fault:
+      file: firmware/components/mod_motor/src/quadrature.cpp
+      old: void onArmTransition(bool) override { m_estimator.reset(); }
+      new: void onArmTransition(bool) override {}
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_motor_hardware.cpp
+        case: An arm transition keeps the count of an encoder and restarts its speed
+    covers: []
+    covers_reason: The hardware cases arm while nothing turns.
+    history: none
+    history_reason: No defect of the speed after ARM is recorded.
+  - id: FC-MOTOR-35
+    behavior: A tick without a new count keeps the speed, and its time goes to the next one.
+    fault:
+      file: firmware/components/velocity_estimator/src/velocity_estimator.cpp
+      old: m_skipped_s += dt_s;
+      new: m_skipped_s = dt_s;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_velocity_estimator.cpp
+        case: "VelocityEstimator: skipped ticks keep the estimate and join the next interval"
+    covers: []
+    covers_reason: Only an aux loses counts. A counter of the board always has a new one.
+    history: none
+    history_reason: No defect of lost counts is recorded.
+  - id: FC-MOTOR-36
+    behavior: The speed of an encoder on an aux uses the times of the aux, not those of the ticks.
+    fault:
+      file: firmware/components/mod_motor/src/quadrature.cpp
+      old: static_cast<float>(sample.time_us - m_sample_us) * 1e-6F
+      new: t.dt_s
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_motor_hardware.cpp
+        case: "A counter with measured timing: dt between its samples, stale samples skipped"
+    covers: []
+    covers_reason: The cases with an aux are not in the case table.
+    history: none
+    history_reason: No defect of the times of the aux is recorded.
+  - id: FC-MOTOR-37
+    behavior: An encoder that started again gives no speed over the gap.
+    fault:
+      file: firmware/components/mod_motor/src/quadrature.cpp
+      old: if (sample.restart) {
+      new: if (sample.restart && !measured) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_motor_hardware.cpp
+        case: "A restarted counter's sample re-primes the estimator: the new base, velocity 0"
+    covers: []
+    covers_reason: The cases with an aux are not in the case table.
+    history: none
+    history_reason: No defect of the gap is recorded.
+  - id: FC-MOTOR-38
+    behavior: The sign of the duty that the controller asks for reaches the driver.
+    fault:
+      file: firmware/components/mod_motor/src/pwm_dir.cpp
+      old: |-
+        m_out->write(m_invert ? -duty : duty)
+      new: m_out->write(std::max(duty, -duty))
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_motor_hardware.cpp
+        case: The actuator caps duty, applies invert and passes a reversal through one zero tick
+    covers: [S3-F2/direction, H7-F2/direction]
+    history: none
+    history_reason: No defect of the direction is recorded.
+  - id: FC-MOTOR-39
+    behavior: After ARM the duty is 0 until a command comes, not the one from before.
+    fault:
+      file: firmware/components/cascade/src/cascade.cpp
+      old: m_hold[0] = 0; m_hold[1] = 0; m_hold[2]
+      new: m_hold[1] = 0; m_hold[2]
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_motor_modules.cpp
+        case: Mock deadband delay cap and emergency force govern physical effort
+    covers: []
+    covers_reason: The last command of S3-10 before the DISARM is a duty of 0.
+    history: none
+    history_reason: No defect of the old duty is recorded.
+  - id: FC-MOTOR-40
+    behavior: An encoder that cannot be read raises ReadFailed, which disarms.
+    fault:
+      file: firmware/components/mod_motor/src/quadrature.cpp
+      old: |-
+        m_fault = true;
+                        core_os::raiseDiag(m_traits.read_failed, m_instance);
+      new: m_fault = true;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_motor_hardware.cpp
+        case: A failed encoder read reports NaN, raises ReadFailed and the controller drives zero
+    covers: []
+    covers_reason: No hardware case makes the encoder do that.
+    history: none
+    history_reason: No defect of failed reads is recorded.

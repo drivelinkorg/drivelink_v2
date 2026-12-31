@@ -405,6 +405,7 @@ cases = [
 portable = [
     "firmware/components/mod_motor/src/pwm_dir.cpp",
     "firmware/components/mod_motor/include/mod_motor/shared_logic.hpp",
+    "firmware/components/mod_motor/include/mod_motor/hardware.hpp",
 ]
 platform = [
     "firmware/platforms/esp_idf/motor_hal/",
@@ -443,15 +444,24 @@ portable = [
 ]
 
 [[area]]
-name = "Storage"
-about = "Key-value stores and the saved layout"
-cases = ["HIL-CORE-LAYOUT", "HIL-SAFE-MODE", "HIL-CONFORMANCE", "HIL-H723-SELFTEST"]
+name = "Saved layout"
+about = "The saved layout: its records, generations and checksums"
+free = { since = 2026-12-31, pr = 596, proofs = ["tools/faults/catalog/catalog.yaml", "tools/faults/catalog/core.yaml", "tools/faults/catalog/safety.yaml"] }
+cases = ["HIL-CORE-LAYOUT", "HIL-SAFE-MODE", "HIL-CONFORMANCE"]
 portable = [
     "firmware/components/core/src/persistence.cpp",
     "firmware/components/core/src/config_blob.cpp",
     "firmware/components/core/src/crc32.cpp",
     "firmware/components/core/include/core/persistence.hpp",
     "firmware/components/core/include/core/config_blob.hpp",
+]
+
+# On the bench until issues 319 and 435 have a cause (simulation/D-99).
+[[area]]
+name = "Key-value stores"
+about = "What the saved layout is written to: littlefs on the H723, NVS on the S3"
+cases = ["HIL-CORE-LAYOUT", "HIL-SAFE-MODE", "HIL-CONFORMANCE", "HIL-H723-SELFTEST"]
+portable = [
     "firmware/components/core_os/backend/littlefs/",
     "firmware/components/core_os/include/core_os/kv_store.hpp",
 ]
@@ -463,6 +473,7 @@ platform = [
 [[area]]
 name = "Pin drive"
 about = "Drive strength and speed of the pins"
+free = { since = 2026-12-31, pr = 596, proofs = ["tools/faults/catalog/catalog.yaml", "tools/faults/catalog/core.yaml", "tools/faults/catalog/motor.yaml", "tools/faults/catalog/pins.yaml"] }
 cases = ["HIL-MOTOR-POOL", "HIL-CONFORMANCE-GPIO", "HIL-H723-SHARED"]
 by_hand = ["host/test/pin_drive_bench.py"]
 portable = [
@@ -568,11 +579,14 @@ every_main = true
 cases = ["HIL-H723-CDC", "C2B-PICO", "M10B-PICO"]
 platform = ["vendor/tinyusb/"]
 
+# On the bench: only HIL-MOTOR-MOCK shows that the receive task keeps off the FPU, and no test holds the idle sign to
+# the 1 s of the H723's supervisor (simulation/D-102).
 [[area]]
 name = "Host link"
 about = "Frames and transports between a main and the host"
 cases = [
     "HIL-PROTOCOL", "HIL-SOURCES", "HIL-LINK-RATE", "HIL-UART-APP", "HIL-CLOCK", "HIL-STACK-NORMAL", "HIL-H723-CDC",
+    "HIL-MOTOR-MOCK",
 ]
 portable = ["firmware/components/link/"]
 platform = [
@@ -586,6 +600,7 @@ platform = [
 [[area]]
 name = "Motor"
 about = "Motor and encoder modules, the cascade, and the S3's encoder driver"
+free = { since = 2026-12-31, pr = 596, proofs = ["tools/faults/catalog/core.yaml", "tools/faults/catalog/imu.yaml", "tools/faults/catalog/motor.yaml", "tools/faults/catalog/pins.yaml", "tools/faults/catalog/safety.yaml"] }
 cases = [
     "HIL-MOTOR-MOCK", "HIL-MOTOR-FUNCTION", "HIL-MOTOR-POOL", "C2B-PWM", "C2B-REVERSAL",
     "C2B-ENCODER", "M10B-PWM", "M10B-REVERSAL", "M10B-ENCODER", "HIL-MODEL-PARITY",
@@ -634,8 +649,22 @@ cases = ["HIL-IMU-MISSING", "HIL-AUX-BARE", "HIL-MODEL-PARITY"]
 platform = ["firmware/platforms/esp_idf/bus_master_idf/"]
 
 [[area]]
+name = "Buses with the ROM recovery"
+about = "The I2C and SPI bus modules: they also hold BOOT0 and reach the ROM of an aux (simulation/D-102)"
+safety = true
+cases = ["HIL-IMU-MISSING", "HIL-AUX-BARE", "HIL-MODEL-PARITY"]
+by_hand = ["host/test/aux_hil_bench.py"]
+portable = [
+    "firmware/components/mod_bus/include/mod_bus/rom_access.hpp",
+    "firmware/components/mod_bus/src/bus_i2c.cpp",
+    "firmware/components/mod_bus/src/bus_spi.cpp",
+    "firmware/components/bus_master/include/bus_master/gpio.hpp",
+]
+
+[[area]]
 name = "Buses"
-about = "I2C and SPI masters and the bus modules"
+about = "What the bus modules share, and the interface of the I2C and SPI masters"
+free = { since = 2026-12-31, pr = 596, proofs = ["tools/faults/catalog/bus.yaml", "tools/faults/catalog/core.yaml", "tools/faults/catalog/imu.yaml"] }
 cases = ["HIL-IMU-MISSING", "HIL-AUX-BARE", "HIL-MODEL-PARITY"]
 portable = ["firmware/components/mod_bus/", "firmware/components/bus_master/"]
 platform = [
@@ -672,9 +701,18 @@ portable = [
     "hwcaps/mcus/mcu_stm32h723vgtx.cpp",
 ]
 
+# A pin table that is new, before it has an area of its own (simulation/D-101).
+[[area]]
+name = "Other pin tables"
+about = "The pin table of a board or chip without an area of its own"
+cases = ["HIL-MOTOR-POOL", "S5-1-POOL", "HIL-CONFORMANCE-GPIO", "HIL-MOTOR-FUNCTION", "HIL-H723-SHARED"]
+by_hand = ["host/test/pin_drive_bench.py"]
+portable = ["hwcaps/boards/", "hwcaps/mcus/", "hwcaps/defs/"]
+
 [[area]]
 name = "Pins"
 about = "The check of pins, units and channels, and its generator"
+free = { since = 2026-12-31, pr = 596, proofs = ["tools/faults/catalog/catalog.yaml", "tools/faults/catalog/core.yaml", "tools/faults/catalog/motor.yaml", "tools/faults/catalog/pins.yaml", "tools/faults/catalog/safety.yaml"] }
 cases = ["HIL-MOTOR-POOL", "S5-1-POOL", "HIL-CONFORMANCE-GPIO", "HIL-MOTOR-FUNCTION", "HIL-H723-SHARED"]
 by_hand = ["host/test/pin_drive_bench.py"]
 portable = ["hwcaps/", "tools/hwcaps/model.py", "tools/hwcaps/emit_cpp.py"]

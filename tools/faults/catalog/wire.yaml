@@ -15,7 +15,7 @@ entries:
         file: host/test/hil/test_core.py
         case: test_smoke_protocol_firmware
         body: [firmware/test/uart_comm/smoke_protocol_firmware.py]
-    covers: [S3-02/time-ping]
+    covers: [S3-02/time-ping, S3-21/answers, H7-01/answers]
     history: none
     history_reason: No defect of the time of sending is recorded.
   - id: FC-WIRE-02
@@ -28,7 +28,7 @@ entries:
       - runs: native
         file: protocol/test/test_time_codec.cpp
         case: time v1 exact codec and malformed boundaries
-    covers: [S3-02/time-version]
+    covers: [S3-02/time-version, H7-01/malformed]
     history: none
     history_reason: No defect of the refusal is recorded.
   - id: FC-WIRE-03
@@ -101,8 +101,7 @@ entries:
       - runs: native
         file: protocol/test/test_framing.cpp
         case: validateCrc rejects a corrupted frame, header and HCRC included
-    covers: []
-    covers_reason: The case about frames, S3-28, runs the UART test app. No area here selects it, so cases.yaml leaves it out.
+    covers: [S3-28/crc]
     history: none
     history_reason: No defect of the check of the CRC is recorded.
   - id: FC-WIRE-08
@@ -146,8 +145,7 @@ entries:
       - runs: native
         file: protocol/test/test_scanner.cpp
         case: A frame at exactly the limit is accepted
-    covers: []
-    covers_reason: The case about frames, S3-28, runs the UART test app. No area here selects it, so cases.yaml leaves it out.
+    covers: [S3-28/frames]
     history: none
     history_reason: No defect of the limit is recorded.
   - id: FC-WIRE-11
@@ -180,6 +178,45 @@ entries:
       - runs: native
         file: protocol/test/test_time_codec.cpp
         case: time v1 exact codec and malformed boundaries
-    covers: [S3-02/time-short]
+    covers: [S3-02/time-short, H7-01/malformed]
     history: none
     history_reason: No defect of the refusal is recorded.
+  - id: FC-WIRE-13
+    behavior: A false start with a wrong CRC of its header costs no byte of the next frame.
+    fault:
+      file: protocol/src/scanner.cpp
+      old: if (!headerCrcValid(header)) {
+      new: if (!headerCrcValid(header) && ambiguous) {
+    tests:
+      - runs: native
+        file: protocol/test/test_scanner.cpp
+        case: A false preamble with a bad HCRC does not hold up the frame behind it
+    covers: [S3-28/false-start]
+    history: none
+    history_reason: No defect of false starts is recorded.
+  - id: FC-WIRE-14
+    behavior: A header with more than the greatest length is skipped.
+    fault:
+      file: protocol/src/scanner.cpp
+      old: if (payload_len > m_max_payload) {
+      new: if (payload_len > 65535U) {
+    tests:
+      - runs: native
+        file: protocol/test/test_scanner.cpp
+        case: A valid header with LEN above the limit is a length error
+    covers: [S3-28/too-long]
+    history: none
+    history_reason: No defect of the greatest length is recorded.
+  - id: FC-WIRE-15
+    behavior: Bytes before a frame are skipped, and the frame is taken.
+    fault:
+      file: protocol/src/scanner.cpp
+      old: discard(start);
+      new: discard(start + kStartLen);
+    tests:
+      - runs: native
+        file: protocol/test/test_scanner.cpp
+        case: Scanner skips garbage before a frame and counts it
+    covers: [S3-28/stray-bytes]
+    history: none
+    history_reason: No defect of the bytes before a frame is recorded.

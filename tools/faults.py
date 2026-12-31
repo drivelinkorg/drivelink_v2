@@ -182,6 +182,11 @@ def count_cases(root, runs, name, case):
     return len(re.findall(rf'^(?:async )?def {re.escape(case)}\(', text, re.MULTILINE))
 
 
+def node_text(node):
+    """The `node` of a case, for a person."""
+    return f'{node[0]} and {len(node) - 1} more' if isinstance(node, list) else node
+
+
 class Checker:
     """Reads the case table and the catalog, and collects what is wrong with them."""
 
@@ -262,9 +267,13 @@ class Checker:
         if not self.mapping(body, (name, case, ''), ('id', 'node', 'behaviors'), ('keep',)):
             return False
         self.text(body['id'], (name, case, 'id'))
-        file, _, test = str(body['node']).partition('::')
-        if self.file_exists(file, (name, case, 'node')) and count_cases(self.root, 'vdev', file, test) != 1:
-            self.report(name, case, 'node', f'{file} does not define {test or "a test"} once')
+        nodes = body['node'] if isinstance(body['node'], list) else [body['node']]
+        if not nodes or len(set(map(str, nodes))) != len(nodes):
+            self.report(name, case, 'node', 'names no test, or one twice')
+        for node in nodes:
+            file, _, test = str(node).partition('::')
+            if self.file_exists(file, (name, case, 'node')) and count_cases(self.root, 'vdev', file, test) != 1:
+                self.report(name, case, 'node', f'{file} does not define {test or "a test"} once')
         behaviors, keep = body['behaviors'], body.get('keep')
         if behaviors is None and keep is not None:
             self.report(name, case, 'keep', 'needs the behaviors of the case')
@@ -1310,7 +1319,7 @@ def cover(args, root=ROOT):
     for title, lines in (
             ('With an entry', [f'{item} ({", ".join(found.proofs[item])})' for item in found.behaviors if item in found.proofs]),
             ('Without an entry', [f'{item}: {text}' for item, text in found.open.items()]),
-            ('Not broken down into behaviors yet', [f'{case}: {found.cases[case]["node"]}' for case in found.unread]),
+            ('Not broken down into behaviors yet', [f'{case}: {node_text(found.cases[case]["node"])}' for case in found.unread]),
             (f'Not in {CASES}', found.unlisted),
             ('Stays on hardware', [f'{case}: {part["what"]} {part["why"]}' for case, part in keep])):
         if lines:

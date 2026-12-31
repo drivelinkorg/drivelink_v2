@@ -755,7 +755,7 @@ entries:
       - runs: native
         file: firmware/test/native/tests/test_core_link_task.cpp
         case: CoreLink's status carries each condition in its own flag
-    covers: [S3-01/status-loops, S3-03/status-stream]
+    covers: [S3-01/status-loops, S3-03/status-stream, H7-01/status-stream]
     history: none
     history_reason: No defect of the loops in STATUS is recorded.
   - id: FC-CORE-50
@@ -824,7 +824,7 @@ entries:
       - runs: native
         file: firmware/test/native/tests/test_core_layout.cpp
         case: "Layout: add picks the lowest free id; remove, label and discard"
-    covers: [S3-01/remove, S3-03/remove, S3-16/remove, H7-04/remove]
+    covers: [S3-01/remove, S3-03/remove, S3-16/remove, H7-04/remove, S3-17/remove]
     history: none
     history_reason: No defect of a removed instance is recorded.
   - id: FC-CORE-54
@@ -858,7 +858,7 @@ entries:
       - runs: native
         file: firmware/test/native/tests/test_core_persistence.cpp
         case: "Persistence: SAVE, then a reboot loads the same values"
-    covers: [S3-16/persistence, H7-04/persistence]
+    covers: [S3-16/persistence, H7-04/persistence, S3-17/persistence]
     history: none
     history_reason: No defect of the slots is recorded.
   - id: FC-CORE-56
@@ -904,7 +904,7 @@ entries:
       - runs: native
         file: firmware/test/native/tests/test_core_layout.cpp
         case: "Layout: pending_reboot follows the pending copy and the last SAVE"
-    covers: [S3-16/defaults, H7-04/defaults]
+    covers: [S3-16/defaults, H7-04/defaults, S3-17/defaults]
     history: none
     history_reason: No defect of the defaults is recorded.
   - id: FC-CORE-59
@@ -935,7 +935,7 @@ entries:
       - runs: native
         file: firmware/test/native/tests/test_core_value.cpp
         case: "checkValue: u8 must fit, then is clamped to min/max"
-    covers: [S3-16/clamp-high, H7-04/clamp-high]
+    covers: [S3-16/clamp-high, H7-04/clamp-high, S3-17/clamp-high]
     history: none
     history_reason: No defect of the limits is recorded.
   - id: FC-CORE-61
@@ -965,8 +965,7 @@ entries:
       - runs: native
         file: firmware/test/native/tests/test_core_layout.cpp
         case: "Layout: pins must be allowed and unique; 0xFF claims nothing"
-    covers: []
-    covers_reason: On a board S3-16 leaves out every type with pins. S3-17 tests them, and no area here selects it.
+    covers: [S3-17/pin-reserved]
     history: none
     history_reason: No defect of reserved pins is recorded.
   - id: FC-CORE-63
@@ -984,7 +983,7 @@ entries:
       - runs: native
         file: firmware/test/native/tests/test_core_layout.cpp
         case: "Layout: wiring must name an instance of its category, in the same loop"
-    covers: [S3-16/wiring-ref, H7-04/wiring-ref]
+    covers: [S3-16/wiring-ref, H7-04/wiring-ref, S3-17/wiring-ref]
     history: none
     history_reason: No defect of such a reference is recorded.
   - id: FC-CORE-64
@@ -1001,7 +1000,7 @@ entries:
       - runs: native
         file: firmware/test/native/tests/test_core_sources.cpp
         case: "Sources: pending validation is atomic, deduplicates refs and protects targets"
-    covers: [S3-16/source-ref, H7-04/source-ref]
+    covers: [S3-16/source-ref, H7-04/source-ref, S3-17/source-ref]
     history: none
     history_reason: No defect of such a reference is recorded.
   - id: FC-CORE-65
@@ -1017,7 +1016,7 @@ entries:
       - runs: native
         file: firmware/test/native/tests/test_core_commands.cpp
         case: Mock actions run through loop and paused handoffs after save and reboot
-    covers: [S3-16/actions, H7-04/actions]
+    covers: [S3-16/actions, H7-04/actions, S3-17/actions]
     history: none
     history_reason: No defect of the slot is recorded.
   - id: FC-CORE-66
@@ -1118,7 +1117,7 @@ entries:
       - runs: native
         file: firmware/test/native/tests/test_core_params.cpp
         case: "Param set: applied values are clamped, and get returns them"
-    covers: [S3-16/live-params, H7-04/live-params, S3-01/live-rate]
+    covers: [S3-16/live-params, H7-04/live-params, S3-17/live-params, S3-01/live-rate]
     history: none
     history_reason: No defect of a live SET is recorded.
   - id: FC-CORE-73
@@ -1131,7 +1130,7 @@ entries:
       - runs: native
         file: firmware/test/native/tests/test_core_value.cpp
         case: "checkValue: an enum must be a listed value"
-    covers: [S3-16/enum, H7-04/enum]
+    covers: [S3-16/enum, H7-04/enum, S3-17/enum]
     history: none
     history_reason: No defect of enumerations is recorded.
   - id: FC-CORE-74
@@ -1200,7 +1199,7 @@ entries:
       - runs: native
         file: firmware/test/native/tests/test_core_value.cpp
         case: "checkValue: u8 must fit, then is clamped to min/max"
-    covers: [S3-16/clamp-low, H7-04/clamp-low]
+    covers: [S3-16/clamp-low, H7-04/clamp-low, S3-17/clamp-low]
     history: none
     history_reason: No defect of the limits is recorded.
   - id: FC-CORE-79
@@ -1252,6 +1251,220 @@ entries:
       - runs: native
         file: firmware/test/native/tests/test_core_commands.cpp
         case: Mock actions run through loop and paused handoffs after save and reboot
-    covers: [S3-16/starts, H7-04/starts]
+    covers: [S3-16/starts, H7-04/starts, S3-17/starts]
     history: none
     history_reason: No defect of an instance that did not start is recorded.
+  - id: FC-CORE-83
+    behavior: A boot loads the newer of two complete layouts.
+    fault:
+      file: firmware/components/core/src/persistence.cpp
+      old: slots[1].gen > slots[0].gen
+      new: slots[1].gen < slots[0].gen
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_persistence.cpp
+        case: "Persistence: a power loss after any number of writes leaves the previous generation"
+    covers: [S3-09/wiring-saved, S3-06/save]
+    history: none
+    history_reason: No defect of the order of the layouts is recorded.
+  - id: FC-CORE-84
+    behavior: SAVE never writes over the layout that runs, so a cut leaves that one.
+    fault:
+      file: firmware/components/core/src/core.cpp
+      old: if (m_complete_gen != 0U && (gen & 1U) == (m_complete_gen & 1U)) {
+      new: if (m_complete_gen == 0U && (gen & 1U) == (m_complete_gen & 1U)) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_persistence.cpp
+        case: "Persistence: SAVE goes to the slot of the incomplete generation, not of the one that runs"
+    covers: []
+    covers_reason: No hardware case cuts the power or tears a write during SAVE.
+    history: none
+    history_reason: No defect of the place that SAVE writes to is recorded.
+  - id: FC-CORE-85
+    behavior: A layout with a missing instance is not loaded; the boot takes the older one.
+    fault:
+      file: firmware/components/core/src/persistence.cpp
+      old: |-
+        complete = false;
+                        break;
+      new: complete = !instances.empty() || complete;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_persistence.cpp
+        case: "Persistence: a torn layout blob or a torn instance blob falls back to the previous generation"
+    covers: []
+    covers_reason: No hardware case cuts the power or tears a write during SAVE.
+    history: none
+    history_reason: No defect of the older layout is recorded.
+  - id: FC-CORE-86
+    behavior: The parameters of an instance count only for the layout that they were saved with.
+    fault:
+      file: firmware/components/core/src/persistence.cpp
+      old: blob_gen == gen;
+      new: blob_gen >= gen;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_persistence.cpp
+        case: "Persistence: after an incomplete newer generation, SAVE never overwrites the complete one"
+    covers: []
+    covers_reason: No hardware case cuts the power or tears a write during SAVE.
+    history: none
+    history_reason: No defect of the numbers of the layouts is recorded.
+  - id: FC-CORE-87
+    behavior: Saved bytes with a wrong CRC are not used.
+    fault:
+      file: firmware/components/core/src/config_blob.cpp
+      old: return r.readU32Le() == crc32(blob.data(), body);
+      new: return r.readU32Le() == crc32(blob.data(), body) || r.ok();
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_blob.cpp
+        case: "Instance blob: a bad CRC, truncation, a wrong count or format are rejected"
+    covers: []
+    covers_reason: No hardware case cuts the power or tears a write during SAVE.
+    history: none
+    history_reason: No defect of the CRC is recorded.
+  - id: FC-CORE-88
+    behavior: The CRC of the saved bytes is that of IEEE 802.3.
+    fault:
+      file: firmware/components/core/src/crc32.cpp
+      old: uint32_t c = previous ^ 0xFFFFFFFFU;
+      new: uint32_t c = previous;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_blob.cpp
+        case: "CRC-32: the IEEE check value"
+    covers: []
+    covers_reason: A device writes and reads with the same CRC. Only layouts from another firmware would show it.
+    history: none
+    history_reason: No defect of the CRC is recorded.
+  - id: FC-CORE-89
+    behavior: Saved parameters of another format are not used.
+    fault:
+      file: firmware/components/core/src/config_blob.cpp
+      old: fmt != kBlobFormat ||
+      new: fmt == 0U ||
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_blob.cpp
+        case: "Instance blob: a bad CRC, truncation, a wrong count or format are rejected"
+    covers: []
+    covers_reason: The hardware cases save and load with one firmware.
+    history: none
+    history_reason: No defect of other formats is recorded.
+  - id: FC-CORE-90
+    behavior: A layout of the format before device names keeps its instances.
+    fault:
+      file: firmware/components/core/src/config_blob.cpp
+      old: const bool legacy = fmt == 2;
+      new: const bool legacy = fmt == 1;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_blob.cpp
+        case: Layout name commits with the CRC; LP format 2 migrates without losing records
+    covers: []
+    covers_reason: The hardware cases save and load with one firmware.
+    history: none
+    history_reason: No defect of the older format is recorded.
+  - id: FC-CORE-91
+    behavior: A label of 16 bytes is saved whole.
+    fault:
+      file: firmware/components/core/src/config_blob.cpp
+      old: boundedLen(rec.label, kLabelBytes)
+      new: boundedLen(rec.label, kLabelBytes - 1U)
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_blob.cpp
+        case: "Layout blob: round trip, labels padded to 16 bytes"
+    covers: []
+    covers_reason: The labels of the hardware cases are shorter.
+    history: none
+    history_reason: No defect of the labels is recorded.
+  - id: FC-CORE-92
+    behavior: Each instance has a place of its own in the storage.
+    fault:
+      file: firmware/components/core/src/persistence.cpp
+      old: n.text[4] = kHex[instance >> 4U];
+      new: n.text[4] = kHex[instance & 0xFU];
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_blob.cpp
+        case: "Namespaces: t<type>i<inst> in lower-case hex"
+    covers: []
+    covers_reason: Without this only instances from number 16 on would share a place.
+    history: none
+    history_reason: No defect of the places is recorded.
+  - id: FC-CORE-93
+    behavior: SAVE erases what it had saved for instances that are gone.
+    fault:
+      file: firmware/components/core/src/persistence.cpp
+      old: (void)store.listNamespaces(&eraseDropped, &ctx);
+      new: (void)ctx;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_persistence.cpp
+        case: "Persistence: SAVE erases the namespaces of removed instances"
+    covers: []
+    covers_reason: The hardware cases do not list the storage.
+    history: none
+    history_reason: No defect of the leftovers is recorded.
+  - id: FC-CORE-94
+    behavior: SAVE keeps the parameters of the system.
+    fault:
+      file: firmware/components/core/src/persistence.cpp
+      old: kSystemTypeId && !c->keep.empty()
+      new: kSystemTypeId && c->keep.empty()
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_persistence.cpp
+        case: "Persistence: SAVE, then a reboot loads the same values"
+    covers: [S3-09/wiring-saved]
+    history: none
+    history_reason: No defect of the parameters of the system is recorded.
+  - id: FC-CORE-95
+    behavior: FACTORY_RESET erases the saved parameters of all instances.
+    fault:
+      file: firmware/components/core/src/persistence.cpp
+      old: if (!parseInstanceNamespace(ns, type_id, instance)) {
+      new: if (!parseInstanceNamespace(ns, type_id, instance) || c->keep.empty()) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_persistence.cpp
+        case: "Persistence: FACTORY_RESET erases every core namespace"
+    covers: []
+    covers_reason: No hardware case resets the settings of the shared boards.
+    history: none
+    history_reason: No defect of FACTORY_RESET is recorded.
+  - id: FC-CORE-96
+    behavior: SAVE answers with an error when a write fails.
+    fault:
+      file: firmware/components/core/src/persistence.cpp
+      old: |-
+        if (!writeInstance(s.type_id, s.instance, s.pairs)) {
+                    return Status::fail(Result::Fault, Detail::StorageFailed);
+      new: |-
+        if (!writeInstance(s.type_id, s.instance, s.pairs)) {
+                    return Status::success();
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_persistence.cpp
+        case: "Persistence: SAVE is refused while armed, and a write failure answers Fault"
+    covers: []
+    covers_reason: No hardware case makes the storage fail.
+    history: none
+    history_reason: No defect of the answer is recorded.
+  - id: FC-CORE-97
+    behavior: A saved value outside the range of today is brought into it.
+    fault:
+      file: firmware/components/core/src/persistence.cpp
+      old: shadow[i] = check.applied_bits;
+      new: shadow[i] = p.value;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_core_persistence.cpp
+        case: "Persistence: unknown, retired and non-persist ids are ignored; bad values default, others clamp"
+    covers: []
+    covers_reason: The hardware cases save and load with one firmware.
+    history: none
+    history_reason: No defect of values outside the range is recorded.

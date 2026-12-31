@@ -304,11 +304,13 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
 
 ## SIM11 — Proofs for the other portable code
 
-- **Scope:** entries and missing tests for the portable parts of storage, motor and encoder, servo, pins and capabilities, bus modules, OS layer and
-  host link. The aux part follows in SIM12b (D-44). Each area that has its proofs is marked free with the user's yes. An area that fails stays on the bench, with the reason.
+- **Scope:** entries and missing tests for the portable parts of the saved layout, motor and encoder, pins with pin drive, bus modules and
+  host link. The aux part follows in SIM12b (D-44). Servo, OS layer, key-value stores and pin tables stay on the bench (D-98, D-99, D-101).
+  So do host link and the bus modules with the ROM recovery (D-102). Each area that has its proofs is marked free with the user's yes. An area that fails stays on the bench, with the reason.
 - **Depends on:** SIM7, SIM10.
 - **Gate:** affected CI jobs. No full bench run may be overdue.
-- **Acceptance:** as SIM9, for each area. S3-09 stays on the bench until HD-27 has a cause. The count over the baseline's PRs is compared with the 16 and 18 PRs of [design §14](design.md#14-effect-of-each-phase).
+- **Acceptance:** as SIM9, for each area. HD-27 has its cause (D-100), so S3-09 can go. The count over the baseline's PRs is compared with the 16 and 18 PRs of [design §14](design.md#14-effect-of-each-phase).
+- **Plan:** [phase-sim11.md](phase-sim11.md)
 - **Notes:** if the proofs exceed one PR, it splits by area.
 - **Notes from earlier phases:** SIM7: these have a HIL case on vdev, as both mains, that can fail for a fault: the cutoff, the duty cap and the pools of units of the motor and encoder
   (`test_motor_real_no_motor`, `test_motor_pool`, `test_h723_shared_timer`), polarity, velocity, position and watchdog with a turning motor (`test_motor_real_vdev`), the servo
@@ -339,6 +341,9 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
 - **Gate:** affected CI jobs.
 - **Acceptance:** the device-side pass criteria of the malformed and cut replies in `aux-fixture-timing` and `f411-aux-timing` are tests with entries, and those
   parts leave the checks with the user's yes. Which wired cases a PR of aux code no longer needs stands in the area table.
+- **Notes from earlier phases:** SIM11: the portable code of `link.aux` and the bus modules has entries for S3-15 only, which has no device on the bus. What needs an aux is in `bus.yaml` with an
+  empty `covers`: the ROM's clock, BOOT0, the claim of the bus, the reply window after an abort. Give these entries their wired cases once the table has them. `bus_i2c.cpp`, `bus_spi.cpp` and `rom_access.hpp` stay on the bench because of the ROM recovery (D-102).
+  The aux firmware also builds `cascade`, `pid` and `velocity_estimator`, which are in the free area "Motor". The tool has never named an aux check for them: decide here whether they need one.
 - **Notes:** the frame faults and the link task don't need T10b. If it comes late, they can go first as a phase of their own.
 
 ## SIM13 — Hardware rules for the STM32 drivers

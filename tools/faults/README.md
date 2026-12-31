@@ -66,9 +66,13 @@ entries:
 Write `file:` and `body: [...]` on one line each and without quotes. CI reads the names from the lines, because the job that
 selects the others has no PyYAML. `check` compares them with the parsed file.
 
+**Try a new fault once against its hardware case** on vdev, where the case runs there, before `covers` names it. Often the case passes: a second barrier
+hides the fault, the host library refuses first, or the case asks only for an answer. Then take another fault, make the case stricter, or leave
+`covers` empty with the reason. A case that can't even start with the fault shows nothing about the behavior.
+
 ## The case table
 
-Each case of `cases.yaml` has its `id` in [coverage.toml](../../host/test/hil/coverage.toml), its pytest `node`, its `behaviors` (a short name and a sentence each) and
+Each case of `cases.yaml` has its `id` in [coverage.toml](../../host/test/hil/coverage.toml), its pytest `node` (or a list of them, for an ID with several tests), its `behaviors` (a short name and a sentence each) and
 `keep`: what stays on hardware, and why. `behaviors: null` says that nobody has gone through the case yet, and counts
 as open (simulation/D-52). `behaviors: {}` says that the whole case stays on hardware, and needs a `keep`.
 
