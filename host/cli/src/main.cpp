@@ -308,6 +308,24 @@ struct Attempt
     bool disarm = false;     // the command is `disarm`
     bool found_rate = false; // its rate search was answered
 };
+// The GET_INFO that opens a session. A Boot event fails it, and the records of that boot follow at once. `events`
+// asks again on the session that is receiving them: another process would open the port too late to see them.
+void readInfo(Client &client, bool across_boot)
+{
+    constexpr unsigned kBoots = 3;
+    for (unsigned boots = 0;; ++boots)
+    {
+        try
+        {
+            client.info();
+            return;
+        }
+        catch (const Error &e)
+        {
+            if (!across_boot || !e.boot_changed || boots == kBoots) { throw; }
+        }
+    }
+}
 // Runs a command that needs a session with the device.
 void runInSession(Options &options, bool json, Attempt &attempt)
 {
@@ -322,7 +340,7 @@ void runInSession(Options &options, bool json, Attempt &attempt)
     Session session(options.endpoint, options.session);
     attempt.found_rate = !options.tcp() && options.session.baud == kBaudAuto;
     Client client(session);
-    if (!attempt.disarm) { client.info(); }
+    if (!attempt.disarm) { readInfo(client, args[0] == "events"); }
     if (options.lease) { agentLeaseTake(session); }
     const auto observer = session.observe([diag = attempt.diag](const Frame &frame) { diag->add(frame); });
     if (args[0] == "agent-clients")

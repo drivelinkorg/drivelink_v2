@@ -70,10 +70,10 @@ def boot_stages(cli, type_, instance, *, baud=None):
 def boot_records(cli, frames=100, *, baud=None):
     """The diag records that reach the host right after REBOOT.
 
-    They are sent at boot, so a link that only answers after the boot may
-    carry none. Passing the device's fixed serial `baud` skips rate probing
-    (~1.4-2 s during boot). A read that the reboot cut off, or that found no
-    port, is started again."""
+    They follow the Boot event at once, so `events` must be listening by then:
+    it goes on over a Boot event that meets its first request. Passing the
+    device's fixed serial `baud` skips rate probing (~1.4-2 s during boot). A
+    read that the reboot cut off, or that found no port, is started again."""
     records, deadline = [], time.monotonic() + PORT_BACK_S
     kwargs = {'baud': baud} if baud else {}
     while True:
@@ -197,7 +197,7 @@ def run(cli_path, endpoint, modules, missing_sensor=False, sda=8, scl=9, address
             assert all(stage in MISSING_STAGES[model] for stage in stages), (model, stages)
             if modules == 'sim':
                 scenario(f'i2c-replug {unit} {address:#x}')
-            seen = f'stage {stages[-1]}' if stages else 'stage not observed (the boot record left before the link)'
+            seen = f'stage {stages[-1]}' if stages else 'stage not observed (the boot record did not arrive)'
             print(f'PASS {modules} IMU missing sensor ({model}): failed instance, InitFailed {seen} and ARM refused')
             if stack_wait: time.sleep(stack_wait)
             return

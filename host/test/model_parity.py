@@ -12,7 +12,7 @@ from motor_smoke import QUAD, set_rates
 ACTUAL_CLOCK = 256  # bus.spi signal
 GLITCH_CAPPED = 3  # feedback.quadrature diag code
 GLITCH_NS = 10_000
-BOOTS = 3  # to see the records of a boot, which can leave before the link is up
+BOOTS = 3  # at most, to see the records of a boot: a link can lose a frame
 EXPECTED = {
     'esp32s3': dict(
         # ESP-IDF v5.5.2 divides 80 MHz by a whole number, here 80, 27, 11 and 8, takes the nearest rate

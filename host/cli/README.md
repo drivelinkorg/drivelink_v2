@@ -42,7 +42,9 @@ drivelink-cli --endpoint tcp://127.0.0.1:8765 action 112:0:768 0.5
   thus names the `core.NvsWriteFailed` error, namespace and operation. Readable
   mode prints them on stderr as `diag:` lines.
 - **Watch commands** (`status`, `events`, `sub-stream`) print one envelope per
-  line (NDJSON).
+  line (NDJSON). `events` started while the device boots also prints the Boot event
+  and the records behind it: a Boot event that meets its opening GET_INFO doesn't end
+  it, as it does any other command (exit 6), unless the device keeps booting.
 - **CSV.** `sub-csv` and `capture-read --csv` print CSV to stdout; omit `--json`
   for them.
 - **Progress.** `ota-upload`, `aux-update` and `aux-recover` report it on stderr.
@@ -593,6 +595,8 @@ into `--help` in `src/main.cpp`.
 - It compares 32 readable and JSON outputs: events, action, subscription,
   capture and CSV, plus `info`, `types`, `items`, `get`/`set`, a device refusal
   and usage errors.
+- It boots the peer while a command connects: `events` prints the records of the
+  boot, and other commands exit with 6.
 - It asserts the argument-parsing contracts (exit codes, the JSON error
   envelope, `--help` and the option each error names) without recording their
   wording. They pass whether the CLI rejects bad arguments before or after

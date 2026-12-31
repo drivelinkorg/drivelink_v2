@@ -28,10 +28,6 @@ def test_model_parity(device, bench, evidence, bare, request):
     measured = model_parity.measure(device, bench.board, bench.inventory.harness.roles, unplug=unplug)
     evidence.metric('expected', expected)
     evidence.metric('measured', measured)
-    # vdev's records always arrive; a board's can leave before its link is up.
     unseen = [name for name in expected if expected[name] is not None and measured[name] is None]
-    assert bench.target == 'bench' or not unseen, unseen
-    compared = expected.keys() - unseen
-    assert {name: measured[name] for name in compared} == {name: expected[name] for name in compared}
-    if unseen:
-        evidence.defer('the records of the boot did not reach the host, so not compared: ' + ', '.join(unseen))
+    assert not unseen, f'the records of {model_parity.BOOTS} boots did not reach the host: {unseen}'
+    assert measured == expected

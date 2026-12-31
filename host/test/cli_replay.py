@@ -90,8 +90,9 @@ def descriptor(action, readiness=False, params=False):
 
 
 def run_case(cli, command, json_mode, interrupt_readiness=None, *, pending_readiness=None, params=False,
-             reject=None, expect=0):
-    """`pending_readiness`: answer params_ready with 0 that many times, then 1."""
+             reject=None, expect=0, boots=0):
+    """`pending_readiness`: answer params_ready with 0 that many times, then 1. `boots`: that many GET_INFO meet a
+    Boot event with a record behind it instead of a reply."""
     readiness = interrupt_readiness is not None or pending_readiness is not None
     listener = socket.socket()
     listener.bind(('127.0.0.1', 0))
@@ -115,7 +116,7 @@ def run_case(cli, command, json_mode, interrupt_readiness=None, *, pending_readi
                     return None
 
     def serve():
-        readiness_calls = 0
+        readiness_calls = infos = 0
         try:
             peer = connect()
             if peer is None:
@@ -132,6 +133,10 @@ def run_case(cli, command, json_mode, interrupt_readiness=None, *, pending_readi
                         continue  # unacknowledged keepalive before START
                     family, op = data[2:4]
                     if (family, op) == (1, 1):
+                        infos += 1
+                        if infos <= boots:
+                            peer.sendall(encode_frame(*EVENTS[6]) + encode_frame(*EVENTS[3]))
+                            continue
                         body = INFO
                     elif (family, op) == (6, 4):
                         body = CAPTURE
@@ -472,6 +477,17 @@ def check_disarm(cli):
     assert set(frames) == {GET_INFO_FRAME}, frames
 
 
+def check_boot(cli):
+    """A device that boots while `events` connects: the records of the boot follow its Boot event at once, so they
+    must come from the session that saw it. Any other command fails, and so does `events` on a boot loop."""
+    seen = run_case(cli, ['events', '4'], True, boots=2)['stdout']
+    assert [event['data'].get('kind') for event in seen] == [4, 1, 4, 1], seen
+    assert seen[1]['data']['arg0'] == 99, seen
+    for command, boots in ((['info'], 1), (['events', '4'], 4)):
+        failed = run_case(cli, command, True, boots=boots, expect=6)['stdout']
+        assert [line['error'] for line in failed] == ['device reboot during request'], failed
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--cli', required=True)
@@ -506,6 +522,7 @@ def main():
         # established pre-refactor null-status contract and successful DISARM.
         interrupted = run_case(args.cli, run, True)
         assert interrupted['stdout'] == [{'ok': True, 'data': {'status': None, 'interrupted': True}}], interrupted
+    check_boot(args.cli)
     contracts = check_parsing(args.cli)
     check_disarm(args.cli)
     check_older(args.cli)

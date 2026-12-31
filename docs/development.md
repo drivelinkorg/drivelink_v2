@@ -1892,8 +1892,9 @@ They run beside the unit, model, CLI replay, integration and install tests.
   runs the same workflow. It requires clean saved settings and idle groups and
   restores them.
 - **`host/test/async_probe`** takes one endpoint. On a bare loops-only serial
-  device it also checks Boot invalidation and reload, restoring the original idle
-  groups. Its preconditions and the native scheduling distinction are in
+  device it also reboots it and restores the original idle groups. On a UART link it
+  checks Boot invalidation and the reload of the same model. On USB, where the port goes
+  away, it checks that the model reports the lost link, then loads a new one on the same endpoint. Its preconditions and the native scheduling distinction are in
   [host/README.md](../host/README.md).
 - **`link_probe`** also drives the
   [link-trial bench procedure](bench.md#link-trial).
