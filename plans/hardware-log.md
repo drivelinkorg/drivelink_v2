@@ -4,6 +4,8 @@ One row per hardware run, newest first, kept short: the date, the step, what ran
 
 | Date | Step | What was run | Result |
 |---|---|---|---|
+| 2026-12-31 | HIL h723 core buses -k test_identity or test_model_parity or test_imu_missing_sensor | 20261231-044013-2a4bb78, 2a4bb78, 13003b000251353036343835 on COM10, normal de67f4fe412aacb0 | pass (4 pass). Normal image and layout restored. PR 595, after the review fixes Evidence: C:/hil/state/20261231-044013-2a4bb78/report.json |
+| 2026-12-31 | HIL s3 core buses -k test_identity or test_model_parity or test_imu_missing_sensor | 20261231-044014-2a4bb78, 2a4bb78, 1cdbd446ff38 on COM3, normal 7431b8891374087b | pass (4 pass). Normal image and layout restored. PR 595, after the review fixes Evidence: C:/hil/state/20261231-044014-2a4bb78/report.json |
 | 2026-12-31 | HIL h723 core buses -k test_identity or test_model_parity or test_imu_missing_sensor | 20261231-043120-b4ad060, b4ad060, 13003b000251353036343835 on COM10, normal 06b3394d6020c6b2 | pass (4 pass). Normal image and layout restored. PR 595, full-bench blockers Evidence: C:/hil/state/20261231-043120-b4ad060/report.json |
 | 2026-12-31 | HIL s3 core buses -k test_identity or test_model_parity or test_imu_missing_sensor | 20261231-043119-b4ad060, b4ad060, 1cdbd446ff38 on COM3, normal 05e5efc057e1bd3e | pass (4 pass). Normal image and layout restored. PR 595, full-bench blockers Evidence: C:/hil/state/20261231-043119-b4ad060/report.json |
 | 2026-12-30 | SIM5 B0–B2 | Windows PC (`efbe1c4d`; B0 at `ccd2e2a6`), no board: host build, 1 idle round, 10 loaded rounds (14 busy procs) | pass (B0: 613/613, 0 warn; B1: 148 s; B2: PASSED 10, 201–311 s, 0 repeats). Evidence: `C:/hil/state/pr575-bench-20261229/` |
