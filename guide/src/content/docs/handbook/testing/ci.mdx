@@ -6,6 +6,8 @@ sources:
   - .github/workflows/ci.yml
   - .github/workflows/docs.yml
   - .github/workflows/fresh-setup.yml
+  - .github/workflows/faults.yml
+  - .github/workflows/full-bench.yml
   - .github/actions
   - tools/validate.py
   - tools/ci_result.py
@@ -46,6 +48,8 @@ A **check** is one thing that can pass or fail. It has a name, a list of steps a
 | Code analysis | `lint`, `layers`, `codeql`, `clang-tidy`, `clang-tidy-host`, `clang-tidy-ros` | No known kind of mistake is in the code. [Code analysis](/drivelink_v2/handbook/testing/code-analysis/) explains them. |
 | Native tests | `native`, `aux-native`, `hil-unit` | The firmware's logic and the bench tools work, without hardware |
 | Firmware | `fw-s3`, `fw-h723`, `aux-s3`, `aux-f411`, `fixture` and others | Every firmware compiles without a warning and fits its place in flash |
+| Emulated firmware | `qemu-s3` | Boots the ESP32-S3 generic release and bench images and checks configuration, capture, updates and safe mode |
+| Planted faults | `faults` | A test detects the deliberate source change for each affected catalog entry |
 | Host | `host-win`, `host-linux`, `agent`, `ros` | The host programs build and pass their tests against the virtual device |
 | Packages | `installer`, `deb`, `ros-deb`, `apt-repo`, `ros-deb-install`, `fw-s3-package`, `fw-h723-package` | What users download can be built, installed and started |
 
@@ -80,6 +84,8 @@ The last row is a safety rule: if the list of checks changes, its own answer can
 Only the Linux and ROS packages are built and installed on both types. The label is for changes that may act differently on `arm64`, or that replace a compiler or library.
 
 Marking a draft as ready starts a new run. A new push to the same pull request stops the run of the previous one.
+
+The QEMU job runs on affected drafts too. It takes the generic release and bench images from the build jobs, runs the [smoke tests](/drivelink_v2/handbook/testing/test-layers/#esp32-s3-images-in-qemu), and uploads logs if they fail. A separate nightly workflow exercises the full [planted fault catalog](/drivelink_v2/handbook/testing/test-layers/#planted-faults). The full bench reminder updates a tracking issue when a hardware run is due.
 
 ### Jobs
 

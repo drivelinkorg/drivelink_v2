@@ -4,6 +4,8 @@ description: How a program tests DriveLink firmware on a real board, from lockin
 kind: subsystem
 sources:
   - tools/hil.py
+  - tools/full_bench.py
+  - tools/hilrun
   - tools/bench_fw.py
   - host/test/hil
   - host/test/bench
@@ -14,7 +16,7 @@ sources:
 
 import Incomplete from '../../../../components/Incomplete.astro';
 
-Some mistakes only show on the real chip. "Hardware in the loop" (HIL) means that a program finds them without a person at the bench. The runner, `tools/hil.py`, builds the firmware, writes it to a board, runs a suite of tests and restores the board. A second board, the [test fixture](/drivelink_v2/handbook/testing/fixture/), measures what comes out of the pins and sends encoder signals back.
+Hardware in the loop (HIL) tests the firmware on a physical board. The runner, `tools/hil.py`, builds the firmware, writes it to the board, runs the selected cases and restores the board. A second board, the [test fixture](/drivelink_v2/handbook/testing/fixture/), measures what comes out of the pins and sends encoder signals back. Some cases ask a person at the bench to confirm an observation.
 
 The runner knows two boards: the ESP32-S3 and the STM32H723. One run tests one board. Motor power stays off during all of it.
 
@@ -34,13 +36,15 @@ flowchart TB
   board <-->|signals, reset| fixture
 ```
 
-The suite uses the same [command line program](/drivelink_v2/handbook/host/cli/) as a user. It sees the board only through the protocol, so it tests the path a host really takes. The same suite also runs against the [virtual device](/drivelink_v2/handbook/platforms/virtual-device/) in CI.
+The suite uses the [command line program](/drivelink_v2/handbook/host/cli/) to talk to the board. CI runs shared cases against the [virtual device](/drivelink_v2/handbook/platforms/virtual-device/). Cases that need the fixture or another piece of physical hardware run at the bench.
 
 ## How it works
 
 ### The inventory
 
 Each bench describes itself in one file, the **inventory**. It says which boards exist and how to recognize them, which pins are connected to what, and whether a motor or driver supply is present. The runner trusts nothing else. A pin that isn't declared as unconnected counts as connected. The file belongs to the bench and isn't part of the repository.
+
+A named **harness** lists the connections between the board, the fixture and any other parts. It gives the runner a set of wires to show when asking for approval. The confirmation is valid for 12 hours for that harness and its recorded wiring. Confirm again after any wiring change.
 
 `hil.py status --all` asks every board in the inventory what it is and what it runs, without changing anything. Beside the answer it shows a note from the inventory, for what a board can't know: its wires and its supply.
 
@@ -81,26 +85,30 @@ A test can need more than the released firmware:
 | Bench | On the ESP32-S3: the same, with extra commands that crash or stall a task on purpose |
 | UART test app | On the ESP32-S3: a small program that tests the UART layer alone |
 | Generic | On the ESP32-S3: the normal firmware as the image that runs on any module |
-| Recovery images | On the STM32H723: a second version to update to, and two that fail while starting |
+| STM32H723 bench images | A second version for updates, and variants that exercise crash, stall and startup failures |
 
 Only the normal image stays on a board. On the ESP32-S3, the final check includes that the extra commands of the bench image are refused.
 
-### Suites
+### Groups and case selection
 
-A suite selects tests by the image they need.
+Each case belongs to a group named for what it tests. The target names the board, and the runner chooses the required images for the selected cases.
 
-| Suite | Runs |
+| Group | Runs |
 | --- | --- |
-| `bare` | Everything that works with normal firmware on a bare board |
-| `bare-bench` | On the ESP32-S3: the same, and the crash and stall tests |
-| `fixture` | The tests in which the fixture measures or drives a signal |
-| `recovery` | On the STM32H723: `bare`, and resets in the middle of an update, through the fixture |
-| `nightly` | Everything above except `recovery`. On the ESP32-S3 also the UART test app, and the normal tests again on the generic image. |
-| `nightly-recovery` | On the STM32H723: `fixture` and `recovery` in one run |
+| `core`, `safety` | Layout, storage, identity, conformance, arming, watchdogs and other core or safety checks |
+| `outputs`, `buses`, `clock`, `link` | Output drivers and buses, time readings and link timing, rate trials and transport |
+| `update`, `recovery` | OTA, rollback and interrupted installations. Recovery uses the fixture on the STM32H723. |
+| `measured` | Outputs measured by the fixture |
+| `everything` | Every group, including full-only cases and the selected tests on the ESP32-S3 generic image |
 
-The names of the nightly suites come from an earlier plan. No run starts by a schedule: a person starts each one.
+```sh
+python tools/hil.py list h723 recovery
+python tools/hil.py list --changed
+```
 
-`hil.py affected` picks a suite for a change, the way CI does it for its [checks](/drivelink_v2/handbook/testing/ci/). If the change can't affect a board, nothing runs.
+The first command lists the cases in a group. The second shows which cases a branch needs. Board and code-area rules map changed source paths to cases, and changes to a test select the cases that use it. The runner prints the paths that qualify to skip the bench and why.
+
+Portable code in an area explicitly freed by the project owner can qualify after software tests prove that they catch faults in the behavior the bench covered. Boot, update and safety code still needs its hardware checks. The [test layers](/drivelink_v2/handbook/testing/test-layers/) page explains how the software tests provide that evidence.
 
 One group of tests deserves a mention. It asks the device for every module type it has, and then tests each of them the same way: default values, limits, refused values, saving, a restart and removal. A new module type is tested without new test code, because the device [describes itself](/drivelink_v2/handbook/overview/at-a-glance/).
 
@@ -119,7 +127,7 @@ A test that can't run is never left out silently. Each run leaves a report, the 
 
 ## Configuration
 
-The inventory describes the bench. The options of a run choose the board, the suite and single tests. Nothing on the device itself is configured for these tests, and what a test changes is restored.
+Choose the board and groups on the command line, or select cases in the [VS Code Testing panel](/drivelink_v2/handbook/testing/development-tools/#use-a-board). The panel uses the runner's case list and shows wiring questions and case failures. Stopping a run gives the runner time to restore the board.
 
 ## Limits and failures
 
@@ -127,19 +135,19 @@ The inventory describes the bench. The options of a run choose the board, the su
 
 A test that drives an output could damage something that is connected to it. The runner may drive pins without asking only if all of this is true:
 
-- it holds the board's lock;
-- the connected board is the one in the inventory, clean and disarmed;
-- the inventory says that the bench is unloaded, with the motor and the driver supply off;
+- it holds the board's lock
+- the connected board is the one in the inventory, clean and disarmed
+- the inventory says that the bench is unloaded, with the motor and the driver supply off
 - the inventory declares every pin the test drives as unconnected.
 
-Every run that uses a wired pin needs a person's approval, because only a person can see whether the wires are right. So does a change of the wires, or a reset by hand. Writing firmware needs no approval while no motor or driver supply is connected. The option bytes of an STM32, which can lock the chip, are never written. A wired set-up has to pass a test of its own before other tests may use it. For the STM32H723, the runner defers the tests that measure pins with the fixture until a person confirms the wires for that run. Powered tests exist, but only a person at a terminal can start them. The runner never does.
+Wired runs require a current harness confirmation. A person checks the wires and confirms them when asked. Each rewiring or reset by hand needs approval. With a motor or driver supply connected, flashing also needs approval. The STM32 option bytes are never written. An attended case requires a person at the bench and an explicit attended run.
 
 ### What can go wrong
 
 | Situation | What happens |
 | --- | --- |
 | The board isn't the expected one, or isn't clean | The run stops before it changes anything |
-| Another run uses the board | The run stops and says who holds the lock |
+| Another run holds a required lock | The run stops before writing its recovery record |
 | A test fails | The run goes on. The failed test is repeated once, alone. |
 | The board can't be restored | The run ends with an error, and the recovery record blocks the next one |
 | A task has 1,024 bytes of free stack or less | The stack test fails |
@@ -153,17 +161,19 @@ A passing run says nothing about a motor. Tracking, torque and heat need the [ch
   - Runs on the ESP32-S3 and the STM32H723 from start to end, with recovery.
   - Measured tests of PWM, servo, encoder, DISARM and the watchdog with the fixture.
   - Reruns, reports and the choice of tests for a change.
+  - Case selection and runner questions in the VS Code Testing panel.
 
   **Not yet**
 
-  - Tests with an [aux controller](/drivelink_v2/handbook/platforms/aux-controller/) connected to a main board. The suite exists but has no tests. Until it does, a person starts a script of its own for them.
-  - A simulated motor: encoder signals that react to the PWM output.
-  - A simulated IMU.
+  - Runner cases with a physical [aux controller](/drivelink_v2/handbook/platforms/aux-controller/) paired with a main board. These use a separate bench script today.
+  - A fixture that reacts to PWM with simulated motor feedback or acts as an IMU. The virtual device provides software models for these cases.
 </Incomplete>
 
-### Before a release
+### Full bench runs on main
 
-A release needs a full `nightly` run that passed on exactly the commit to be released, from a clean copy of the repository and on both ESP32-S3 images. `hil.py release-check` reads the reports and says whether such a run exists. A person runs this command. No workflow enforces it.
+Changes that qualify to skip individual bench runs are covered together on `main`. A full run is due after ten such changes merge, or after 14 days if at least one merged. The nightly workflow updates a tracking issue, and `python tools/full_bench.py status` shows the same state.
+
+A person starts `everything` for both main boards on the same clean commit of `main`. To record a pass, every case must pass, including any that needed a rerun. The record command checks both reports and writes the hardware log entry. Its merge resets the count. Release checks are described in [Versions and releases](/drivelink_v2/handbook/testing/releases/).
 
 ## Platform differences
 

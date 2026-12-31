@@ -62,7 +62,7 @@ A reset line may only ever be pulled low or released. The fixture never puts a v
 
 ### Proving itself
 
-One test in every fixture suite asks the fixture to test itself. It sends known signals from its own outputs to its own inputs and compares:
+The fixture checks itself before a run relies on its measurements. It sends known signals from its own outputs to its own inputs and compares:
 
 | Signal | Allowed difference |
 | --- | --- |
@@ -86,7 +86,7 @@ This proves the way from pin to result. It can't prove the clock, because both s
 
 ## Configuration
 
-The fixture has no settings. Which of its pins is connected to which signal is fixed in its firmware. The bench's [inventory](/drivelink_v2/handbook/testing/hil/) records which of them are wired, and to what.
+The fixture firmware fixes the role of each pin, including which ones it may drive. The bench's [inventory](/drivelink_v2/handbook/testing/hil/) records the actual connections in a named harness. Before wired tests, the runner checks the fixture's identity, verifies the required roles and checks that the fixture passes its self-test.
 
 ## Limits and failures
 

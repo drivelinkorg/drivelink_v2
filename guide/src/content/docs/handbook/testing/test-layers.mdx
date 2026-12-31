@@ -9,6 +9,8 @@ sources:
   - host/test/README.md
   - host/test/CMakeLists.txt
   - host/test/hil/README.md
+  - docs/qemu.md
+  - tools/faults/README.md
   - host/agent/CMakeLists.txt
   - host/gui/tests/CMakeLists.txt
   - docs/development.md
@@ -59,11 +61,21 @@ The [virtual device](/drivelink_v2/handbook/platforms/virtual-device/) runs the 
 - the [ROS 2 plugin](/drivelink_v2/handbook/host/ros2/) and its launch files;
 - the packages, installed on a clean system.
 
-These tests are also the first run of the hardware tests. One suite, written once, runs against the virtual device in CI and against a board on the bench. A new hardware test can therefore be written and corrected before anyone connects a board. Some cases need a real board and are left out here.
+Shared bench cases run against the virtual device in CI. A case for both main boards has one test body, with inputs like pins and capabilities supplied by the board adapter. CI also exercises board-dependent behavior on the STM32H723 model. Cases that require real signals or a fixture run on hardware.
+
+## ESP32-S3 images in QEMU
+
+Espressif's QEMU boots the actual generic ESP32-S3 firmware images. The same smoke tests used on the bench check configuration and persistence, high-rate capture, firmware update and rollback, and entry to safe mode. This layer exercises image layout, startup and the firmware's own flash paths. Use the physical board for timing, pin signals and peripheral behavior the emulator cannot measure.
+
+## Planted faults
+
+A planted fault is a deliberate change that a test is expected to catch. The catalog records the affected behavior, a small code change, and the test with its expected failure. The tool applies that change in a separate copy and checks that the test fails for the expected reason. CI runs affected entries on pull requests and the full catalog nightly.
+
+These results can support freeing a portable code area from a per-PR bench run. [Hardware in the loop](/drivelink_v2/handbook/testing/hil/#groups-and-case-selection) explains how that is decided.
 
 ## Hardware in the loop
 
-"Hardware in the loop" (HIL) means that a program tests real firmware on a real board, with no person involved. A [runner](/drivelink_v2/handbook/testing/hil/) builds the firmware, writes it to the board, runs the suite and puts the board back as it was. A second board, the [test fixture](/drivelink_v2/handbook/testing/fixture/), measures the outputs and plays the part of an encoder.
+"Hardware in the loop" (HIL) means a program runs tests against firmware on a physical board. A [runner](/drivelink_v2/handbook/testing/hil/) builds the firmware, writes it to the board, runs the cases and puts the board back as it was. A second board, the [test fixture](/drivelink_v2/handbook/testing/fixture/), measures the outputs and generates encoder signals. An attended case can ask for a person's observation.
 
 This layer finds what the first two can't: wrong register settings, timing, memory that runs out on the chip, a flash write that stops a loop, a real watchdog reset. Nothing on the bench has motor power during these runs.
 
@@ -84,6 +96,7 @@ Every check that moves something needs a person who has agreed to that run.
 | A read past the end of an array | The nightly build of the native tests |
 | A host program that misreads a reply | Virtual device |
 | Two clients that disturb each other | Virtual device |
+| An ESP32-S3 application image that fails to boot in the emulator | QEMU smoke tests |
 | A PWM output with the wrong frequency | Hardware in the loop, with the fixture |
 | A task whose stack is too small | Hardware in the loop |
 | A controller that oscillates with a real motor | By hand |
@@ -94,10 +107,12 @@ Every check that moves something needs a person who has agreed to that run.
 | --- | --- | --- |
 | Native | When the change touches code, definitions or most docs | Always |
 | Virtual device | When the change touches what the host programs are built from | Always |
-| Hardware in the loop | On the bench, when the firmware's behavior on a device changes | A full run of the exact commit is part of the release procedure |
+| QEMU | When the ESP32-S3 firmware, its smoke tests or the emulator runner are affected | CI runs the selected smoke tests |
+| Planted faults | For affected catalog entries | Nightly catalog run |
+| Hardware in the loop | On the bench for affected firmware cases, with [defined exceptions](/drivelink_v2/handbook/testing/hil/#groups-and-case-selection) | [Full bench runs on main](/drivelink_v2/handbook/testing/hil/#full-bench-runs-on-main) are due by change count or elapsed time |
 | By hand | When the equipment is there | When the equipment is there |
 
-[Automatic checks](/drivelink_v2/handbook/testing/ci/) explains how the first two are chosen for a change.
+[Automatic checks](/drivelink_v2/handbook/testing/ci/) explains how CI selects tests for a change.
 
 ## Where to go next
 
