@@ -66,8 +66,8 @@ A shared file never includes a header of a chip maker or of a particular operati
 | `core_os`: tasks and locks | FreeRTOS, shared by both | FreeRTOS, shared by both | Threads of the computer |
 | `core_os`: clock, storage, updates | ESP-IDF | First-party code | Computer clock and files |
 | Motor and encoder seam | MCPWM and PCNT units | Timers | None |
-| Servo seam | LEDC channels | Timers | Simulated |
-| `bus_master` | ESP-IDF drivers | First-party drivers | Simulated I2C only |
+| Servo seam | LEDC channels | Timers | ESP32-S3 LEDC or STM32H723 timer model |
+| `bus_master` | ESP-IDF drivers | First-party drivers | Simulated I2C sensors and SPI auxes, with board-specific pin and unit rules |
 
 An aux controller is a further backend of the motor and servo seams. A module type that drives a motor on an aux uses the same logic as a local one, and the backend sends its duty over the aux link instead of writing it to a pin.
 

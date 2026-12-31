@@ -107,6 +107,7 @@ Without options the app opens its Connect page.
 | `--device-id` | A fixed one per board | The ID to report, 1 to 16 bytes as hexadecimal digits. Give each virtual device its own if you run several. |
 | `--image` | `esp32s3` or `stm32h723`, after the board | The image name to report |
 | `--psram` | `octal` for the ESP32-S3, `none` for the STM32H723 | The extra memory to report: `none`, `quad`, `octal` or `not-found` |
+| `--pc-clock` | Off | Use the computer's clock for the virtual device. By default its clock waits for the loops. |
 | `--link-trial-ms` | 30 s or 120 s, as on a board | The length of every [link trial](/drivelink_v2/handbook/configuration/link-trial/), at most 120000 ms |
 | `--safe-mode` | — | Start in safe mode |
 | `--allow-crash` | — | Allow the commands that crash or stall it on purpose |
