@@ -23,13 +23,14 @@ import time
 from bench import write_json
 from bench.inventory import inventory_path
 from bench.lock import board_lock_path, require_recovered, workspace
-from bench.swd import (CHIPS, Probe, ProbeNotFound, SwdError, list_probes, open_probe, resolve_programmer,
-                       stm32_boards)
+from bench.swd import (CHIPS, S_HALT, S_RESET_ST, Probe, ProbeNotFound, SwdError, list_probes, open_probe,
+                       resolve_programmer, stm32_boards)
 from bench.swd_dump import REGISTERS, SCB, WATCHDOG_FREEZE, read_boot_record, reset_causes
 
 SPEEDS_KHZ = (25, 240, 950, 1800, 4000)
 READ_WORDS = 64  # one read of the comparison: enough to see a shift by four words
-S_HALT = 1 << 17
+# After the halt: an H723 whose clock check fails records it and is reset by its watchdog only some seconds later.
+AFTER_S = 15
 F411_SESSION = 0x2001FFE8  # SharedBlock::last_session, new at each start of the F411's bootloader or app
 OPENOCD_TARGETS = {'h723': 'target/stm32h7x.cfg', 'f411': 'target/stm32f4x.cfg'}
 
@@ -143,6 +144,18 @@ def halt_with_openocd(probe: Probe, seconds: float, programmer: str, run=subproc
         raise SwdError(f'OpenOCD exited {done.returncode}: {done.stderr.strip()[-400:]}')
 
 
+def hold_with_programmer(probe: Probe, seconds: float) -> dict:
+    """Halt and hold in one programmer session, and what the core and its debug bits said inside it."""
+    addresses = REGISTERS[probe.chip.kind]
+    started = time.monotonic()
+    dhcsr, words = probe.held_halt(seconds, [addresses['dbgmcu_cr'], addresses['dbgmcu_freeze']])
+    freeze = words[addresses['dbgmcu_freeze']]
+    return {'session_seconds': round(time.monotonic() - started, 1), 'halted': all(word & S_HALT for word in dhcsr),
+            'reset_in_halt': bool(dhcsr[1] & S_RESET_ST), 'dbgmcu_cr': f'0x{words[addresses["dbgmcu_cr"]]:08x}',
+            'dbgmcu_freeze': f'0x{freeze:08x}',
+            'watchdog_stops_in_halt': bool(freeze & WATCHDOG_FREEZE[probe.chip.kind])}
+
+
 def halt(args) -> dict:
     """Halt the board for `--seconds`, let it run again, and compare what it says before and after.
 
@@ -152,16 +165,10 @@ def halt(args) -> dict:
     with open_board(args) as probe:
         report = {'board': args.board, 'tool': args.tool, 'seconds': args.seconds, 'before': observe(probe)}
         if args.tool == 'programmer':
-            try:
-                probe.halt()
-                report['halted'] = observe(probe)
-                time.sleep(args.seconds)
-                report['at_the_end'] = observe(probe)
-            finally:
-                probe.resume()
+            report['held'] = hold_with_programmer(probe, args.seconds)
         else:
             halt_with_openocd(probe, args.seconds, resolve_programmer(args.programmer))
-        time.sleep(2)  # a restarted board writes its boot record first
+        time.sleep(AFTER_S)
         report['after'] = observe(probe)
         report['restarted'] = report['after']['boot'] != report['before']['boot']
         probe.reset()

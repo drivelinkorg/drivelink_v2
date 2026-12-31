@@ -109,6 +109,8 @@ class FakeProgrammer:
                 target.halted = False
             elif command in ('-halt', '-run'):
                 target.halted = command == '-halt'
+                dhcsr = target.memory.get(0xE000EDF0, 0)
+                target.memory[0xE000EDF0] = dhcsr | 1 << 17 if target.halted else dhcsr & ~(1 << 17)
             elif command == '-coreReg':
                 assert target.halted
                 out += [f'{name} : 0x{0x08020100 + index:08X}' for index, name in enumerate(values)]

@@ -83,14 +83,14 @@ class SwdBenchTest(unittest.TestCase):
                 self.assertIn('recover', error)
 
     def test_a_halt_that_fails_halfway_lets_the_core_run_again(self):
-        self.programmer.fail = lambda arguments: 'USB lost' if self.h723.halted and '-r32' in arguments else None
+        self.programmer.fail_at = lambda command, _values: 'USB lost' if self.h723.halted and command == '-r32' else None
         code, _, error = self.run_bench('halt', '--board', 'h723', '--tool', 'programmer')
         self.assertEqual((code, self.h723.halted), (1, False), error)
         self.assertIn('USB lost', error)
 
     def test_halt_tells_a_restart_from_a_board_that_ran_on(self):
         def restart(seconds):
-            if seconds == 10 and self.watchdog:
+            if seconds == swd_bench.AFTER_S and self.watchdog:
                 self.h723.memory |= memory(boot_record(boot_seq=5, reset_flags=1 << 26))
 
         self.sleep.side_effect = restart
@@ -98,9 +98,12 @@ class SwdBenchTest(unittest.TestCase):
             with self.subTest(watchdog=self.watchdog):
                 code, report, _ = self.run_bench('halt', '--board', 'h723', '--tool', 'programmer')
                 self.assertEqual((code, report['restarted'], report['after']['reset_flags']), (0, self.watchdog, flags))
-        order = [next(flag for flag in ('-halt', '-run', '-rst') if flag in call) for call in self.programmer.calls
-                 if {'-halt', '-run', '-rst'} & set(call)]
-        self.assertEqual(order, ['-halt', '-run', '-rst'] * 2)
+                self.assertTrue(report['held']['halted'])
+        held = self.programmer.commands('-halt')
+        self.assertEqual(len(held), 2)
+        for call in held:  # the halt lasts as long as its session: one call halts, reads for 10 s and runs again
+            self.assertEqual(call[-1], '-run')
+            self.assertIn(str(4 * round(10 * swd.HOLD_WORDS_PER_S)), call)
 
     def test_openocd_needs_a_single_probe_and_gets_one_session(self):
         done = Mock(return_value=subprocess.CompletedProcess([], 0, '', ''))

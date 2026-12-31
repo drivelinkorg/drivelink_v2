@@ -27,14 +27,23 @@ import time
 from .inventory import MainBoard, inventory_path, list_boards, load_inventory
 from .lock import OWNER_ENV, BenchLock, _require_resource_access, board_lock_path, workspace
 
-# Reads and writes ran reliably at these speeds in the pin drive and aux sessions; Part 2 of T3 measures them.
-READ_KHZ = 25
+# Measured with `swd_bench.py` in Part 2 of T3 on an ST-Link V2 clone: no wrong or failed read from 25 to 4000 kHz, and
+# 20 flash and verify cycles of the loader and app at 4000 kHz without an error. A write at 25 kHz of a whole app would
+# pass `WRITE_TIMEOUT_S`.
+READ_KHZ = 950
 WRITE_KHZ = 4000
 # The clones shifted some reads by four words, so a read counts once two samples in a row agree.
 AGREEING_READS = 2
 READ_ATTEMPTS = 6
 CONNECT_TIMEOUT_S = 40
 WRITE_TIMEOUT_S = 180
+# The programmer has no command that waits, and it lets the core run again when it disconnects. So a halt is held by a
+# long read at a slow speed: 32 KB took 10.9 s on an H723, the connection included.
+HOLD_KHZ = 25
+HOLD_WORDS_PER_S = 780
+DHCSR = 0xE000EDF0
+S_HALT = 1 << 17
+S_RESET_ST = 1 << 25  # the core was reset since DHCSR was last read
 
 HOTPLUG = 'HOTPLUG'  # attaches without a reset or a halt
 NORMAL = 'NORMAL'  # resets by software and halts, so the watchdog that the firmware starts isn't running
@@ -307,9 +316,27 @@ class Probe:
             raise
         return parse_registers(text), text
 
-    def halt(self) -> None:
-        """Stop the core and leave it so, as far as the programmer does when it disconnects. For measurements only."""
-        self._link.call(self.chip, HOTPLUG, READ_KHZ, ['-halt'])
+    def held_halt(self, seconds: float, addresses: Iterable[int] = ()) -> tuple[list[int], dict[int, int]]:
+        """**Halt the core** for about `seconds` in one session, then let it run again. For measurements only.
+
+        Returns DHCSR as read before and after the wait, and the words at `addresses` as read in the halt.
+        """
+        words = max(1, min(round(seconds * HOLD_WORDS_PER_S), self.chip.flash_bytes // 4))
+        read = lambda address, count=1: ['-r32', f'0x{address:08x}', str(4 * count)]
+        wanted = list(addresses)
+        actions = ['-halt', *read(DHCSR), *(token for address in wanted for token in read(address)),
+                   *read(self.chip.flash_origin, words), *read(DHCSR), '-run']
+        try:
+            text = self._link.call(self.chip, HOTPLUG, HOLD_KHZ, actions, timeout=seconds * 2 + CONNECT_TIMEOUT_S)
+        except SwdError:
+            with suppress(SwdError):
+                self.resume()
+            raise
+        dhcsr = [int(values.split()[0], 16) for address, values in _WORDS.findall(text) if int(address, 16) == DHCSR]
+        found = parse_words(text)
+        if len(dhcsr) != 2 or not all(address in found for address in wanted):
+            raise SwdError('the programmer printed no value for some addresses')
+        return dhcsr, {address: found[address] for address in wanted}
 
     def resume(self) -> None:
         self._link.call(self.chip, HOTPLUG, READ_KHZ, ['-run'])
