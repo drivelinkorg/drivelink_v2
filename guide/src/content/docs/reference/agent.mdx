@@ -46,6 +46,12 @@ The service starts the agent with `--config /etc/drivelink/agent.json`. You can 
 
 You can also write a value as `--flag=value`.
 
+## Requests from several clients
+
+The agent sends up to four core requests to a device at once. Waiting clients take turns, so one client reading many settings leaves room for another client's requests. DISARM goes through immediately. Diagnostic queries use their own limit of 96 outstanding queries per device.
+
+A request can expire while it waits. The agent also checks that the request still belongs to the current connection, boot and lease before sending it. If a DISARM overtakes an ARM while it is queued, the ARM fails with `DisarmRaced`. See [When an answer is lost](/drivelink_v2/handbook/host/lost-answers/) for how to handle refusals and timeouts.
+
 ## Service and ports
 
 | Item | What to check |

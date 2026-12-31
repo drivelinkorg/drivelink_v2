@@ -104,6 +104,8 @@ flowchart TB
 
 New modules and some settings only start working after a reboot. With `--reboot --wait` the CLI restarts the device, waits until the same device is back and checks that every module runs. Without them, the changes are saved but wait for the next start.
 
+When you start `events` during startup, it can print the Boot event and the records that follow. If the Boot event interrupts the initial `GET_INFO`, `events` retries the query on the same session up to three times. Specify the rate on serial connections because the baud search discards frames. For other commands, a Boot event during the opening query ends the command with exit code 6.
+
 ### Choosing free pins
 
 In a file, a pin or a peripheral unit can say `auto`. `config plan` finds values that fit the board and writes a new file with ordinary numbers in it. The other commands don't accept `auto`, so what you apply always shows the real pins.
