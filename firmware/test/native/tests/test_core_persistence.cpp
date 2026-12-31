@@ -203,6 +203,21 @@ TEST_CASE("Persistence: after an incomplete newer generation, SAVE never overwri
     }
 }
 
+TEST_CASE("Persistence: SAVE goes to the slot of the incomplete generation, not of the one that runs")
+{
+    core_os::KvStore store;
+    baseline(store);
+    {
+        Edited edited(store, 3.0f);
+        REQUIRE(edited.c.save().ok()); // gen 3, slot b
+    }
+    core_os::native::removeKey(store, "t01i00", "p_b"); // gen 2, slot a, runs after the next boot
+    Edited edited(store, 4.0f);
+    REQUIRE(edited.c.save().ok());
+    CHECK(layoutGen(store, 0) == 2);
+    CHECK(layoutGen(store, 1) == 5);
+}
+
 TEST_CASE("Persistence: a torn layout blob or a torn instance blob falls back to the previous generation")
 {
     for (const auto mode : {core_os::native::Tear::Truncate, core_os::native::Tear::Corrupt}) {

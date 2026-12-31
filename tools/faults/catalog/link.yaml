@@ -1,0 +1,301 @@
+# The link to the host, above the port. The format: tools/faults/README.md.
+area: link
+entries:
+  - id: FC-LINK-01
+    behavior: The payload of a frame arrives whole.
+    fault:
+      file: firmware/components/link/src/link.cpp
+      old: std::memcpy(payload, frame.payload, frame.len);
+      new: std::memcpy(payload, frame.payload, frame.len - 1U);
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_firmware_link.cpp
+        case: Firmware link recovers a frame behind a stale prefix and retains driver error counts
+    covers: [S3-28/frames]
+    history: none
+    history_reason: No defect of the copy is recorded.
+  - id: FC-LINK-02
+    behavior: A frame with data reaches the callback of its type.
+    fault:
+      file: firmware/components/link/src/link.cpp
+      old: if (callback) {
+      new: if (callback && frame.len == 0U) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_firmware_link.cpp
+        case: Firmware time responder keeps the production codec and malformed-request behavior
+    covers: [S3-28/stream-in, S3-21/answers, S3-21/traffic, H7-01/answers]
+    history: none
+    history_reason: No defect of the callbacks is recorded.
+  - id: FC-LINK-03
+    behavior: A frame that stops in the middle is dropped after 100 ms.
+    fault:
+      file: firmware/components/link/src/link.cpp
+      old: rtos_util::ticksNow() - last_byte >= stale_timeout
+      new: rtos_util::ticksNow() - last_byte >= 1000U * stale_timeout
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_firmware_link.cpp
+        case: Firmware link recovers a frame behind a stale prefix and retains driver error counts
+    covers: [S3-28/cut-off]
+    history: none
+    history_reason: No defect of frames that stop is recorded.
+  - id: FC-LINK-04
+    behavior: Bytes of an old connection are not joined with those of the new one.
+    fault:
+      file: firmware/components/link/src/link.cpp
+      old: |-
+        connection = current;
+                        scanner.clear();
+      new: connection = current;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_firmware_link.cpp
+        case: Firmware link rejects old partial frames, replies and streams after reconnect
+    covers: []
+    covers_reason: No hardware case breaks the connection inside a frame.
+    history: none
+    history_reason: No defect of a new connection is recorded.
+  - id: FC-LINK-05
+    behavior: Frames of an old connection leave the queue, so the new one has room.
+    fault:
+      file: firmware/components/link/src/link.cpp
+      old: while (receive_queue.receive(rx_frame.get())) {
+      new: while (receive_queue.size() > 2U && receive_queue.receive(rx_frame.get())) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_firmware_link.cpp
+        case: Firmware link reclaims full RX FIFO and full TX command pool on reconnect
+    covers: []
+    covers_reason: No hardware case breaks the connection with a full queue.
+    history: none
+    history_reason: No defect of a new connection is recorded.
+  - id: FC-LINK-06
+    behavior: The time of sending is taken for each try, just before the write.
+    fault:
+      file: firmware/components/link/src/link.cpp
+      old: bytes, command.size, static_cast<uint64_t>(core_os::nowUs()))
+      new: bytes, command.size, uint64_t{1})
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_firmware_link.cpp
+        case: Firmware link preserves command priority, stamps at the write and waits for in-flight commands
+    covers: [S3-21/answers, H7-01/answers]
+    history: none
+    history_reason: No defect of the time of sending is recorded.
+  - id: FC-LINK-07
+    behavior: An answer has the time at which its request arrived.
+    fault:
+      file: firmware/components/link/src/link.cpp
+      old: |-
+        {id, rx, 0}
+      new: |-
+        {id, rx - rx, 0}
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_firmware_link.cpp
+        case: Firmware time responder keeps the production codec and malformed-request behavior
+    covers: [S3-21/answers, H7-01/answers]
+    history: none
+    history_reason: No defect of the time of arrival is recorded.
+  - id: FC-LINK-08
+    behavior: A write that the port has no room for is tried again.
+    fault:
+      file: firmware/components/link/src/link.cpp
+      old: if (tx_task.stopRequested() || elapsed >= retry_timeout) {
+      new: if (tx_task.stopRequested() || elapsed < retry_timeout) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_firmware_link.cpp
+        case: Firmware link recovers from bounded backpressure, preserves FIFO order, and refreshes TX timestamp
+    covers: []
+    covers_reason: No hardware case stops the host from reading.
+    history: none
+    history_reason: No defect of the second try is recorded.
+  - id: FC-LINK-09
+    behavior: An answer that could not be written in time counts as lost.
+    fault:
+      file: firmware/components/link/src/link.cpp
+      old: outcome = Result::Timeout;
+      new: outcome = Result::Ok;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_firmware_link.cpp
+        case: Firmware link counts backpressure timeout, returns buffer to pool, and fails drain barriers
+    covers: []
+    covers_reason: No hardware case stops the host from reading.
+    history: none
+    history_reason: No defect of lost answers is recorded.
+  - id: FC-LINK-10
+    behavior: An answer whose write failed counts as lost.
+    fault:
+      file: firmware/components/link/src/link.cpp
+      old: |-
+        counters.tx_io_errors.fetch_add(1, std::memory_order_relaxed);
+                            outcome = Result::Io;
+                            break;
+                        }
+                        counters
+      new: |-
+        counters.tx_io_errors.fetch_add(1, std::memory_order_relaxed);
+                            outcome = Result::Ok;
+                            break;
+                        }
+                        counters
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_firmware_link.cpp
+        case: Firmware link propagates transport failure into waitForDelivery and waitTxIdle
+    covers: []
+    covers_reason: No hardware case makes the port fail.
+    history: none
+    history_reason: No defect of lost answers is recorded.
+  - id: FC-LINK-11
+    behavior: The buffer of an answer is free again after the write.
+    fault:
+      file: firmware/components/link/src/link.cpp
+      old: |-
+        command.stamp_time = false;
+                    (void)free_commands.send(&index);
+      new: |-
+        command.stamp_time = false;
+                    if (outcome != Result::Ok) { (void)free_commands.send(&index); }
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_firmware_link.cpp
+        case: Firmware link recovers from bounded backpressure, preserves FIFO order, and refreshes TX timestamp
+    covers: [S3-28/burst]
+    history: none
+    history_reason: No defect of the buffers is recorded.
+  - id: FC-LINK-12
+    behavior: A lost answer that is too old to look up does not count as sent.
+    fault:
+      file: firmware/components/link/src/link.cpp
+      old: |-
+        // cannot safely prove this frame succeeded.
+                        out = Result::Io;
+      new: |-
+        // cannot safely prove this frame succeeded.
+                        out = Result::Ok;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_firmware_link.cpp
+        case: Firmware link does not return Ok for an evicted failed frame when a newer failure also occurred
+    covers: []
+    covers_reason: No hardware case makes the port fail.
+    history: none
+    history_reason: No defect of lost answers is recorded.
+  - id: FC-LINK-13
+    behavior: An event on a closed port is refused, so that it is sent later.
+    fault:
+      file: firmware/components/link/src/link.cpp
+      old: (connection && *connection != current) || !m_impl->transport->isOpen(current)
+      new: connection && *connection != current
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_firmware_link.cpp
+        case: A closed transport refuses events so the reporter can retry after reconnect
+    covers: []
+    covers_reason: No hardware case counts the events around a new connection.
+    history: none
+    history_reason: No defect of events on a closed port is recorded.
+  - id: FC-LINK-14
+    behavior: sendCommand refuses the message type of a stream.
+    fault:
+      file: firmware/components/link/src/link.cpp
+      old: |-
+        !protocol::isResponse(msg_type) && !protocol::isEvent(msg_type)) ||
+      new: |-
+        !protocol::isResponse(msg_type) && !protocol::isEvent(msg_type) && !protocol::isStream(msg_type)) ||
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_firmware_link.cpp
+        case: Firmware link enforces sendResponse/sendEvent message classes and steady-state zero-alloc path
+    covers: [S3-28/send-refused]
+    history: none
+    history_reason: No defect of the message types is recorded.
+  - id: FC-LINK-15
+    behavior: sendResponse refuses the message type of a command or an event.
+    fault:
+      file: firmware/components/link/src/link.cpp
+      old: if (!protocol::isResponse(msg_type)) {
+      new: if (protocol::isStream(msg_type)) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_firmware_link.cpp
+        case: Firmware link enforces sendResponse/sendEvent message classes and steady-state zero-alloc path
+    covers: []
+    covers_reason: The test image does not try it.
+    history: none
+    history_reason: No defect of the message types is recorded.
+  - id: FC-LINK-16
+    behavior: sendData sends all bytes of a stream frame.
+    fault:
+      file: firmware/components/link/src/link.cpp
+      old: slot->lengths[target] = len;
+      new: slot->lengths[target] = len / 2U;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_firmware_link.cpp
+        case: Firmware link preserves command priority, stamps at the write and waits for in-flight commands
+    covers: [S3-28/stream-out]
+    history: none
+    history_reason: No defect of stream frames is recorded.
+  - id: FC-LINK-17
+    behavior: A stream frame of an old connection is not sent on the new one.
+    fault:
+      file: firmware/components/link/src/link.cpp
+      old: const auto connection = slot->connection;
+      new: const auto connection = transport->connection();
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_firmware_link.cpp
+        case: Firmware link rejects old partial frames, replies and streams after reconnect
+    covers: []
+    covers_reason: No hardware case looks at the first frames of a new connection.
+    history: none
+    history_reason: No defect of a new connection is recorded.
+  - id: FC-LINK-18
+    behavior: Removing a callback waits until it has returned.
+    fault:
+      file: firmware/components/link/src/link.cpp
+      old: |-
+        std::lock_guard lock(m_impl->callback_mutex);
+                m_impl->callbacks[m_msg_type].reset();
+      new: m_impl->callbacks[m_msg_type].reset();
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_firmware_link.cpp
+        case: Firmware link fences external callback reset and allows self-removal
+    covers: []
+    covers_reason: No hardware case removes a callback while frames arrive.
+    history: none
+    history_reason: No defect of the removal is recorded.
+  - id: FC-LINK-19
+    behavior: An overflow of the port is counted.
+    fault:
+      file: firmware/components/link/src/link.cpp
+      old: counters.overflows.fetch_add(1,
+      new: counters.uart_errors.fetch_add(1,
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_firmware_link.cpp
+        case: Firmware link recovers a frame behind a stale prefix and retains driver error counts
+    covers: []
+    covers_reason: No hardware case makes the port overflow.
+    history: none
+    history_reason: No defect of the counters is recorded.
+  - id: FC-LINK-20
+    behavior: The sending task shows that it runs also when nothing is to be sent.
+    fault:
+      file: firmware/components/link/src/link.cpp
+      old: if (swept) {
+      new: if (!swept) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_firmware_link.cpp
+        case: Firmware link publishes progress from both idle workers
+    covers: []
+    covers_reason: No hardware case reads this sign.
+    history: none
+    history_reason: No defect of the sign is recorded.

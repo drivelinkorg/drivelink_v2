@@ -16,7 +16,7 @@ entries:
       - runs: native
         file: firmware/test/native/tests/test_module_catalog.cpp
         case: "startCore: the targets' module types start a core, and the Boot summary counts it"
-    covers: [S3-16/registered, H7-04/registered]
+    covers: [S3-16/registered, H7-04/registered, S3-17/registered]
     history: none
     history_reason: No defect of the list of types is recorded.
   - id: FC-CATALOG-02

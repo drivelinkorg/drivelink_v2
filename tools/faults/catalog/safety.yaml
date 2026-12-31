@@ -219,7 +219,7 @@ entries:
       - runs: native
         file: firmware/test/native/tests/test_core_safety.cpp
         case: Watchdog uses only valid post-arm receipts, with an initial grace period
-    covers: [S3-04/watchdog]
+    covers: [S3-04/watchdog, S3-09/watchdog, S3-10/watchdog]
     history: none
     history_reason: No defect of the command timeout is recorded.
   - id: FC-SAFETY-15

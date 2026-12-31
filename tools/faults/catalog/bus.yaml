@@ -1,0 +1,520 @@
+# The bus modules and what they share. The format: tools/faults/README.md.
+area: bus
+entries:
+  - id: FC-BUS-01
+    behavior: bus.spi starts with all of its pins and settings.
+    fault:
+      file: firmware/components/mod_bus/src/bus_spi.cpp
+      old: core::PinDrives<7> m_drives;
+      new: core::PinDrives<6> m_drives;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_pin_drive.cpp
+        case: "Pin drive: a layout saved without the settings gives every pin its level of before"
+    covers: [S3-15/starts]
+    history: none
+    history_reason: No defect of the start of the bus is recorded.
+  - id: FC-BUS-02
+    behavior: bus.i2c starts with all of its pins and settings.
+    fault:
+      file: firmware/components/mod_bus/src/bus_i2c.cpp
+      old: core::PinDrives<3> m_drives;
+      new: core::PinDrives<2> m_drives;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_pin_drive.cpp
+        case: "Pin drive: a layout saved without the settings gives every pin its level of before"
+    covers: [S3-15/starts]
+    history: none
+    history_reason: No defect of the start of the bus is recorded.
+  - id: FC-BUS-03
+    behavior: bus.i2c starts on the unit that was saved.
+    fault:
+      file: firmware/components/mod_bus/src/bus_i2c.cpp
+      old: const core_os::Err err = m_master.open(m_unit, m_sda, m_scl);
+      new: const core_os::Err err = m_master.open(0, m_sda, m_scl);
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_hardware_bus.cpp
+        case: Register clients share the controller, address claims and settings with aux exchanges
+    covers: []
+    covers_reason: The unit of the S3 in S3-15 is 0. The H723 refuses unit 0, but the case also runs on the S3.
+    history: none
+    history_reason: No defect of the unit is recorded.
+  - id: FC-BUS-04
+    behavior: bus.i2c uses the clock that was saved.
+    fault:
+      file: firmware/components/mod_bus/src/bus_i2c.cpp
+      old: m_master.add(peer->device, address, m_clock_hz)
+      new: m_master.add(peer->device, address, 400'000U)
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_hardware_bus.cpp
+        case: Register clients share the controller, address claims and settings with aux exchanges
+    covers: []
+    covers_reason: S3-15 uses 400 kHz and measures no clock.
+    history: none
+    history_reason: No defect of the clock is recorded.
+  - id: FC-BUS-05
+    behavior: A link to an aux reports LinkDown until the aux answers.
+    fault:
+      file: firmware/components/mod_aux_link/src/module.cpp
+      old: e.state() != LinkState::Cyclic, codes::kLinkDown
+      new: e.state() == LinkState::Cyclic, codes::kLinkDown
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_aux_link_module.cpp
+        case: "link.aux without an aux: LinkDown blocks ARM"
+    covers: [S3-15/link-down]
+    history: none
+    history_reason: No defect of LinkDown is recorded.
+  - id: FC-BUS-06
+    behavior: A device that does not answer is no fault of the I2C bus.
+    fault:
+      file: firmware/components/mod_bus/src/bus_i2c.cpp
+      old: core_os::countDiag(codes::kTransferAborted, 1, instanceId());
+      new: |-
+        core_os::countDiag(codes::kTransferAborted, 1, instanceId());
+                    m_recovery.requestReopen();
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_hardware_bus.cpp
+        case: The I2C bus counts aborts and timeouts without reopening for absent replies
+    covers: [S3-15/link-down]
+    history: none
+    history_reason: No defect of missing answers is recorded.
+  - id: FC-BUS-07
+    behavior: A bus with too much work reports BusOverloaded.
+    fault:
+      file: firmware/components/mod_bus/priv_include/hardware_bus.hpp
+      old: if (rom == nullptr || !rom->claimed()) {
+      new: if (rom == nullptr || rom->claimed()) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_hardware_bus.cpp
+        case: A register client changes its budget while running and BusOverloaded follows
+    covers: [S3-15/overload]
+    history: none
+    history_reason: No defect of BusOverloaded is recorded.
+  - id: FC-BUS-08
+    behavior: BusOverloaded goes away after a second within the budget.
+    fault:
+      file: firmware/components/mod_bus/priv_include/hardware_bus_logic.hpp
+      old: m_active = m_in_budget_us < kClearUs;
+      new: m_active = m_in_budget_us != 0U;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_hardware_bus.cpp
+        case: The bus overload latch clears only after consecutive in-budget ticks
+    covers: [S3-15/overload-clears]
+    history: none
+    history_reason: No defect of BusOverloaded is recorded.
+  - id: FC-BUS-09
+    behavior: A bus is overloaded when its exchanges need more than half of the time that is left.
+    fault:
+      file: firmware/components/mod_bus/priv_include/hardware_bus_logic.hpp
+      old: constexpr uint32_t kBudgetDivisor = 2;
+      new: constexpr uint32_t kBudgetDivisor = 1;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_hardware_bus.cpp
+        case: Hardware bus budget sums nodes and clears when runtime or rate permits
+    covers: []
+    covers_reason: The load in S3-15 is far over the limit, not close to it.
+    history: none
+    history_reason: No defect of the limit is recorded.
+  - id: FC-BUS-10
+    behavior: The exchanges of all nodes count for the load of a bus.
+    fault:
+      file: firmware/components/mod_bus/priv_include/hardware_bus_logic.hpp
+      old: m_total_us += exchange_us;
+      new: m_total_us = std::max<uint64_t>(m_total_us, exchange_us);
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_hardware_bus.cpp
+        case: Hardware bus budget sums nodes and clears when runtime or rate permits
+    covers: []
+    covers_reason: S3-15 has one node on each bus.
+    history: none
+    history_reason: No defect of the load of several nodes is recorded.
+  - id: FC-BUS-11
+    behavior: A node that leaves the bus takes its load with it.
+    fault:
+      file: firmware/components/mod_bus/src/bus_i2c.cpp
+      old: |-
+        m_attached.reset(address);
+                    releaseBudget(address);
+      new: m_attached.reset(address);
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_hardware_bus.cpp
+        case: A register client changes its budget while running and BusOverloaded follows
+    covers: []
+    covers_reason: S3-15 has no device on the bus.
+    history: none
+    history_reason: No defect of the load of a node that left is recorded.
+  - id: FC-BUS-12
+    behavior: The time of a transfer inside a tick counts once, not also as time of the loop.
+    fault:
+      file: firmware/components/mod_bus/priv_include/hardware_bus_logic.hpp
+      old: before_end_us - std::min(before_end_us, m_credited_us)
+      new: before_end_us
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_hardware_bus.cpp
+        case: Bus budget credits the nominal sample once and keeps excess transfer time
+    covers: []
+    covers_reason: S3-15 has no device on the bus. So no transfer of registers runs.
+    history: none
+    history_reason: No defect of the time of transfers is recorded.
+  - id: FC-BUS-13
+    behavior: The estimated time of an SPI exchange follows the clock that the driver took.
+    fault:
+      file: firmware/components/mod_bus/src/bus_spi.cpp
+      old: |-
+        spiTimeUs(m_actual_clock_hz != 0U ? m_actual_clock_hz : m_clock_hz, tx, rx)
+      new: spiTimeUs(m_clock_hz, tx, rx)
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_pin_drive.cpp
+        case: "Pin drive: auto on bus.spi follows the clock the driver took, up a level and back"
+    covers: []
+    covers_reason: The load in S3-15 is far over the limit with either clock.
+    history: none
+    history_reason: No defect of the estimate is recorded.
+  - id: FC-BUS-14
+    behavior: An SPI exchange that is still running is not lost when its node leaves and comes back.
+    fault:
+      file: firmware/components/mod_bus/src/bus_spi.cpp
+      old: m_attached[node] = true;
+      new: |-
+        m_attached[node] = true;
+                m_results[node] = {};
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_hardware_bus.cpp
+        case: The SPI bus retains a pending exchange across node reattachment
+    covers: []
+    covers_reason: In S3-15 the node stays on the bus.
+    history: none
+    history_reason: No defect of running exchanges is recorded.
+  - id: FC-BUS-15
+    behavior: An error of the DMA is counted once.
+    fault:
+      file: firmware/components/mod_bus/src/bus_spi.cpp
+      old: m_reported_dma_errors = total;
+      new: m_reported_dma_errors = 0;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_hardware_bus.cpp
+        case: The SPI bus retains a pending exchange across node reattachment
+    covers: []
+    covers_reason: No hardware case makes the DMA fail.
+    history: none
+    history_reason: No defect of the count is recorded.
+  - id: FC-BUS-16
+    behavior: The start time of an SPI exchange is taken only if one edge came during it.
+    fault:
+      file: firmware/components/bus_master/include/bus_master/spi_transfer.hpp
+      old: after - before != 1U ||
+      new: after == before ||
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_hardware_bus.cpp
+        case: SPI CS timestamps require one in-transaction edge, including across wrap
+    covers: []
+    covers_reason: S3-15 has no device on the bus.
+    history: none
+    history_reason: No defect of the time of the edge is recorded.
+  - id: FC-BUS-17
+    behavior: An SPI device that the driver still uses is not freed.
+    fault:
+      file: firmware/components/bus_master/include/bus_master/spi_transfer.hpp
+      old: if ((!pending || drain()) && remove()) {
+      new: if ((!pending || drain() || slot) && remove()) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_hardware_bus.cpp
+        case: SPI teardown retains DMA storage until the driver relinquishes it
+    covers: []
+    covers_reason: No hardware case ends a bus in the middle of an exchange.
+    history: none
+    history_reason: No defect of the end of a bus is recorded.
+  - id: FC-BUS-18
+    behavior: After an error of the driver the I2C bus starts again.
+    fault:
+      file: firmware/components/mod_bus/src/bus_i2c.cpp
+      old: |-
+        core_os::countDiag(codes::kDriverErrors, 1, instanceId());
+                    m_recovery.requestReopen();
+                    break;
+      new: |-
+        core_os::countDiag(codes::kDriverErrors, 1, instanceId());
+                    break;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_hardware_bus.cpp
+        case: The I2C bus clears held lines before reopening and restores only attached peers
+    covers: []
+    covers_reason: No hardware case makes the driver fail.
+    history: none
+    history_reason: No defect of the new start is recorded.
+  - id: FC-BUS-19
+    behavior: A line that a device holds low is freed before the I2C bus starts again.
+    fault:
+      file: firmware/components/mod_bus/priv_include/i2c_recovery.hpp
+      old: m_action = Action::Clear;
+      new: |-
+        m_action = m_action == Action::None ? Action::Clear : m_action;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_hardware_bus.cpp
+        case: The I2C bus clears held lines before reopening and restores only attached peers
+    covers: []
+    covers_reason: No hardware case holds a line low.
+    history: none
+    history_reason: No defect of the order of the two steps is recorded.
+  - id: FC-BUS-20
+    behavior: A device that holds SDA gets up to nine clocks to let go of it.
+    fault:
+      file: firmware/components/bus_master/include/bus_master/i2c_clear.hpp
+      old: pulse < 9U && !pins.sdaHigh()
+      new: pulse < 2U && !pins.sdaHigh()
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_hardware_bus.cpp
+        case: Open-drain clear clocks a target free and bounds either held line
+    covers: []
+    covers_reason: No hardware case holds a line low.
+    history: none
+    history_reason: No defect of the clocks is recorded.
+  - id: FC-BUS-21
+    behavior: Both lines are released after an attempt to free them that failed.
+    fault:
+      file: firmware/components/bus_master/include/bus_master/i2c_clear.hpp
+      old: |-
+        if (!pins.sdaHigh()) {
+                return false;
+      new: |-
+        if (!pins.sdaHigh()) {
+                pins.setScl(false);
+                return false;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_hardware_bus.cpp
+        case: Open-drain clear clocks a target free and bounds either held line
+    covers: []
+    covers_reason: No hardware case holds a line low.
+    history: none
+    history_reason: No defect of the lines after it is recorded.
+  - id: FC-BUS-22
+    behavior: The I2C bus tries to free its lines again after 20 ms, not in each tick.
+    fault:
+      file: firmware/components/mod_bus/priv_include/i2c_recovery.hpp
+      old: m_clear_at_us = now_us + kClearRetryUs;
+      new: m_clear_at_us = now_us;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_hardware_bus.cpp
+        case: I2C recovery owns the clear and re-open sequence across retries
+    covers: []
+    covers_reason: No hardware case holds a line low.
+    history: none
+    history_reason: No defect of the wait is recorded.
+  - id: FC-BUS-23
+    behavior: Broken answers after an aborted transfer start the I2C bus again, if no good one comes.
+    fault:
+      file: firmware/components/mod_bus/priv_include/i2c_recovery.hpp
+      old: |-
+        if (m_invalid) {
+                        requestReopen();
+      new: |-
+        if (!m_invalid) {
+                        requestReopen();
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_hardware_bus.cpp
+        case: A bounded I2C reply window evaluates post-abort evidence
+    covers: []
+    covers_reason: S3-15 has no device on the bus.
+    history: none
+    history_reason: No defect of broken answers is recorded.
+  - id: FC-BUS-24
+    behavior: A good answer shows that the I2C bus works, whatever the other devices do.
+    fault:
+      file: firmware/components/mod_bus/priv_include/i2c_recovery.hpp
+      old: m_deadline_us = 0; // one working target cancels the window
+      new: m_invalid = m_invalid || false;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_hardware_bus.cpp
+        case: A bounded I2C reply window evaluates post-abort evidence
+    covers: []
+    covers_reason: S3-15 has no device on the bus.
+    history: none
+    history_reason: No defect of broken answers is recorded.
+  - id: FC-BUS-25
+    behavior: A sensor that does not answer does not start the check of the answers of an aux.
+    fault:
+      file: firmware/components/mod_bus/src/bus_i2c.cpp
+      old: |-
+        } else if (!registers) {
+      new: |-
+        } else if (registers || !registers) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_hardware_bus.cpp
+        case: Register errors leave working aux exchanges running and both clients recover after stuck lines
+    covers: []
+    covers_reason: No hardware case has a sensor and an aux on one bus.
+    history: none
+    history_reason: No defect of the shared bus is recorded.
+  - id: FC-BUS-26
+    behavior: Two devices cannot use the same address of an I2C bus.
+    fault:
+      file: firmware/components/mod_bus/src/bus_i2c.cpp
+      old: |-
+        if (m_attached.test(address)) {
+                    return bus_master::unavailablePortError();
+      new: |-
+        if (m_attached.test(address) && !registers) {
+                    return bus_master::unavailablePortError();
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_hardware_bus.cpp
+        case: Register clients share the controller, address claims and settings with aux exchanges
+    covers: []
+    covers_reason: No hardware case has two devices on one bus.
+    history: none
+    history_reason: No defect of used addresses is recorded.
+  - id: FC-BUS-27
+    behavior: A second bus on the same I2C unit is refused, and names the first.
+    fault:
+      file: firmware/components/mod_bus/include/mod_bus/i2c_ports.hpp
+      old: |-
+        conflict = static_cast<uint16_t>(current);
+                    return false;
+      new: |-
+        conflict = 0;
+                    return false;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_hardware_bus.cpp
+        case: I2C port claims report the owner and release after setup failure
+    covers: []
+    covers_reason: No hardware case has two buses on one unit. The check of the pins refuses them before.
+    history: none
+    history_reason: No defect of used units is recorded.
+  - id: FC-BUS-28
+    behavior: An I2C unit is free again after a start that failed.
+    fault:
+      file: firmware/components/mod_bus/include/mod_bus/i2c_ports.hpp
+      old: |-
+        if (setup()) {
+                    return true;
+                }
+                release();
+      new: |-
+        if (setup()) {
+                    return true;
+                }
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_hardware_bus.cpp
+        case: Failed I2C driver initialization releases its port before returning
+    covers: []
+    covers_reason: No hardware case makes the start of a bus fail.
+    history: none
+    history_reason: No defect of used units is recorded.
+  - id: FC-BUS-29
+    behavior: A write to a register sends the number of the register first.
+    fault:
+      file: firmware/components/mod_bus/src/i2c_register_client.cpp
+      old: |-
+        tx[0] = reg;
+
+      new: |-
+        tx[0] = static_cast<uint8_t>(reg + 1U);
+
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_i2c_register_client.cpp
+        case: "Register client: a write carries the register byte first"
+    covers: []
+    covers_reason: S3-14 and S3-15 have no device that takes a write.
+    history: none
+    history_reason: No defect of writes is recorded.
+  - id: FC-BUS-30
+    behavior: A device whose start failed is started once more after the bus was freed.
+    fault:
+      file: firmware/components/mod_bus/include/mod_bus/i2c_register_client.hpp
+      old: if (err && bus.recoverStartupFault()) {
+      new: if (!err && bus.recoverStartupFault()) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_i2c_register_client.cpp
+        case: "Register client start: an init failure with recovery retries once"
+    covers: []
+    covers_reason: No hardware case holds a line low during the start.
+    history: none
+    history_reason: No defect of the second try is recorded.
+  - id: FC-BUS-31
+    behavior: A device whose start failed gives its address back.
+    fault:
+      file: firmware/components/mod_bus/include/mod_bus/i2c_register_client.hpp
+      old: |-
+        if (err) {
+                bus.detachRegisters(address);
+      new: if (err) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_i2c_register_client.cpp
+        case: "Register client start: an init failure without recovery detaches without a retry"
+    covers: []
+    covers_reason: S3-14 reads the failed start, not the address after it.
+    history: none
+    history_reason: No defect of the address is recorded.
+  - id: FC-BUS-32
+    behavior: Transfers to the ROM of an aux on SPI run at 400 kHz.
+    fault:
+      file: firmware/components/mod_bus/src/bus_spi.cpp
+      old: m_master.queue(node, tx, error, kRomClockHz)
+      new: m_master.queue(node, tx, error)
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_hardware_bus.cpp
+        case: The SPI bus runs ROM transfers of any length below the ROM's byte rate
+    covers: []
+    covers_reason: AX-19 updates an aux through the ROM. It needs an aux, and no area here selects it.
+    history: none
+    history_reason: No defect of the clock for the ROM is recorded.
+  - id: FC-BUS-33
+    behavior: BOOT0 goes low when the recovery of an aux ends.
+    fault:
+      file: firmware/components/mod_bus/include/mod_bus/rom_access.hpp
+      old: |-
+        (void)setBoot0(false);
+                m_claimed = false;
+      new: m_claimed = false;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_hardware_bus.cpp
+        case: "RomAccess: one node claims the bus once the others can be and are held in reset"
+    covers: []
+    covers_reason: AX-19 updates an aux through the ROM. It needs an aux, and no area here selects it.
+    history: none
+    history_reason: No defect of BOOT0 is recorded.
+  - id: FC-BUS-34
+    behavior: The recovery of an aux waits until every other aux of the bus is held in reset.
+    fault:
+      file: firmware/components/mod_bus/include/mod_bus/rom_access.hpp
+      old: auto waiting = m_nodes & ~m_held;
+      new: auto waiting = m_nodes & ~m_resettable;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_hardware_bus.cpp
+        case: "RomAccess: one node claims the bus once the others can be and are held in reset"
+    covers: []
+    covers_reason: AX-19 updates an aux through the ROM. It needs an aux, and no area here selects it.
+    history: none
+    history_reason: No defect of the other nodes is recorded.

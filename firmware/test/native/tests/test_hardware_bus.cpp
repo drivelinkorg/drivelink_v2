@@ -493,7 +493,7 @@ TEST_CASE("SPI teardown retains DMA storage until the driver relinquishes it")
     unsigned removals = 0;
     const auto remove = [&] { ++removals; return true; };
     CHECK_FALSE(bus_master::retireSpiDevice(slot, true, [] { return false; }, remove));
-    CHECK_FALSE(slot);
+    REQUIRE_FALSE(slot);
     CHECK(removals == 0);
     slot.reset(owned_by_driver); // the fake driver eventually relinquishes it
     CHECK(slot->dma[0] == 7);
@@ -860,6 +860,10 @@ TEST_CASE("A register client changes its budget while running and BusOverloaded 
     }
     CHECK_FALSE(overloaded());
     registers->setRegisterBudget(0x29, {.transfers = 3, .bytes = 5'000}); // not attached: ignored
+    fixture.tick(now_us += 10'000);
+    CHECK_FALSE(overloaded());
+    registers->setRegisterBudget(0x68, {.transfers = 3, .bytes = 300});
+    registers->detachRegisters(0x68); // takes its load with it
     fixture.tick(now_us += 10'000);
     CHECK_FALSE(overloaded());
 }
