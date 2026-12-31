@@ -478,6 +478,7 @@ platform = [
 [[area]]
 name = "Core services"
 about = "Layout, parameters, groups, sources, capture, test generator, link settings and identity"
+free = { since = 2026-12-31, pr = 594, proofs = ["tools/faults/catalog/catalog.yaml", "tools/faults/catalog/core.yaml", "tools/faults/catalog/safety.yaml"] }
 cases = [
     "HIL-CORE-LAYOUT", "HIL-SOURCES", "HIL-IDENTITY", "HIL-CAPTURE-MOCK", "HIL-TESTGEN-MOCK", "HIL-CONFORMANCE",
     "HIL-LINK-RATE", "HIL-SAFE-MODE", "HIL-STACK-NORMAL", "HIL-STACK-BENCH",
@@ -622,6 +623,7 @@ platform = [
 [[area]]
 name = "IMU"
 about = "The IMU module and its fusion filter"
+free = { since = 2026-12-31, pr = 594, proofs = ["tools/faults/catalog/core.yaml", "tools/faults/catalog/imu.yaml"] }
 cases = ["HIL-IMU-MISSING", "HIL-MODEL-PARITY"]
 portable = ["firmware/components/mod_imu_i2c/", "firmware/components/imu_fusion/", "vendor/xio_fusion/"]
 
@@ -680,12 +682,14 @@ portable = ["hwcaps/", "tools/hwcaps/model.py", "tools/hwcaps/emit_cpp.py"]
 [[area]]
 name = "Wire library"
 about = "Frames, codecs and definitions shared with the host"
+free = { since = 2026-12-31, pr = 594, proofs = ["tools/faults/catalog/catalog.yaml", "tools/faults/catalog/core.yaml", "tools/faults/catalog/wire.yaml"] }
 cases = ["HIL-PROTOCOL", "HIL-CONFORMANCE"]
 portable = ["protocol/"]
 
 [[area]]
 name = "Catalog and mocks"
 about = "The list of module types and the mock modules"
+free = { since = 2026-12-31, pr = 594, proofs = ["tools/faults/catalog/catalog.yaml", "tools/faults/catalog/core.yaml"] }
 cases = ["HIL-CONFORMANCE"]
 portable = ["firmware/components/module_catalog/", "firmware/components/mod_mock/"]
 platform = ["firmware/platforms/esp_idf/module_seams/", "firmware/platforms/esp_idf/module_adapters_idf/"]
