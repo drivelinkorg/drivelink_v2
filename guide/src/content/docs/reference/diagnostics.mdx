@@ -61,6 +61,8 @@ drivelink-cli --endpoint serial://COM3 --json events
 
 Replace `serial://COM3` with your port, such as `serial:///dev/ttyACM0` on Ubuntu. Start `events` before you repeat the problem, and stop it with `Ctrl+C`. Only one program can open a serial port, so close the app first. Through an agent, the app and the CLI can both connect: add `--device` and the token as in the [CLI reference](/drivelink_v2/reference/cli/).
 
+To catch records from startup on a direct serial connection, pass the device's current rate with `--baud`. The rate search with `--baud auto` discards incoming frames. If a Boot event interrupts the opening query, `events` tries the query again on the same connection so it can print the Boot event and the records that follow. A USB serial port can disappear during reset. In that case, reopen it when it returns.
+
 ## Crash records
 
 When the board resets after a panic or a watchdog, it keeps a crash record for the next boot. `crash-record` prints:

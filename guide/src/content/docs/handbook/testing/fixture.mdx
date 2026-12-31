@@ -9,6 +9,8 @@ sources:
   - fixture/src
   - fixture/pio
   - host/test/bench/fixture.py
+  - tools/hil.py
+  - host/test/hil/conftest.py
   - host/test/hil/test_fixture.py
   - host/test/hil/test_h723_fixture.py
   - docs/bench.md
@@ -62,7 +64,7 @@ A reset line may only ever be pulled low or released. The fixture never puts a v
 
 ### Proving itself
 
-One test in every fixture suite asks the fixture to test itself. It sends known signals from its own outputs to its own inputs and compares:
+The `SELF_QUAL` test case sends known signals from the fixture's outputs to its own inputs and compares them. It runs when selected, for example as part of a full measured run.
 
 | Signal | Allowed difference |
 | --- | --- |
@@ -86,7 +88,7 @@ This proves the way from pin to result. It can't prove the clock, because both s
 
 ## Configuration
 
-The fixture has no settings. Which of its pins is connected to which signal is fixed in its firmware. The bench's [inventory](/drivelink_v2/handbook/testing/hil/) records which of them are wired, and to what.
+The fixture firmware fixes the role of each pin, including which ones it may drive. The bench's [inventory](/drivelink_v2/handbook/testing/hil/) records the actual connections in a named harness. Before wired tests, the runner checks the fixture's port and the required harness roles. When a test opens the fixture, it checks the fixture's identity and capabilities. The signal checks described above run in the separate `SELF_QUAL` case.
 
 ## Limits and failures
 

@@ -40,6 +40,8 @@ sequenceDiagram
 
 For a read, that is what happens. Reading twice does no harm, so `libdrivelink` repeats most unanswered reads by itself.
 
+Through an agent, the client library owns that retry. A request that times out before the agent forwards it receives a refusal. If the device fails to answer after forwarding, the client's timeout applies and the outcome of a change can be unknown.
+
 A change is different. Some are harmless to repeat, but others are not:
 
 - **Adding a module** twice could add two.
@@ -73,6 +75,7 @@ On its way DISARM can overtake an ARM that was sent before it. **An overtaken AR
 
 - If it hasn't left the library yet, the library drops it and reports it as cancelled. The outcome is known: the device never saw it.
 - If it waits in the device's queue, the device refuses it with `DisarmRaced` when its turn comes.
+- If it waits in the agent's queue, the agent withdraws it with `Busy/DisarmRaced` before it reaches the device.
 
 So if no answer to ARM comes, send DISARM. Once that is answered, the earlier ARM can't take effect any more. A new ARM can, from this program or another one, so keep [watching the arm state](/drivelink_v2/handbook/safety/safety-model/#limits-and-failures).
 

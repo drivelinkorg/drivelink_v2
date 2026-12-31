@@ -7,6 +7,7 @@ sources:
   - host/libdrivelink/include/drivelink/agent.hpp
   - host/libdrivelink/src/agent_wire.cpp
   - host/agent/src/agent.cpp
+  - host/agent/src/pacer.hpp
   - host/agent/src/groups.cpp
   - host/agent/src/lease.cpp
   - host/agent/src/ports.cpp
@@ -70,6 +71,10 @@ Versions must match exactly, both the agent's and the core protocol's. The refus
 
 If a program isn't allowed to do something, the agent answers in the device's place with `Busy` and the detail `LeaseRequired`. The device never sees the request. A program without the lease that sends command values gets no answer. They are dropped, as the device would do.
 
+The agent keeps up to four core requests at the device. Waiting clients take turns, with the agent's own work such as clearing groups scheduled first. DISARM goes through immediately. Diagnostic queries have a separate limit because they use a different queue on the device.
+
+The agent rechecks the lease and boot before it sends a waiting request. A request that expires in the queue or is withdrawn on a device reboot gets `Busy/None`. An ARM overtaken by DISARM gets `Busy/DisarmRaced`. A queued request to change or clear command groups gets `Busy/LeaseRequired` if the lease ends. The agent discards a client's waiting requests when its connection closes.
+
 | From the device | Who gets it |
 | --- | --- |
 | Status and events | every program |
@@ -106,7 +111,7 @@ Every program on the device is told when the lease changes hands. The same steps
 
 ### When something is lost
 
-- **The device doesn't answer.** The agent sends no reply either. The program's own waiting time runs out, as on a direct connection.
+- **The device doesn't answer a forwarded request.** The agent leaves the program to time out. The calling library can retry a read. When the agent explicitly withdraws a waiting request, it sends a refusal.
 - **The device restarts.** Every program receives the device's start event and sets up its groups again. The lease stays with its holder. If the device now runs firmware with another protocol version, the agent takes it offline.
 - **The serial link breaks.** The agent tells every program that the device is offline and closes their connections. It tries to open the device again every 2 s. Each time it succeeds, it first disarms the device and clears all groups.
 - **A program reads too slowly.** The agent leaves out samples for it. If even replies pile up, it closes that connection. Other programs notice nothing.
@@ -122,6 +127,8 @@ An agent that listens on the local network announces itself with mDNS, the metho
 | Signed-in programs | 64 | Hello is refused. |
 | Programs on one device | 16 | Hello is refused. |
 | Unanswered requests of one program | 32, DISARM not counted | The agent answers `Busy`. |
+| Core requests sent to one device and still waiting for an answer | 4, DISARM not counted | More requests wait in the agent. |
+| Diagnostic queries sent to one device and still waiting for an answer | 96 | The agent answers `Busy`. |
 | Waiting samples for one program | 256 KiB | Further samples are left out. |
 | Waiting replies for one program | 4 MiB | The connection is closed. |
 

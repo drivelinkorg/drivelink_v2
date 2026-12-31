@@ -3,6 +3,7 @@ title: Development tools
 description: The scripts in the tools folder, what each group of them is for, and how they find the compilers on a computer.
 kind: overview
 sources:
+  - .vscode/extensions/drivelink-tests
   - tools
   - docs/setup.md
   - docs/development.md
@@ -92,6 +93,8 @@ Generated files are part of the repository, so a build doesn't need the generato
 | Script | Purpose |
 | --- | --- |
 | `validate.py` | Runs the [checks](/drivelink_v2/handbook/testing/ci/), the same ones as CI |
+| `qemu_s3.py` | Boots ESP32-S3 firmware images in QEMU and runs the smoke tests |
+| `faults.py` | Checks that tests catch a [deliberately planted fault](/drivelink_v2/handbook/testing/test-layers/#planted-faults) in a copy of the repository |
 | `dup.py` | Finds [copied code](/drivelink_v2/handbook/testing/duplication/) |
 | `lint.py`, `layers.py`, `tidy.py`, `codeql.py`, `sanitizers.py` | [Code analysis](/drivelink_v2/handbook/testing/code-analysis/). Each can also run for a few files. |
 | `compare_code.py` | Compares two firmware builds function by function. Shows whether a clean-up really left the machine code as it was. |
@@ -120,11 +123,16 @@ These scripts change or stop a real board, so they are separate from the checks.
 | --- | --- |
 | `bench_fw.py` | Builds firmware and writes it to a board. It identifies the board first. |
 | `hil.py` | Runs the [hardware tests](/drivelink_v2/handbook/testing/hil/), and shows the state of all boards on the bench |
+| `full_bench.py` | Shows when a [full bench run on main](/drivelink_v2/handbook/testing/hil/#full-bench-runs-on-main) is due and records the completed run |
 | `hwchecks.py` | Lists the hardware checks that are still open, for example those that need a motor |
 | `jtag.py` | Looks into a running ESP32-S3: the tasks, their stacks, a variable. Also translates a [crash record](/drivelink_v2/handbook/safety/diagnostics/) into lines of source code, without a board. |
 | `wsl_serial.py` | Lends a serial adapter from Windows to its Linux system and takes it back |
 
 A debugger stops both processor cores while it looks, and the control and safety code stops with them. Before using `jtag.py`, cut the motor power or disarm the device.
+
+The workspace extension **DriveLink hardware tests** puts the runner's board, group and case tree in VS Code's **Testing** panel. **Run Changed** uses the runner's selection rules and shows any questions as dialogs. **Stop** cancels the run and lets the runner restore the board.
+
+The **DriveLink software tests** tree lists Python tests for the tools and runner, as well as the HIL cases that run on a local build of vdev. Select a case to run it and open any failure at its source line.
 
 ## Package and release
 

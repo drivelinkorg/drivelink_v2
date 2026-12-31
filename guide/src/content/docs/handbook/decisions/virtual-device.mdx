@@ -29,7 +29,7 @@ Tests can disturb it on purpose: unplug a sensor, hold a bus, make a save fail.
 
 ## Alternatives considered
 
-- **Only mock modules**, which invent plausible values. This is how it began. For motors it is still so. For the IMU, a mock would be a second description of the same behaviour that has to be kept in step ([imu_i2c/D-23](/drivelink_v2/handbook/decisions/#imu_i2c-D-23)). The old IMU mock was removed once its tests had moved.
+- **Only mock modules**, which invent plausible values. This is how it began. Mock motors are still available for test layouts. The virtual device also runs the production motor and encoder modules on board-specific models. For the IMU, the production driver talks to a sensor model instead of a separate mock module ([imu_i2c/D-23](/drivelink_v2/handbook/decisions/#imu_i2c-D-23)).
 - **No simulated IMU.** Then the parts of the desktop app and ROS 2 that show an IMU would go untested ([imu_i2c/D-23](/drivelink_v2/handbook/decisions/#imu_i2c-D-23)).
 - **Serve the sensors from the simulated bus for aux controllers.** This was the first plan. It would have needed another change of the protocol ([imu_i2c/D-23](/drivelink_v2/handbook/decisions/#imu_i2c-D-23)).
 
