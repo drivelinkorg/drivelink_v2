@@ -62,7 +62,7 @@ PORT_BACK_S = 15  # a USB port goes away at the reboot and comes back
 
 
 def boot_stages(cli, type_, instance, *, baud=None):
-    """The InitFailed stages of an instance in the `boot_records`; none if they went unobserved."""
+    """The InitFailed stages of an instance in the `boot_records`."""
     return [record.get('arg0') for record in boot_records(cli, baud=baud)
             if (record.get('source'), record.get('instance'), record.get('code')) == (type_, instance, INIT_FAILED)]
 
@@ -194,11 +194,10 @@ def run(cli_path, endpoint, modules, missing_sensor=False, sda=8, scl=9, address
             assert cli('arm', code=5)['detail'] == 32
             entries = cli('diag-entries')
             assert any(e['source'] == type_ and e['code'] == INIT_FAILED for e in entries), entries
-            assert all(stage in MISSING_STAGES[model] for stage in stages), (model, stages)
+            assert stages and all(stage in MISSING_STAGES[model] for stage in stages), (model, stages)
             if modules == 'sim':
                 scenario(f'i2c-replug {unit} {address:#x}')
-            seen = f'stage {stages[-1]}' if stages else 'stage not observed (the boot record did not arrive)'
-            print(f'PASS {modules} IMU missing sensor ({model}): failed instance, InitFailed {seen} and ARM refused')
+            print(f'PASS {modules} IMU missing sensor ({model}): failed instance, InitFailed stage {stages[-1]} and ARM refused')
             if stack_wait: time.sleep(stack_wait)
             return
         cli.reboot()

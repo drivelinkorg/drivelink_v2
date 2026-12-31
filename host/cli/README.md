@@ -44,7 +44,8 @@ drivelink-cli --endpoint tcp://127.0.0.1:8765 action 112:0:768 0.5
 - **Watch commands** (`status`, `events`, `sub-stream`) print one envelope per
   line (NDJSON). `events` started while the device boots also prints the Boot event
   and the records behind it: a Boot event that meets its opening GET_INFO doesn't end
-  it, as it does any other command (exit 6), unless the device keeps booting.
+  it, as it does any other command (exit 6), unless the device keeps booting. On a
+  serial link give a fixed `--baud`: the search for the rate discards what arrives.
 - **CSV.** `sub-csv` and `capture-read --csv` print CSV to stdout; omit `--json`
   for them.
 - **Progress.** `ota-upload`, `aux-update` and `aux-recover` report it on stderr.

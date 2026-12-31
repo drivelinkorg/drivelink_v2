@@ -138,9 +138,10 @@ int main(int argc,char **argv) {
                 waitFor([&]{return !model.snapshotShared()->connected;},15000);
                 require(!buffer->latest(sample),"a lost link retained the old group buffer");
                 const auto again=reconnect(argv[1],std::chrono::seconds(15));
+                waitFor([&]{return again.model->snapshotShared()->status.has_value();});
                 const auto restored=again.model->snapshot();
                 require(restored.info.device_id==original.info.device_id,"another device came back");
-                require(!restored.status || restored.status->arm_state==0,"armed after a reboot");
+                require(restored.status->arm_state==0,"armed after a reboot");
                 require(restored.configured.size()==original.configured.size(),"reboot did not restore model");
                 again.session->close();
                 std::cout<<"PASS link loss at a reboot, reconnect and complete model\n";
