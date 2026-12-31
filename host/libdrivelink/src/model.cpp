@@ -16,6 +16,13 @@ namespace
     throw Error(ErrorKind::Protocol, std::string("invalid device snapshot: ") + message);
 }
 
+[[noreturn]] void bootChanged(const char *message)
+{
+    Error error(ErrorKind::Protocol, message);
+    error.boot_changed = true;
+    throw error;
+}
+
 std::map<uint16_t, Value> params(Client &client, const ModelType &type,
                                uint8_t instance, bool pending, size_t batch_size)
 {
@@ -135,9 +142,7 @@ void detail::requireConfigGeneration(Client &client, uint64_t generation)
 {
     if (client.session().generation() != generation)
     {
-        Error error(ErrorKind::Protocol, "device boot changed during configuration");
-        error.boot_changed = true;
-        throw error;
+        bootChanged("device boot changed during configuration");
     }
 }
 
@@ -238,7 +243,7 @@ struct DeviceModel::State : std::enable_shared_from_this<DeviceModel::State>
             auto handle=session->async<DeviceSnapshot>([state,generation] {
                 std::lock_guard load_lock(state->load_mutex);
                 Client client(*state->session);auto next=load(client);
-                if(state->session->generation()!=generation) {throw Error(ErrorKind::Protocol,"boot changed during model reload");}
+                if(state->session->generation()!=generation) {bootChanged("boot changed during model reload");}
                 next.generation=generation;return next;
             },[weak=weak_from_this(),generation](std::expected<DeviceSnapshot,Error> result) {
                 auto self=weak.lock();if(!self) {return;}
@@ -373,7 +378,7 @@ RequestHandle DeviceModel::reloadAsync(Completion<OperationResult> completion) {
     return m_session.async<OperationResult>([state,generation] {
         std::lock_guard loading(state->load_mutex);
         Client client(*state->session);auto next=load(client);next.generation=generation;
-        if(state->session->generation()!=generation) {throw Error(ErrorKind::Protocol,"boot changed during model reload");}
+        if(state->session->generation()!=generation) {bootChanged("boot changed during model reload");}
         {std::lock_guard lock(state->mutex);if(state->active) {
             if(state->snapshot->generation!=generation) {throw Error(ErrorKind::Protocol,"model advanced during reload");}
             retainRuntime(next,*state->snapshot);
@@ -397,7 +402,7 @@ RequestHandle DeviceModel::refreshConfigAsync(Completion<OperationResult> comple
          }
          next=*state->snapshot;}
         Client client(*state->session);loadConfig(client,next);
-        if(state->session->generation()!=generation) {throw Error(ErrorKind::Protocol,"boot changed during configuration refresh");}
+        if(state->session->generation()!=generation) {bootChanged("boot changed during configuration refresh");}
         std::lock_guard lock(state->mutex);
         if(!state->active) {return OperationResult{};}
         if(state->snapshot->generation!=generation || !state->snapshot->ready) {
@@ -422,7 +427,7 @@ void DeviceModel::reload()
     std::lock_guard loading(m_state->load_mutex);
     const auto generation=m_session.generation();
     Client client(m_session);auto next=load(client);next.generation=generation;
-    if(m_session.generation()!=generation) {throw Error(ErrorKind::Protocol,"boot changed during model reload");}
+    if(m_session.generation()!=generation) {bootChanged("boot changed during model reload");}
     std::lock_guard lock(m_state->mutex);
     if(m_state->snapshot) {
         if(m_state->snapshot->generation!=generation) {throw Error(ErrorKind::Protocol,"model advanced during reload");}
