@@ -582,6 +582,7 @@ board or opens a serial port. How the code is laid out:
 | `codeql-cpp` | [CodeQL](#codeql-toolscodeqlpy)'s security rules on the C++, without a build. Only `--only` runs it | As `codeql`, with `install cpp` and without Node |
 | `san-native`, `san-host`, `san-thread` | The [sanitizer builds](#sanitizers-githubworkflowssanitizersyml) of the native, aux, host and agent tests. Only `--only` runs them | GCC on Linux, on Windows inside WSL; the `base`, `host` and `agent` profile |
 | `faults-all` | Every [planted fault](#planted-faults-toolsfaultspy) of the catalog. Only `--only` runs it | As `faults` |
+| `renode-h723` | Builds the CLI without the GUI and the NOR's seed, then the rules of our models and [eight scenarios in Renode](renode.md) on the output of `fw-h723`. Only `--only` runs it | Linux on x86-64, on Windows inside WSL: the `agent` profile |
 
 Every firmware build fails on any `warning:`. `fw-s3` and the two XiP checks are
 local only: CI builds the images in `fw-s3-package`.
@@ -731,11 +732,12 @@ integration, smoke and verify steps; the default kind).
   `%LOCALAPPDATA%/drivelink/build-slots` (`~/.cache/drivelink/build-slots` on
   Linux), freed by the OS when a run dies.
 - **Order:** `Check.after`: `apt-repo` waits for `deb`; `ros-deb-install` waits
-  for `deb` and `ros-deb`; `qemu-s3` for `fw-s3-package` and `fw-s3-bench`.
+  for `deb` and `ros-deb`; `qemu-s3` for `fw-s3-package` and `fw-s3-bench`;
+  `renode-h723` for `fw-h723`.
 - **Shared folders and caches:** `Check.locks` serializes checks that share one:
   each S3 image's build folder (its `fw-s3*` check and `fw-s3-package`), the bench
   image's (`fw-s3-bench`, `qemu-s3`),
-  `firmware/targets/stm32h723/build` (`fw-h723`, `fw-h723-package`),
+  `firmware/targets/stm32h723/build` (`fw-h723`, `fw-h723-package`, `renode-h723`),
   `linux-deps` (WSL checks), `docker-ros-jazzy` (`ros-jazzy`,
   `ros-deb-install`).
 - `--fail-fast` cancels unstarted checks while running steps finish.
@@ -923,6 +925,7 @@ an optional `--only` run.
 | `hwcaps/`, its generators, or `vendor/` | `native` (`hwcaps` tests), `aux-native` and `gen` (`vendor.py --check`, `hwcaps` generator); a change to `hwcaps/` itself also `fw-s3`, `fw-h723` and `host-win` (core, H723 and `libdrivelink` link it) |
 | Host library, CLI, vdev or GUI | `host-win`, `clang-tidy-host`; `host-linux` for Linux, serial or PTY code |
 | `tools/qemu_s3.py`, or a smoke test it runs | `qemu-s3`, with `fw-s3-package` and `fw-s3-bench` for its images |
+| `tools/renode_h723.py`, its models or the seed; the H723 loader's update or recovery | `renode-h723`, with `fw-h723` for its images |
 | Agent, or what it uses of the host library or wire | `agent`, `clang-tidy-host` |
 | ROS packages, or what they use of the host library | `ros` |
 | Installer, `.deb`, apt, ROS or firmware packages | the check of that package |
@@ -1677,7 +1680,7 @@ list.
 - **The eight FetchContent jobs** (`host-windows-tests`, `host-windows-package`,
   `host-linux-tests`, `agent`, `ros`, `linux-package`, `ros-deb`, `qemu-s3`) also restore
   `DRIVELINK_DEPS_CACHE`, keyed by `tools/validate.py --deps-key` from `changes`.
-- **`size-trend.yml`**, `faults.yml` and the job `faults` restore the caches of the jobs that build the same code and save none.
+- **`size-trend.yml`**, `faults.yml`, `renode.yml` and the job `faults` restore the caches of the jobs that build the same code and save none.
 - **Saving** runs only on pushes to `main`; PRs only restore. `v*` tag builds set
   `CCACHE_DISABLE=1` and skip both caches, so release builds compile from clean
   (they keep the pinned `windows-qt` kit cache and the npm cache).
