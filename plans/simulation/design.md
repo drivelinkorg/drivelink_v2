@@ -337,7 +337,7 @@ and why, so the PR can quote it.
 | Step | Phase | Free after it |
 |---|---|---|
 | 1 | SIM10 | Portable parts of core services, IMU, wire library and catalog |
-| 2 | SIM11 | Portable parts of storage, motor and encoder, servo, pins and capabilities, bus modules, OS layer, host link. Each area alone, with its proofs and the user's yes |
+| 2 | SIM11 | Portable parts of saved layout, motor and encoder, pins with pin drive, bus modules, host link. Each area alone, with its proofs and the user's yes. Servo, OS layer, key-value stores and pin tables stay on the bench (D-98, D-99, D-101) |
 | 3 | SIM12b | Portable parts of the aux common code and the link module, once hw_tests T10b has the wired cases in the table (D-44) |
 
 **Draft of the wording.** SIM10 wrote it into [docs/development.md](../../docs/development.md#when-a-pr-needs-a-bench-run),

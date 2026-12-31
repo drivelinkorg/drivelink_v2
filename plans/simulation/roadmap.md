@@ -304,11 +304,13 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
 
 ## SIM11 — Proofs for the other portable code
 
-- **Scope:** entries and missing tests for the portable parts of storage, motor and encoder, servo, pins and capabilities, bus modules, OS layer and
-  host link. The aux part follows in SIM12b (D-44). Each area that has its proofs is marked free with the user's yes. An area that fails stays on the bench, with the reason.
+- **Scope:** entries and missing tests for the portable parts of the saved layout, motor and encoder, pins with pin drive, bus modules and
+  host link. The aux part follows in SIM12b (D-44). Servo, OS layer, key-value stores and pin tables stay on the bench (D-98, D-99, D-101).
+  Each area that has its proofs is marked free with the user's yes. An area that fails stays on the bench, with the reason.
 - **Depends on:** SIM7, SIM10.
 - **Gate:** affected CI jobs. No full bench run may be overdue.
-- **Acceptance:** as SIM9, for each area. S3-09 stays on the bench until HD-27 has a cause. The count over the baseline's PRs is compared with the 16 and 18 PRs of [design §14](design.md#14-effect-of-each-phase).
+- **Acceptance:** as SIM9, for each area. HD-27 has its cause (D-100), so S3-09 can go. The count over the baseline's PRs is compared with the 16 and 18 PRs of [design §14](design.md#14-effect-of-each-phase).
+- **Plan:** [phase-sim11.md](phase-sim11.md)
 - **Notes:** if the proofs exceed one PR, it splits by area.
 - **Notes from earlier phases:** SIM7: these have a HIL case on vdev, as both mains, that can fail for a fault: the cutoff, the duty cap and the pools of units of the motor and encoder
   (`test_motor_real_no_motor`, `test_motor_pool`, `test_h723_shared_timer`), polarity, velocity, position and watchdog with a turning motor (`test_motor_real_vdev`), the servo
