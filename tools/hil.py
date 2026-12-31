@@ -44,6 +44,7 @@ from bench.lock import (FIXTURE_LOCK_ENV, FIXTURE_OWNER_ENV, OWNER_ENV, BenchLoc
 from bench.ota_return import REBOOT_TIMEOUT_S, bring_back, is_home
 from bench.runner import wait_for_child
 from bench.safety import check_identity, checked_board, snapshot_board, verify_snapshot
+from bench.swd_dump import summarize
 from bench.uart_hil import open_ready
 from hilrun import child, full_bench, history, listing, wiring
 from hilrun.changed import select_changed
@@ -652,13 +653,14 @@ class Run:
             self.phase('restore', 'Restoring normal firmware and verifying the saved board state', 'normal')
             pair = recorded_pair(self.recovery, self.directory, self.board)
             wait_for_ota_boot(self.device, self.board, pair)
+            self.dump_silent_board()
             # Only a run that holds the fixture for recovery cases may pulse NRST, while its harness is still confirmed.
             reset = (self.fixture_lock is not None
                      and any(self.board.is_recovery(row['id']) and row['verdict'] != 'deferred'
                              for row in self.report['tests']))
             if self.board.reach_for_restore(self.flash, self.inventory, self.lock, self.directory / 'flash.log',
                                             mutated=self.recovery.get('mutated', True), reset=reset,
-                                            may_pulse=self.confirmed_still):
+                                            may_pulse=self.confirmed_still, note=self.fixture_failed):
                 self.note(RESET_NOTE)
             restore_board(self.device, self.flash, self.slot, self.images['normal'], self.snapshot, restore,
                           recovery_root=self.directory, kind=self.kind, pair=pair)
@@ -673,6 +675,26 @@ class Run:
             raise
         else:
             self.guard.unlink()
+
+    def fixture_failed(self, message):
+        """The restore goes on without the fixture, so a run can still pass: keep the reason in the report."""
+        self.report['restore']['fixture_error'] = message
+        self.note(message)
+
+    def dump_silent_board(self):
+        """Read a board that stopped answering over ST-Link before the restore resets it (hw_tests/D-24)."""
+        if not self.board.has_swd:
+            return
+        try:
+            self.device.connect(timeout=6)
+            return
+        except AssertionError as exc:
+            if not getattr(exc, 'no_reply', False):
+                return  # it answered, or another program has its port: the restore will name it
+        name = 'swd-dump.json'
+        dump = self.board.dump(self.inventory.path, self.directory / name, 'hil.py dump', self.note)
+        if dump:
+            self.report['dump'] = dict(file=name, summary=summarize(dump))
 
     def unchanged(self):
         """Clear the record when nothing changed the board and it still matches preflight."""
@@ -1189,8 +1211,17 @@ def recover_board(kind, lock_path):
         flash = GuardedFlash(flash, guard, record)
         restore = {}
         try:
-            restore_board(cli, flash, record['slot'], normal, snapshot, restore, recovery_root=directory, kind=kind,
-                          pair=pair)
+            try:
+                restore_board(cli, flash, record['slot'], normal, snapshot, restore, recovery_root=directory, kind=kind,
+                              pair=pair)
+            except bench_fw.H723Unreachable as exc:
+                if not record.get('mutated', True):
+                    raise
+                print(exc)
+                rescue = board.rescue(record, guard, cli, directory, flash_log)
+                restore = {'rescue': rescue}
+                restore_board(cli, flash, record['slot'], normal, snapshot, restore, recovery_root=directory, kind=kind,
+                              pair=pair)
             message = 'Verified normal image, saved layout, disarm, and bench command refusal.'
         except Exception as exc:
             # Records from before the flag existed count as changed.

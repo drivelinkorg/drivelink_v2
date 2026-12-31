@@ -109,7 +109,7 @@ cache variable `DRIVELINK_F411_LINK` picks the image's link
 The `aux-f411` check builds these three, the IWDG hang image in
 `build/startup-hang/` (with the I2C bootloader: `build/startup-hang-i2c/`), and
 each image's bootloader. To build by hand, or to
-flash over ROM USB DFU ([bench](bench.md#stm32f411-aux-black-pill)):
+flash over ST-Link or ROM USB DFU ([bench](bench.md#stm32f411-aux-black-pill)):
 
 ```powershell
 python tools/validate.py --only aux-f411
@@ -2013,8 +2013,8 @@ by default) at the addresses from `memory_map.json`, under a separate
   loader older than the app's boot ABI
   ([pairing](../firmware/targets/stm32h723/README.md#loader-and-app-pairing)).
 
-**`f411`** builds `aux_controller/targets/stm32f411/` and, over ROM USB DFU and
-under a separate `bench-f411.lock`, writes the bootloader of the image's bus, the
+**`f411`** builds `aux_controller/targets/stm32f411/` and, over
+[ST-Link](bench.md#st-link) or with `--dfu` over ROM USB DFU, writes the bootloader of the image's bus, the
 app and then the installed-image record that names it, and starts the bootloader.
 The addresses come from its `memory_map.json`
 ([F411 bench](bench.md#stm32f411-aux-black-pill)).
@@ -2023,7 +2023,9 @@ The addresses come from its `memory_map.json`
   `--no-record` (bootloader and app only: the bootloader holds), `--erase-bootloader`
   (nothing else, for the recovery case), `--app-only`
   (keeps the bootloader and the record).
-- It picks the DFU device by serial (`--serial`, or the inventory's F411 entry),
+- Over ST-Link it writes only to the chip whose unique ID the inventory's F411 entry
+  names, under the locks of both STM32 boards while it searches.
+- With `--dfu` it picks the DFU device by serial (`--serial`, or the inventory's F411 entry),
   refuses one an H723 entry's UID gives, and connects first to read the chip's
   device ID: anything but `0x431` (STM32F411) is refused before a write.
 - `--startup-test hang` builds and flashes the IWDG test image from

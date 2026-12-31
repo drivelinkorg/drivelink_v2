@@ -38,6 +38,7 @@ NEEDS = {
     'pi': 'the Raspberry Pi',
     'robot': 'the robot on stands',
     'uart-adapter': 'an external USB-UART adapter with jumper wires',
+    'second-st-link': 'a second ST-Link, so that the H723 and the F411 have one each',
     'pull-ups': 'external I2C pull-ups for 400 kHz',
     'other-board': 'a board variant the bench does not have (named in the file)',
 }

@@ -831,6 +831,8 @@ portable = [
     "host/test/bench/safety.py",
     "host/test/bench/scenario.py",
     "host/test/bench/stacks.py",
+    "host/test/bench/swd.py",
+    "host/test/bench/swd_dump.py",
     "host/test/bench/uart_hil.py",
     "host/test/bench/vdev.py",
     "host/test/bench/wait.py",

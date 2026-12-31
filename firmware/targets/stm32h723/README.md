@@ -209,7 +209,8 @@ Rules around it:
   a row that a fault or watchdog reset cut short inside the engine, it skips the
   engine and holds at the fault's LED code instead of resetting forever. A pin
   reset or power cycle tries again.
-- ROM DFU (K1 for two seconds, or BOOT0) recovers an erased or damaged app.
+- ROM DFU (K1 for two seconds, or BOOT0) recovers an erased or damaged app. On the bench
+  `hil.py recover` can also do it [over ST-Link](../../../docs/bench.md#h723-recovery).
 
 **Double NRST into ROM DFU (multi_controller/D-150).** Before any hold (2, 7, 8,
 10 or 14 blinks, the 3-fault and 3-hang holds included) the loader marks the hold
