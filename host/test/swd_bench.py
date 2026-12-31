@@ -150,7 +150,8 @@ def hold_with_programmer(probe: Probe, seconds: float) -> dict:
     started = time.monotonic()
     dhcsr, words = probe.held_halt(seconds, [addresses['dbgmcu_cr'], addresses['dbgmcu_freeze']])
     freeze = words[addresses['dbgmcu_freeze']]
-    return {'session_seconds': round(time.monotonic() - started, 1), 'halted': all(word & S_HALT for word in dhcsr),
+    return {'session_seconds': round(time.monotonic() - started, 1), 'halted': bool(dhcsr[0] & S_HALT),
+            'halted_at_end': bool(dhcsr[1] & S_HALT),  # false when a reset in the halt let the core run again
             'reset_in_halt': bool(dhcsr[1] & S_RESET_ST), 'dbgmcu_cr': f'0x{words[addresses["dbgmcu_cr"]]:08x}',
             'dbgmcu_freeze': f'0x{freeze:08x}',
             'watchdog_stops_in_halt': bool(freeze & WATCHDOG_FREEZE[probe.chip.kind])}

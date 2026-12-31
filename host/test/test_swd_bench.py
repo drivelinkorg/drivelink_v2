@@ -98,7 +98,7 @@ class SwdBenchTest(unittest.TestCase):
             with self.subTest(watchdog=self.watchdog):
                 code, report, _ = self.run_bench('halt', '--board', 'h723', '--tool', 'programmer')
                 self.assertEqual((code, report['restarted'], report['after']['reset_flags']), (0, self.watchdog, flags))
-                self.assertTrue(report['held']['halted'])
+                self.assertEqual((report['held']['halted'], report['held']['halted_at_end']), (True, True))
         held = self.programmer.commands('-halt')
         self.assertEqual(len(held), 2)
         for call in held:  # the halt lasts as long as its session: one call halts, reads for 10 s and runs again
