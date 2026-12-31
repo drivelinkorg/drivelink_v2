@@ -1,0 +1,103 @@
+// The STM32H723 of the WeAct board, as far as our loader and app use it (RM0468 table 6 for the addresses).
+
+bench: DriveLink.Bench @ sysbus
+
+nvic: IRQControllers.NVIC @ sysbus 0xE000E000
+    priorityMask: 0xF0
+    systickFrequency: 64000000
+    -> cpu@0
+    SystemResetRequest -> rcc@0
+
+cpu: CPU.CortexM @ sysbus
+    cpuType: "cortex-m7"
+    numberOfMPURegions: 16
+    nvic: nvic
+
+dwt: Miscellaneous.DWT @ sysbus 0xE0001000
+    frequency: 64000000
+
+itcm: Memory.MappedMemory @ sysbus 0x00000000
+    size: 0x10000
+
+cells: Memory.MappedMemory @ sysbus 0x08000000
+    size: 0x100000
+
+dtcm: Memory.MappedMemory @ sysbus 0x20000000
+    size: 0x20000
+
+axisram: Memory.MappedMemory @ sysbus 0x24000000
+    size: 0x50000
+
+sram12: Memory.MappedMemory @ sysbus 0x30000000
+    size: 0x8000
+
+// Keeps its content over a reset, like every memory here.
+sram4: Memory.MappedMemory @ sysbus 0x38000000
+    size: 0x4000
+
+// The unique device ID (RM0468 66.1).
+uid: Memory.ArrayMemory @ sysbus 0x1FF1E800
+    size: 0x100
+
+flash: DriveLink.Flash @ sysbus 0x52002000
+    bench: bench
+    memory: cells
+
+rcc: DriveLink.Rcc @ sysbus 0x58024400
+    bench: bench
+    cpu: cpu
+    nvic: nvic
+    dwt: dwt
+    timer5: timer5
+
+pwr: DriveLink.Pwr @ sysbus 0x58024800
+    bench: bench
+
+nor: DriveLink.Nor @ sysbus
+    bench: bench
+
+octospim: DriveLink.Octospim @ sysbus 0x5200B400
+    bench: bench
+
+octospi1: DriveLink.Octospi @ sysbus 0x52005000
+    bench: bench
+    nor: nor
+    pins: octospim
+
+usart3: DriveLink.Usart @ sysbus 0x40004800
+    bench: bench
+    rcc: rcc
+    IRQ -> nvic@39
+
+timer5: Timers.STM32_Timer @ sysbus 0x40000C00
+    frequency: 64000000
+    initialLimit: 0xFFFFFFFF
+    -> nvic@50
+
+// The unit of the F0 has the same registers (RM0468 21.4).
+crc: CRC.STM32_CRC @ sysbus 0x58024C00
+    series: STM32Series.F0
+    configurablePoly: true
+
+iwdg1: Timers.STM32_IndependentWatchdog @ sysbus 0x58004800
+    frequency: 32000
+
+gpioPortA: GPIOPort.STM32_GPIOPort @ sysbus <0x58020000, +0x400>
+    modeResetValue: 0xABFFFFFF
+    outputSpeedResetValue: 0x0C000000
+    pullUpPullDownResetValue: 0x64000000
+
+gpioPortB: GPIOPort.STM32_GPIOPort @ sysbus <0x58020400, +0x400>
+    modeResetValue: 0xFFFFFEBF
+    outputSpeedResetValue: 0x000000C0
+    pullUpPullDownResetValue: 0x00000100
+
+gpioPortC: GPIOPort.STM32_GPIOPort @ sysbus <0x58020800, +0x400>
+    modeResetValue: 0xFFFFFFFF
+
+gpioPortD: GPIOPort.STM32_GPIOPort @ sysbus <0x58020C00, +0x400>
+    modeResetValue: 0xFFFFFFFF
+
+gpioPortE: GPIOPort.STM32_GPIOPort @ sysbus <0x58021000, +0x400>
+    modeResetValue: 0xFFFFFFFF
+    3 -> bench@0

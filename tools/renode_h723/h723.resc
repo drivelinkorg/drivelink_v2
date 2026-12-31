@@ -1,0 +1,35 @@
+# Loads the models and builds the board. tools/renode_h723.py loads the images and drives it.
+include $ORIGIN/Bench.cs
+include $ORIGIN/Rcc.cs
+include $ORIGIN/Flash.cs
+include $ORIGIN/Nor.cs
+include $ORIGIN/Octospi.cs
+include $ORIGIN/Usart.cs
+mach create "h723"
+machine LoadPlatformDescription $ORIGIN/h723.repl
+rcc HookCore
+
+# Which bit of which enable register switches on what (RM0468 8.7.39, 8.7.42 and 8.7.44).
+rcc Gate octospi1 0xD4 14
+rcc Gate octospim 0xD4 21
+rcc Gate gpioPortA 0xE0 0
+rcc Gate gpioPortB 0xE0 1
+rcc Gate gpioPortC 0xE0 2
+rcc Gate gpioPortD 0xE0 3
+rcc Gate gpioPortE 0xE0 4
+rcc Gate crc 0xE0 19
+rcc Gate timer5 0xE8 3
+rcc Gate usart3 0xE8 18
+
+sysbus WriteDoubleWord 0x1FF1E800 0x00000014
+sysbus WriteDoubleWord 0x1FF1E804 0x52454E4F
+sysbus WriteDoubleWord 0x1FF1E808 0x48373233
+# SystemInit switches the FMC's first bank off. Nothing else touches the FMC.
+sysbus Tag <0x52004000, 0x52004003> "FMC_BCR1" 0 false true
+
+# BOOT0 is low, so every reset starts the loader (RM0468 2.6). Renode runs this macro after each reset.
+macro reset
+"""
+    cpu VectorTableOffset 0x08000000
+"""
+runMacro $reset
