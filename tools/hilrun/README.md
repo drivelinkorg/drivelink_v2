@@ -77,6 +77,9 @@ of the [fault catalog](../faults/README.md) whose entries stand in for the bench
   `safety` area in the same PR. The review looks for that.
 - **To free an area,** the user says yes, no full bench run is due, and `python tools/faults.py cover "<area>"` shows no
   open behavior. `faults.py check` fails when a free area loses a proof (simulation/D-96).
+- **Kept on the bench by decision:** "Servo" and "OS layer" have hardly any code that could be free, and their cases mostly measure the
+  board (simulation/D-98). "Key-value stores" waits for the causes of issues 319 and 435 (simulation/D-99). The pin tables of the two mains are generated,
+  and a wrong pin shows only on the chip (simulation/D-101).
 - **To take it back,** remove the key ([after a defect](../../docs/bench.md#full-bench-run-on-main)).
 
 The child's side of `events` and `child` is `host/test/bench/runner.py`.

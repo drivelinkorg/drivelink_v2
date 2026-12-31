@@ -341,6 +341,8 @@ The user's request calls SIM0 Phase 1, SIM1a to SIM1d Phase 2 and SIM2 Phase 3.
 - **Gate:** affected CI jobs.
 - **Acceptance:** the device-side pass criteria of the malformed and cut replies in `aux-fixture-timing` and `f411-aux-timing` are tests with entries, and those
   parts leave the checks with the user's yes. Which wired cases a PR of aux code no longer needs stands in the area table.
+- **Notes from earlier phases:** SIM11: the portable code of `link.aux` and the bus modules has entries for S3-15 only, which has no device on the bus. What needs an aux is in `bus.yaml` with an
+  empty `covers`: the ROM's clock, BOOT0, the claim of the bus, the reply window after an abort. Give these entries their wired cases once the table has them.
 - **Notes:** the frame faults and the link task don't need T10b. If it comes late, they can go first as a phase of their own.
 
 ## SIM13 — Hardware rules for the STM32 drivers

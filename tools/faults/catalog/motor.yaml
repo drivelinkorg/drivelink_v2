@@ -58,7 +58,7 @@ entries:
     fault:
       file: firmware/components/cascade/src/cascade.cpp
       old: if (!m_armed) { duty = 0; return duty; }
-      new: if (!m_armed) { duty = std::clamp(m_hold[0] + s.input, -s.duty_limit, s.duty_limit); return duty; }
+      new: if (!m_armed) { duty = s.duty_limit; return duty; }
     tests:
       - runs: native
         file: firmware/test/native/tests/test_cascade.cpp
@@ -102,7 +102,8 @@ entries:
       - runs: native
         file: firmware/test/native/tests/test_motor_hardware.cpp
         case: PWM+DIR output is forced from creation, gated while disarmed and released only by ARM
-    covers: [S3-10/forced, H7-06/forced]
+    covers: []
+    covers_reason: The first DISARM of the start forces the output too, so S3-10 and H7-06 pass with this fault.
     history: none
     history_reason: No defect of the force is recorded.
   - id: FC-MOTOR-09
@@ -128,7 +129,7 @@ entries:
       - runs: native
         file: firmware/test/native/tests/test_motor_hardware.cpp
         case: The monitor's force stops the output without a loop transition and holds until re-ARM
-    covers: [S3-10/watchdog, S3-10/disarm, H7-06/forced]
+    covers: [S3-10/forced, S3-10/watchdog, S3-10/disarm, H7-06/forced]
     history: none
     history_reason: No defect of the force is recorded.
   - id: FC-MOTOR-11

@@ -291,8 +291,9 @@ cases:
     node: host/test/hil/test_time.py::test_time_sync
     behaviors:
       answers: Time requests are answered, each with the times of its arrival and of its sending in this order.
-      traffic: The answers also come while a subscription streams and a capture records.
     keep:
+      - what: The answers also come while a subscription streams and a capture records.
+        why: That is a matter of the link's rate and the processor's load. FC-LINK-21 has the order of sending, which this case doesn't notice.
       - what: The device's time can be mapped to the host's within 2 ms, and the estimate stays stable.
         why: The drift is that between two oscillators, and the delays are those of the link.
       - what: No control tick overruns during the traffic.

@@ -24,7 +24,7 @@ entries:
       - runs: native
         file: firmware/test/native/tests/test_firmware_link.cpp
         case: Firmware time responder keeps the production codec and malformed-request behavior
-    covers: [S3-28/stream-in, S3-21/answers, S3-21/traffic, H7-01/answers]
+    covers: [S3-28/stream-in, H7-01/answers]
     history: none
     history_reason: No defect of the callbacks is recorded.
   - id: FC-LINK-03
@@ -299,3 +299,21 @@ entries:
     covers_reason: No hardware case reads this sign.
     history: none
     history_reason: No defect of the sign is recorded.
+  - id: FC-LINK-21
+    behavior: Queued answers go out before a stream frame.
+    fault:
+      file: firmware/components/link/src/link.cpp
+      old: while (ready_commands.receive(&index)) {
+      new: |-
+        while (std::ranges::none_of(stream_slots, [](const auto& stream) {
+                    const auto* slot = stream.load(std::memory_order_acquire);
+                    return slot != nullptr && slot->ready >= 0;
+                }) && ready_commands.receive(&index)) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_firmware_link.cpp
+        case: Firmware link preserves command priority, stamps at the write and waits for in-flight commands
+    covers: []
+    covers_reason: S3-21 passes with this fault. Its stream is too light to hold an answer up.
+    history: none
+    history_reason: No defect of the order of sending is recorded.

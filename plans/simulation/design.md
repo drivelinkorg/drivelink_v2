@@ -428,6 +428,10 @@ the safety list into core safety, S3 update and H723 loader. T10a builds the rea
 The shares are the scenarios A to C of [audit §4](audit.md#4-how-far-the-main-measure-can-go): 13, 16 and 19 of 53. With PR 390 kept on the bench (D-43)
 C is 18, or 34 %. So **the target of 30 % is met by two PRs to spare, or by none without the names in build files.** The judgment calls of D-24 could add one PR more.
 
+**Counted with the tool in SIM11:** 14 of 53 (26 %) with the areas of SIM10, 15 (28 %) with those of SIM11, which add PR 404. The target of 30 % is 16. Four PRs of scenario C keep their run:
+326 (it also changes the pin generator, `tools/hwcaps/model.py`, and the rule frees no Python file), 329 (more than names in the H723's build file), 380 (the pin tables, D-101) and 390 (D-43).
+335 and 527 are free beyond scenarios B and A.
+
 ## 15. Risks and migration
 
 | Risk | Answer |
@@ -455,5 +459,5 @@ C is 18, or 34 %. So **the target of 30 % is met by two PRs to spare, or by none
 - **By its nature:** the reasons and cases of [audit §6](audit.md#6-what-stays-on-hardware): 46 of 98 cases and 34 of 51 open checks.
 - **By the rule:** PRs with changed machine code in boot, update and safety code, and in platform drivers and targets
   (D-15, D-26), whatever their software tests show.
-- **Unexplained:** HD-10, HD-12, HD-19, HD-26 and HD-27. S3-09 can't leave before HD-27 has a cause.
+- **Unexplained:** HD-10, HD-12, HD-19 and HD-26. HD-27 has its cause (D-100).
 - **Aux timing:** transfers on real wires, held lines and the cutoff at the pins (hw_tests T11, T15, T17).

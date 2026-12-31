@@ -405,7 +405,8 @@ the runner for the pairs of harness A (D-50), so T12 waits for it with removing 
   `s3-fixture-suite` if Q8 has not.
 - **Notes from earlier phases:** T4: the gaps marked T14 in `host/test/hil/coverage.toml` pair the
   `C2B-*` and `M10B-*` IDs. `C2B-RESET` has no twin on the H723. T8: the fixture cases no longer run on
-  `generic` (D-82), and a wired case can't be marked `generic`.
+  `generic` (D-82), and a wired case can't be marked `generic`. simulation SIM11: six of these cases are in `tools/faults/cases.yaml` by checklist ID and pytest node, and
+  entries of `tools/faults/catalog/motor.yaml` cover them. A merged or renamed case changes both files in the same PR; `faults.py check` fails otherwise.
 
 ## T15 — The fixture holds aux lines
 
