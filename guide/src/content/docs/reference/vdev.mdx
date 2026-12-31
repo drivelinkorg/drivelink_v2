@@ -134,7 +134,7 @@ Restart `drivelink-agent`, then connect `drivelink-gui` (via **Connect → Agent
 | --- | --- |
 | `fault`, `fault-clear` | Raise or clear the real `core.LoopStalled` condition on loop `0` (`ack-fault` still uses the real core service). |
 | `stall`, `resume` | Freeze or resume transport RX/TX while the core loops continue running. |
-| `slow N` | Hold ordinary core commands until they are `N` ms old (`0..1000`). Status, events and group streams wait with them. DISARM, time replies and diagnostic queries keep running. |
+| `slow N` | Hold ordinary core commands until they are `N` ms old (`0..1000`). Status, core events and group streams wait with them. DISARM, time replies, diagnostic events and diagnostic queries keep running. |
 | `reboot` | Rebuild the core and close the TCP connection. A PTY stays open and its connected client receives the Boot event. |
 | `drop-config-reply N` | Suppress the `N`th following `CMD_CONFIG` reply after applying the mutation (`0` disables, max `32`). |
 | `drop-set-reply N` | Suppress the `N`th following `PARAM SET` reply after applying the mutation (`0` disables, max `32`). |

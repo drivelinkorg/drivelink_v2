@@ -10,6 +10,7 @@ sources:
   - .github/workflows/ci.yml
   - packaging/apt/README.md
   - docs/development.md
+  - docs/bench.md
 ---
 
 DriveLink has one version number for everything: firmware, host programs, packages and this site. A release starts with one command. It writes the new number, marks the commit with a tag and sends both to GitHub. From there, CI tests everything again, builds the packages and publishes them.
@@ -66,7 +67,14 @@ A maintainer runs `tools/release.py` with the new number. The script refuses unl
 
 It then shows its plan and asks for confirmation. If its check fails afterwards, it restores the files. With `--dry-run` it shows the plan and changes nothing.
 
-Before the tag, a maintainer also makes sure that a full [hardware run](/drivelink_v2/handbook/testing/hil/) of this commit has passed. This is a step for a person. The script doesn't check it.
+Before tagging, connect both main boards and the fixture, keep the motors and driver supplies disconnected, and [confirm the harness](/drivelink_v2/handbook/testing/hil/#the-inventory). Run these commands from a clean checkout of the commit you plan to tag. Add `--attended` to the run from a terminal if a selected case needs someone at the bench.
+
+```sh
+python tools/hil.py run all everything
+python tools/hil.py list
+```
+
+In the list, check that the cases on both boards passed at that commit. The run can exit successfully when a disconnected board or an unconfirmed harness causes cases to be skipped. The maintainer checks this on the bench before running the release script.
 
 ### After the tag
 

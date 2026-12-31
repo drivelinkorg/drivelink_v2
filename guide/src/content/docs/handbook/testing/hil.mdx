@@ -44,7 +44,7 @@ The suite uses the [command line program](/drivelink_v2/handbook/host/cli/) to t
 
 Each bench describes itself in one file, the **inventory**. It says which boards exist and how to recognize them, which pins are connected to what, and whether a motor or driver supply is present. The runner trusts nothing else. A pin that isn't declared as unconnected counts as connected. The file belongs to the bench and isn't part of the repository.
 
-A named **harness** lists the connections between the board, the fixture and any other parts. It gives the runner a set of wires to show when asking for approval. The confirmation is valid for 12 hours for that harness and its recorded wiring. Confirm again after any wiring change.
+A named **harness** lists the connections between the board, the fixture and any other parts. A person checks those wires before confirming the harness. The confirmation lasts up to 12 hours. It ends sooner if the wiring or a board's inventory configuration changes, the operator withdraws it, or another harness sharing the board or fixture is confirmed. Withdraw the confirmation when you disconnect the harness.
 
 `hil.py status --all` asks every board in the inventory what it is and what it runs, without changing anything. Beside the answer it shows a note from the inventory, for what a board can't know: its wires and its supply.
 
@@ -171,9 +171,22 @@ A passing run says nothing about a motor. Tracking, torque and heat need the [ch
 
 ### Full bench runs on main
 
-Changes that qualify to skip individual bench runs are covered together on `main`. A full run is due after ten such changes merge, or after 14 days if at least one merged. The nightly workflow updates a tracking issue, and `python tools/full_bench.py status` shows the same state.
+The full bench run covers changes that reach `main` without an individual run. A change counts if it touches files used to build a main or aux firmware image and adds no hardware-log entry. A full run is due after ten such changes, or after 14 days if at least one has reached `main`. The nightly workflow updates a tracking issue, and `python tools/full_bench.py status` shows the same state.
 
-A person starts `everything` for both main boards on the same clean commit of `main`. To record a pass, every case must pass, including any that needed a rerun. The record command checks both reports and writes the hardware log entry. Its merge resets the count. Release checks are described in [Versions and releases](/drivelink_v2/handbook/testing/releases/).
+Connect both main boards and the fixture, keep the motors and driver supplies disconnected, and confirm the harness. From a clean checkout of the same `main` commit, start each board's run from a terminal. Add `--attended` when a selected case needs someone at the bench.
+
+```sh
+python tools/hil.py run s3 everything
+python tools/hil.py run h723 everything
+```
+
+Record the two run IDs once every case passes.
+
+```sh
+python tools/full_bench.py record S3_RUN_ID H723_RUN_ID
+```
+
+The tool accepts passes after a rerun and rejects reports with any failed, deferred or skipped case. It writes a hardware-log entry. Once the entry merges, changes after the tested commit still count toward the next run. See [Versions and releases](/drivelink_v2/handbook/testing/releases/#starting-a-release) for the pre-release check.
 
 ## Platform differences
 
