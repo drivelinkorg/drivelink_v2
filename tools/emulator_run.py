@@ -35,8 +35,9 @@ class Failed(Exception):
 
 # --- Programs ------------------------------------------------------------------
 
-def stop(process, limit_s=STOP_LIMIT_S):
+def stop(process, limit_s=None):
     """End a program that `started` started, with every program that it started itself: those that outlive it too."""
+    limit_s = STOP_LIMIT_S if limit_s is None else limit_s
     for number in (signal.SIGTERM, signal.SIGKILL):
         with contextlib.suppress(ProcessLookupError):   # the group is empty
             os.killpg(process.pid, number)
@@ -45,7 +46,7 @@ def stop(process, limit_s=STOP_LIMIT_S):
 
 
 @contextlib.contextmanager
-def started(argv, output, stop_limit_s=STOP_LIMIT_S, **options):
+def started(argv, output, stop_limit_s=None, **options):
     """A program in a process group of its own, which is gone at the end whatever happens. Its messages go to `output`."""
     with open(output, 'wb') as stream:
         process = subprocess.Popen([str(word) for word in argv], **{'stdin': subprocess.DEVNULL, **options}, stdout=stream,

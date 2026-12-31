@@ -1,6 +1,7 @@
 // The board's NOR, a Puya PY25Q64HA in SPI mode (datasheet V1.6): the commands of table 10-1 that the firmware uses.
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 using Antmicro.Renode.Core;
 
@@ -32,7 +33,11 @@ namespace Antmicro.Renode.Peripherals.DriveLink {
                 Array.Fill(data, (byte)0xFF);
             }
             if (!Shapes.TryGetValue(frame.Opcode, out var shape)) {
-                bench.Breach("PY25Q64HA 10.1", $"command 0x{frame.Opcode:X2} isn't one of the modelled ones");
+                if (Others.Contains(frame.Opcode)) {
+                    bench.Gap($"command 0x{frame.Opcode:X2} of the NOR");
+                } else {
+                    bench.Breach("PY25Q64HA 10.1", $"command 0x{frame.Opcode:X2} doesn't exist");
+                }
                 return;
             }
             var wrong = Difference(frame, shape);
@@ -84,6 +89,8 @@ namespace Antmicro.Renode.Peripherals.DriveLink {
                 status &= Wel ^ 0xFF;
                 break;
             case 0x50:
+                // This one clears WEL too, and so does a write of the status (10.3).
+                status &= Wel ^ 0xFF;
                 volatileWrite = true;
                 return;
             case 0x01:
@@ -125,7 +132,7 @@ namespace Antmicro.Renode.Peripherals.DriveLink {
                 bench.Gap("a non-volatile write of the NOR's status register");
                 return;
             }
-            status = (byte)(status & (Wip | Wel) | data[0] & 0xFC);
+            status = (byte)(data[0] & 0xFC);
             if (data.Length > 1) {
                 configuration = (byte)(data[1] & 0x7B);
             }
@@ -175,9 +182,16 @@ namespace Antmicro.Renode.Peripherals.DriveLink {
             [0x9F] = new Shape(0, 0, 1, 1, 3, true),
         };
 
+        // The rest of table 10-1.
+        private static readonly byte[] Others = {
+            0x02, 0x0B, 0x0D, 0x11, 0x15, 0x31, 0x36, 0x38, 0x39, 0x3B, 0x3D, 0x42, 0x44, 0x48, 0x4B, 0x52, 0x5A, 0x60,
+            0x66, 0x75, 0x77, 0x7A, 0x7E, 0x90, 0x92, 0x94, 0x98, 0x99, 0xAB, 0xB9, 0xBB, 0xBD, 0xC7, 0xD8, 0xE7, 0xEB,
+            0xED, 0xFF,
+        };
+
         private const int Capacity = 8 * 1024 * 1024;
         private const byte Wip = 1, Wel = 2, QuadEnable = 2;
-        // Typical times (tSE and tPP in chapter 9), so that a write outlives a reset of the MCU.
+        // Typical times (tSE and tPP in chapter 5), so that a write outlives a reset of the MCU.
         private const double EraseUs = 50000, ProgramUs = 500;
 
         private byte status, configuration;

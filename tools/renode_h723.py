@@ -63,6 +63,7 @@ APP_LIMIT_S = 300           # until the app answers, also after an installation;
 CLI_LIMIT_S = 600           # for one call of the CLI; an upload with its installation takes about 45 s
 CORE_SOURCE, OTA_LOADER_RESUMED = 4, 265    # the diagnostic of an update that the loader resumed
 SLOT_A, SLOT_B = 0, 1
+LOST_CONNECTION = 3         # the CLI's exit code
 BAUD = 921600
 # The board's values (plans/simulation/phase-sim14.md), in seconds: the loader's holds after one pin reset, counted from
 # the end of the DFU pattern, and the period of each blink code. Only the watchdog and SysTick make these times.
@@ -163,17 +164,23 @@ class Event:
     text: str
 
 
+def monitor_path(path):
+    """A path as Renode's monitor takes it."""
+    return '@' + str(path).replace(' ', '\\ ')
+
+
 class Renode:
     """The emulated board. Commands go to Renode's monitor, one at a time."""
 
-    # What Renode says of a command that failed, and of an access that no model answers.
+    # What Renode says of a command that failed.
     REFUSED = re.compile(r'There was an error executing command.*|No such command or device.*|Errors during compilation.*'
-                         r'|Could not compile.*|.*[Uu]nhandled exception.*|.*\[ERROR\].*|Parameters did not match.*', re.MULTILINE)
-    LOST = re.compile(r'\[WARNING\] (sysbus: .*non existing peripheral.*)')
+                         r'|Could not compile.*|.*[Uu]nhandled exception.*|Parameters did not match.*', re.MULTILINE)
+    # What the log says of an access that no model answers, of an error inside Renode, and of a broken rule.
+    TROUBLE = re.compile(r'\[ERROR\] (.*)|\[WARNING\] (sysbus: .*non existing peripheral.*)')
 
     def __init__(self, run, process, output, scratch):
         self.run, self.process, self.output, self.scratch = run, process, output, scratch
-        self.trace_file = output.with_name('trace.txt')
+        self.trace_file, self.log_file = output.with_name('trace.txt'), output.with_name('log.txt')
         self.sent = 0
 
     def text(self):
@@ -249,23 +256,43 @@ class Renode:
             script = self.file('reset.resc')
             script.write_text('\n'.join(('macro reset', '"""', 'cpu VectorTableOffset 0x08000000', *commands, '"""', '')),
                               encoding='utf-8')
-            self.command(f'include @{script}')
+            self.command(f'include {monitor_path(script)}')
         saved = f'saved {name}'
-        after_reset([*(f'{chip} Save "{self.file(f"{name}.{chip}")}"' for chip in ('flash', 'nor')), f'echo "{saved}"'])
+        after_reset([*(f'{chip} Save "{self.file(f"{name}.{chip}")}"' for chip in ('flash', 'nor')), f'log "{saved}"'])
         yield
         self.command('pause')
-        require(re.search(rf'^{saved}$', self.text(), re.MULTILINE), f'{saved}: Renode did not say so', NoVerdict)
+        self.catch_up()
+        require(saved in self.log_file.read_text(encoding='utf-8', errors='replace'), f'{saved}: Renode did not say so', NoVerdict)
         after_reset([])
 
+    def trouble(self):
+        """The errors of the log and the accesses without a model, with a broken rule as `bench: breach`, in their order."""
+        log = self.log_file.read_text(encoding='utf-8', errors='replace') if self.log_file.exists() else ''
+        return [error or lost for error, lost in self.TROUBLE.findall(log)]
+
+    def catch_up(self):
+        """Wait until the log has everything up to now: Renode writes it from a thread of its own."""
+        mark = f'mark {self.sent}'
+        self.command(f'log "{mark}"')
+        deadline = time.monotonic() + COMMAND_LIMIT_S
+        while mark not in self.log_file.read_text(encoding='utf-8', errors='replace') and time.monotonic() < deadline:
+            time.sleep(.02)
+
     def judge(self):
-        """Raise Failed for a broken rule, NoVerdict for something that the emulator lacks."""
-        gaps = [event.text for event in self.events('gap')] + self.LOST.findall(self.text())
-        breaches = self.events('breach')
-        if breaches:
-            more = f' (and {len(breaches) - 1} more)' if len(breaches) > 1 else ''
-            raise Failed(f'broken rule at {breaches[0].us / 1e6:.3f} s, {breaches[0].text}{more}')
-        if gaps:
-            raise NoVerdict(f'the models lack something: {gaps[0]}')
+        """Raise Failed for a broken rule. Raise NoVerdict when Renode ended, or when something else went wrong before
+        that rule: an access that the models lack, or an error inside Renode."""
+        ended = self.process.poll() is not None
+        if not ended and (self.events('gap', 'breach') or self.trouble()):
+            self.catch_up()
+        events, trouble = self.events('gap', 'breach'), self.trouble()
+        if events and events[0].kind == 'breach' and (not trouble or trouble[0].startswith('bench: ')):
+            more = sum(event.kind == 'breach' for event in events) - 1
+            raise Failed(f'broken rule at {events[0].us / 1e6:.3f} s, {events[0].text}' + (f' (and {more} more)' if more else ''))
+        if events or trouble:
+            first = events[0].text if events and events[0].kind == 'gap' else trouble[0]
+            raise NoVerdict(f'the emulator lacks something or failed: {first}')
+        if ended:
+            raise NoVerdict(f'Renode ended with {self.process.returncode}: {last_line(self.output)}')
 
 
 @contextlib.contextmanager
@@ -274,10 +301,12 @@ def renode(run, folder):
     with tempfile.TemporaryDirectory(prefix=f'drivelink-renode-{folder.name}-') as scratch:
         # Without ICU, which a small system lacks. What Renode writes itself goes with the scratch folder.
         env = {**os.environ, 'DOTNET_SYSTEM_GLOBALIZATION_INVARIANT': '1', 'TMPDIR': scratch, 'XDG_CONFIG_HOME': scratch}
-        argv = [run.renode, '--disable-gui', '--console', '--plain', '--config', Path(scratch) / 'config']
+        argv = [run.renode, '--disable-gui', '--console', '--plain', '--hide-log', '--config', Path(scratch) / 'config']
         with started(argv, folder / 'renode.txt', stdin=subprocess.PIPE, env=env) as process:
             board = Renode(run, process, folder / 'renode.txt', Path(scratch))
-            board.command(f'include @{MODELS / "h723.resc"}', START_LIMIT_S)
+            # The log has a file of its own: on the console it would come in between the letters of an answer.
+            board.command(f'logFile "{board.log_file}" true', START_LIMIT_S)
+            board.command(f'include {monitor_path(MODELS / "h723.resc")}', START_LIMIT_S)
             board.command(f'bench TraceTo "{board.trace_file}"')
             yield board
 
@@ -315,6 +344,8 @@ class Board:
             log.write(json.dumps({'command': [str(word) for word in command], 'code': code, 'answer': text[-8192:]}) + '\n')
         if code == 0:
             return json.loads(text.splitlines()[-1]).get('data')
+        if code == LOST_CONNECTION:             # Renode may be about to end
+            self.run.wait(self.emulator.process, .5)
         self.emulator.judge()
         if quiet:
             return None
@@ -325,14 +356,17 @@ class Board:
         """Wait until an app answers. Its info says that it uses the UART as its confirmed link."""
         deadline = time.monotonic() + APP_LIMIT_S
         while (info := self.cli('info', quiet=True)) is None:
-            if self.emulator.process.poll() is not None:
-                raise NoVerdict(f'Renode ended with {self.emulator.process.returncode}')
             if time.monotonic() >= deadline:
                 raise Failed(f'no app answered within {APP_LIMIT_S} s; LED: {h723_led.summary(self.emulator.led()[-4:])}')
-            time.sleep(POLL_S)
+            self.pause_for(POLL_S)
         require(info['link_transport'] == 1 and info['link_trial_ms'] == 0, 'the app doesn\'t run on the confirmed UART link')
         baud = int(self.emulator.events('uart')[-1].text)
         require(abs(baud - BAUD) <= .02 * BAUD, f'the UART runs at {baud} baud, not {BAUD}')
+
+    def pause_for(self, seconds):
+        """Wait here, unless the run is interrupted."""
+        if self.run.stopping.wait(seconds):
+            raise emulator_run.Stopped
 
     def start(self):
         self.emulator.command('start')
@@ -354,7 +388,7 @@ class Board:
         while len(found := self.emulator.events('reset')) < before + count:
             self.emulator.judge()
             require(time.monotonic() < deadline, f'{len(found) - before} of {count} resets came within {limit_s} s')
-            time.sleep(POLL_S)
+            self.pause_for(POLL_S)
         return found[before:before + count]
 
     # -- what it has to show ------------------------------------------------------------------------
@@ -484,7 +518,8 @@ def bad_update(board, name, cause):
     before = len(board.emulator.events('reset'))
     board.cli('reboot')
     reboot, failure = board.resets(before, 2)
-    require((reboot.text, failure.text) == ('Software', cause), f'the update to {name}: {failure.text} reset, not {cause}')
+    require((reboot.text, failure.text) == ('Software', cause),
+            f'the update to {name}: the resets {reboot.text}, {failure.text}, not Software, {cause}')
     began = failure.us
     board.app()
     board.require_app('off', SLOT_A, False, 0, f'after the update to {name}')
@@ -519,7 +554,9 @@ def hold(board, name, blinks, cause):
         if not began:
             emulator.command('bench PinReset')
             emulator.run_for(0.001)
-            began = next(event.us for event in emulator.events('reset') if event.text == 'Pin')
+            pins = [event.us for event in emulator.events('reset') if event.text == 'Pin']
+            require(pins, 'the pin reset did not come', NoVerdict)
+            began = pins[0]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -561,7 +598,7 @@ class Run(emulator_run.Runs):
 
     def rules(self, _test):
         with renode(self, self.out / 'models') as emulator:
-            problems = renode_h723_rules.check(emulator)
+            problems = renode_h723_rules.check(emulator, MODELS)
         if problems:
             raise Failed('; '.join(problems))
 
@@ -601,7 +638,7 @@ def main(argv=None):
         emulator_run.end_on_signals()
         run = Run(program(), args.cli and args.cli.resolve(), images, args.out.resolve())
         failed = run.run_all(tests, args.jobs, run.rules if args.models else run.scenario, lambda test: f'{test.name:<13}',
-                             ('trace.txt', 'renode.txt'))
+                             ('trace.txt', 'log.txt'))
         emulator_run.summary(tests, failed, 'scenarios' if not args.models else 'tests of the models')
         return 1 if failed else 0
     return emulator_run.exit_code('renode_h723', play)

@@ -113,14 +113,22 @@ namespace Antmicro.Renode.Peripherals.DriveLink {
                 bench.Gap("bank erase and force write aren't modelled");
             }
             SetControl(value & ~Start);
+            // Without PG the write buffer is emptied (4.9.4, 4.9.5).
+            filled = (value & Pg) == 0 ? 0 : filled;
             if ((value & Start) == 0) {
                 return;
             }
             // A sector erase (4.3.10). SNB has three bits, so the bank has no other sector.
-            if ((value & Ser) == 0 || (errors & (Pgserr | Incerr)) != 0) {
-                bench.Breach("RM0468 4.3.10", "START without SER, or with PGSERR or INCERR set");
-                errors |= Pgserr;
+            if ((value & Ser) == 0) {
+                bench.Breach("RM0468 4.3.10", "START without SER");
                 return;
+            }
+            if ((errors & Incerr) != 0) {
+                Error(Pgserr, "4.7.3", "erase with INCERR set");
+                return;
+            }
+            if (busyUntil > 0) {
+                bench.Gap("an erase that waits for another operation of the flash");
             }
             erasing = (int)(value >> 8 & 7) * SectorSize;
             // An interrupted erase leaves a part of the sector: here its first half is gone.
@@ -129,8 +137,10 @@ namespace Antmicro.Renode.Peripherals.DriveLink {
             Busy(bench.Operation("flash-erase", MemoryBase + (uint)erasing) ? double.MaxValue : EraseUs);
         }
 
-        private void OnAccess(ulong pc, MemoryOperation kind, ulong virtualAddress, ulong address, uint width, ulong value) {
-            if (kind != MemoryOperation.MemoryWrite || address - MemoryBase >= (ulong)cells.Length) {
+        private void OnAccess(ulong pc, MemoryOperation kind, ulong unmapped, ulong address, uint width, ulong value) {
+            // The hook outlives a reset: `Save` notices a write while the register is locked.
+            var locked = (control & Lock) != 0;
+            if (kind != MemoryOperation.MemoryWrite || locked || address - MemoryBase >= (ulong)cells.Length) {
                 return;
             }
             Finish();

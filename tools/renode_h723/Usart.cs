@@ -15,7 +15,8 @@ namespace Antmicro.Renode.Peripherals.DriveLink {
             this.bench = bench;
             this.rcc = rcc;
             IRQ = new GPIO();
-            line = new LimitTimer(machine.ClockSource, 1, this, "line", 1, workMode: WorkMode.OneShot) { EventEnabled = true };
+            line = new LimitTimer(machine.ClockSource, 1, this, "line", 1, workMode: WorkMode.OneShot);
+            line.EventEnabled = true;
             line.LimitReached += LineEvent;
         }
 
@@ -62,22 +63,21 @@ namespace Antmicro.Renode.Peripherals.DriveLink {
             case 0x1C:
                 return Status;
             case 0x24:
-                if (fifo.Count == 0) {
-                    bench.Breach("RM0468 53.8.12", "receive register read while the FIFO is empty");
-                    return 0;
-                }
-                var value = fifo.Dequeue();
+                fifo.TryDequeue(out var value);
                 Update();
                 return value;
-            case 0x18:
-            case 0x20:
-                return 0;
             default:
-                return Known(offset) ? regs[offset / 4] : 0;
+                if (Modelled(offset) == 0) {
+                    bench.Gap($"read of USART+0x{offset:X}");
+                }
+                return regs[offset / 4];
             }
         }
 
         public void WriteDoubleWord(long offset, uint value) {
+            if ((value & ~Modelled(offset)) != 0) {
+                bench.Gap($"USART+0x{offset:X} = 0x{value:X8}");
+            }
             switch (offset) {
             case 0x18:
                 if ((value & 8) != 0) {
@@ -95,9 +95,7 @@ namespace Antmicro.Renode.Peripherals.DriveLink {
                 CharReceived?.Invoke((byte)value);
                 break;
             default:
-                if (Known(offset)) {
-                    WriteSetting(offset / 4, value);
-                }
+                WriteSetting(offset / 4, value);
                 break;
             }
             Update();
@@ -106,7 +104,7 @@ namespace Antmicro.Renode.Peripherals.DriveLink {
         private void WriteSetting(long index, uint value) {
             // These only change while UE is 0 (53.8.2, 53.8.4, 53.8.5, 53.8.14).
             var fixedBits = index switch {
-                Cr1 => Fifoen | 1u << 15 | 1u << 12 | 1u << 28 | 1u << 10,
+                Cr1 => Fifoen,
                 Brr or Presc => uint.MaxValue,
                 _ => 0u,
             };
@@ -177,13 +175,19 @@ namespace Antmicro.Renode.Peripherals.DriveLink {
                 || (status & Txft) != 0 && (extra & 1u << 23) != 0));
         }
 
-        private bool Known(long offset) {
-            if (offset is 0x00 or 0x04 or 0x08 or 0x0C or 0x14 or 0x2C) {
-                return true;
-            }
-            bench.Gap($"USART+0x{offset:X} isn't modelled");
-            return false;
-        }
+        /// <summary>The bits of a register that do something here. Any other one is a gap.</summary>
+        private static uint Modelled(long offset) => offset switch {
+            0x00 => 0x240000ED,     // FIFOEN, RTOIE, TXFNFIE, TCIE, RXFNEIE, TE, RE, UE
+            0x04 => Rtoen,
+            0x08 => 0xFE800001,     // TXFTCFG, RXFTIE, RXFTCFG, TXFTIE, EIE
+            0x0C => 0xFFFF,
+            0x14 => 0xFFFFFF,       // RTO
+            0x18 => 0x18,           // TXFRQ, RXFRQ
+            0x20 => uint.MaxValue,
+            0x28 => 0x1FF,
+            0x2C => 0xF,
+            _ => 0,
+        };
 
         private uint Status => flags | Tc | Txfnf | Txfe | Txft
             | (fifo.Count != 0 ? Rxfne : 0) | (fifo.Count > FifoSize ? Rxff : 0) | (fifo.Count >= Threshold ? Rxft : 0)
@@ -202,7 +206,7 @@ namespace Antmicro.Renode.Peripherals.DriveLink {
         private bool receiving;
         private int group;
         private readonly LimitTimer line;
-        private readonly uint[] regs = new uint[12];
+        private readonly uint[] regs = new uint[0x400 / 4];
         private readonly Queue<byte> arriving = new Queue<byte>();
         private readonly Queue<byte> fifo = new Queue<byte>();
         private readonly Bench bench;

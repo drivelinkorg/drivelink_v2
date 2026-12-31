@@ -137,7 +137,9 @@ jobs:
         with:
           name: h723-images
           path: firmware/targets/stm32h723/build
+      # Below the job's limit, so that the files of a run that hangs are still uploaded.
       - name: Build the CLI and the seed, test the models, run the scenarios
+        timeout-minutes: 32
         shell: bash
         env:
           DRIVELINK_DEPS_CACHE: ${{ runner.temp }}/drivelink-deps

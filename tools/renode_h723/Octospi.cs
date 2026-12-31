@@ -31,7 +31,9 @@ namespace Antmicro.Renode.Peripherals.DriveLink {
             case Dr:
                 return (uint)(ReadByte(Dr) | ReadByte(Dr) << 8 | ReadByte(Dr) << 16 | ReadByte(Dr) << 24);
             default:
-                Known(offset);
+                if (Modelled(offset) == 0) {
+                    bench.Gap($"read of OCTOSPI+0x{offset:X}");
+                }
                 return regs[offset / 4];
             }
         }
@@ -71,12 +73,15 @@ namespace Antmicro.Renode.Peripherals.DriveLink {
 
         public void WriteDoubleWord(long offset, uint value) {
             if (offset == Dr) {
-                for (var i = 0; i < 4; i++) {
+                // Bytes beyond the length of the command are dropped (25.4.8).
+                for (var i = 0; i < 4 && (i == 0 || ready); i++) {
                     WriteByte(Dr, (byte)(value >> 8 * i));
                 }
                 return;
             }
-            Known(offset);
+            if ((value & ~Modelled(offset)) != 0) {
+                bench.Gap($"OCTOSPI+0x{offset:X} = 0x{value:X8}");
+            }
             if (offset == Fcr) {
                 flags &= ~value;
                 return;
@@ -91,12 +96,8 @@ namespace Antmicro.Renode.Peripherals.DriveLink {
                 return;
             }
             regs[offset / 4] = value;
-            if (offset == Ir) {
-                ready = AddressMode == 0;
-                Trigger();
-            }
-            if (offset == Ar && AddressMode != 0) {
-                ready = true;
+            if (offset == Ir || offset == Ar && AddressMode != 0) {
+                ready = offset == Ar || AddressMode == 0;
                 Trigger();
             }
         }
@@ -174,11 +175,15 @@ namespace Antmicro.Renode.Peripherals.DriveLink {
             ready = false;
         }
 
-        private void Known(long offset) {
-            if (offset is not (0 or Dcr1 or 0x0C or 0x10 or 0x14 or Fcr or Dlr or Ar or Ccr or Tcr or Ir)) {
-                bench.Gap($"OCTOSPI+0x{offset:X} isn't modelled");
-            }
-        }
+        /// <summary>The bits of a register that do something here. Any other one is a gap.</summary>
+        private static uint Modelled(long offset) => offset switch {
+            0 => 0x30000003,        // FMODE, ABORT, EN
+            Dcr1 => 0x001F3F09,     // DEVSIZE, CSHT, DLYBYP, CKMODE
+            0x0C => 0xFF,           // PRESCALER
+            Tcr => 0x1F,            // DCYC
+            Fcr or Dlr or Ar or Ccr or Ir => uint.MaxValue,
+            _ => 0,
+        };
 
         private static int Lines(uint field) => (field & 7) == 0 ? 0 : 1 << (int)(field & 7) - 1;
 

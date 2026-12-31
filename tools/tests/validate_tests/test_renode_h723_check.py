@@ -116,6 +116,7 @@ class WorkflowTest(unittest.TestCase):
     def test_the_files_of_a_failure_are_kept(self):
         kept = self.step('renode', 'upload-artifact')
         self.assertEqual(kept['if'], 'failure()')
+        self.assertLess(self.step('renode', 'validate.py')['timeout-minutes'] + 5, self.jobs['renode']['timeout-minutes'])
         self.assertIn(renode_h723.OUT.relative_to(config.ROOT).as_posix(), kept['with']['path'])
 
 

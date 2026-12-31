@@ -45,17 +45,20 @@ python3 tools/renode_h723.py --models      # each rule of the models, without ou
   ([startup tests](bench.md#startup-test-images)). `tools/bench_fw.py` checks them, as before a flash of the board.
 - **The seed** (`firmware/test/native/h723_kv_seed`) writes the settings region of the NOR with our own store. It makes
   the UART the confirmed link, because the USB core isn't modelled. The firmware is unchanged.
+- **The ports are open to the network:** Renode's terminal listens on every interface, not only on `127.0.0.1`. It takes one
+  connection, and ends with the scenario.
 - **Each scenario** gets its own Renode, with its own flash and NOR. Up to four run at a time (`--jobs`), half as many as
   the machine has CPUs.
 
 ## Read a failure
 
-The runner prints one line for each scenario, and for a failed one the ends of the trace and of Renode's output. No
+The runner prints one line for each scenario, and for a failed one the ends of the trace and of Renode's log. No
 scenario is repeated. `build/renode-h723/<scenario>/` keeps the files, which the workflow uploads as `renode-h723-failures`:
 
 | File | Holds |
 |---|---|
 | `trace.txt` | What the models saw, one line for each event: the emulated time in µs, its kind and its text |
+| `log.txt` | Renode's own log |
 | `renode.txt` | Renode's console with the runner's commands |
 | `cli.jsonl` | The CLI's calls, with their exit codes and answers |
 
@@ -63,12 +66,12 @@ scenario is repeated. `build/renode-h723/<scenario>/` keeps the files, which the
 |---|---|
 | `led`, `reset`, `uart`, `cut` | The LED's level; a reset with its cause; the baud rate when the USART is switched on; the operation that a cut hit |
 | `breach` | The firmware broke a rule of the manual or the datasheet, with the section and the program counter. The scenario fails |
-| `gap` | The firmware uses something that the models don't have. **No verdict** |
+| `gap` | The firmware uses something that the models don't have: a register, a bit of one, or a command of the NOR. **No verdict**, unless a rule was broken before |
 | `neglected` | A command that the NOR ignored because it was busy. The datasheet allows it, so it's only a note |
 
 - **`broken rule at …`:** read the section it names, then the code at the program counter
   (`arm-none-eabi-addr2line -e <image>.elf <address>`).
-- **`no verdict: …`:** Renode, a model or the runner is at fault, or the firmware uses a register that isn't modelled yet.
+- **`no verdict: …`:** Renode, a model or the runner is at fault, or the firmware uses something that isn't modelled yet.
   Add the behavior from the manual, with a rule in `tools/renode_h723_rules.py` that breaks it and one that keeps it.
 - **Everything else** is a check that the firmware failed: another image, slot or state, a missing LED pattern, or a
   time of a hold.
@@ -92,8 +95,21 @@ without blank ones and comments (simulation/D-106); the runner prints the count 
 - **From Renode itself:** the Cortex-M7 with NVIC, SysTick and DWT, the CRC unit, IWDG1, TIM5 and the GPIO ports.
 - **Why the flash is our own:** Renode's controller for the H7 can't be cut and has no busy time. It also looks at a
   write only while `PG` is set, so a write without it reaches the memory as if it were allowed.
-- **Every rule has a test:** `--models` breaks each section that a model can report, and checks the values of the behavior that is kept.
-  They run on a small program of their own, without our firmware.
+- **Every rule has a test:** `--models` brings about each breach that a model can report, and checks the values of the
+  behavior that is kept. It runs on a small program of its own, without our firmware, and fails when a breach in the
+  models' source has no rule.
+- **One write of the firmware is changed:** an MPU region of 4 GB loses its last eighth, from `0xE0000000`. On the core
+  the default map always holds there; in Renode the region would shut off the core's own registers.
+
+### What Renode's own parts lack
+
+| Part | Gap |
+|---|---|
+| Watchdog | `PVU`, `RVU` and `WVU` always read 0, so a missing wait for them passes. The reset cause comes from `Rcc.cs` |
+| CRC unit | There is no variant for the H7. The one of the F0 has the same registers (RM0468 21.4), and a rule compares it with zlib |
+| DWT, NVIC | Some registers have no model, such as the DWT's lock access register. Renode only warns about them in `log.txt`, and the runner takes no notice |
+| GPIO | Alternate functions and speeds have no effect |
+| TIM5 | Only the counter, its prescaler and update event have been compared |
 
 ## Move the pin
 
@@ -104,6 +120,8 @@ without blank ones and comments (simulation/D-106); the runner prints the count 
 
 ## What a pass doesn't show
 
+- **Clock settings that are too fast.** Oscillators, PLLs and the voltage scale are ready at once, so a missing wait for a
+  ready flag passes. Nobody compares the flash wait states, the voltage scale or the NOR's clock with their limits.
 - **Timing.** The CPU's speed follows its clock only roughly, and flash and NOR operations take a fixed, shorter time. Only the
   times that the watchdog and SysTick make are compared.
 - **Caches, barriers and write buffers.** Renode has none, so a missing clean, invalidate or `DSB` goes unnoticed.

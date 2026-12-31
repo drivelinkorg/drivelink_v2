@@ -1,12 +1,11 @@
 // What every model of the emulated H723 board shares: the trace that tools/renode_h723.py reads, the
-// report of a broken rule, the count of the erases and programs with the cut at one of them, and the
-// cause of a reset. Manual here and in the other files: ST RM0468 Rev 3. NOR: Puya PY25Q64HA V1.6.
+// report of a broken rule, the cut at a chosen erase or program, and the cause of a reset.
+// Manual here and in the other files: ST RM0468 Rev 3. NOR: Puya PY25Q64HA V1.6.
 using System;
-using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 
 using Antmicro.Renode.Core;
+using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.CPU;
 
 namespace Antmicro.Renode.Peripherals.DriveLink {
@@ -26,7 +25,7 @@ namespace Antmicro.Renode.Peripherals.DriveLink {
         }
 
         public void Note(string kind, string text) {
-            lock (counts) {
+            lock (writing) {
                 trace?.WriteLine($"{(ulong)NowUs} {kind} {text}");
             }
         }
@@ -35,6 +34,8 @@ namespace Antmicro.Renode.Peripherals.DriveLink {
         public void Breach(string section, string text) {
             var pc = machine.SystemBus.TryGetCurrentCPU(out var cpu) ? $" (pc 0x{cpu.PC.RawValue:X8})" : "";
             Note("breach", $"{section}: {text}{pc}");
+            // Also in Renode's log, whose own messages have no emulated time: so that the runner knows which came first.
+            this.Log(LogLevel.Error, "breach");
         }
 
         /// <summary>The firmware uses something the models don't have. The run proves nothing then.</summary>
@@ -61,9 +62,8 @@ namespace Antmicro.Renode.Peripherals.DriveLink {
             cut = (operation, from, to, nth);
         }
 
-        /// <summary>Counts an erase or a program. True: the reset comes at this one.</summary>
+        /// <summary>Every erase and program comes by here. True: the reset comes at this one.</summary>
         public bool Operation(string kind, uint address) {
-            counts[kind] = counts.GetValueOrDefault(kind) + 1;
             if (cut.Kind != kind || address < cut.From || address >= cut.To || --cut.Left != 0) {
                 return false;
             }
@@ -72,8 +72,6 @@ namespace Antmicro.Renode.Peripherals.DriveLink {
             PinReset();
             return true;
         }
-
-        public string Counts() => string.Join(" ", counts.Select(c => $"{c.Key}={c.Value}"));
 
         public void PinReset() => RequestReset(ResetCause.Pin);
 
@@ -95,6 +93,6 @@ namespace Antmicro.Renode.Peripherals.DriveLink {
         private bool led;
         private (string Kind, uint From, uint To, uint Left) cut;
         private readonly IMachine machine;
-        private readonly Dictionary<string, uint> counts = new Dictionary<string, uint>();
+        private readonly object writing = new object();
     }
 }

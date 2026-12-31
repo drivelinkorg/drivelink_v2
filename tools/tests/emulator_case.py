@@ -33,8 +33,10 @@ class ScratchFolder(unittest.TestCase):
 
 def help_text(runner):
     """The runner's --help, from a process of its own."""
-    return subprocess.run([sys.executable, runner.__file__, '--help'], capture_output=True, text=True, encoding='utf-8',
-                          check=True).stdout
+    done = subprocess.run([sys.executable, runner.__file__, '--help'], capture_output=True, text=True, encoding='utf-8')
+    if done.returncode:
+        raise AssertionError(done.stderr)
+    return done.stdout
 
 
 class PinnedProgram:

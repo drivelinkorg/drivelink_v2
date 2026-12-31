@@ -30,8 +30,9 @@ namespace Antmicro.Renode.Peripherals.DriveLink {
         public void Gate(IBusPeripheral peripheral, uint enable, int bit) {
             gates.Add((peripheral, enable, bit));
             void Check(string access, long offset) {
-                if ((regs[enable / 4] >> bit & 1) == 0 || (regs[(enable - EnableToReset) / 4] >> bit & 1) != 0) {
-                    bench.Breach("RM0468 8.5.10", $"{access} of {peripheral.GetName()}+0x{offset:X}, clock off or reset");
+                if ((regs[enable / 4] >> bit & 1) == 0 || (regs[(enable - ToReset) / 4] >> bit & 1) != 0) {
+                    var name = peripheral.GetName();
+                    bench.Breach("RM0468 8.5.10", $"{access} of {name}+0x{offset:X}, clock off or reset");
                 }
             }
             void Hook<T>() {
@@ -66,8 +67,9 @@ namespace Antmicro.Renode.Peripherals.DriveLink {
                 ResetCause.Software => 0x01420000u,
                 _ => 0x04420000u,
             };
-            var kept = cause == ResetCause.PowerOn ? 0u : regs[Rsr / 4] & ~(1u << 16);
+            var (kept, backup) = (cause == ResetCause.PowerOn ? 0u : regs[Rsr / 4] & ~(1u << 16), regs[Bdcr / 4]);
             Array.Clear(regs);
+            regs[Bdcr / 4] = backup;
             regs[Rsr / 4] = kept | flags;
             regs[Cr / 4] = HsiOn | HsiReady | DomainsReady;
             regs[Hsicfgr / 4] = 0x40000000u;
@@ -86,9 +88,12 @@ namespace Antmicro.Renode.Peripherals.DriveLink {
         public void WriteDoubleWord(long offset, uint value) {
             Known(offset);
             var old = regs[offset / 4];
+            if (offset == Cfgr && (value & Timpre) != 0 || offset == Pllcfgr && (value & FractionsOn) != 0) {
+                bench.Gap($"RCC+0x{offset:X} = 0x{value:X8}");
+            }
             if (offset >= FirstReset && offset <= LastReset) {
                 var rising = value & ~old;
-                foreach (var gate in gates.Where(g => g.Enable == offset + EnableToReset && (rising >> g.Bit & 1) != 0)) {
+                foreach (var gate in gates.Where(g => g.Enable == offset + ToReset && (rising >> g.Bit & 1) != 0)) {
                     gate.Peripheral.Reset();
                 }
             }
@@ -170,7 +175,7 @@ namespace Antmicro.Renode.Peripherals.DriveLink {
                     _ => offset == 0x28 + 8 * pll ? uint.MaxValue : 0u,
                 };
                 if ((changed & mask) != 0 && (regs[Cr / 4] & 3u << 22 + 2 * pll) != 0) {
-                    bench.Breach("RM0468 8.7.10", $"PLL{pll} set up while it is on (RCC+0x{offset:X})");
+                    bench.Breach("RM0468 8.5.5", $"PLL{pll} set up while it is on (RCC+0x{offset:X})");
                 }
             }
         }
@@ -196,7 +201,8 @@ namespace Antmicro.Renode.Peripherals.DriveLink {
         }
 
         /// <summary>A bus behind HPRE and its own prescaler field (8.7.7, 8.7.8).</summary>
-        private ulong BusHz(uint field) => CoreHz >> Shift(regs[0x18 / 4]) >> ((field & 4) != 0 ? (int)(field & 3) + 1 : 0);
+        private ulong BusHz(uint field) =>
+            CoreHz >> Shift(regs[0x18 / 4]) >> ((field & 4) != 0 ? (int)(field & 3) + 1 : 0);
 
         /// <summary>D1CPRE and HPRE: 8 to 11 divide by 2 to 16, 12 to 15 by 64 to 512 (8.7.7).</summary>
         private static int Shift(uint field) => (field & 8) == 0 ? 0 : (int)(field & 7) + ((field & 4) == 0 ? 1 : 2);
@@ -218,7 +224,7 @@ namespace Antmicro.Renode.Peripherals.DriveLink {
             }
         }
 
-        /// <summary>The output of a PLL whose divider is at `field` of its DIVR (8.7.12). No fraction.</summary>
+        /// <summary>The output of a PLL whose divider is at `field` of its DIVR (8.7.12). </summary>
         private ulong PllHz(int pll, int field) {
             var divide = regs[Pllckselr / 4] >> 8 * pll - 4 & 0x3F;
             var dividers = regs[(0x28 + 8 * pll) / 4];
@@ -229,8 +235,9 @@ namespace Antmicro.Renode.Peripherals.DriveLink {
         }
 
         private const long Cr = 0x00, Hsicfgr = 0x04, Csicfgr = 0x0C, Cfgr = 0x10, Pllckselr = 0x28, Pllcfgr = 0x2C;
-        private const long LastClock = 0x44, Rsr = 0xD0, FirstReset = 0x7C, LastReset = 0x9C, EnableToReset = 0x58, MpuRasr = 0xDA0;
-        private const uint HsiOn = 1, HsiReady = 4, DomainsReady = 0xC000;
+        private const long LastClock = 0x44, Bdcr = 0x70, Rsr = 0xD0, MpuRasr = 0xDA0;
+        private const long FirstReset = 0x7C, LastReset = 0x9C, ToReset = 0x58;
+        private const uint HsiOn = 1, HsiReady = 4, DomainsReady = 0xC000, Timpre = 0x8000, FractionsOn = 0x111;
         private const ulong HsiReset = 64000000, CsiHz = 4000000, HseHz = 25000000;
         private static readonly int[] SourceReady = { 2, 8, 17, 25, 31, 31, 31, 31 };
 
@@ -253,11 +260,9 @@ namespace Antmicro.Renode.Peripherals.DriveLink {
         public long Size => 0x400;
 
         public void Reset() {
-            // Only a power-on resets the supply register CR3 (6.8.4).
-            var supply = regs[3];
-            Array.Clear(regs);
+            // Only a power-on resets CR2 and the supply register CR3 (6.8.3, 6.8.4).
+            Array.Clear(regs, 4, regs.Length - 4);
             regs[0] = 0xF000C000u;
-            regs[3] = supply;
             regs[6] = 0x4000u;
         }
 
