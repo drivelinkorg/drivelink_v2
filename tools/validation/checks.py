@@ -48,7 +48,7 @@ FW_BENCH_BUILD = f'{config.FW_S3}/build_bench'  # bench_fw.py's folder of the ge
 # (simulation/D-47): a change to those alone has its own tests, and would run this job on every host PR.
 QEMU_S3_INPUTS = (
     *FW_APP_INPUTS, 'tools/package_fw.py', 'tools/package_common.py', 'tools/bench_fw.py',
-    'tools/qemu_s3.py', 'tools/qemu_s3.json', 'tools/pinned_download.py',
+    'tools/qemu_s3.py', 'tools/qemu_s3.json', 'tools/emulator_run.py', 'tools/pinned_download.py',
     'host/test/hardware_smoke.py', 'host/test/capture_smoke.py', 'host/test/motor_smoke.py',
     'host/test/ota_smoke.py', 'host/test/ota_fixture.py',
     *(f'host/test/bench/{module}.py' for module in (
