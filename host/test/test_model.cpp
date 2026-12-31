@@ -295,7 +295,7 @@ TEST_CASE("a Boot right after the last discovery reply reloads a new model or fa
                 const auto s=model.snapshotShared();
                 return s->generation!=original && s->generation==session.generation() && s->ready && !s->reloading;
             }));
-        } catch(const Error &e) {CHECK(e.kind==ErrorKind::Protocol);}
+        } catch(const Error &e) {CHECK(e.kind==ErrorKind::Protocol);CHECK(e.boot_changed);}
     }
 }
 TEST_CASE("events that arrive while a new model loads are applied to its first snapshot") {

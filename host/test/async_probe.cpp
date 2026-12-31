@@ -30,6 +30,22 @@ template<class F> auto groupRetry(F operation) {
         }
     }
 }
+// The model of a device that is starting again behind `endpoint`, on a session of its own.
+struct Reconnected {std::unique_ptr<Session> session;std::shared_ptr<DeviceModel> model;};
+Reconnected reconnect(const std::string &endpoint,std::chrono::seconds within) {
+    const auto deadline=std::chrono::steady_clock::now()+within;
+    for(;;) {
+        try {
+            Reconnected again;again.session=std::make_unique<Session>(endpoint);
+            Client client(*again.session);again.model=std::make_shared<DeviceModel>(client);
+            return again;
+        } catch(const Error &e) {
+            const bool starting=e.kind==ErrorKind::Connection || e.kind==ErrorKind::Timeout || e.boot_changed;
+            if(!starting || std::chrono::steady_clock::now()>=deadline) {throw;}
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+}
 }
 int main(int argc,char **argv) {
     if(argc!=2) {std::cerr<<"usage: async_probe ENDPOINT\n";return 2;}
@@ -115,14 +131,28 @@ int main(int argc,char **argv) {
             require(done.wait_for(std::chrono::seconds(5))==std::future_status::ready && bool(done.get()),"async DISARM failed");
             groupRetry([&]{return client.groupClear(0,true);});groupRetry([&]{return client.groupClear(0,false);});
             restoreTiming();
-            if(std::string(argv[1]).starts_with("serial://")) {
+            const bool usb=original.info.usbLink();
+            if(usb) {
+                // The port goes away with the device. The library leaves the reconnect to its caller.
+                client.system(8);
+                waitFor([&]{return !model.snapshotShared()->connected;},15000);
+                require(!buffer->latest(sample),"a lost link retained the old group buffer");
+                const auto again=reconnect(argv[1],std::chrono::seconds(15));
+                waitFor([&]{return again.model->snapshotShared()->status.has_value();});
+                const auto restored=again.model->snapshot();
+                require(restored.info.device_id==original.info.device_id,"another device came back");
+                require(restored.status->arm_state==0,"armed after a reboot");
+                require(restored.configured.size()==original.configured.size(),"reboot did not restore model");
+                again.session->close();
+                std::cout<<"PASS link loss at a reboot, reconnect and complete model\n";
+            } else if(std::string(argv[1]).starts_with("serial://")) {
                 const auto generation=session.generation();client.system(8);
                 waitFor([&]{auto s=model.snapshotShared();return session.generation()!=generation && s->generation==session.generation() && !s->reloading;},15000);
                 require(!buffer->latest(sample),"Boot retained old group buffer");
                 require(model.snapshot().configured.size()==original.configured.size(),"Boot did not restore model");
                 std::cout<<"PASS Boot invalidation and automatic complete model reload\n";
             }
-            model.reload();require(model.snapshot().configured.size()==original.configured.size(),"layout changed");
+            if(!usb) {model.reload();require(model.snapshot().configured.size()==original.configured.size(),"layout changed");}
             require(changes>0 && arm_changes>=2,"missing model/arm notifications");
             std::cout<<"PASS async typed services, model events, managed keepalives/watchdog and DISARM; 1 kHz latest reads="<<reads
                      <<" mapped="<<mapped<<" ring_dropped="<<buffer->dropped()<<"\n";
