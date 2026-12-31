@@ -541,3 +541,17 @@ target_link_options(diag_reporter_tests PRIVATE -Wl,--wrap=malloc,--wrap=calloc,
 drivelink_warnings(diag_reporter_tests)
 add_test(NAME diag_reporter_tests COMMAND diag_reporter_tests)
 set_tests_properties(diag_reporter_tests PROPERTIES TIMEOUT 120)
+
+# The `kv` region with a confirmed UART link for the emulated H723 (tools/renode_h723.py): a program that writes
+# it to a file, and its test. Both have the firmware's littlefs store as their KvStore, so neither links the
+# in-memory one.
+add_executable(h723_kv_seed h723_kv_seed/kv_region.cpp h723_kv_seed/main.cpp)
+add_executable(h723_kv_seed_tests h723_kv_seed/kv_region.cpp tests/test_main.cpp tests/test_h723_kv_seed.cpp)
+target_include_directories(h723_kv_seed_tests PRIVATE h723_kv_seed)
+target_include_directories(h723_kv_seed_tests SYSTEM PRIVATE third_party/doctest)
+foreach(seed_target h723_kv_seed h723_kv_seed_tests)
+    target_link_libraries(${seed_target} PRIVATE drivelink_lfs_kv drivelink_core drivelink_diag_recording drivelink::hwcaps)
+    target_link_options(${seed_target} PRIVATE -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc)
+    drivelink_warnings(${seed_target})
+endforeach()
+add_test(NAME h723_kv_seed_tests COMMAND h723_kv_seed_tests)
