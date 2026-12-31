@@ -8,7 +8,8 @@ phase: hw_tests:T13b
 
 With approval, unloaded and pinless, the H723 lock held. Before the first run, set `wired = false` in the
 inventory for the harness that holds the H723, so `hil.py recover` can't send the double NRST itself. A
-change after a run has started makes `recover` refuse.
+change after a run has started makes `recover` refuse. Keep the ST-Link off the H723, or `recover` rescues the board
+over it.
 
 1. Flash a startup-test image so that a run must reflash `normal`, stop the runner
    during `flash-app` and power-cycle the board. Run `hil.py recover`, press K1,

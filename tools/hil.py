@@ -660,7 +660,7 @@ class Run:
                              for row in self.report['tests']))
             if self.board.reach_for_restore(self.flash, self.inventory, self.lock, self.directory / 'flash.log',
                                             mutated=self.recovery.get('mutated', True), reset=reset,
-                                            may_pulse=self.confirmed_still):
+                                            may_pulse=self.confirmed_still, note=self.fixture_failed):
                 self.note(RESET_NOTE)
             restore_board(self.device, self.flash, self.slot, self.images['normal'], self.snapshot, restore,
                           recovery_root=self.directory, kind=self.kind, pair=pair)
@@ -675,6 +675,11 @@ class Run:
             raise
         else:
             self.guard.unlink()
+
+    def fixture_failed(self, message):
+        """The restore goes on without the fixture, so a run can still pass: keep the reason in the report."""
+        self.report['restore']['fixture_error'] = message
+        self.note(message)
 
     def dump_silent_board(self):
         """Read a board that stopped answering over ST-Link before the restore resets it (hw_tests/D-24)."""

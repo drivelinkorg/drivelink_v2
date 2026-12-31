@@ -344,7 +344,8 @@ holding `bench.lock` before `fixture.lock`), only in a run on a
 | CubeProgrammer | Sets none | The watchdog (IWDG1, IWDG) keeps running and resets it | The core runs again as soon as the programmer disconnects: a halt lasts only as long as its session |
 | OpenOCD, its STM32 target files | Sets the freeze bits (H723 `DBGMCU_CR` `0x0070003F`, `APB4FZ1` `0x000C0000`; F411 `DBGMCU_CR` `0x7`, `APB1_FZ` `0x1800`) | The watchdog stops | The bits stay set after the detach and a software reset; a power cycle clears them. The H723's `tim5_clock` check sees the pause, records a watchdog crash and IWDG1 resets the board some seconds later. The F411 ran on |
 
-So power-cycle a board that OpenOCD halted before a run that relies on its watchdog.
+The bits that OpenOCD leaves act only while the core is halted: a board that runs keeps its watchdog. Power-cycle it
+before another halt that is to show what the watchdog does.
 
 | Command | ST-Link does |
 |---|---|

@@ -33,6 +33,7 @@ class FakeTarget:
         self.erased = []
         self.resets = 0
         self.halted = False
+        self.reset_in_halt = False  # its watchdog resets it, and the core runs on, during the long read of a held halt
 
 
 class FakeProgrammer:
@@ -95,6 +96,9 @@ class FakeProgrammer:
                 reading = True
                 start, size = int(values[0], 0), int(values[1])
                 words = [target.memory.get(start + shift + offset, 0) for offset in range(0, size, 4)]
+                if target.halted and target.reset_in_halt and size > 1024:
+                    target.halted = False
+                    target.memory[0xE000EDF0] = target.memory[0xE000EDF0] & ~(1 << 17) | 1 << 25
                 for row in range(0, len(words), 4):
                     out.append(f'0x{start + 4 * row:08X} : ' + ' '.join(f'{word:08X}' for word in words[row:row + 4]))
             elif command == '-w':

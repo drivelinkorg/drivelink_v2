@@ -387,11 +387,13 @@ the runner for the pairs of harness A (D-50), so T12 waits for it with removing 
 - **Gate:** the pass criteria of each check that it closes.
 - **Notes from earlier phases:** T3: `bench.swd.open_probe('h723')` and `Probe.program` write an old
   loader. An app or loader written that way passes the update journal by, as over DFU. With one ST-Link the
-  user moves it from the F411 to the H723 for these checks (D-94).
+  user moves it from the F411 to the H723 for these checks (D-94). The rescue of an H723 whose loader is
+  missing is the open check `h723-rescue-loader`. `h723-runner-recovery` needs the probe off the H723, because
+  `recover` would otherwise rescue the board.
 - **Bench:** H723, F411 and S3, no supply. **User:** the attended cases in one session. The blank
   NOR wipes the saved layout: record it and ask first.
 - **Coverage:** adds only. Closes `h723-loader-pairing`, `h723-install-power-cut`,
-  `h723-runner-recovery`, `s3-interrupted-runs`, `h723-loader-hardware` and
+  `h723-runner-recovery`, `h723-rescue-loader`, `s3-interrupted-runs`, `h723-loader-hardware` and
   `h723-blank-nor-and-iwdg` (its option-byte part is dropped, D-13). What can't be run stays in
   its check.
 
@@ -472,6 +474,10 @@ The fixture doesn't decode the aux buses (D-76). Timing inside the frames is lef
   two clones may share theirs. The launch entries must work with one probe and with two (D-94): find the board's
   probe by the chip behind it (D-27), for example through OpenOCD's `adapter usb location`, and use the same way in
   `swd_bench.py halt --tool openocd`, which refuses two probes until then.
+  As measured, the H723 doesn't run on after a 10 s halt with OpenOCD: its `tim5_clock` check sees the pause,
+  records a watchdog crash, and IWDG1 resets the board 2 to 12 s after the resume. The F411 ran on. So the gate below
+  can't pass on the H723 with OpenOCD's target file alone: settle first what a halt may do to that check. Changing the
+  check itself is a safety rule and needs the user's yes.
 - **Gate:** break, step and detach on both boards; the firmware runs on afterwards, and the
   reset cause is as documented.
 - **Bench:** both boards. **User:** with one ST-Link, move it to the H723 and back. Two at once are part of

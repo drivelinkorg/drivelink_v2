@@ -1012,6 +1012,16 @@ class HilTest(unittest.TestCase):
         self.assertEqual(board.resets, 1, output)
         self.assertIn('fixture absent', output)
 
+    def test_a_failed_fixture_in_a_run_stays_in_its_report(self):
+        run, report = self.recovery_case_run()
+        with patch.object(hil, 'restore_board') as restore, redirect_stdout(io.StringIO()), \
+                patch.object(boards, 'h723_reach_dfu', side_effect=RuntimeError('fixture absent')):
+            run.restore()
+        restore.assert_called_once()
+        self.assertIn('fixture absent', report['restore']['fixture_error'])
+        self.assertIn('fixture absent', (self.run / 'runner.log').read_text(encoding='utf-8'))
+        self.assertEqual((report['errors'], run.guard.exists()), ([], False))
+
     def test_no_probe_leaves_the_record_and_names_the_wiring(self):
         lock, _, guard, _, programmer, _ = self.rescue_bench()
         programmer.targets = []
@@ -1473,6 +1483,13 @@ class HilTest(unittest.TestCase):
         run.confirmation = confirmed(run.inventory.path)
         return run, report
 
+    def recovery_case_run(self):
+        """The restore of an H723 run that holds the fixture and ran a recovery case."""
+        run, report = self.restore_run(mutated=True)
+        run.kind, run.flash, run.fixture_lock = 'h723', Mock(), Mock()
+        report['tests'] = [{'id': RECOVERY_CASE + 'test_h723_fixture_qual', 'verdict': 'pass'}]
+        return run, report
+
     def test_h723_restore_does_not_reset_for_deferred_recovery(self):
         for recovery_verdict in ('deferred', 'pass'):
             with self.subTest(recovery_verdict=recovery_verdict):
@@ -1513,9 +1530,7 @@ class HilTest(unittest.TestCase):
     def test_h723_restore_waits_for_usb_before_the_fixture_after_a_cut_off_ota_case(self):
         """As in a recovery: the loader may still copy an image, and then the port comes back by itself (hw_tests/D-83)."""
         for pair in ('pair', None):
-            run, report = self.restore_run(mutated=True)
-            run.kind, run.flash, run.fixture_lock = 'h723', Mock(), Mock()
-            report['tests'] = [{'id': RECOVERY_CASE + 'test_h723_fixture_qual', 'verdict': 'pass'}]
+            run, report = self.recovery_case_run()
             done = []
             run.device.connect.side_effect = lambda *, timeout, done=done: done.append(('connect', timeout))
             with self.subTest(pair=pair), patch.object(hil, 'recorded_pair', return_value=pair), \

@@ -188,10 +188,11 @@ class Board:
         """
         raise NotImplementedError
 
-    def reach_for_restore(self, flash, inventory, lock, logfile, *, mutated, reset, may_pulse):
+    def reach_for_restore(self, flash, inventory, lock, logfile, *, mutated, reset, may_pulse, note=print):
         """Prepare a board that may not answer for a restore. Returns whether the fixture reset it.
 
         `reset`: whether the fixture may be used at all. `may_pulse()` is asked just before a pulse on a wired line.
+        A fixture that fails ends no restore: `note` gets the reason.
         """
         return False
 
@@ -400,14 +401,14 @@ class WeActH723(Board):
         dfu = bench_fw.H723Flash(board, device, logfile, lock, mmap, digests)
         return h723_ota.H723OtaFlash(dfu, board, device, logfile, lock, mmap, digests)
 
-    def reach_for_restore(self, flash, inventory, lock, logfile, *, mutated, reset, may_pulse):
+    def reach_for_restore(self, flash, inventory, lock, logfile, *, mutated, reset, may_pulse, note=print):
         flash.allow_existing_dfu = mutated
         if not mutated or not reset:
             return False
         try:
             return bool(h723_reach_dfu(inventory, lock, logfile, may_pulse))
         except Exception as exc:  # the fixture is one route of several
-            print(f'The fixture did not bring the board into ROM DFU: {exc}')
+            note(f'The fixture did not bring the board into ROM DFU: {exc}')
             return False
 
     def dump(self, inventory_path, path, command, note):

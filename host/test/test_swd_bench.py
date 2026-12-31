@@ -105,6 +105,14 @@ class SwdBenchTest(unittest.TestCase):
             self.assertEqual(call[-1], '-run')
             self.assertIn(str(4 * round(10 * swd.HOLD_WORDS_PER_S)), call)
 
+    def test_halt_tells_a_reset_inside_the_halt(self):
+        for self.h723.reset_in_halt in (False, True):
+            with self.subTest(reset=self.h723.reset_in_halt):
+                code, report, _ = self.run_bench('halt', '--board', 'h723', '--tool', 'programmer')
+                held = report['held']
+                self.assertEqual((code, held['halted'], held['halted_at_end'], held['reset_in_halt']),
+                                 (0, True, not self.h723.reset_in_halt, self.h723.reset_in_halt))
+
     def test_openocd_needs_a_single_probe_and_gets_one_session(self):
         done = Mock(return_value=subprocess.CompletedProcess([], 0, '', ''))
         with patch.object(swd_bench, 'openocd_path', return_value='openocd'), \
