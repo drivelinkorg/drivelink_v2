@@ -118,9 +118,17 @@ class TableTests(unittest.TestCase):
         real = {}
         for case in real_cases():
             real.setdefault(case['nodeid'].partition('[')[0], set()).update(case['checklist'])
+        # test_uart_comm.py takes its tests over from the campaign's own file.
+        folders = (('host/test/hil/', ''), ('firmware/test/uart_comm/pytest_uart_comm.py', 'test_uart_comm.py'))
         for name, case in listed.items():
+            nodes = case['node'] if isinstance(case['node'], list) else [case['node']]
+            for old, new in folders:
+                nodes = [new + node.removeprefix(old) if node.startswith(old) else node for node in nodes]
             with self.subTest(name):
-                self.assertIn(case['id'], real[case['node'].removeprefix('host/test/hil/')])
+                for node in nodes:
+                    self.assertIn(case['id'], real[node])
+                if len(nodes) > 1:
+                    self.assertEqual(set(nodes), {node for node, ids in real.items() if case['id'] in ids})
 
     def test_the_checks_by_hand_are_listed(self):
         self.assertLessEqual({path for area in self.table.areas for path in area.by_hand},

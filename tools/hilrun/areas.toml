@@ -443,15 +443,23 @@ portable = [
 ]
 
 [[area]]
-name = "Storage"
-about = "Key-value stores and the saved layout"
-cases = ["HIL-CORE-LAYOUT", "HIL-SAFE-MODE", "HIL-CONFORMANCE", "HIL-H723-SELFTEST"]
+name = "Saved layout"
+about = "The saved layout: its records, generations and checksums"
+cases = ["HIL-CORE-LAYOUT", "HIL-SAFE-MODE", "HIL-CONFORMANCE"]
 portable = [
     "firmware/components/core/src/persistence.cpp",
     "firmware/components/core/src/config_blob.cpp",
     "firmware/components/core/src/crc32.cpp",
     "firmware/components/core/include/core/persistence.hpp",
     "firmware/components/core/include/core/config_blob.hpp",
+]
+
+# On the bench until issues 319 and 435 have a cause (simulation/D-99).
+[[area]]
+name = "Key-value stores"
+about = "What the saved layout is written to: littlefs on the H723, NVS on the S3"
+cases = ["HIL-CORE-LAYOUT", "HIL-SAFE-MODE", "HIL-CONFORMANCE", "HIL-H723-SELFTEST"]
+portable = [
     "firmware/components/core_os/backend/littlefs/",
     "firmware/components/core_os/include/core_os/kv_store.hpp",
 ]

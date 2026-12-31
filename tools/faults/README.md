@@ -68,7 +68,7 @@ selects the others has no PyYAML. `check` compares them with the parsed file.
 
 ## The case table
 
-Each case of `cases.yaml` has its `id` in [coverage.toml](../../host/test/hil/coverage.toml), its pytest `node`, its `behaviors` (a short name and a sentence each) and
+Each case of `cases.yaml` has its `id` in [coverage.toml](../../host/test/hil/coverage.toml), its pytest `node` (or a list of them, for an ID with several tests), its `behaviors` (a short name and a sentence each) and
 `keep`: what stays on hardware, and why. `behaviors: null` says that nobody has gone through the case yet, and counts
 as open (simulation/D-52). `behaviors: {}` says that the whole case stays on hardware, and needs a `keep`.
 
