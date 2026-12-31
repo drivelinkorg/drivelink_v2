@@ -71,6 +71,8 @@ class ImageTest(LinuxWithDocker):
     def test_each_check_uses_the_image_of_its_ci_job(self):
         specs = {spec.key: spec for spec in ci_images.CI_IMAGES}
         for name, key in containers.IMAGES.items():
+            if name == 'renode-h723':       # nightly, so no job of ci.yml: test_renode_h723_check.py
+                continue
             job = next(job for job, entry in ci_affected.CI_JOBS.items() if name in entry.checks)
             self.assertIn(job, specs[key].jobs, name)
         self.assertLessEqual(set(containers.IMAGES), {entry.name for entry in checks.CHECKS})
