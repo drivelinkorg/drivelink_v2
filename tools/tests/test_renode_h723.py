@@ -354,7 +354,8 @@ class BoardTest(ScratchFolder):
         return board.emulator.commands
 
     def test_a_cut_starts_from_the_saved_state_and_has_to_come_once(self):
-        self.assertEqual(self.cut()[:5], [f'flash Load "{self.root}/scratch-started.flash" 0', f'nor Load "{self.root}/scratch-started.nor" 0',
+        saved = {chip: self.root / f'scratch-started.{chip}' for chip in ('flash', 'nor')}
+        self.assertEqual(self.cut()[:5], [f'flash Load "{saved["flash"]}" 0', f'nor Load "{saved["nor"]}" 0',
                                           'bench CutAt "nor-erase" 0x100000 0x200000 40', 'bench PinReset', 'start'])
         for wrong, message in (({'cuts': 0}, 'the reset there did not come'), ({'cuts': 2}, 'the reset there did not come'),
                                ({'pattern': (100, 400)}, 'after a reset there: no install pattern'),
@@ -367,8 +368,9 @@ class BoardTest(ScratchFolder):
         with emulator.saving_at_reset('started'):
             macro = emulator.file('reset.resc').read_text()
             emulator.log_file.write_text('[1] [INFO] saved started\n')
-        self.assertEqual(macro.split('\n')[2:6], ['cpu VectorTableOffset 0x08000000', f'flash Save "{self.root}/scratch-started.flash"',
-                                                  f'nor Save "{self.root}/scratch-started.nor"', 'log "saved started"'])
+        saved = {chip: emulator.file(f'started.{chip}') for chip in ('flash', 'nor')}
+        self.assertEqual(macro.split('\n')[2:6], ['cpu VectorTableOffset 0x08000000', f'flash Save "{saved["flash"]}"',
+                                                  f'nor Save "{saved["nor"]}"', 'log "saved started"'])
         self.assertNotIn('Save', emulator.file('reset.resc').read_text())
         emulator.log_file.write_text('')
         with self.assertRaisesRegex(renode_h723.NoVerdict, 'saved started'), emulator.saving_at_reset('started'):
