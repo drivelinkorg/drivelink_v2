@@ -1,0 +1,27 @@
+--- a/port/linux_port.c
++++ b/port/linux_port.c
+@@ -10,6 +10,10 @@
+ #include "loader_port_stdio_log.h"
+ 
+ #include <stdio.h>
++#include <arpa/inet.h>
++#include <netinet/in.h>
++#include <netinet/tcp.h>
++#include <sys/socket.h>
+ #include <string.h>
+ #include <unistd.h>
+ #include <fcntl.h>
+@@ -86,6 +90,13 @@
+     struct termios options;
+     int status, fd;
+ 
++    if (strncmp(device, "tcp:", 4) == 0) { /* DU1 trial: QEMU's serial port over TCP */
++        struct sockaddr_in to = {.sin_family = AF_INET, .sin_port = htons((uint16_t)atoi(device + 4)), .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
++        fd = socket(AF_INET, SOCK_STREAM, 0);
++        if (connect(fd, (struct sockaddr *)&to, sizeof to) != 0) { close(fd); return -1; }
++        int one = 1; setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one);
++        return fd;
++    }
+     fd = open(device, O_RDWR | O_NOCTTY | O_NDELAY | O_NONBLOCK);
+     if (fd == -1) {
+         perror("serial_open: open");

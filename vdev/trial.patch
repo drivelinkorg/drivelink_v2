@@ -1,0 +1,49 @@
+diff --git a/firmware/components/core/src/config_blob.cpp b/firmware/components/core/src/config_blob.cpp
+index c245bcca..bd1c6ffe 100644
+--- a/firmware/components/core/src/config_blob.cpp
++++ b/firmware/components/core/src/config_blob.cpp
+@@ -4,6 +4,9 @@
+ #include "core/config_blob.hpp"
+ 
+ #include <cstring>
++#include <cstdlib>
++#include <fstream>
++#include <string>
+ 
+ #include "drivelink/protocol/wire_codec.hpp"
+ 
+@@ -11,6 +14,16 @@ namespace core {
+ 
+ namespace {
+ 
++// DU1 trial: slot 0 is the newer firmware (layout format 4), slot 1 the older one (format 3).
++uint8_t trialFormat()
++{
++    const char *state = std::getenv("DU1_STATE");
++    std::ifstream f(std::string(state ? state : ".") + "/ota.bin", std::ios::binary);
++    char head[6] = {};
++    return f.read(head, 6) && head[5] == 1 ? 3 : 4; // the selected slot: the layout is read before the running one is updated
++}
++
++
+ namespace wire = drivelink::protocol::wire;
+ 
+ constexpr size_t kCrcBytes = 4;
+@@ -96,7 +109,7 @@ std::vector<uint8_t> encodeLayoutBlob(uint32_t gen, std::span<const LayoutRecord
+     }
+     std::vector<uint8_t> out(layoutBlobSize(records.size(), name.size()));
+     wire::Writer w(out.data(), out.size());
+-    w.appendU8(kLayoutBlobFormat);
++    w.appendU8(trialFormat());
+     w.appendU32Le(gen);
+     w.appendU8(static_cast<uint8_t>(records.size()));
+     for (const LayoutRecord &rec : records) {
+@@ -125,7 +138,7 @@ bool decodeLayoutBlob(std::span<const uint8_t> blob, uint32_t &gen, std::vector<
+     const uint8_t count = r.readU8();
+     const bool legacy = fmt == 2;
+     const size_t minimum = layoutBlobSize(count) - (legacy ? 1U : 0U);
+-    if (!r.ok() || (!legacy && fmt != kLayoutBlobFormat) || blob.size() < minimum ||
++    if (!r.ok() || (!legacy && (fmt < 3 || fmt > trialFormat())) || blob.size() < minimum ||
+         (legacy && blob.size() != minimum)) {
+         return false;
+     }
