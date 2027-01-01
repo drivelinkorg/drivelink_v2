@@ -191,13 +191,13 @@ class _Notes(io.TextIOBase):
     """Stands in for `sys.stdout` of a run: each printed line is a note."""
 
     def __init__(self, events):
-        self.events, self.pending = events, ''
+        self.events, self.local = events, threading.local()
 
     def writable(self):
         return True
 
     def write(self, text):
-        *lines, self.pending = (self.pending + text).split('\n')
+        *lines, self.local.pending = (getattr(self.local, 'pending', '') + text).split('\n')
         for line in lines:
             if line.strip():
                 self.events.note(line)

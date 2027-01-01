@@ -31,6 +31,7 @@ The Python package `bench`, shared by the smoke and bench scripts in
 | `confirm` | The stored wiring confirmations: `question` gives what a dialog shows, `confirm` stores the user's yes, `refresh` returns those that hold now and ends the others, `still_confirmed` is the check during a run |
 | `wiring` | The other end of each line of a harness: the fixture's pin or the aux's |
 | `fixture` | Fixture client ([Fixture](#fixture)) |
+| `measured_fixture` | Measured case fixture profile and raw connections for the board adapters |
 | `h723_led` | Pure decoder for an H723 LED trace: heartbeat (120 ms per second), N-blink hold codes, install (400/100 ms), rollback (100/400 ms) and DFU arming (50/50 ms), each with its start on the fixture clock. `decode_groups` reads the self-test's reports of digit groups, `find` returns the first segment of a kind and `summary` prints a trace for evidence |
 | `h723_pins` | WeAct MiniSTM32H723 pin codes and usable timer, encoder and bus lookups (`timer_for`, `pwm_timer`, `encoder_timer`, `bus_unit`), matching `hwcaps` and the vendor pin data |
 | `h723_recovery` | The H723 loader's recovery cases as plain functions on a `Rig` (device, fixture, DFU writer, OTA update, evidence), so the HIL tests and the offline fakes in `tools/tests/hil/` share them. Each case leaves image A running confirmed |
@@ -96,6 +97,7 @@ know about a main board (hw_tests/D-21). In a case it is `bench.board`.
 | `module_pins()`, `module_units()`, `refused_gpio` | Which pins and units serve a module type, for the pin and bus cases and the GPIO conformance; a pin that SET refuses |
 | `vdev_board`, `vdev_uart_pins` | vdev's `--board` for this main, and the pins of its UART link if the HIL suite runs vdev on that |
 | `lock_env`, `stack_baseline`, `stack_images`, `conformance_target`, `fixture_capabilities` | Names and data of the board |
+| `fixture_profile`, `fixture_client()`, `fixture_servo_units()` | Capture channels, encoder drives and limits, and the raw connection and timer parameters for measured cases |
 | `build()`, `build_ota_candidate()`, `flash()`, `artifacts()`, `check_artifacts()`, `reach_for_restore()` | The runner's part: images into the run folder, the writer, the files that a recovery needs, and reaching a board that doesn't answer |
 | The flags with a default in `Board` | How the board differs, each with its reason |
 

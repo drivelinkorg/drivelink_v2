@@ -67,6 +67,21 @@ class BoardsTest(unittest.TestCase):
             self.assertEqual(board.status_during_stall, board.identity.cores > 1)
             self.assertTrue(board.status_during_stall or board.stall_ms < 1000)  # the watchdog of a one-core board
 
+    def test_measured_fixture_wiring_and_tolerances(self):
+        s3, h723 = adapter('esp32s3'), adapter('h723')
+        self.assertEqual(s3.fixture_profile.quad_pins, (9, 10))
+        self.assertEqual(h723.fixture_profile.quad_pins, (14, 15))
+        self.assertEqual(
+            [(p.pwm_chan, p.dir_chan, p.servo_chan, p.extra_pwm_chan)
+             for p in (s3.fixture_profile, h723.fixture_profile)],
+            [(0, 1, 2, None), (4, 5, 6, 7)],
+        )
+        self.assertEqual(s3.fixture_profile.pwm_duty_tolerance(20_000), 0.01)
+        self.assertEqual(s3.fixture_profile.pwm_duty_tolerance(200_000), 0.02)
+        self.assertEqual(h723.fixture_profile.pwm_duty_tolerance(200_000), 0.01)
+        self.assertEqual(s3.fixture_servo_units(16), ('14=0', '15=0'))
+        self.assertEqual(h723.fixture_servo_units('PA3'), ('14=15',))
+
     def test_s3_pool_pins_avoid_the_pins_with_another_use(self):
         taken = {0, 3, 45, 46, 8, 9, 38, 48, 19, 20, 43, 44, *range(26, 38)}
         for name in ('mcpwm', 'ledc'):
@@ -92,7 +107,7 @@ class BoardsTest(unittest.TestCase):
     def test_only_the_h723_has_recovery_cases(self):
         recovery = adapter('h723').recovery_cases + 'test_x'
         self.assertTrue(adapter('h723').is_recovery(recovery))
-        self.assertFalse(adapter('h723').is_recovery('test_h723_fixture.py::test_h723_fixture_pwm'))
+        self.assertFalse(adapter('h723').is_recovery('test_fixture.py::test_fixture_pwm'))
         self.assertFalse(adapter('esp32s3').is_recovery(recovery))
 
     def test_exclusion_names_the_capability_or_the_gap(self):

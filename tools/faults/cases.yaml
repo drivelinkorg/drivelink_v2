@@ -381,7 +381,7 @@ cases:
       - what: The SPI clocks and the encoder's glitch filter have the values that ESP-IDF chooses, and an absent IMU fails with the error code of its I2C driver.
         why: The drivers of the chip decide these values. On vdev they come from models, which are compared with the board here.
   S3-F2:
-    id: C2B-PWM
+    id: HIL-FIXTURE-PWM
     node: host/test/hil/test_fixture.py::test_fixture_pwm
     behaviors: &fixture-pwm
       duty: The commanded duty reaches the driver with its value.
@@ -391,7 +391,7 @@ cases:
       - what: The frequency, the duty and the level of DIR on the pins.
         why: The fixture measures what the timers of the chip put out.
   S3-F4:
-    id: C2B-REVERSAL
+    id: HIL-FIXTURE-REVERSAL
     node: host/test/hil/test_fixture.py::test_fixture_reversal
     behaviors: &fixture-reversal
       zero-tick: A reversal passes through a tick with a duty of 0.
@@ -399,7 +399,7 @@ cases:
       - what: DIR changes only while the PWM pin is low for a whole period.
         why: The fixture measures when the chip takes over a new duty and when DIR changes.
   S3-F7:
-    id: C2B-ENCODER
+    id: HIL-FIXTURE-ENCODER
     node: host/test/hil/test_fixture.py::test_fixture_encoder
     behaviors:
       invert: With the inverted direction the count has the other sign.
@@ -447,18 +447,18 @@ cases:
       - what: The servo puts out its pulse on an advanced timer, and parks after DISARM.
         why: The servo module keeps its bench run (simulation/D-98).
   H7-F2:
-    id: M10B-PWM
-    node: host/test/hil/test_h723_fixture.py::test_h723_fixture_pwm
+    id: HIL-FIXTURE-PWM
+    node: host/test/hil/test_fixture.py::test_fixture_pwm
     behaviors: *fixture-pwm
     keep: *fixture-pwm-keep
   H7-F5:
-    id: M10B-REVERSAL
-    node: host/test/hil/test_h723_fixture.py::test_h723_fixture_reversal
+    id: HIL-FIXTURE-REVERSAL
+    node: host/test/hil/test_fixture.py::test_fixture_reversal
     behaviors: *fixture-reversal
     keep: *fixture-reversal-keep
   H7-F8:
-    id: M10B-ENCODER
-    node: host/test/hil/test_h723_fixture.py::test_h723_fixture_encoder
+    id: HIL-FIXTURE-ENCODER
+    node: host/test/hil/test_fixture.py::test_fixture_encoder
     behaviors:
       invert: With the inverted direction the count has the other sign.
       filter: The saved time of the glitch filter reaches the driver.

@@ -402,8 +402,8 @@ def test_uart_comm_collects_all_22_tests_under_hil_app(tmp_path: Path) -> None:
 
 
 def test_h723_fixture_cases_defer_without_fixture_tag(tmp_path: Path) -> None:
-    deferred = _deferred(tmp_path, _ports(bench_text()), 'test_h723_fixture.py', '--board', 'h723')
-    assert len(deferred) == 9
+    deferred = _deferred(tmp_path, _ports(bench_text()), 'test_fixture.py', '--board', 'h723')
+    assert len(deferred) == 8
     assert all('missing-tag: fixture' in entry['reasons'] for entry in deferred)
 
 

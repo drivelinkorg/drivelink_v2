@@ -2,14 +2,7 @@
 # `python tools/hil.py ledger --write` writes [cases]; the other tables are written by hand.
 
 [cases]
-C2B-CROSS-CLOCK = { esp32s3 = 1 }
-C2B-DISARM = { esp32s3 = 1 }
-C2B-ENCODER = { esp32s3 = 1 }
-C2B-PICO = { esp32s3 = 1 }
-C2B-PWM = { esp32s3 = 1 }
 C2B-RESET = { esp32s3 = 1 }
-C2B-REVERSAL = { esp32s3 = 1 }
-C2B-WATCHDOG = { esp32s3 = 1 }
 HIL-AFFINITY = { vdev = 1 }
 HIL-AUX-BARE = { vdev = 1, esp32s3 = 1, h723 = 1 }
 HIL-AUX-LOOP-VDEV = { vdev = 1 }
@@ -24,6 +17,14 @@ HIL-CORE-LAYOUT = { vdev = 1, esp32s3 = 1, h723 = 1 }
 HIL-CORE-LINK = { vdev = 4 }
 HIL-CORE-SMOKE = { vdev = 1, esp32s3 = 1, h723 = 1 }
 HIL-DIAG-REPORTER = { vdev = 6 }
+HIL-FIXTURE-CROSS-CLOCK = { esp32s3 = 1, h723 = 1 }
+HIL-FIXTURE-DISARM = { esp32s3 = 1, h723 = 1 }
+HIL-FIXTURE-ENCODER = { esp32s3 = 1, h723 = 1 }
+HIL-FIXTURE-PICO = { esp32s3 = 1, h723 = 1 }
+HIL-FIXTURE-PWM = { esp32s3 = 1, h723 = 1 }
+HIL-FIXTURE-REVERSAL = { esp32s3 = 1, h723 = 1 }
+HIL-FIXTURE-SERVO = { esp32s3 = 1, h723 = 1 }
+HIL-FIXTURE-WATCHDOG = { esp32s3 = 1, h723 = 1 }
 HIL-H723-CDC = { h723 = 1 }
 HIL-H723-ERASED-HOLD = { h723 = 1 }
 HIL-H723-FIXTURE-QUAL = { h723 = 1 }
@@ -61,41 +62,9 @@ HIL-TESTGEN-MOCK = { vdev = 1, esp32s3 = 1, h723 = 1 }
 HIL-UART-APP = { esp32s3 = 22 }
 HIL-VDEV-CLOCK = { vdev = 4 }
 HIL-WATCHDOG = { esp32s3 = 1, h723 = 1 }
-M10B-CROSS-CLOCK = { h723 = 1 }
-M10B-DISARM = { h723 = 1 }
-M10B-ENCODER = { h723 = 1 }
-M10B-PICO = { h723 = 1 }
-M10B-PWM = { h723 = 1 }
-M10B-REVERSAL = { h723 = 1 }
-M10B-SERVO = { h723 = 1 }
 M10B-SHARED-FORCE = { h723 = 1 }
-M10B-WATCHDOG = { h723 = 1 }
 S5-1-FUNCTION = { esp32s3 = 1, h723 = 1 }
 S5-1-POOL = { esp32s3 = 1 }
-S5-2 = { esp32s3 = 1 }
-
-# Shared IDs a board does not run yet: the phase of plans/hw_tests that adds them, and what covers the
-# behavior until then. Delete the line when the board runs the cases.
-[gaps.esp32s3]
-M10B-CROSS-CLOCK = "T14, until then C2B-CROSS-CLOCK"
-M10B-DISARM = "T14, until then C2B-DISARM"
-M10B-ENCODER = "T14, until then C2B-ENCODER"
-M10B-PICO = "T14, until then C2B-PICO"
-M10B-PWM = "T14, until then C2B-PWM"
-M10B-REVERSAL = "T14, until then C2B-REVERSAL"
-M10B-SERVO = "T14, until then S5-2"
-M10B-WATCHDOG = "T14, until then C2B-WATCHDOG"
-
-[gaps.h723]
-C2B-CROSS-CLOCK = "T14, until then M10B-CROSS-CLOCK"
-C2B-DISARM = "T14, until then M10B-DISARM"
-C2B-ENCODER = "T14, until then M10B-ENCODER"
-C2B-PICO = "T14, until then M10B-PICO"
-C2B-PWM = "T14, until then M10B-PWM"
-C2B-RESET = "T14"
-C2B-REVERSAL = "T14, until then M10B-REVERSAL"
-C2B-WATCHDOG = "T14, until then M10B-WATCHDOG"
-S5-2 = "T14, until then M10B-SERVO"
 
 # "ID" or "ID@target" = why no case proves it any more.
 [retired]
@@ -104,3 +73,19 @@ HIL-H723-MOTOR = "HIL-MOTOR-FUNCTION on the H723: the same run on the same pins"
 HIL-H723-STACK = "HIL-STACK-NORMAL on the H723: the same floor and baseline, over 35 s with two added loops"
 HIL-H723-STACK-BENCH = "HIL-STACK-BENCH on the H723, in the same way"
 HIL-H723-TIME = "HIL-CLOCK on the H723: idle and under traffic, 75 s each and 180 s with --long (hw_tests/D-32)"
+C2B-CROSS-CLOCK = "HIL-FIXTURE-CROSS-CLOCK (T14), on the same fixture pins with the same assertions"
+C2B-DISARM = "HIL-FIXTURE-DISARM (T14), on the same fixture pins with the same assertions"
+C2B-ENCODER = "HIL-FIXTURE-ENCODER (T14), on the same fixture pins with the same assertions"
+C2B-PICO = "HIL-FIXTURE-PICO (T14), on the same fixture pins with the same assertions"
+C2B-PWM = "HIL-FIXTURE-PWM (T14), on the same fixture pins with the same assertions"
+C2B-REVERSAL = "HIL-FIXTURE-REVERSAL (T14), on the same fixture pins with the same assertions"
+C2B-WATCHDOG = "HIL-FIXTURE-WATCHDOG (T14), on the same fixture pins with the same assertions"
+M10B-CROSS-CLOCK = "HIL-FIXTURE-CROSS-CLOCK (T14), on the same fixture pins with the same assertions"
+M10B-DISARM = "HIL-FIXTURE-DISARM (T14), on the same fixture pins with the same assertions"
+M10B-ENCODER = "HIL-FIXTURE-ENCODER (T14), on the same fixture pins with the same assertions"
+M10B-PICO = "HIL-FIXTURE-PICO (T14), on the same fixture pins with the same assertions"
+M10B-PWM = "HIL-FIXTURE-PWM (T14), on the same fixture pins with the same assertions"
+M10B-REVERSAL = "HIL-FIXTURE-REVERSAL (T14), on the same fixture pins with the same assertions"
+M10B-SERVO = "HIL-FIXTURE-SERVO (T14), on the same fixture pins with the same assertions"
+M10B-WATCHDOG = "HIL-FIXTURE-WATCHDOG (T14), on the same fixture pins with the same assertions"
+S5-2 = "HIL-FIXTURE-SERVO (T14), on the same fixture pins with the same assertions"

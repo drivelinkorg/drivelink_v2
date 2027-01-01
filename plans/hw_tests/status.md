@@ -31,7 +31,7 @@ and importance ratings (1–10) of the agent workflow.
 | T12 | S3 main pairs, powered path, end of the old aux script | T11, static_analysis:Q8 | 6 | 6 | planned | |
 | T13a | The other bench programs | T11 | 4 | 5 | planned | |
 | T13b | Attended and loader checks | T5, T11 | 5 | 6 | planned | |
-| T14 | One fixture suite for both mains, parallel trial | T8 | 6 | 6 | planned | |
+| T14 | One fixture suite for both mains, parallel trial | T8 | 6 | 6 | in progress | |
 | T15 | The fixture holds aux lines | T11 | 6 | 6 | planned | |
 | T17 | Captured cutoff timing at the aux pins | T15 | 5 | 6 | planned | |
 | T18 | Powered aux acceptance | T12 | 5 | 8 | planned | |

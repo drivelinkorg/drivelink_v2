@@ -16,6 +16,8 @@ from bench.fixture import (
     ClockReading,
     FixtureError,
 )
+from bench.boards import adapter
+from bench.measured_fixture import protocol_client
 from hil import _fixture_checks as checks
 
 TICK_HZ = 30_000_000
@@ -350,6 +352,50 @@ def test_cross_clock_signals(rig):
             pass
 
 
+@pytest.mark.parametrize('spent, remaining', [(0, 60.5), (20, 40.5), (61, 0)])
+def test_cross_clock_wait_counts_elapsed_time(monkeypatch, spent, remaining):
+    waits = []
+    monkeypatch.setattr(checks.time, 'monotonic', lambda: 100 + spent)
+    monkeypatch.setattr(checks.time, 'sleep', waits.append)
+    checks.wait_for_clock_window(ClockReading(100_000_000, 150_000_000, 100, 0))
+    assert waits == ([remaining] if remaining else [])
+
+
+@pytest.mark.parametrize('first_ping_s', [0.0, 0.55])
+def test_target_clock_starts_after_reboot_before_capture(rig, monkeypatch, first_ping_s):
+    sim, board = rig
+    moments = []
+    reboot = sim.reboot
+    capture = sim.capture_start
+
+    def record_reboot():
+        moments.append(('reboot', sim.monotonic()))
+        return reboot()
+
+    def record_capture(*args, **kwargs):
+        moments.append(('capture', sim.monotonic()))
+        return capture(*args, **kwargs)
+
+    def sample(_board, _fix, ident):
+        before_s = sim.monotonic()
+        moments.append(('sample', before_s))
+        if ident == 0x4300:
+            sim.sleep(first_ping_s)
+        after_s = sim.monotonic()
+        before = ClockReading(round(before_s * 1e6), 150_000_000, before_s, 0)
+        after = ClockReading(round(after_s * 1e6), 150_000_000, after_s, 0)
+        target = round((before_s + after_s) * 0.5e6)
+        return (before.uptime_us, target, after.uptime_us), before, after
+
+    sim.reboot = record_reboot
+    sim.capture_start = record_capture
+    monkeypatch.setattr(checks, 'sample_target_clock', sample)
+    metrics = checks.measure_cross_clock(sim, sim, board, (*MOTOR, 'servo'), compare_target=True)
+    assert [kind for kind, _ in moments] == ['reboot', 'sample', 'capture', 'sample']
+    assert moments[3][1] - moments[1][1] == pytest.approx(60.5 + first_ping_s)
+    assert metrics['h723_clock']['dt_fixture_min_s'] == pytest.approx(60.5)
+
+
 def test_status_times_out(rig):
     sim, _ = rig
     sim.read_frame = lambda timeout: (sim.sleep(timeout), (0, b''))[1]
@@ -358,7 +404,6 @@ def test_status_times_out(rig):
 
 
 def test_protocol_client_connects(monkeypatch):
-    from bench.boards import adapter
     from hil.tests.raw_board import Board, Clock, Port, PortGone
 
     clock = Clock()
@@ -366,7 +411,7 @@ def test_protocol_client_connects(monkeypatch):
     board = Board(clock, s3)
     port = Port(board, 'COM7', 921600)
     monkeypatch.setitem(sys.modules, 'serial', SimpleNamespace(Serial=Port, SerialException=PortGone))
-    client = checks.protocol_client(port)
+    client = protocol_client(port)
     info = client.connect()
     assert info['image'] == s3.image
     assert info['device_id'] == board.device_id.hex()

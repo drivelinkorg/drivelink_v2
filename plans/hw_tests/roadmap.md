@@ -414,6 +414,8 @@ the runner for the pairs of harness A (D-50), so T12 waits for it with removing 
   `generic` (D-82), and a wired case can't be marked `generic`. simulation SIM11: six of these cases are in `tools/faults/cases.yaml` by checklist ID and pytest node, and
   entries of `tools/faults/catalog/motor.yaml` cover them. A merged or renamed case changes both files in the same PR; `faults.py check` fails otherwise.
 
+- **Plan:** [phase-t14.md](phase-t14.md)
+
 ## T15 — The fixture holds aux lines
 
 - **Scope:** fixture requests to hold SDA or SCL and to cut the request line, open-drain, with

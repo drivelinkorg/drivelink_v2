@@ -1,61 +1,38 @@
-"""Qualified RP2350 Harness v1 fixture HIL tests."""
+"""Measured output, encoder, clock and recovery tests with the RP2350 fixture."""
 from __future__ import annotations
 
+from contextlib import ExitStack, nullcontext
+from functools import partial
 import time
-from typing import TYPE_CHECKING
 
 import pytest
 
 from bench import preflight, preserve_layout
-from bench.fixture import GpioMode, ResetAction, open_fixture_for_reset, verify_host_clock
+from bench.fixture import GpioMode, ResetAction, open_fixture_for_reset
+from bench.measured_fixture import stop_signals_on_exit
 from hil import _fixture_checks as checks
-
-if TYPE_CHECKING:
-    from smoke_core_firmware import Client
-
-QUAD_PINS = (9, 10)
+from hil._fixture_checks import QUAD
 
 
-def _open_uart_client(port: str, timeout_s: float = 3.0) -> Client:
-    import serial
-
-    deadline = time.monotonic() + timeout_s
-    while True:
-        ser = serial.Serial(baudrate=921600, timeout=0.1)
-        ser.port = port
-        ser.dtr = False
-        ser.rts = False
-        try:
-            ser.open()
-            break
-        except (serial.SerialException, PermissionError, OSError):
-            try:
-                ser.close()
-            except Exception:
-                pass
-            if time.monotonic() >= deadline:
-                raise
-            time.sleep(0.05)
-    client = checks.protocol_client(ser)
-    try:
-        client.connect()
-    except BaseException:
-        ser.close()
-        raise
-    return client
-
-
-def _board(bench) -> checks.Board:
-    inv, port = bench.inventory, bench.protocol_port
-    assert inv is not None and port is not None
+@pytest.fixture
+def measured_board(bench, fixture):
+    inv = bench.inventory
+    assert inv is not None
+    adapter = bench.board
+    profile = adapter.fixture_profile
+    pwm_pin = inv.fixture_pin_for('pwm')
+    servo_pin = inv.fixture_pin_for('servo')
     return checks.Board(
-        open_client=lambda: _open_uart_client(port),
-        pwm_chan=0,
-        dir_chan=1,
-        servo_chan=2,
-        pwm_pins=(inv.fixture_pin_for('pwm'), inv.fixture_pin_for('dir')),
-        servo_pin=inv.fixture_pin_for('servo'),
-        servo_units=('14=0', '15=0'),
+        open_client=lambda: adapter.fixture_client(inv, bench.protocol_port),
+        pwm_chan=profile.pwm_chan,
+        dir_chan=profile.dir_chan,
+        servo_chan=profile.servo_chan,
+        pwm_pins=(pwm_pin, inv.fixture_pin_for('dir')),
+        pwm_unit=adapter.module_units('actuator.pwm_dir', {'pwm_pin': pwm_pin})['unit'],
+        servo_pin=servo_pin,
+        servo_units=adapter.fixture_servo_units(servo_pin),
+        cadence_hz=profile.safety_cadence_hz,
+        signals=partial(stop_signals_on_exit, fixture.client) if profile.stop_signals else nullcontext,
     )
 
 
@@ -64,12 +41,17 @@ def _board(bench) -> checks.Board:
     needs=('bare', 'fixture'),
     image='normal',
     targets=('bench',),
-    checklist=('C2B-PICO',),
+    checklist=('HIL-FIXTURE-PICO',),
 )
-def test_fixture_self_qualification(fixture, evidence):
+def test_fixture_self_qualification(fixture, bench, evidence):
     qual = fixture.client.self_qual()
+    profile = bench.board.fixture_profile
+    if profile.full_self_qualification:
+        evidence.metric('hello', fixture.hello.to_dict())
     evidence.metric('self_qual', qual.to_dict())
     checks.check_self_qualification(qual)
+    if profile.full_self_qualification:
+        assert len(qual.pwm) == 4 and len(qual.quad) == 2, qual.to_dict()
 
 
 @pytest.mark.hil(
@@ -77,12 +59,13 @@ def test_fixture_self_qualification(fixture, evidence):
     needs=('bare', 'fixture'),
     image='normal',
     targets=('bench',),
-    checklist=('C2B-PWM',),
+    checklist=('HIL-FIXTURE-PWM',),
 )
-def test_fixture_pwm(device, fixture, bench, evidence):
+def test_fixture_pwm(device, fixture, bench, measured_board, evidence):
+    profile = bench.board.fixture_profile
     evidence.metric('pwm_sweep', checks.measure_pwm_sweep(
-        device, fixture, _board(bench), ('fix_pwm_fb', 'fix_pwm', 'fix_pwm_pid'),
-        tol_duty=lambda freq: max(0.01, freq / 10_000_000.0)))
+        device, fixture, measured_board, ('fix_pwm_fb', 'fix_pwm', 'fix_pwm_pid'),
+        tol_duty=profile.pwm_duty_tolerance))
 
 
 @pytest.mark.hil(
@@ -90,10 +73,10 @@ def test_fixture_pwm(device, fixture, bench, evidence):
     needs=('bare', 'fixture'),
     image='normal',
     targets=('bench',),
-    checklist=('S5-2',),
+    checklist=('HIL-FIXTURE-SERVO',),
 )
-def test_fixture_servo(device, fixture, bench, evidence):
-    evidence.metric('servo_sweep', checks.measure_servo_sweep(device, fixture, _board(bench), 'fix_servo'))
+def test_fixture_servo(device, fixture, measured_board, evidence):
+    evidence.metric('servo_sweep', checks.measure_servo_sweep(device, fixture, measured_board, 'fix_servo'))
 
 
 @pytest.mark.hil(
@@ -101,10 +84,10 @@ def test_fixture_servo(device, fixture, bench, evidence):
     needs=('bare', 'fixture'),
     image='normal',
     targets=('bench',),
-    checklist=('C2B-REVERSAL',),
+    checklist=('HIL-FIXTURE-REVERSAL',),
 )
-def test_fixture_reversal(device, fixture, bench, evidence):
-    checks.measure_reversal(device, fixture, _board(bench), ('fix_rev_fb', 'fix_rev_pwm', 'fix_rev_pid'),
+def test_fixture_reversal(device, fixture, measured_board, evidence):
+    checks.measure_reversal(device, fixture, measured_board, ('fix_rev_fb', 'fix_rev_pwm', 'fix_rev_pid'),
                             evidence)
 
 
@@ -113,10 +96,10 @@ def test_fixture_reversal(device, fixture, bench, evidence):
     needs=('bare', 'fixture'),
     image='normal',
     targets=('bench',),
-    checklist=('C2B-DISARM',),
+    checklist=('HIL-FIXTURE-DISARM',),
 )
-def test_fixture_disarm(device, fixture, bench, evidence):
-    checks.measure_disarm_latency(device, fixture, _board(bench), ('fix_dis_fb', 'fix_dis_pwm', 'fix_dis_pid'),
+def test_fixture_disarm(device, fixture, measured_board, evidence):
+    checks.measure_disarm_latency(device, fixture, measured_board, ('fix_dis_fb', 'fix_dis_pwm', 'fix_dis_pid'),
                                   evidence)
 
 
@@ -125,16 +108,32 @@ def test_fixture_disarm(device, fixture, bench, evidence):
     needs=('bare', 'fixture'),
     image='normal',
     targets=('bench',),
-    checklist=('C2B-WATCHDOG',),
+    checklist=('HIL-FIXTURE-WATCHDOG',),
 )
-def test_fixture_watchdog(device, fixture, bench, evidence):
-    run = checks.measure_watchdog(device, fixture, _board(bench), ('fix_wdt_fb', 'fix_wdt_pwm', 'fix_wdt_pid'),
-                                  evidence, clock_after=lambda _client: fixture.client.get_clock())
-    active_s = run.active_s
-    bracket_s = (run.stimulus.latest - run.stimulus.earliest) / fixture.hello.capture_tick_hz
-    if abs(active_s - 0.098) < bracket_s or abs(active_s - 0.115) < bracket_s:
-        pytest.fail(f'watchdog bracket uncertainty {bracket_s*1e3:.3f} ms straddles limit at {active_s*1e3:.3f} ms')
-    assert 0.098 <= active_s <= 0.115, active_s
+def test_fixture_watchdog(device, fixture, bench, measured_board, evidence):
+    ordered = bench.board.fixture_profile.compare_target_clock
+
+    def clock_after(client):
+        if ordered:
+            # A TIME_PING on the same link makes the last command precede this clock reading.
+            return checks.ordered_time_and_pico_clock(client, fixture.client, 0x4201)[1]
+        return fixture.client.get_clock()
+
+    run = checks.measure_watchdog(device, fixture, measured_board, ('fix_wdt_fb', 'fix_wdt_pwm', 'fix_wdt_pid'),
+                                  evidence, clock_after)
+    tick_hz = fixture.hello.capture_tick_hz
+    if ordered:
+        last_fall = run.edges[-1].tick64
+        elapsed_min = (last_fall - run.stimulus.latest) / tick_hz
+        elapsed_max = (last_fall - run.stimulus.earliest) / tick_hz
+        evidence.metric('watchdog_stimulus_to_safe_s', (elapsed_min, elapsed_max))
+        assert 0.098 <= elapsed_min <= elapsed_max <= 0.115, (elapsed_min, elapsed_max)
+    else:
+        elapsed_max = run.active_s
+        bracket_s = (run.stimulus.latest - run.stimulus.earliest) / tick_hz
+        if abs(elapsed_max - 0.098) < bracket_s or abs(elapsed_max - 0.115) < bracket_s:
+            pytest.fail(f'watchdog bracket uncertainty {bracket_s*1e3:.3f} ms straddles limit at {elapsed_max*1e3:.3f} ms')
+        assert 0.098 <= elapsed_max <= 0.115, elapsed_max
 
 
 @pytest.mark.hil(
@@ -142,46 +141,25 @@ def test_fixture_watchdog(device, fixture, bench, evidence):
     needs=('bare', 'fixture'),
     image='normal',
     targets=('bench',),
-    checklist=('C2B-ENCODER',),
+    checklist=('HIL-FIXTURE-ENCODER',),
 )
-def test_fixture_encoder(device, fixture, bench, evidence):
+def test_fixture_encoder(device, fixture, bench, measured_board, evidence):
     inv = bench.inventory
     assert inv is not None
+    profile = bench.board.fixture_profile
     info, snapshot = preflight(device)
-    snapshot.temporary = [(checks.QUAD, 'fix_enc')]
-    rig = checks.EncoderRig(device, fixture.client, QUAD_PINS)
+    snapshot.temporary = [(QUAD, 'fix_enc')]
+    enc_a, enc_b = inv.fixture_pin_for('enc_a'), inv.fixture_pin_for('enc_b')
+    unit = bench.board.module_units('feedback.quadrature', {'pin_a': enc_a, 'pin_b': enc_b})['unit']
+    rig = checks.EncoderRig(device, fixture.client, profile.quad_pins, profile.quad_target)
 
-    with preserve_layout(device, info, snapshot, abort_capture=True):
-        rig.add('fix_enc', inv.fixture_pin_for('enc_a'), inv.fixture_pin_for('enc_b'), unit=0)
-        try:
-            metrics = rig.check_counting()
-
-            # Glitch filter = 1000 ns rejects 400 ns bounce glitches
-            rig.set_filter(1000)
-            d_gl = rig.run_edges(10_000, 1, 2_000, glitch_width_ns=400, glitch_every_n=10, glitch_chan_mask=1)
-            assert d_gl == 2_000, d_gl
-            burst, burst_delta = rig.burst()
-            assert burst.emitted == 200 and burst.tx_underrun_count == 0, burst
-            assert burst_delta == 0, burst_delta
-
-            # Glitch filter = 10000 ns rejects 500 kHz (4 us half-period) while passing 20 kHz (100 us half-period)
-            rig.set_filter(10000)
-            d_rej = rig.run_edges(500_000, 1, 4_000)
-            assert d_rej == 0, d_rej
-            d_pass = rig.run_edges(20_000, 1, 4_000)
-            assert d_pass == 4_000, d_pass
-        finally:
-            for pin in QUAD_PINS:
-                fixture.client.gpio_config(pin, GpioMode.INPUT_HIZ)
-            device('sub-clear', 0)
-
-    evidence.metric('encoder', {
-        **metrics,
-        'glitch_1000ns_stream': d_gl,
-        'glitch_1000ns_burst_delta': burst_delta,
-        'glitch_10000ns_500k': d_rej,
-        'glitch_10000ns_20k': d_pass,
-    })
+    with preserve_layout(device, info, snapshot, abort_capture=True), ExitStack() as cleanup:
+        cleanup.callback(device, 'sub-clear', 0)
+        for pin in reversed(profile.quad_pins):
+            cleanup.callback(fixture.client.gpio_config, pin, GpioMode.INPUT_HIZ)
+        cleanup.enter_context(measured_board.signals())
+        rig.add('fix_enc', enc_a, enc_b, unit)
+        evidence.metric('encoder', checks.measure_encoder(rig, profile))
 
 
 @pytest.mark.hil(
@@ -189,28 +167,17 @@ def test_fixture_encoder(device, fixture, bench, evidence):
     needs=('bare', 'fixture'),
     image='normal',
     targets=('bench',),
-    checklist=('C2B-CROSS-CLOCK',),
+    checklist=('HIL-FIXTURE-CROSS-CLOCK',),
 )
-def test_fixture_cross_clock(device, fixture, bench, evidence):
+def test_fixture_cross_clock(device, fixture, bench, measured_board, evidence):
     labels = ('fix_clk_fb', 'fix_clk_pwm', 'fix_clk_pid', 'fix_clk_srv')
-    with checks.cross_clock_signals(device, fixture, _board(bench), labels) as metrics:
-        pass
-
-    remaining = 60.5 - (time.monotonic() - fixture.session_clock_start.host_mid_s)
-    if remaining > 0.0:
-        time.sleep(remaining)
-    clk_cmp = verify_host_clock(
-        fixture.session_clock_start,
-        fixture.client.get_clock(),
-        min_window_s=60.0,
-        max_rel_err=0.005,
-    )
-    evidence.metric('cross_clock', {**metrics, 'host_clock': clk_cmp})
+    evidence.metric('cross_clock', checks.measure_cross_clock(
+        device, fixture, measured_board, labels, compare_target=bench.board.fixture_profile.compare_target_clock))
 
 
 @pytest.mark.hil(
     group='measured',
-    needs=('bare', 'fixture'),
+    needs=('bare', 'fixture', 'fixture-stall-reset'),
     image='bench',
     targets=('bench',),
     checklist=('C2B-RESET',),

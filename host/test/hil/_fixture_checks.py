@@ -1,9 +1,4 @@
-"""The measurements both boards make with the RP2350 fixture (test_fixture.py and test_h723_fixture.py).
-
-Each test file describes its board once, as a `Board`: the pins and timer units it sets, the Pico
-capture channels its signals are on and how it opens the protocol port. The test cases keep their
-own markers, tolerances and verdicts where the boards differ.
-"""
+"""Measurements for the shared RP2350 fixture cases in test_fixture.py."""
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
@@ -27,20 +22,22 @@ from bench.fixture import (
     check_disarm_to_safe,
     check_reversal_rule,
     measure_watchdog_active_window,
+    verify_bracketed_clock,
+    verify_host_clock,
 )
+from bench.measured_fixture import SAFETY_PWM_HZ, FixtureProfile
 from hil._helpers import UART_COMM_DIR
 
 if str(UART_COMM_DIR) not in sys.path:
     sys.path.insert(0, str(UART_COMM_DIR))
 
-from protocol import CORE_PROTOCOL_VERSION, UartCommProto, command_group_payload, decode_time_reply, time_ping_payload
+from protocol import CORE_PROTOCOL_VERSION, command_group_payload, decode_time_reply, time_ping_payload
 
 if TYPE_CHECKING:
     from smoke_core_firmware import Client
 
 PID, PWM_DIR, QUAD, SERVO, MOCK_FB = 0x20, 0x21, 0x22, 0x23, 113
 PWM_DIR_UNIT, QUAD_UNIT, SERVO_DISARM_MODE, HOLD_PARK = 6, 9, 10, 1
-SAFETY_PWM_HZ = 5000
 
 
 @dataclass(frozen=True)
@@ -139,24 +136,6 @@ def check_self_qualification(qual) -> None:
 
 
 # --- The protocol client -------------------------------------------------------
-
-def protocol_client(ser, *, identity: str | None = None, uid: str | None = None) -> Client:
-    """A smoke_core_firmware Client on a port that is open already."""
-    from smoke_core_firmware import S3_DEVKIT, Client
-
-    *numbers, image = (identity or S3_DEVKIT).split(',')
-    client = Client.__new__(Client)
-    client.identity = tuple(map(int, numbers))
-    client.cores = client.identity[1]
-    client.image = image
-    client.port = getattr(ser, 'port', None)
-    client.baud = getattr(ser, 'baudrate', 921600)
-    client.uid = uid and uid.casefold()
-    client.serial = ser
-    client.proto = UartCommProto(ser)
-    client.seq = 0
-    return client
-
 
 @contextmanager
 def client_session(board: Board):
@@ -593,7 +572,7 @@ class EncoderRig:
 
 
 @contextmanager
-def cross_clock_signals(device, fixture, board: Board, labels: Sequence[str]):
+def cross_clock_signals(device, fixture, board: Board, labels: Sequence[str], *, after_reboot=None):
     """25 kHz PWM and a 50 Hz servo in one capture, each within 0.2 %; yields the metrics inside the layout."""
     tick_hz = fixture.hello.capture_tick_hz
     temporary = tuple(zip((MOCK_FB, PWM_DIR, PID, SERVO), labels, strict=True))
@@ -602,6 +581,8 @@ def cross_clock_signals(device, fixture, board: Board, labels: Sequence[str]):
         configure_servo(device, board, srv)
         device('set', '0:0:4=2000')
         device.reboot()
+        if after_reboot is not None:
+            after_reboot()
         device('set', *servo_range(srv))
         with armed(device, f'{PID}:{pid}:514', f'{SERVO}:{srv}:512'):
             device('cmd-send', 0, 0, '0.5', '0.0')
@@ -616,3 +597,95 @@ def cross_clock_signals(device, fixture, board: Board, labels: Sequence[str]):
         assert servo_hz is not None and abs(servo_hz - 50.0) / 50.0 <= 0.002, servo_hz
         assert abs(servo_us - 1500.0) <= 1.0, servo_us
         yield {'pwm_hz': pwm_hz, 'servo_hz': servo_hz, 'servo_us': servo_us}
+
+
+def check_chopped_encoder(rig: EncoderRig) -> dict[str, int]:
+    # Inversions chop A into pulses of at most 600 ns. 512 steps fit in one DMA buffer.
+    chopped = dict(glitch_width_ns=400, glitch_every_n=1, glitch_chan_mask=1)
+    rig.set_filter(0)
+    unfiltered = rig.run_edges(1_000_000, 1, 512, **chopped)
+    assert unfiltered == 512, unfiltered
+    rig.set_filter(1000)
+    clean = rig.run_edges(1_000_000, 1, 512)
+    assert clean == 512, clean
+    filtered = rig.run_edges(1_000_000, 1, 512, **chopped)
+    assert filtered == 0, filtered
+    return dict(chopped_unfiltered=unfiltered, clean_1000ns_filter=clean, chopped_1000ns_filter=filtered)
+
+
+def measure_encoder(rig: EncoderRig, profile: FixtureProfile) -> dict[str, int]:
+    metrics = rig.check_counting()
+    if profile.encoder_filter_caps:
+        metrics.update(check_chopped_encoder(rig))
+    else:
+        rig.set_filter(1000)
+
+    stream = rig.run_edges(10_000, 1, 2_000, glitch_width_ns=400, glitch_every_n=10, glitch_chan_mask=1)
+    assert stream == 2_000, stream
+    burst, burst_delta = rig.burst()
+    if not profile.encoder_filter_caps:
+        assert burst.emitted == 200 and burst.tx_underrun_count == 0, burst
+    assert burst_delta == 0, burst_delta
+    metrics.update(glitch_1000ns_stream=stream, glitch_1000ns_burst_delta=burst_delta)
+
+    rig.set_filter(10000)
+    if profile.encoder_filter_caps:
+        diags = [entry for entry in rig.device('diag-entries')
+                 if entry['source'] == QUAD and entry['code'] == 3 and entry['instance'] == rig.instance]
+        assert len(diags) == 1 and diags[0]['count'] == 1, diags
+        metrics['glitch_capped_count'] = diags[0]['count']
+
+    rejected = rig.run_edges(profile.encoder_reject_hz, 1, 4_000)
+    assert rejected == 0, rejected
+    passed = rig.run_edges(profile.encoder_pass_hz, 1, 4_000)
+    assert passed == 4_000, passed
+    metrics[f'glitch_10000ns_{profile.encoder_reject_hz // 1000}k'] = rejected
+    metrics[f'glitch_10000ns_{profile.encoder_pass_hz // 1000}k'] = passed
+    return metrics
+
+
+CLOCK_MIN_S, CLOCK_WINDOW_S, CLOCK_MAX_REL_ERR = 60.0, 60.5, 0.005
+
+
+def wait_for_clock_window(start: ClockReading) -> None:
+    remaining = CLOCK_WINDOW_S - (time.monotonic() - start.host_mid_s)
+    if remaining > 0:
+        time.sleep(remaining)
+
+
+def sample_target_clock(board: Board, fix, ident: int):
+    with client_session(board) as client:
+        before = fix.get_clock()
+        (_, tx_us), after = ordered_time_and_pico_clock(client, fix, ident)
+    return (before.uptime_us, tx_us, after.uptime_us), before, after
+
+
+def measure_cross_clock(device, fixture, board: Board, labels: Sequence[str], *, compare_target: bool) -> dict:
+    fix = fixture.client
+    if not compare_target:
+        with cross_clock_signals(device, fixture, board, labels) as metrics:
+            pass
+        start = fixture.session_clock_start
+        wait_for_clock_window(start)
+        return {**metrics, 'host_clock': verify_host_clock(
+            start, fix.get_clock(), min_window_s=CLOCK_MIN_S, max_rel_err=CLOCK_MAX_REL_ERR)}
+
+    def begin():
+        nonlocal first_sample
+        first_sample = sample_target_clock(board, fix, 0x4300)
+
+    # Bracket the first ping after the last layout reboot, before the output capture.
+    # Close the raw client during capture so the CLI can use the same port.
+    first_sample = None
+    with cross_clock_signals(device, fixture, board, labels, after_reboot=begin) as metrics:
+        assert first_sample is not None
+        start, pico_start, bracket_end = first_sample
+        # The minimum device-clock span begins at the upper bound of the first bracket.
+        wait_for_clock_window(bracket_end)
+        end, pico_end, _ = sample_target_clock(board, fix, 0x4301)
+    return {
+        **metrics,
+        'h723_clock_brackets_us': (start, end),
+        'h723_clock': verify_bracketed_clock(start, end, min_window_s=CLOCK_MIN_S, max_rel_err=CLOCK_MAX_REL_ERR),
+        'host_clock': verify_host_clock(pico_start, pico_end, min_window_s=CLOCK_MIN_S, max_rel_err=CLOCK_MAX_REL_ERR),
+    }
