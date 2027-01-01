@@ -21,6 +21,12 @@ bool clockWaits();
 /// Device time in microseconds, monotonic for the whole process.
 int64_t deviceUs();
 
+/// ClockRule's calls of the same names: between them no more device time goes by than PC time since the
+/// first, for a while at the most.
+/// Any thread may call either.
+void beginSteady();
+void endSteady();
+
 // -- The threads of periodic tasks and timers ----------------------------------
 
 /// ClockRule's calls of the same names, at the PC's time of the call. startHolder() may run on the

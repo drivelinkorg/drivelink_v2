@@ -401,8 +401,12 @@ and the [host OTA campaign](../README.md#bare-board-regression).
   monitor or the [plant](#plant) until that body has started
   ([rule](../../firmware/components/rtos_util/README.md#device-time-in-the-native-backend)). A pause is slower
   time, not a stall, and the overrun counters stay at 0. A pause past 20 ms leaves vdev's time behind the PC's for good.
-  A shorter one is caught up in a jump. On a busy PC about one time ping in a hundred has such a jump inside, so
-  the device seems to take longer than the whole round trip and the host's clock model refuses the sample.
+  A shorter one is caught up in a jump.
+- **Time pings.** From the arrival of a ping until its reply has its stamps, no more of vdev's time goes by than of the
+  PC's; the lag from before is caught up afterwards (simulation/D-109). Else the device could seem to take longer than the
+  whole round trip, and the host's clock model refuses such a sample. That can still happen to a ping answered after more
+  than 20 ms, and to one of several that overlap, since the first reply ends it for all; libdrivelink sends one at a time. A malformed
+  ping gets no reply and delays the catching up for 20 ms. A sample is off by vdev's lag at its arrival, on a busy PC by about half a millisecond.
 - **What still counts as late.** `loop-stall`, BenchStall and a loop's own waits. The command watchdog runs in
   vdev's time, so a host program that is late while vdev runs on time still lets it expire. A loop that hangs
   without reading the clock stops vdev's time for 3 s; then it goes on, and the monitor disarms.

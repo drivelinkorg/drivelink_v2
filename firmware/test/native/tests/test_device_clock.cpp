@@ -112,6 +112,78 @@ TEST_CASE("device clock: a short delay is caught up, the rest of a pause is drop
     }
 }
 
+TEST_CASE("device clock: while it is steady, it catches up nothing")
+{
+    ClockRule rule;
+    ClockHolder loop, monitor;
+    rule.start(loop, 0, 1'000, true);
+    rule.start(monitor, 0, 1'500, true);
+    REQUIRE(rule.now(1'700) == 1'000); // held by the loop, 700 us behind
+    rule.beginSteady(1'700);
+    CHECK(rule.now(1'750) == 1'000);
+    tickAt(rule, loop, 1'800); // without it, time would jump to the monitor's 1'500 here
+    CHECK(rule.now(1'800) == 1'100);
+    CHECK(rule.now(1'700) == 1'100); // a thread that read the PC's clock before
+
+    bool held = false;
+    CHECK(rule.waitUs(1'800, 1'500, held) > 0);
+    CHECK(held); // so the end wakes who waits
+    CHECK(rule.waitUs(1'800, 1'300, held) == 200); // as soon as it can come
+    SUBCASE("until it ends")
+    {
+        rule.endSteady();
+        CHECK(rule.now(1'800) == 1'500);
+        tickAt(rule, monitor, 1'800);
+        CHECK(rule.now(1'800) == 1'800); // nothing of the delay is lost
+    }
+    SUBCASE("the deadlines still hold it")
+    {
+        CHECK(rule.now(2'400) == 1'500);
+        tickAt(rule, monitor, 2'400);
+        CHECK(rule.now(2'400) == 1'700);
+        CHECK(rule.now(2'900) == 2'000);
+    }
+    SUBCASE("a second start counts from there")
+    {
+        rule.beginSteady(1'900);
+        CHECK(rule.now(2'000) == 1'300);
+    }
+    SUBCASE("or for a while at the most")
+    {
+        const int64_t end = 1'700 + ClockRule::kSteadyUs;
+        const auto tickAll = [&](int64_t pc) { (void)(ticksUntilHeld(rule, loop, pc) + ticksUntilHeld(rule, monitor, pc)); };
+        for (int64_t pc = 1'800; pc < end; pc += 100) {
+            tickAll(pc);
+            REQUIRE(rule.now(pc) == pc - 700);
+        }
+        tickAll(end);
+        CHECK(rule.now(end) == end);
+    }
+}
+
+TEST_CASE("device clock: no more time goes by than on the PC since the steady start")
+{
+    ClockRule rule;
+    ClockHolder fast, slow;
+    rule.start(fast, 0, 1'000, true);
+    rule.start(slow, 0, 1'270, true);
+    uint32_t jumps = 0; // those that the same readings would have had without it
+    for (int64_t pc = 1'000; pc < 400'000; pc += 311) {
+        const int64_t late = pc % 7 * 130; // the wake-ups, as a busy PC has them
+        const bool steady = pc % 2 == 0;
+        if (steady) { rule.beginSteady(pc); }
+        const int64_t first = rule.now(pc);
+        for (ClockHolder *h : {&fast, &slow}) {
+            if (rule.begin(*h, pc + late / 10) != 0U) { rule.end(*h, pc + late / 10); }
+        }
+        const int64_t span = rule.now(pc + 100) - first;
+        if (steady) { REQUIRE(span <= 100); }
+        else { jumps += span > 100; }
+        rule.endSteady();
+    }
+    CHECK(jumps > 10);
+}
+
 TEST_CASE("device clock: a body that the PC pauses loses no period and doesn't look long")
 {
     ClockRule rule;
@@ -304,6 +376,13 @@ struct Loop {
     std::atomic<bool> spun{false};
     core_os::PeriodicTask task;
 
+    /// Returns once a body is kept from ending, until `pause` is false again.
+    void keepBody()
+    {
+        pause = true;
+        REQUIRE(real_clock::waitUntil([&] { return paused.load(); }));
+    }
+
     core_os::Err start()
     {
         return task.start("loop", 4096, 5, core_os::kNoAffinity, 2'000, [](void *ctx, uint32_t elapsed) {
@@ -343,8 +422,7 @@ TEST_CASE("device clock: a paused loop stops the time and misses nothing")
     Loop loop;
     REQUIRE(loop.start() == core_os::kOk);
     REQUIRE(real_clock::waitUntil([&] { return loop.ticks > 5U; }));
-    loop.pause = true;
-    REQUIRE(real_clock::waitUntil([&] { return loop.paused.load(); }));
+    loop.keepBody();
     const auto before = core_os::nowUs();
     const auto ticks_before = rtos_util::ticksNow();
     std::this_thread::sleep_for(100ms);
@@ -353,6 +431,30 @@ TEST_CASE("device clock: a paused loop stops the time and misses nothing")
     loop.pause = false;
     const uint32_t seen = loop.ticks;
     REQUIRE(real_clock::waitUntil([&] { return loop.ticks > seen + 20U; }));
+    CHECK(loop.missed == 0);
+    loop.task.stop();
+}
+
+TEST_CASE("device clock: a steady start keeps the lag of a loop back")
+{
+    const ClockWaits waits;
+    Loop loop;
+    REQUIRE(loop.start() == core_os::kOk);
+    loop.keepBody();
+    std::this_thread::sleep_for(10ms); // the lag
+    const auto pc = std::chrono::steady_clock::now();
+    const auto device = rtos_util::native::deviceUs();
+    rtos_util::native::beginSteady();
+    loop.pause = false;
+    while (true) {
+        const auto gone = rtos_util::native::deviceUs() - device;
+        const auto pc_gone = std::chrono::steady_clock::now() - pc;
+        if (pc_gone >= std::chrono::microseconds(ClockRule::kSteadyUs)) { break; }
+        REQUIRE(gone <= std::chrono::duration_cast<std::chrono::microseconds>(pc_gone).count() + 1);
+    }
+    rtos_util::native::endSteady();
+    const uint32_t seen = loop.ticks;
+    REQUIRE(real_clock::waitUntil([&] { return loop.ticks > seen + 5U; }));
     CHECK(loop.missed == 0);
     loop.task.stop();
 }
@@ -386,8 +488,7 @@ TEST_CASE("device clock: a loop that hangs doesn't stop the time for good")
     REQUIRE(monitor.start("monitor", 5'000, [](void *ctx) { ++*static_cast<std::atomic<uint32_t> *>(ctx); },
                           &looks) == core_os::kOk);
     REQUIRE(loop.start() == core_os::kOk);
-    loop.pause = true;
-    REQUIRE(real_clock::waitUntil([&] { return loop.paused.load(); }));
+    loop.keepBody();
     const uint32_t before = looks;
     REQUIRE(real_clock::waitUntil([&] { return looks >= before + 10U; })); // its body still runs
     loop.pause = false;
@@ -401,8 +502,7 @@ TEST_CASE("device clock: waits end in device time, and stopping a loop frees the
     const ClockWaits waits;
     Loop loop;
     REQUIRE(loop.start() == core_os::kOk);
-    loop.pause = true;
-    REQUIRE(real_clock::waitUntil([&] { return loop.paused.load(); }));
+    loop.keepBody();
     std::atomic<int> ended{0};
     std::array<std::thread, 3> waiting{
         std::thread([&] { core_os::Event event; CHECK_FALSE(event.wait(20'000)); ++ended; }),
@@ -432,8 +532,7 @@ TEST_CASE("device clock: a wrapped task holds nothing")
     Loop loop;
     REQUIRE(loop.start() == core_os::kOk);
     core_os::native::wrapPeriodicTask(nullptr, nullptr, nullptr);
-    loop.pause = true;
-    REQUIRE(real_clock::waitUntil([&] { return loop.paused.load(); }));
+    loop.keepBody();
     const auto before = core_os::nowUs();
     std::this_thread::sleep_for(20ms);
     CHECK(core_os::nowUs() - before >= 20'000);

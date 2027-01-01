@@ -75,9 +75,18 @@ public:
     void beginWait(ClockHolder &holder, int64_t pc_us, int64_t deadline_us);
     void endWait(ClockHolder &holder, int64_t pc_us);
 
+    /// Until endSteady(), no more device time goes by since this call than PC time does: the lag from before
+    /// waits. Time that a holder stops in between is still caught up in a jump, as far as that. Ends by
+    /// itself after kSteadyUs. A second call starts anew, and one endSteady() ends them all.
+    void beginSteady(int64_t pc_us);
+    void endSteady() { m_steady = false; }
+    static constexpr int64_t kSteadyUs = 20'000;
+
 private:
     /// Device time if nobody held it.
     int64_t free(int64_t pc_us) const { return pc_us - m_behind_us; }
+    /// As far as beginSteady() lets it go.
+    int64_t steadyLimitUs(int64_t pc_us) const;
     static int64_t limitUs(const ClockHolder &holder);
     int64_t limitUs() const; ///< the earliest of all
     /// `holder`'s body runs from `held_us` on.
@@ -91,6 +100,9 @@ private:
     int64_t m_behind_us = 0; ///< the PC's time minus device time
     int64_t m_last_us = INT64_MIN;
     int64_t m_look_us = 0; ///< the PC's time of the last look at held time
+    bool m_steady = false;
+    int64_t m_steady_pc_us = 0; ///< both times at beginSteady()
+    int64_t m_steady_us = 0;
 };
 
 } // namespace rtos_util::native

@@ -103,6 +103,22 @@ TEST_CASE("vdev frame faults: each action loses its own requests and counts them
     CHECK_FALSE(FrameFaults::dropLimit("drop-set-replies"));
 }
 
+TEST_CASE("vdev frame faults: time pings and their replies are told apart from the rest")
+{
+    FrameFaults faults;
+    Bytes out;
+    const auto ping = frame(msg::kTimeRequest, {1, 7, 0});
+    const auto passed_on = faults.receive(join({ping, disarm(), ping}), out);
+    CHECK(passed_on.pings == 2);
+    CHECK(passed_on.commands == 0);
+    CHECK(out == join({ping, disarm(), ping}));
+    CHECK(FrameFaults::isTimeReply(frame(msg::kTimeResponse, Bytes(19))));
+    CHECK_FALSE(FrameFaults::isTimeReply(ping));
+    CHECK_FALSE(FrameFaults::isTimeReply({}));
+    faults.setStalled(true);
+    CHECK(faults.receive(ping, out).pings == 0); // it is lost, so nothing will answer it
+}
+
 TEST_CASE("vdev frame faults: each action loses the nth reply of its kind, once")
 {
     using defs::Family;
@@ -201,6 +217,7 @@ TEST_CASE("vdev frame faults: a stall loses both ways, and commands that wait fo
     auto passed_on = faults.receive(all, out);
     CHECK(passed_on.commands == 2); // a DISARM never waits
     CHECK(passed_on.saves == 1);
+    CHECK(passed_on.pings == 0);
     CHECK_FALSE(faults.loses(reply(Family::System, SystemOp::Save)));
     CHECK(faults.savesAnswered() == 1);
 
