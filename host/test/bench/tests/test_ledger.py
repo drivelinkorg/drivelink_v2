@@ -22,7 +22,7 @@ A = "T8, until then B"
 
 def case(name, checklist, boards=(), targets=('bench',), capabilities=(), **more):
     return dict(nodeid=f'test_x.py::{name}', checklist=checklist, boards=boards, targets=targets,
-                capabilities=capabilities, **more)
+                **dict(dict(capabilities=capabilities, auxes=()), **more))
 
 
 CASES = [case('a1', ('A',), ('esp32s3',), ('vdev', 'bench')), case('a2', ('A',), ('esp32s3',)),
@@ -73,6 +73,13 @@ class LedgerTest(unittest.TestCase):
         self.assertTrue(update([*CASES, case('c', ('C',), ('h723',))], path))
         self.assertEqual(path.read_text(encoding='utf-8'), TEXT.replace('B = { h723 = 1 }\n',
                                                                         'B = { h723 = 1 }\nC = { h723 = 1 }\n'))
+
+    def test_a_case_with_an_aux_counts_for_its_pairs_and_needs_no_gap(self):
+        path, pair = self.ledger(), case('boot', ('P',), ('h723+f411:spi',), auxes=('f411',))
+        self.assertTrue(update([*CASES, pair], path))
+        self.assertIn('P = { "h723+f411:spi" = 1 }\n', path.read_text(encoding='utf-8'))
+        self.assertEqual(problems(load_ledger(path), [*CASES, pair], KINDS), [])
+        self.assertIn('P is proved by no case', '\n'.join(problems(load_ledger(path), CASES, KINDS)))
 
     def test_a_gap_must_name_a_known_board_and_a_case_it_does_not_run(self):
         ran = [*CASES, case('a3', ('A',), ('h723',))]

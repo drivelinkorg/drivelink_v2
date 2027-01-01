@@ -60,8 +60,8 @@ def attempt_result(directory, batch, row, session, deferred):
 class Session:
     """Follows the child for the client, and tells the runner how each of its `rows` went."""
 
-    def __init__(self, events, kind, directory, batch, rows):
-        self.events, self.kind, self.directory, self.batch = events, kind, directory, batch
+    def __init__(self, events, target, directory, batch, rows):
+        self.events, self.target, self.directory, self.batch = events, target, directory, batch
         self.rows = {row['id']: row for row in rows}
         self.running, self.started = None, None  # the case that has started and not ended, and when
         self.ended = {}  # node ID -> its attempt
@@ -71,7 +71,7 @@ class Session:
         return Link(self.batch / 'events.jsonl', self.handle, lambda: self.events.stopped, grace)
 
     def _id(self, node):
-        return case_id(self.kind, node, self.rows[node]['image'])
+        return case_id(self.target, node, self.rows[node]['image'])
 
     def handle(self, record, alive):
         """Pass a record of the child on. Returns the answer to a question."""

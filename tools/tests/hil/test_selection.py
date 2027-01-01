@@ -17,6 +17,7 @@ from hilrun.selection import Selection, by_groups, not_run_reasons, read_ids
 
 EXAMPLE = hil.ROOT / 'docs/bench.example.toml'
 S3, H723 = 'esp32s3', 'h723'
+SPI, I2C, S3_AUX_I2C = boards.PAIRS
 
 
 def picked(*groups, kind=S3, cases=None, **options):
@@ -72,6 +73,18 @@ class GroupTests(unittest.TestCase):
             by_groups(S3, ['core', 'nightly'])
 
 
+    def test_a_pair_runs_the_cases_that_name_its_aux_and_a_main_alone_none_of_them(self):
+        """hw_tests/D-19."""
+        cases = [case('bare', group='aux', boards=(S3, H723)), case('boot', group='aux', auxes=['f411'], boards=(SPI, I2C)),
+                 case('hello', group='aux', auxes=['f411', 's3-aux'], boards=(I2C, S3_AUX_I2C))]
+        for target, nodes in ((H723, ['bare']), (S3, ['bare']), (SPI, ['boot']), (I2C, ['boot', 'hello']), (S3_AUX_I2C, ['hello'])):
+            for name in ('aux', 'everything'):
+                self.assertEqual(picked(name, kind=target, cases=cases), [(node, 'normal') for node in nodes])
+        self.assertEqual(picked('core', kind=SPI, cases=cases), [])
+        for found in real_cases():
+            self.assertEqual(bool(found['auxes']), any(target in boards.PAIRS for target in found['boards']), found['nodeid'])
+
+
 class ReasonTests(FolderTest):
     def test_not_run_names_the_pins_the_equipment_and_the_approval(self):
         inventory = load_inventory(bench_file(self.folder))
@@ -91,6 +104,14 @@ class ReasonTests(FolderTest):
             self.assertEqual(not_run_reasons(wired, 'normal', on_harness, ports, confirmed=True), [])
         self.assertEqual(not_run_reasons(case('a'), 'normal', inventory, {'main': None}),
                          ['main protocol port unavailable'])
+
+    def test_a_pair_needs_its_aux_in_the_file_and_connected(self):
+        inventory, found = load_inventory(bench_file(self.folder), of_kind=H723), case('boot', auxes=['f411'], boards=(SPI,))
+        for aux, reasons in (('COM98', []), (None, ['f411 console port unavailable'])):
+            self.assertEqual(not_run_reasons(found, 'normal', inventory, {'main': 'COM99', 'aux': aux}, target=SPI), reasons)
+        del inventory.auxes['f411']
+        self.assertEqual(not_run_reasons(found, 'normal', inventory, {'main': 'COM99', 'aux': None}, target=SPI),
+                         ['the bench file has no f411'])
 
     def test_the_ota_case_runs_on_the_normal_and_the_generic_image(self):
         ota, inventory = case('test_ota.py::test_ota', group='update'), load_inventory(EXAMPLE)
@@ -118,12 +139,16 @@ class IdTests(FolderTest):
                          [(a, 'normal'), (a, 'generic'), ('test_b.py::test_b', 'bench')])
         self.assertEqual(self.ids(f'h723 {a}\n', kinds=(S3, H723)), {S3: frozenset(), H723: {(a, 'normal')}})
         self.assertEqual(selection.parse_id(selection.case_id(H723, a, 'normal')), (H723, a, 'normal'))
+        self.cases.append(case('test_p.py::test_p', boards=(SPI,)))
+        self.assertEqual(self.ids('h723+f411:spi test_p.py::test_p\n', kinds=(H723, SPI)),
+                         {H723: frozenset(), SPI: {('test_p.py::test_p', 'normal')}})
 
     def test_an_id_that_no_case_has_is_refused(self):
         for text, message in (('s3 test_gone.py::test_gone', 'no case has the ID s3 test_gone'),
                               ('s3 test_b.py::test_b@generic', 'no case has the ID'),  # a case of the bench image
                               ('s3 test_v.py::test_v', 'no case has the ID'),  # vdev only
                               ('h723 test_b.py::test_b', 'not on the target of this run'),
+                              ('h723+f411:can test_b.py::test_b', 'is no case ID'),
                               ('test_b.py::test_b', 'is no case ID'), ('s3', 'is no case ID'), ('# none', 'names no case')):
             with self.subTest(text), self.assertRaisesRegex(ValueError, message):
                 self.ids(text + '\n')
@@ -139,15 +164,15 @@ class RunSelectionTests(FolderTest):
                       case('test_w.py::test_w', group='measured', needs=('bare', 'fixture'))]
 
     def start(self, *argv, ports=('main', 'h723'), reports=None, stop_after=None, typed=None):
-        """The exit code of `run`, the (kind, cases) it hands to each board, and what it printed. With `typed` a person
+        """The exit code of `run`, the (target, cases) it hands to each target, and what it printed. With `typed` a person
         types that at a terminal."""
         seen = []
 
         def run_board(args, chosen, cases, asked, events, held):
-            seen.append((chosen.kind, [(found['nodeid'], image) for found, image in chosen.pick(cases)]))
-            if chosen.kind == stop_after:
+            seen.append((chosen.target, [(found['nodeid'], image) for found, image in chosen.pick(cases)]))
+            if chosen.target == stop_after:
                 events.stop('the client asked for it')
-            return dict(dict(verdict='pass', errors=[]), **(reports or {}).get(chosen.kind, {}))
+            return dict(dict(verdict='pass', errors=[]), **(reports or {}).get(chosen.target, {}))
 
         def port(resolve):
             return 'COM1' if getattr(resolve.__self__, 'role', 'fixture') in ports else None
@@ -223,6 +248,28 @@ class RunSelectionTests(FolderTest):
         self.assertEqual(seen, [(S3, [('test_b.py::test_b', 'bench')])])
         self.assertIn('h723: no case matches this selection', out)
         self.assertEqual(self.start('h723', 'safety')[:2], (2, []))
+
+    def test_all_adds_each_pair_whose_boards_are_connected(self):
+        boot = 'test_p.py::test_p'
+        self.cases.append(case(boot, group='aux', auxes=['f411'], boards=(SPI, I2C)))
+        pairs = [(SPI, [(boot, 'normal')]), (I2C, [(boot, 'normal')])]
+        both = ('main', 'h723', 'f411')
+        code, seen, out = self.start('all', 'aux', ports=both)
+        self.assertEqual((code, seen), (0, pairs), out)
+        self.assertIn('h723+s3-aux:i2c: the s3-aux is not connected, skipped', out)
+        for ports in (('main', 'h723'), ('main', 'f411')):  # without the aux, and without the main
+            self.assertEqual(self.start('all', 'aux', ports=ports)[:2], (2, []))
+        self.assertEqual(self.start(SPI, 'aux', ports=both)[1], pairs[:1])
+        code, seen, out = self.start(S3_AUX_I2C, 'aux', ports=both)
+        self.assertEqual((code, seen), (2, []))
+        self.assertIn('h723+s3-aux:i2c: no case matches this selection', out)
+
+    def test_changed_stays_with_the_mains(self):
+        with patch('hilrun.changed.changed_files', return_value=['docs/bench.md']):
+            self.assertNotIn('h723+', self.start('all', '--changed', ports=('main', 'h723', 'f411'))[2])
+            code, seen, out = self.start(SPI, '--changed')
+        self.assertEqual((code, seen), (3, []))
+        self.assertIn('name the groups of a pair', out)
 
     def test_failed_takes_the_cases_whose_last_result_is_a_failure(self):
         a, b, w = 'test_a.py::test_a', 'test_b.py::test_b', 'test_w.py::test_w'

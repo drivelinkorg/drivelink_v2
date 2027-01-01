@@ -46,6 +46,13 @@ class HistoryTests(FolderTest):
         self.assertEqual(history.counts_line('stack', 'normal', self.cases()['stack'].counts),
                          'stack@normal: 3 runs, 1 failed, 2 reruns')
 
+    def test_a_pair_has_its_own_results(self):
+        """Its report lies beside those of the main alone, whose cases it says nothing about."""
+        self.keep('a', ('boot', 'pass', 1), target='h723+f411:spi')
+        self.keep('b', ('stack', 'pass', 1), target='h723')
+        self.assertEqual([list(self.cases(target)) for target in (H723, 'h723+f411:spi', 'h723+f411:i2c')],
+                         [['stack'], ['boot'], []])
+
     def test_an_image_has_its_own_results(self):
         self.keep('a', ('stack', 'pass', 1))
         report = self.keep('b', ('stack', 'fail', 1))

@@ -32,7 +32,7 @@ from bench import (
     write_json,
 )
 
-from bench.boards import ADAPTERS, CAPABILITIES, DEFAULT_KIND, Board, adapter, exclusion
+from bench.boards import ADAPTERS, CAPABILITIES, DEFAULT_KIND, PAIRS, Board, adapter, exclusion
 from bench.confirm import Confirmation, check_copy, held_by, not_confirmed
 from bench.documented import documented_inventory
 from bench.fixture import Capability, ClockReading, FixtureClient, FixtureHello
@@ -63,7 +63,7 @@ VDEV_KEY = pytest.StashKey[Vdev]()  # on the module whose `vdev` fixture runs
 # full_only: not in a run of named groups (hw_tests/D-81). generic: also on the generic image (hw_tests/D-82).
 # every_vdev: on vdev with every main's profile, not only with the default one (simulation/D-64).
 _HIL_FLAGS = ('attended', 'full_only', 'generic', 'every_vdev')
-_HIL_KWARGS = frozenset({'group', 'needs', 'image', 'drives', 'checklist', 'targets', 'pool', *_HIL_FLAGS})
+_HIL_KWARGS = frozenset({'group', 'needs', 'image', 'drives', 'checklist', 'targets', 'pool', 'auxes', *_HIL_FLAGS})
 
 
 @dataclass
@@ -395,13 +395,23 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
             raise pytest.UsageError(f'{item.nodeid}: only an unwired bench case of the normal image can be generic=True')
         if flags['every_vdev'] and 'vdev' not in targets:
             raise pytest.UsageError(f'{item.nodeid}: only a vdev case can be every_vdev=True')
-        metadata = dict(nodeid=item.nodeid, group=group, **flags, needs=needs, capabilities=capabilities,
+        auxes = _as_str_tuple(marker.kwargs.get('auxes', ()), 'auxes', item.nodeid)
+        if not set(auxes) <= {pair.aux for pair in PAIRS.values()}:
+            raise pytest.UsageError(f'{item.nodeid}: @pytest.mark.hil auxes={auxes!r} names an aux of no pair')
+        if auxes and (group != 'aux' or targets != ('bench',) or flags['generic']):
+            raise pytest.UsageError(f'{item.nodeid}: a case with auxes is a bench case of the group aux, without generic')
+        metadata = dict(nodeid=item.nodeid, group=group, **flags, needs=needs, capabilities=capabilities, auxes=auxes,
                         image=image, drives=drives, checklist=checklist, targets=targets, pool=pool,
                         skipped=item.get_closest_marker('skip') is not None,
                         line=item.location[1] + 1)  # its first line, with its decorators
         metadata['boards'] = tuple(kind for kind, board in ADAPTERS.items()
                                    if 'bench' in targets and exclusion(board, metadata, ledger) is None)
-        for kind in metadata['boards']:
+        if auxes:  # its targets are the pairs, never a main alone (hw_tests/D-19)
+            metadata['boards'] = tuple(name for name, pair in PAIRS.items()
+                                       if pair.aux in auxes and pair.main in metadata['boards'])
+            if pool or drives:
+                raise pytest.UsageError(f'{item.nodeid}: a case with auxes names no pins; the harness has them')
+        for kind in metadata['boards'] if not auxes else ():
             if pool and len(ADAPTERS[kind].pools.get(pool[1], ())) < pool[0]:
                 raise pytest.UsageError(f'{item.nodeid}: {kind} has no pool {pool!r}')
             if drives and needs != ('bare',) and ADAPTERS[kind].drives_only_bare:

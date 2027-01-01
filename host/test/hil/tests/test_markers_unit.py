@@ -100,6 +100,8 @@ def test_shared_case_files_name_no_board_kind():
     ("('bare', 'fixture', 'usb-link'), drives=('pwm',)", 'a case that drives pins of the h723 may need no equipment'),
     ("('bare', 'two-cores'), pool=(1, (4, 5))", 'expected (number of pins, pool name)'),
     ("('bare', 'two-cores'), pool=(1, 'dac')", "esp32s3 has no pool (1, 'dac')"),
+    ("'bare', auxes=('f405',)", "auxes=('f405',) names an aux of no pair"),
+    ("'bare', auxes=('f411',)", 'a case with auxes is a bench case of the group aux'),
 ))
 def test_a_marker_the_boards_cannot_meet_fails_collection(tmp_path, needs, message):
     from hil.tests.test_harness_unit import _run_pytest, _write_temp_suite

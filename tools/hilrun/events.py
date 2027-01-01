@@ -238,7 +238,7 @@ def as_text(event, fields):
     """An event as a line for the terminal, or None for one that says nothing new there."""
     if event == 'plan':
         waiting = Counter('; '.join(case['reasons']) for case in fields['cases'] if case['reasons'])
-        boards = ', '.join(board['target'] for board in fields['boards'])
+        boards = ', '.join(dict.fromkeys(board['target'] for board in fields['boards']))
         untimed = f", {fields['untimed']} without a known time" if fields['untimed'] else ''
         return '\n'.join([
             f"{boards}: {len(fields['cases']) - waiting.total()} to run, about {duration(fields['expected_s'])}{untimed}",

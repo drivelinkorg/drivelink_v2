@@ -1,6 +1,7 @@
 """The coverage ledger of the hardware tests, `host/test/hil/coverage.toml` (hw_tests/D-64).
 
-`[cases]` counts the cases that prove each checklist ID on each target. `[gaps.<board>]` names the
+`[cases]` counts the cases that prove each checklist ID on each target: vdev, a main, or a main with an aux
+(`bench.boards.PAIRS`). `[gaps.<board>]` names the
 shared IDs a board does not run yet: it keeps them from being selected there and is the parity table.
 `[retired]` gives the reason for an ID, or for one target of it (`"ID@target"`), that is gone.
 
@@ -82,8 +83,8 @@ def problems(ledger, cases, kinds):
         if name in counted and (not target or target in counted[name]):
             found.append(f'[retired] names {key}, which a case still proves')
     for case in cases:
-        if 'bench' not in case['targets'] or case.get('skipped'):
-            continue
+        if 'bench' not in case['targets'] or case.get('skipped') or case['auxes']:
+            continue  # a case with an aux runs on its pairs, which are no matter of parity
         for kind in kinds:
             # A gap on one ID, or a missing image, leaves out the whole case.
             if kind not in case['boards'] and (not case['capabilities'] or ledger.gap(kind, case['checklist'])):
@@ -100,7 +101,10 @@ def problems(ledger, cases, kinds):
 
 def rewrite(text, counted):
     """The ledger's text with new `[cases]` rows; everything else stays as it is."""
-    rows = ''.join(f'{name} = {{ {", ".join(f"{target} = {number}" for target, number in targets.items())} }}\n'
+    def key(target):  # a bare key of TOML, or the name of a pair
+        return target if re.fullmatch(r'[\w-]+', target) else f'"{target}"'
+
+    rows = ''.join(f'{name} = {{ {", ".join(f"{key(target)} = {number}" for target, number in targets.items())} }}\n'
                    for name, targets in counted.items())
     new, changed = re.subn(r'(?ms)^\[cases\]\n.*?(?=^\[|^#|\Z)', lambda _: f'[cases]\n{rows}\n', text, count=1)
     if not changed:
