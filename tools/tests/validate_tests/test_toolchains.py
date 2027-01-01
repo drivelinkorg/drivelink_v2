@@ -294,7 +294,9 @@ class GuideToolchainTest(unittest.TestCase):
         with mock.patch.object(toolchains, 'need_yaml'), \
                 mock.patch.object(toolchains, 'need') as need, \
                 mock.patch.object(toolchains, 'guide_chromium', return_value=Path('chrome')), \
-                mock.patch.object(Path, 'is_dir', return_value=True):
+                mock.patch.object(Path, 'is_dir', return_value=True), \
+                mock.patch.dict(os.environ, {'GIT_CONFIG_COUNT': '1', 'GIT_CONFIG_KEY_0': 'safe.directory',
+                                             'GIT_CONFIG_VALUE_0': ''}):
             steps = plans.plan_guide('2')
         need.assert_called_once_with('node', 'npm')
         self.assertEqual([step.title for step in steps], [
@@ -302,6 +304,7 @@ class GuideToolchainTest(unittest.TestCase):
             'build Astro guide and search',
             'check the built guide',
         ])
+        self.assertEqual([key for key in steps[0].env if key.startswith('GIT_CONFIG_')], [])
 
     def test_guide_reports_unavailable_when_node_modules_missing(self):
         with mock.patch.object(toolchains, 'need_yaml'), \

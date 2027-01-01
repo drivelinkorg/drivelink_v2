@@ -34,11 +34,16 @@ class FakeGitHub:
         if accept:
             return types.SimpleNamespace(data=self.data['diff'])
         if path.endswith('/check-runs'):
-            size, page = 2, params['page']
-            runs = self.data['runs']
-            return types.SimpleNamespace(data={'total_count': len(runs),
-                                               'check_runs': runs[(page - 1) * size:page * size]})
+            return self.page('check_runs', self.data['runs'], params)
+        if path == 'actions/runs':
+            assert params['head_sha'] == 'a' * 40, params
+            return self.page('workflow_runs', self.data.get('workflows', []), params)
         return types.SimpleNamespace(data=dict(self.pulls[int(path.split('/')[1])]))
+
+    @staticmethod
+    def page(key, items, params, size=2):
+        start = (params['page'] - 1) * size
+        return types.SimpleNamespace(data={'total_count': len(items), key: items[start:start + size]})
 
     def pages(self, path, params=None):
         if path == 'pulls':
@@ -67,9 +72,9 @@ class FakeGitHub:
         return self.gh_answer
 
 
-def run(number, status, conclusion, name=None):
+def run(number, status, conclusion, name=None, suite=None):
     return {'id': number, 'name': name or f'job {number}', 'status': status, 'conclusion': conclusion,
-            'html_url': f'https://x/{number}'}
+            'html_url': f'https://x/{number}', 'check_suite': suite and {'id': suite}}
 
 
 class PrTest(unittest.TestCase):
@@ -149,6 +154,18 @@ class PrTest(unittest.TestCase):
         self.assertIn('0 failed, 1 running or queued, 1 passed, 1 skipped', out)
         self.assertNotIn('Draft checks', out)
         self.assertIn('  CI passed: in_progress', out)
+
+    def test_checks_tell_the_same_job_of_two_workflows_apart(self):
+        github = FakeGitHub(
+            pull(),
+            workflows=[{'check_suite_id': 51, 'name': 'CI'}, {'check_suite_id': 52, 'name': 'Nightly'},
+                       {'check_suite_id': 53, 'name': 'CI'}],   # the draft's run and the ready run
+            runs=[run(1, 'completed', 'failure', 'Lint', 51), run(2, 'completed', 'cancelled', 'Faults', 51),
+                  run(3, 'completed', 'failure', 'Faults', 52), run(4, 'completed', 'success', 'Faults', 53),
+                  run(5, 'completed', 'success', 'Lint', 53), run(6, 'completed', 'success', 'CI passed', 53)])
+        _, out = self.main(github, 'checks', '7')
+        self.assertIn('1 failed, 0 running or queued, 3 passed, 0 skipped, 0 cancelled', out)
+        self.assertIn('failed   Faults (Nightly)  https://x/3', out)
 
     def test_a_body_that_is_not_utf8_is_refused(self):
         path = self.body_file('')
