@@ -65,7 +65,6 @@ jobs:
       # (distribution/D-21). Empty for anything else: each build then asks git.
       - name: Version of a Main build
         id: version
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           set -eu
           version=$(python3 tools/version.py --main)
@@ -1447,6 +1446,14 @@ jobs:
         with:
           name: apt-repo-test
           path: apt-artifact
+      - name: TEMPORARY the release job's record check
+        run: |
+          set -eu
+          for record in firmware-artifact/drivelink-firmware-*/package.json; do
+            jq -r '[.version, .channel, .name, .public.allowed] | join(" ")' "$record"
+          done
+          python3 tools/package_record.py check firmware-artifact/drivelink-firmware-*/
+          find firmware-artifact apt-artifact -maxdepth 2 | sort
       - name: Install guide Python dependencies and Chromium's libraries
         run: sudo sh tools/setup_linux.sh guide
       - uses: ./.github/actions/guide-browser
