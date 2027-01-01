@@ -75,6 +75,16 @@ int64_t deviceUs()
     return clock.rule.now(pc_us);
 }
 
+void beginSteady()
+{
+    (void)DeviceClock::get().run([](ClockRule &rule, int64_t pc_us) { rule.beginSteady(pc_us); return 0; });
+}
+
+void endSteady()
+{
+    (void)DeviceClock::get().run([](ClockRule &rule, int64_t) { rule.endSteady(); return 0; }); // wakes who waited
+}
+
 void startHolder(ClockHolder &holder, uint32_t period_us, bool holds)
 {
     (void)DeviceClock::get().run([&](ClockRule &rule, int64_t pc_us) {

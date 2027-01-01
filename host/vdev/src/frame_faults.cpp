@@ -184,6 +184,7 @@ bool FrameFaults::losesRequest(const p::Scanner::Frame &frame, Passed &passed)
         ++(frame.len == 4 ? m_counts.prefixes : m_counts.values);
         return false;
     }
+    if (frame.msg_type == defs::msg::kTimeRequest) { ++passed.pings; }
     if (frame.msg_type != defs::msg::kCoreCommand) { return false; }
 
     const std::span payload(frame.payload, frame.len);
@@ -209,6 +210,11 @@ bool FrameFaults::losesRequest(const p::Scanner::Frame &frame, Passed &passed)
     else if (isOp(payload, Family::System, SystemOp::Save)) { ++passed.saves; }
     ++passed.commands;
     return false;
+}
+
+bool FrameFaults::isTimeReply(std::span<const uint8_t> frame)
+{
+    return frame.size() >= p::kOverhead && frame[p::kStartLen] == defs::msg::kTimeResponse;
 }
 
 bool FrameFaults::loses(std::span<const uint8_t> frame)

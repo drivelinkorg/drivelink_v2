@@ -34,6 +34,7 @@ public:
     {
         unsigned commands = 0; ///< core commands that wait in the device's queue: all but DISARM
         unsigned saves = 0;    ///< those of them that are a SAVE
+        unsigned pings = 0;    ///< time pings, which the Link answers itself
     };
 
     /// The largest count that the `drop-*` action takes; nothing for another action.
@@ -57,6 +58,8 @@ public:
 
     /// Whether this frame from the device gets lost. One call for each frame that is sent; any thread.
     bool loses(std::span<const uint8_t> frame);
+    /// Whether this frame from the device answers a time ping. Its stamps are final.
+    static bool isTimeReply(std::span<const uint8_t> frame);
     /// How many SAVEs the device has answered.
     uint64_t savesAnswered() const;
 

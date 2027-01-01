@@ -30,6 +30,7 @@
 #include "bus_sim.hpp"
 #include "i2c_master_sim.hpp"
 #include "spi_master_sim.hpp"
+#include "rtos_native/device_clock.hpp"
 #include <algorithm>
 #include <array>
 #include <asio.hpp>
@@ -211,7 +212,7 @@ struct Server
     // The way from the peer to the device's link and back. Its threads ask for this one with attention().
     std::atomic<bool> attention_posted{false};
     vdev::FrameFaults faults;
-    vdev::LinkPort port{{[this] { attention(); }, [this](std::span<const uint8_t> frame) { return faults.loses(frame); }}};
+    vdev::LinkPort port{{[this] { attention(); }, [this](std::span<const uint8_t> frame) { return fromDevice(frame); }}};
     vdev::ConfigTask config;
     // Between a lost client and the next one: the device still works on what the lost one sent.
     bool releasing = false, fencing = false;
@@ -277,19 +278,31 @@ struct Server
             });
         }
     }
+    void toDevice(const vdev::FrameFaults::Passed &frames, const Bytes &bytes)
+    {
+        config.arrived(frames.commands, frames.saves);
+        // A jump of the time between the two stamps of a ping would make the device take longer than the whole
+        // round trip (simulation/D-109). fromDevice() ends it.
+        if (frames.pings != 0) { rtos_util::native::beginSteady(); }
+        port.received(bytes);
+    }
+    // A frame that the device's Link puts out. @return whether it gets lost
+    bool fromDevice(std::span<const uint8_t> frame)
+    {
+        if (vdev::FrameFaults::isTimeReply(frame)) { rtos_util::native::endSteady(); }
+        return faults.loses(frame);
+    }
     void received(std::span<const uint8_t> bytes)
     {
         Bytes passed;
         const auto frames = faults.receive(bytes, passed);
-        config.arrived(frames.commands, frames.saves);
-        port.received(passed);
+        toDevice(frames, passed);
     }
     void releaseHeld()
     {
         Bytes passed;
         const auto frames = faults.release(passed);
-        config.arrived(frames.commands, frames.saves);
-        port.received(passed);
+        toDevice(frames, passed);
     }
     // The connection of `peer`, a new client or the PTY of a device that has booted.
     void openPort()

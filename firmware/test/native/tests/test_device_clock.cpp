@@ -112,6 +112,77 @@ TEST_CASE("device clock: a short delay is caught up, the rest of a pause is drop
     }
 }
 
+TEST_CASE("device clock: while it is steady, it catches up nothing")
+{
+    ClockRule rule;
+    ClockHolder loop, monitor;
+    rule.start(loop, 0, 1'000, true);
+    rule.start(monitor, 0, 1'500, true);
+    REQUIRE(rule.now(1'700) == 1'000); // held by the loop, 700 us behind
+    rule.beginSteady(1'700);
+    CHECK(rule.now(1'750) == 1'000);
+    tickAt(rule, loop, 1'800); // without it, time would jump to the monitor's 1'500 here
+    CHECK(rule.now(1'800) == 1'100);
+    CHECK(rule.now(1'700) == 1'100); // a thread that read the PC's clock before
+
+    bool held = false;
+    CHECK(rule.waitUs(1'800, 1'500, held) > 0);
+    CHECK(held); // so the end wakes who waits
+    SUBCASE("until it ends")
+    {
+        rule.endSteady();
+        CHECK(rule.now(1'800) == 1'500);
+        tickAt(rule, monitor, 1'800);
+        CHECK(rule.now(1'800) == 1'800); // nothing of the delay is lost
+    }
+    SUBCASE("the deadlines still hold it")
+    {
+        CHECK(rule.now(2'400) == 1'500);
+        tickAt(rule, monitor, 2'400);
+        CHECK(rule.now(2'400) == 1'700);
+        CHECK(rule.now(2'900) == 2'000);
+    }
+    SUBCASE("a second start counts from there")
+    {
+        rule.beginSteady(1'900);
+        CHECK(rule.now(2'000) == 1'300);
+    }
+    SUBCASE("or for a while at the most")
+    {
+        const int64_t end = 1'700 + ClockRule::kSteadyUs;
+        const auto tickAll = [&](int64_t pc) { (void)(ticksUntilHeld(rule, loop, pc) + ticksUntilHeld(rule, monitor, pc)); };
+        for (int64_t pc = 1'800; pc < end; pc += 100) {
+            tickAll(pc);
+            REQUIRE(rule.now(pc) == pc - 700);
+        }
+        tickAll(end);
+        CHECK(rule.now(end) == end);
+    }
+}
+
+TEST_CASE("device clock: two steady readings are never further apart than on the PC")
+{
+    ClockRule rule;
+    ClockHolder fast, slow;
+    rule.start(fast, 0, 1'000, true);
+    rule.start(slow, 0, 1'270, true);
+    uint32_t jumps = 0; // those that the same readings would have had without it
+    for (int64_t pc = 1'000; pc < 400'000; pc += 311) {
+        const int64_t late = pc % 7 * 130; // the wake-ups, as a busy PC has them
+        const bool steady = pc % 2 == 0;
+        if (steady) { rule.beginSteady(pc); }
+        const int64_t first = rule.now(pc);
+        for (ClockHolder *h : {&fast, &slow}) {
+            if (rule.begin(*h, pc + late / 10) != 0U) { rule.end(*h, pc + late / 10); }
+        }
+        const int64_t span = rule.now(pc + 100) - first;
+        if (steady) { REQUIRE(span <= 100); }
+        else { jumps += span > 100; }
+        rule.endSteady();
+    }
+    CHECK(jumps > 10);
+}
+
 TEST_CASE("device clock: a body that the PC pauses loses no period and doesn't look long")
 {
     ClockRule rule;

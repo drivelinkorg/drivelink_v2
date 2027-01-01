@@ -28,7 +28,7 @@ int64_t ClockRule::limitUs() const
 int64_t ClockRule::now(int64_t pc_us, ClockHolder *body)
 {
     // A limit can lie in the past, after a wait in a body or a release: time then stands still.
-    m_last_us = std::max(m_last_us, std::min(free(pc_us), limitUs()));
+    m_last_us = std::max(m_last_us, std::min({free(pc_us), limitUs(), steadyLimitUs(pc_us)}));
     if (body == nullptr || !body->m_added || !body->m_in_body || body->m_released) { return m_last_us; }
     const bool holds = limitUs(*body) <= m_last_us && free(pc_us) > m_last_us;
     if (!holds) {
@@ -43,6 +43,19 @@ int64_t ClockRule::now(int64_t pc_us, ClockHolder *body)
         return now(pc_us);
     }
     return m_last_us;
+}
+
+int64_t ClockRule::steadyLimitUs(int64_t pc_us) const
+{
+    const int64_t since = std::max<int64_t>(0, pc_us - m_steady_pc_us);
+    return m_steady && since < kSteadyUs ? m_steady_us + since : INT64_MAX;
+}
+
+void ClockRule::beginSteady(int64_t pc_us)
+{
+    m_steady_us = now(pc_us);
+    m_steady_pc_us = pc_us;
+    m_steady = true;
 }
 
 void ClockRule::dropLag(int64_t pc_us, int64_t held_us)

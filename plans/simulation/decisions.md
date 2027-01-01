@@ -113,6 +113,7 @@ row and marks the old one "superseded by D-n".
 | D-106 | 2026-12-31 | Tools | **SIM14 stops at 1,200 lines of own models.** If a scenario still fails there for a reason of the emulator, or needs a changed firmware file, the session writes its table and asks. Chosen over no limit, and over a stop after the first boot. |
 | D-107 | 2027-01-01 | Tools | **The Renode models stay.** SIM14 found seven of eight planted faults, with no false alarm in 14 clean runs ([result](renode-result.md)). The check runs each night, isn't required, and keeps one issue while it fails on `main`. Chosen over taking the models, the runner and the workflow off the branch. |
 | D-108 | 2027-01-01 | Tools | **Tarun owns the Renode models, and whoever changes the H723's loader or its drivers updates them in the same PR.** More than 1,200 lines (D-106) already needs the user's word. Chosen over another owner. |
+| D-109 | 2027-01-02 | Architecture | **vdev's clock doesn't jump between the arrival of a time ping and its reply.** It runs no faster than the PC's there, for 20 ms at the most, and catches up afterwards, so the device's span can't exceed the round trip. On a Windows CI runner the clock stood still at nearly every ping, and 4 of 10 and 3 of 10 had a jump inside (#603). Adds to D-35. D-84's limit in the time checks stays as a guard. Chosen over time that always catches up at a limited speed, which slows the loops and can still refuse a ping, and over more samples or a looser limit, which would hide the jumps and need the bench. |
 
 ## What these replace
 
