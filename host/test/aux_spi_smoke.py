@@ -3,8 +3,9 @@
 from aux_bus_bench import SPI
 from aux_hil_bench import AUX_LAYOUTS
 import aux_smoke
+from bench.inventory import S3_AUX
 
-AUX_OF = {'esp32s3': 'esp32s3', 'h723': 'f411'}  # the aux that vdev gives a main (simulation/D-63)
+AUX_OF = {'esp32s3': S3_AUX, 'h723': 'f411'}  # the aux that vdev gives a main (simulation/D-63)
 
 
 class SpiBus:
