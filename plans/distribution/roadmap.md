@@ -42,6 +42,7 @@ update or safety code (D-25, with the exception D-31).
 - **Depends on:** DU0.
 - **Gate:** each question has an answer with its evidence, or the reason why it stays open and which phase handles that. The
   driver trial and the real port use bare boards: no motor or driver supply, and the [approvals](../../docs/bench.md#approvals) apply.
+- **Plan:** [phase-du1.md](phase-du1.md).
 
 ## DU2 — Versions, package record, index format, packages for all controllers
 
