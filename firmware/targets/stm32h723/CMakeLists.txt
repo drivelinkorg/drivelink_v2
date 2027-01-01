@@ -227,17 +227,10 @@ if(_h723_bin_real STREQUAL _h723_normal_real AND NOT DRIVELINK_H723_BENCH_STARTU
 endif()
 option(DRIVELINK_H723_RELEASE_ARTIFACT "Build for distribution" OFF)
 if(DRIVELINK_H723_RELEASE_ARTIFACT)
-    file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/config/usb_identity.h" _usb_vid
-         REGEX "^#define DRIVELINK_USB_VID 0x[0-9a-fA-F]+$")
-    file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/config/usb_identity.h" _usb_pid
-         REGEX "^#define DRIVELINK_USB_PID 0x[0-9a-fA-F]+$")
-    string(REGEX REPLACE "^.+ " "" _usb_vid "${_usb_vid}")
-    string(REGEX REPLACE "^.+ " "" _usb_pid "${_usb_pid}")
-    math(EXPR _usb_vid "${_usb_vid}")
-    math(EXPR _usb_pid "${_usb_pid}")
-    if((_usb_vid EQUAL 4617 AND _usb_pid GREATER_EQUAL 1 AND _usb_pid LESS_EQUAL 16)
-       OR NOT DRIVELINK_H723_BENCH_STARTUP STREQUAL "off")
-        message(FATAL_ERROR "H723 production packaging requires an assigned USB PID and a normal app")
+    include("${DRIVELINK_ROOT}/cmake/DriveLinkUsbIdentity.cmake")
+    drivelink_require_assigned_usb_id("${CMAKE_CURRENT_SOURCE_DIR}/config/usb_identity.h")
+    if(NOT DRIVELINK_H723_BENCH_STARTUP STREQUAL "off")
+        message(FATAL_ERROR "A release build requires the normal app")
     endif()
 endif()
 

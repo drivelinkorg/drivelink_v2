@@ -775,7 +775,11 @@ def plan_aux_s3(jobs):
     steps = []
     for options in (AUX_S3_SPI, AUX_S3_I2C, AUX_S3_I2C_100KHZ):
         build = options[1]  # after -B
-        steps += [*idf_build(app, *options)(jobs), build_folder_check(f'{app}/{build}/drivelink_aux_s3.bin')]
+        image = 's3aux_' + Path(build).name
+        # The package needs this checkout's version, which IDF reads when it configures.
+        steps += [*idf_build(app, *options, 'reconfigure')(jobs), build_folder_check(f'{app}/{build}/drivelink_aux_s3.bin')]
+        steps.append(config.Step(f'{image} package', ['python', 'tools/package_fw.py', '--image', image],
+                                 env=steps[-2].env, kind='build'))
     return steps
 
 
@@ -822,7 +826,7 @@ def plan_fw_h723(jobs, modes=config.H723_STARTUP_TESTS):
 def plan_aux_f411(jobs):
     """The F411 aux images: the SPI aux image (9c) and the IWDG hang image, then the I2C images at
     400 and 100 kHz in their own folders (9d, aux_controller/D-20) and the hang image with the I2C
-    bootloader (10b1). Each folder also builds the aux
+    bootloader (10b1), then the packages of the three normal images. Each folder also builds the aux
     bootloader of its bus (boot_spi, boot_i2c; 10a, aux_controller/D-29), which the linker fails if it
     outgrows its region."""
     steps = plan_stm32(jobs, config.AUX_F411, 'DRIVELINK_F411_BENCH_STARTUP', config.F411_STARTUP_TESTS,
@@ -833,7 +837,7 @@ def plan_aux_f411(jobs):
                                       f' ({link})'))
     steps.extend(stm32_build_plan(jobs, config.AUX_F411, f'{config.AUX_F411}/{config.F411_I2C_HANG_BUILD_DIR}',
                                   ('DRIVELINK_F411_BENCH_STARTUP=hang', 'DRIVELINK_F411_LINK=i2c'), ' (hang, i2c)'))
-    return steps
+    return [*steps, config.Step('packages', [config.python(), 'tools/package_f411.py'], kind='build')]
 
 
 def plan_fw_h723_package(jobs):

@@ -84,6 +84,7 @@ def _check(value, schema, at, root):
         yield from _check(value, schema.get('then', {}), at, root)
 
 
-def problems(value, schema, name='record'):
-    """What is wrong with `value`, as readable lines; empty when it fits the schema."""
-    return list(_check(value, schema, name, schema))
+def problems(value, schema, name='record', later=False):
+    """What is wrong with `value`, as readable lines; empty when it fits the schema. With `later` the value
+    is of a later minor version: fields that the schema doesn't know are no problem."""
+    return [line for line in _check(value, schema, name, schema) if not (later and line.endswith(' is unknown'))]

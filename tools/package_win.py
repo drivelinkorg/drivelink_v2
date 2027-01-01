@@ -22,6 +22,7 @@ import sys
 TOOLS = Path(__file__).resolve().parent
 ROOT = TOOLS.parent
 sys.path.insert(0, str(TOOLS))
+import package_record
 import version
 from package_common import Failure, Unavailable, run, say, smoke as smoke_programs
 from validation import toolchains, workspace
@@ -212,7 +213,8 @@ def installer(target, out, iscc, full):
         log = (out / 'iscc.log').read_text(encoding='utf-8', errors='replace')
         raise Failure(f'ISCC failed (exit {done.returncode}), see {out / "iscc.log"}\n'
                       + '\n'.join(log.splitlines()[-15:]))
-    say(f'installer: {result} ({result.stat().st_size / 1048576:.1f} MiB)')
+    record = package_record.write_app(out, full, [result], 'installer', system='windows')
+    say(f'installer: {result} ({result.stat().st_size / 1048576:.1f} MiB), record: {record.name}')
     return result
 
 

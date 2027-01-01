@@ -1,0 +1,168 @@
+{
+ "about": "Each file with the channel and last sequence a reader is given, and what it must say: ../README.md",
+ "keys": {
+  "release": {
+   "current": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+   "spare": "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c"
+  },
+  "main": {
+   "current": "fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025",
+   "spare": "ec172b93ad5e563bf4932c70e1245034c35467ef2efd4d64ebf819683467e2bf"
+  }
+ },
+ "cases": [
+  {
+   "file": "main.json",
+   "channel": "main",
+   "last_sequence": 7,
+   "result": "ok",
+   "key": "current",
+   "unreadable": []
+  },
+  {
+   "file": "release.json",
+   "channel": "release",
+   "last_sequence": 0,
+   "result": "ok",
+   "key": "current",
+   "unreadable": []
+  },
+  {
+   "file": "spare-key.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "result": "ok",
+   "key": "spare",
+   "unreadable": []
+  },
+  {
+   "file": "withdrawn.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "result": "ok",
+   "key": "current",
+   "unreadable": [],
+   "withdrawn": [
+    "0.3.3-main.2982+g1234567"
+   ]
+  },
+  {
+   "file": "later-minor.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "result": "ok",
+   "key": "current",
+   "unreadable": []
+  },
+  {
+   "file": "package-needs-newer.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "result": "ok",
+   "key": "current",
+   "unreadable": [
+    [
+     "0.3.3-main.2982+g1234567",
+     "esp32s3"
+    ]
+   ]
+  },
+  {
+   "file": "package-new-method.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "result": "ok",
+   "key": "current",
+   "unreadable": [
+    [
+     "0.3.3-main.2982+g1234567",
+     "esp32s3"
+    ]
+   ]
+  },
+  {
+   "file": "not-json.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "result": "envelope"
+  },
+  {
+   "file": "no-signature.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "result": "envelope"
+  },
+  {
+   "file": "later-format.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "result": "newer"
+  },
+  {
+   "file": "changed.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "result": "signature"
+  },
+  {
+   "file": "unknown-key.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "result": "unknown_key"
+  },
+  {
+   "file": "key-of-other-channel.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "result": "unknown_key"
+  },
+  {
+   "file": "other-channel.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "result": "channel"
+  },
+  {
+   "file": "later-schema.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "result": "newer"
+  },
+  {
+   "file": "bad-schema.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "result": "schema"
+  },
+  {
+   "file": "old-sequence.json",
+   "channel": "main",
+   "last_sequence": 8,
+   "result": "sequence"
+  },
+  {
+   "file": "wrong-order.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "result": "content"
+  },
+  {
+   "file": "dev-build.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "result": "content"
+  },
+  {
+   "file": "not-public.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "result": "content"
+  },
+  {
+   "file": "other-installer.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "result": "content"
+  }
+ ]
+}

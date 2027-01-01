@@ -30,7 +30,6 @@ SCHEMA_VERSION = '1.0'
 SCHEMA = ROOT / 'packaging/channels/package.schema.json'
 NAME = 'package.json'
 REGISTRY = ROOT / 'hwcaps/defs/registry.yaml'
-H723_MEMORY_MAP = ROOT / 'firmware/targets/stm32h723/memory_map.json'
 
 # Version -> (file, constant).
 CONSTANTS = {
@@ -88,11 +87,6 @@ def board(name):
     return {'id': _registry('board_ids', name), 'name': name, 'title': title[1].strip()}
 
 
-def loader_boot_abi():
-    """The boot ABI that the H723 app needs its loader to have."""
-    return int(json.loads(H723_MEMORY_MAP.read_text(encoding='utf-8'))['loader_descriptor']['boot_abi'])
-
-
 def file_entry(path, role, address=None):
     data = Path(path).read_bytes()
     entry = {'name': Path(path).name, 'role': role}
@@ -138,6 +132,16 @@ def app(full, *, system, release, arch, files):
     return record
 
 
+def write_app(out, full, paths, role, *, system, release=None, arch='amd64'):
+    """Write an app's record beside its packages, as drivelink-app-<version>-<system>-<arch>.json."""
+    record = app(full, system=system, release=release, arch=arch, files=[file_entry(path, role) for path in paths])
+    path = Path(out) / f'drivelink-app-{full}-{record["name"]}.json'
+    for stale in Path(out).glob(f'drivelink-app-*-{record["name"]}.json'):
+        stale.unlink()
+    write(record, path, out)
+    return path
+
+
 def _overlaps(files):
     spans = sorted((int(file['address'], 16), int(file['address'], 16) + file['size'], file['name'])
                    for file in files if 'address' in file and file['role'] != 'merged')
@@ -145,9 +149,17 @@ def _overlaps(files):
             if after[0] < before[1]]
 
 
+def is_later_minor(given, own):
+    """Whether a schema version is a later minor one of our major version: it may have fields we don't know."""
+    found = re.fullmatch(r'(\d+)\.(\d+)', given) if isinstance(given, str) else None
+    major, minor = own.split('.')
+    return bool(found) and found[1] == major and int(found[2]) > int(minor)
+
+
 def problems(record, folder=None):
     """What is wrong with a record, as readable lines. With a folder, its files are checked too."""
-    found = json_schema.problems(record, json.loads(SCHEMA.read_text(encoding='utf-8')))
+    found = json_schema.problems(record, json.loads(SCHEMA.read_text(encoding='utf-8')),
+                                 later=is_later_minor(record.get('schema'), SCHEMA_VERSION))
     if found:
         return found
     full = record['version']

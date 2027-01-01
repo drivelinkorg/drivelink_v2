@@ -284,9 +284,8 @@ add_custom_command(
     VERBATIM
 )
 add_executable(package_record_tests tests/test_package_record.cpp ${PACKAGE_RECORD_DIR}/package_record_versions.hpp)
-target_link_libraries(package_record_tests PRIVATE drivelink::protocol)
-target_include_directories(package_record_tests PRIVATE
-    ${PACKAGE_RECORD_DIR} ${COMPONENTS_DIR}/core/include ${HOST_DIR}/libdrivelink/include)
+target_link_libraries(package_record_tests PRIVATE drivelink_core drivelink::protocol)
+target_include_directories(package_record_tests PRIVATE ${PACKAGE_RECORD_DIR} ${HOST_DIR}/libdrivelink/include)
 target_include_directories(package_record_tests SYSTEM PRIVATE third_party/doctest)
 target_compile_definitions(package_record_tests PRIVATE DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN)
 drivelink_warnings(package_record_tests)

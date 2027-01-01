@@ -1,5 +1,6 @@
 """Hardware-free checks of the .deb packaging helpers (no builds, no dpkg)."""
 import io
+import json
 from pathlib import Path
 import re
 import shutil
@@ -233,11 +234,17 @@ class SplitModeCliTest(unittest.TestCase):
                 self.assertEqual(
                     package_linux.main(['--build-dir', str(build_dir), '--out', str(out), '--pack-only']), 1)
 
+                def fake_deb(package, root, out, pkg_version, arch):
+                    path = out / package_linux.deb_name(package.name, pkg_version, arch)
+                    path.write_bytes(package.name.encode())
+                    return path
+
                 def split(mode):
                     """main() in one split mode, with the smoke tests and the packing faked."""
                     with mock.patch.object(package_linux, 'smoke') as smoke, \
                             mock.patch.object(package_linux, 'smoke_agent') as smoke_agent, \
-                            mock.patch.object(package_linux, 'make_deb') as make_deb:
+                            mock.patch.object(package_linux.package_record.version, 'commit', return_value=40 * 'a'), \
+                            mock.patch.object(package_linux, 'make_deb', side_effect=fake_deb) as make_deb:
                         self.assertEqual(
                             package_linux.main(['--build-dir', str(build_dir), '--out', str(out), mode]), 0)
                     return smoke, smoke_agent, make_deb
@@ -270,6 +277,11 @@ class SplitModeCliTest(unittest.TestCase):
                 smoke_m.assert_not_called()
                 smoke_agent_m.assert_not_called()
                 self.assertEqual(deb_m.call_count, len(pkgs))
+                record = json.loads((out / 'drivelink-app-0.3.2-ubuntu24.04-amd64.json').read_text(encoding='utf-8'))
+                self.assertEqual(package_linux.package_record.problems(record, out), [])
+                self.assertEqual([file['name'] for file in record['files']],
+                                 [f'{package.name}_0.3.2~ubuntu24.04_amd64.deb' for package in pkgs])
+                self.assertEqual(record['target'], {'os': 'ubuntu', 'release': '24.04', 'arch': 'amd64'})
 
     def test_mutually_exclusive_split_flags_rejected(self):
         for bad in (['--stage-only', '--smoke-only'], ['--smoke-only', '--pack-only']):

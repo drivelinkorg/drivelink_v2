@@ -57,6 +57,15 @@ QEMU_S3_INPUTS = (
         'vdev', 'wait')),
     'firmware/test/uart_comm/smoke_core_firmware.py', 'firmware/test/uart_comm/protocol.py',
 )
+# What a package record is made with: it reads the version numbers in the code and the boards' names.
+RECORD_INPUTS = (
+    'tools/package_record.py', 'tools/json_schema.py', 'tools/package_common.py', 'tools/version.py',
+    'packaging/channels/package.schema.json', 'hwcaps/defs', 'host/libdrivelink/include/drivelink/agent.hpp',
+    'protocol/include', 'firmware/components/core/include/core/config_blob.hpp',
+)
+# What every firmware package is made with (tools/firmware_package.py).
+PACKAGE_INPUTS = (*RECORD_INPUTS, 'LICENSE', 'NOTICE', 'tools/firmware_package.py', 'tools/stamp_h723_descriptor.py')
+
 # What the H723 loader and app builds read. fw_update is the loader's update engine and the
 # app's OTA backend; the stamper runs as a post-build step. The app also compiles core, diag
 # and the module types it registers.
@@ -85,7 +94,7 @@ RENODE_H723_INPUTS = (
 # What the F411 aux build reads: the platform, the components it builds (link, rtos_util,
 # os_base, core_os's interface) and the module headers module_adapters compiles.
 AUX_F411_INPUTS = (
-    config.AUX_F411, f':(exclude){config.AUX_F411}/notices', 'firmware/platforms/stm32',
+    config.AUX_F411, 'firmware/platforms/stm32',
     # the aux link (9c): aux_common with its motor control and the runtime
     'aux_controller/common', 'aux_controller/runtime', *AUX_MOTOR_INPUTS,
     # the bootloader images (10a): its pure part, fw_update's flash interface,
@@ -301,7 +310,7 @@ CHECKS = [
                  inputs=('host', ':(exclude)host/ros', ':(exclude)host/agent', ':(exclude)host/test',
                          'protocol', 'hwcaps', 'firmware/components', *SIM_INPUTS, 'cmake',
                          'VERSION', 'LICENSE', 'NOTICE',
-                         'tools/package_win.py', 'tools/package_common.py', 'tools/setup_windows.py',
+                         'tools/package_win.py', *RECORD_INPUTS, 'tools/setup_windows.py',
                          'tools/version.py', *VALIDATE_INPUTS),
                  toolchain=QT_KIT),
     config.Check('host-linux', 'host build and tests, Linux (through WSL on Windows)', plans.plan_host_linux,
@@ -316,7 +325,7 @@ CHECKS = [
     config.Check('deb', 'Linux release, staged smoke and the .deb packages (through WSL on Windows)', plans.plan_deb,
                  inputs=('host', ':(exclude)host/ros', ':(exclude)host/test', 'protocol', 'hwcaps',
                          'firmware/components', *SIM_INPUTS, 'cmake', 'VERSION', 'LICENSE', 'NOTICE',
-                         'tools/package_linux.py', 'tools/package_common.py', 'tools/version.py',
+                         'tools/package_linux.py', *RECORD_INPUTS,
                          'tools/setup_linux.sh', *VALIDATE_INPUTS),
                  locks=('linux-deps',), artifacts_dir='build/deb', artifacts_glob=('*.deb',)),
     config.Check('apt-repo', 'apt repository from the .deb packages, checked by apt (through WSL on Windows)',
@@ -340,7 +349,8 @@ CHECKS = [
                  inputs=('protocol', 'hwcaps', 'host/libdrivelink', 'host/ros', 'host/cmake/Dependencies.cmake',
                          'host/cmake/SharedDeps.cmake',
                          'host/notices', 'cmake', 'VERSION', 'LICENSE', 'NOTICE',
-                         'tools/package_ros.py', 'tools/ros_packages.py', 'tools/package_linux.py',
+                         'tools/package_ros.py', 'tools/ros_packages.py', 'tools/package_linux.py', 'tools/package_record.py',
+                         'tools/json_schema.py',
                          'tools/package_common.py', 'tools/apt_repo.py', 'tools/version.py',
                          'tools/setup_linux.sh', 'tools/ros.Dockerfile', *VALIDATE_INPUTS),
                  artifacts_dir='build/ros-debs', artifacts_glob=('**/*.deb',)),
@@ -376,7 +386,8 @@ CHECKS = [
                          'firmware/platforms/esp_idf/os_base',
                          'cmake', 'tools/s3_images.py', 'VERSION', *VALIDATE_INPUTS),
                  toolchain=IDF_TOOLS),
-    config.Check('aux-s3', 'ESP32-S3 aux target builds (SPI and I2C at 400/100 kHz), zero warnings', plans.plan_aux_s3,
+    config.Check('aux-s3', 'ESP32-S3 aux target builds (SPI and I2C at 400/100 kHz), zero warnings, and their packages',
+                 plans.plan_aux_s3,
                  build_dir=config.ROOT / 'aux_controller/targets/esp32s3/build',
                  inputs=('aux_controller/targets/esp32s3', 'aux_controller/common', 'aux_controller/runtime',
                          'protocol', 'hwcaps', *AUX_MOTOR_INPUTS, *AUX_SEAM_INPUTS,
@@ -386,13 +397,13 @@ CHECKS = [
                          'firmware/platforms/esp_idf/servo_hal', 'firmware/components/rtos_util',
                          'firmware/components/os_base', 'firmware/platforms/esp_idf/rtos_util',
                          'firmware/platforms/esp_idf/os_base',
-                         'cmake', 'tools/s3_images.py', 'VERSION', *VALIDATE_INPUTS),
+                         'cmake', 'tools/s3_images.py', 'VERSION', *VALIDATE_INPUTS,
+                         'tools/stamp_app_descriptor.py', 'tools/package_fw.py', f'{config.FW_S3}/notices', *PACKAGE_INPUTS),
                  toolchain=IDF_TOOLS),
     config.Check('fw-s3-package', 'ESP32-S3 release packages of the three images (merged image, parts, '
                  'OTA app, notices, zip; app at most 75 % of its slot)',
                  plans.plan_fw_package,
-                 inputs=(*FW_PROJECT_INPUTS, 'LICENSE', 'NOTICE', 'tools/package_fw.py',
-                         'tools/package_common.py', 'tools/version.py'),
+                 inputs=(*FW_PROJECT_INPUTS, 'tools/package_fw.py', *PACKAGE_INPUTS),
                  locks=tuple(s3_images.build_dir(image, config.FW_S3).as_posix() for image in s3_images.IMAGES),
                  artifacts_dir='build/firmware', artifacts_glob=('drivelink-firmware-*/*',),
                  toolchain=IDF_TOOLS),
@@ -412,16 +423,16 @@ CHECKS = [
                  inputs=(*H723_INPUTS, f':(exclude){config.FW_H723}/notices'),
                  locks=(f'{config.FW_H723}/build',), artifacts_dir=f'{config.FW_H723}/build',
                  artifacts_glob=H723_IMAGES, toolchain=('qt.tools',)),
-    config.Check('fw-h723-package', 'STM32H723 development package (loader, app, ELFs, notices)',
+    config.Check('fw-h723-package', 'STM32H723 package (loader, app, record, notices; ELFs apart)',
                  plans.plan_fw_h723_package,
-                 inputs=(*H723_INPUTS, 'LICENSE', 'NOTICE', 'tools/package_h723.py',
-                         'tools/package_common.py', 'tools/version.py'),
+                 inputs=(*H723_INPUTS, 'tools/package_h723.py', *PACKAGE_INPUTS),
                  locks=(f'{config.FW_H723}/build',), toolchain=('qt.tools',)),
     config.Check('aux-f411', 'STM32F411 aux builds (the SPI aux, IWDG hang, I2C 400 kHz and I2C 100 kHz images, '
-                 'each with its bus\'s bootloader: boot_spi or boot_i2c), zero warnings, each in its flash region',
+                 'each with its bus\'s bootloader: boot_spi or boot_i2c), zero warnings, each in its flash region, '
+                 'and the packages of the normal ones',
                  plans.plan_aux_f411,
                  build_dir=config.ROOT / config.AUX_F411 / 'build',
-                 inputs=AUX_F411_INPUTS,
+                 inputs=(*AUX_F411_INPUTS, 'tools/package_f411.py', *PACKAGE_INPUTS),
                  locks=(f'{config.AUX_F411}/build',), toolchain=('qt.tools',)),
     config.Check('fixture', 'RP2350 HIL fixture firmware build, zero warnings',
                  plans.plan_fixture,

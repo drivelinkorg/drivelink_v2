@@ -9,9 +9,9 @@ import sys
 import tempfile
 import unittest
 from unittest import mock
-import zipfile
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
+from _firmware import COMMIT, check_package
 import package_fw
 from package_common import Failure
 import s3_images
@@ -38,6 +38,7 @@ TABLE_4MB = table((1, 2, 0x9000, 0x6000, 'nvs'), (1, 0, 0xF000, 0x2000, 'otadata
                   (1, 1, 0x11000, 0x1000, 'phy_init'), (0, 0x10, 0x20000, 0x1F0000, 'ota_0'),
                   (0, 0x11, 0x210000, 0x1F0000, 'ota_1'))
 
+PARTS = package_fw.main_image('generic').parts
 FLASHER = {'flash_files': {'0x0': 'bootloader/bootloader.bin', '0x20000': 'drivelink_v2.bin',
                            '0x8000': 'partition_table/partition-table.bin', '0xf000': 'ota_data_initial.bin'}}
 
@@ -57,7 +58,7 @@ class AppDescTest(unittest.TestCase):
 
 class LayoutTest(unittest.TestCase):
     def test_sorted_by_offset(self):
-        self.assertEqual([offset for offset, _ in package_fw.flash_layout(FLASHER)],
+        self.assertEqual([offset for offset, _ in package_fw.flash_layout(FLASHER, PARTS)],
                          [0x0, 0x8000, 0xf000, 0x20000])
 
     def test_unexpected_or_missing_files_fail(self):
@@ -65,7 +66,7 @@ class LayoutTest(unittest.TestCase):
         missing = {'flash_files': {'0x0': 'bootloader/bootloader.bin'}}
         for args in (extra, missing, {}, {'flash_files': {}}):
             with self.assertRaises(Failure):
-                package_fw.flash_layout(args)
+                package_fw.flash_layout(args, PARTS)
 
 
 SETTINGS = {'flash_mode': 'dio', 'flash_size': '4MB', 'flash_freq': '80m'}
@@ -78,7 +79,8 @@ HEADERS = {image: ''.join(f'#define CONFIG_{option} 1\n' for option, on in s3_im
 
 class ReadmeTest(unittest.TestCase):
     def test_commands_name_the_package_files(self):
-        text = package_fw.readme('0.1.0', 'v5.5.2', 'esp32s3', SETTINGS, package_fw.flash_layout(FLASHER), 'generic')
+        text = package_fw.readme('0.1.0', 'v5.5.2', 'esp32s3', SETTINGS, package_fw.flash_layout(FLASHER, PARTS),
+                                 package_fw.main_image('generic'))
         self.assertIn('DriveLink firmware 0.1.0, image esp32s3, for the ESP32-S3 (4MB flash)', text)
         self.assertIn('--flash_size 4MB', text)
         self.assertIn('0x0 drivelink-merged.bin', text)
@@ -91,7 +93,7 @@ class ReadmeTest(unittest.TestCase):
         for image, name in (('generic', 'esp32s3'), ('r8-xip', 'esp32s3-r8-xip'), ('r2-xip', 'esp32s3-r2-xip')):
             with self.subTest(image=image):
                 text = package_fw.readme('0.1.0', 'v5.5.2', 'esp32s3', SETTINGS,
-                                         package_fw.flash_layout(FLASHER), image)
+                                         package_fw.flash_layout(FLASHER, PARTS), package_fw.main_image(image))
                 self.assertIn(f'image {name}, for the ESP32-S3', text)
                 self.assertIn(s3_images.BOARDS[image], text)
                 self.assertIn('Update with the same image the board runs', text)
@@ -99,11 +101,17 @@ class ReadmeTest(unittest.TestCase):
         self.assertIn('quad PSRAM', s3_images.BOARDS['r2-xip'])
         self.assertIn('Less tested', s3_images.BOARDS['r2-xip'])
 
-    def test_package_name_keeps_the_full_version_and_names_the_image(self):
-        self.assertEqual(package_fw.package_name('0.1.0+gabc1234.dirty', 'generic'),
-                         'drivelink-firmware-0.1.0+gabc1234.dirty-esp32s3')
-        self.assertEqual(package_fw.package_name('0.4.0', 'r8-xip'), 'drivelink-firmware-0.4.0-esp32s3-r8-xip')
-        self.assertEqual(package_fw.package_name('0.4.0', 'r2-xip'), 'drivelink-firmware-0.4.0-esp32s3-r2-xip')
+    def test_an_aux_has_no_ota_and_no_settings_to_keep(self):
+        image = package_fw.aux_image('s3aux_i2c_100khz')
+        flasher = {'flash_files': {'0x0': 'bootloader/bootloader.bin', '0x8000': 'partition_table/partition-table.bin',
+                                   '0x10000': 'drivelink_aux_s3.bin'}}
+        text = package_fw.readme('0.1.0', 'v5.5.2', 'esp32s3', dict(SETTINGS, flash_size='16MB'),
+                                 package_fw.flash_layout(flasher, image.parts), image)
+        self.assertIn('DriveLink aux firmware 0.1.0, image s3aux_i2c_100khz, for the ESP32-S3 (16MB flash)', text)
+        self.assertIn('I2C at 100 kHz', text)
+        self.assertIn('0x0 drivelink-merged.bin', text)
+        self.assertNotIn('ota-upload', text)
+        self.assertNotIn('NVS', text)
 
 
 class CheckBuildTest(unittest.TestCase):
@@ -121,6 +129,26 @@ class CheckBuildTest(unittest.TestCase):
     def test_a_flash_size_other_than_4mb_fails(self):
         with self.assertRaisesRegex(Failure, '16MB'):
             package_fw.check_build('generic', HEADERS['generic'], dict(SETTINGS, flash_size='16MB'))
+
+
+def fake_aux_build(build, name):
+    """The files package_fw reads from a build of an aux image."""
+    (build / 'bootloader').mkdir(parents=True)
+    (build / 'partition_table').mkdir()
+    files = {'0x0': 'bootloader/bootloader.bin', '0x8000': 'partition_table/partition-table.bin',
+             '0x10000': 'drivelink_aux_s3.bin'}
+    (build / 'flasher_args.json').write_text(json.dumps({
+        'flash_settings': dict(SETTINGS, flash_size='16MB'), 'extra_esptool_args': {'chip': 'esp32s3'},
+        'flash_files': files}), encoding='utf-8')
+    elf = f'elf of {name}'.encode()
+    app = bytearray(image(version='0.4.0', project='drivelink_aux_s3').ljust(392, b'\0'))
+    app[176:208] = hashlib.sha256(elf).digest()
+    app[376:392] = name.encode().ljust(16, b'\0')
+    (build / 'drivelink_aux_s3.elf').write_bytes(elf)
+    (build / 'drivelink_aux_s3.bin').write_bytes(bytes(app))
+    (build / 'bootloader/bootloader.bin').write_bytes(b'aux bootloader')
+    (build / 'partition_table/partition-table.bin').write_bytes(table((1, 2, 0x9000, 0x6000, 'nvs'),
+                                                                     (0, 0, 0x10000, 0x100000, 'factory')))
 
 
 def fake_build(build, which, partitions=TABLE_4MB, name=None):
@@ -201,6 +229,7 @@ class PackageRunTest(unittest.TestCase):
         with mock.patch.dict(sys.modules, {'esptool': mock.Mock()}), \
                 mock.patch.object(package_fw, 'merge', merge), \
                 mock.patch.object(package_fw.version, 'full', return_value='0.4.0'), \
+                mock.patch.object(package_fw.version, 'commit', return_value=COMMIT), \
                 mock.patch('stamp_app_descriptor.stamp', side_effect=lambda data: data), \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
             code = package_fw.main(argv)
@@ -218,29 +247,50 @@ class PackageRunTest(unittest.TestCase):
             names = ['esp32s3', 'esp32s3-r8-xip', 'esp32s3-r2-xip']
             self.assertEqual(sorted(p.name for p in out.iterdir() if not p.name.endswith('.log')),
                              sorted([f'drivelink-firmware-0.4.0-{n}' for n in names] +
-                                    [f'drivelink-firmware-0.4.0-{n}.zip' for n in names]))
-            expected_files = {'drivelink-merged.bin', 'bootloader.bin', 'partition-table.bin', 'ota_data_initial.bin',
-                              'drivelink-app.bin', 'drivelink.elf', 'flash_args.json', 'README.txt', 'LICENSE.txt',
-                              'NOTICE.txt', 'THIRD_PARTY_NOTICES.txt', 'SHA256SUMS'}
+                                    [f'drivelink-firmware-0.4.0-{n}.zip' for n in names] +
+                                    [f'drivelink-symbols-0.4.0-{n}.zip' for n in names]))
+            files = {'drivelink-merged.bin', 'bootloader.bin', 'partition-table.bin', 'ota_data_initial.bin',
+                     'drivelink-app.bin', 'flash_args.json'}
+            psram = {'generic': None, 'r8-xip': {'psram': 'octal'}, 'r2-xip': {'psram': 'quad'}}
             for image, name in zip(s3_images.IMAGES, names, strict=True):
                 with self.subTest(image=image):
                     folder = out / f'drivelink-firmware-0.4.0-{name}'
-                    self.assertEqual({p.name for p in folder.iterdir()}, expected_files)
+                    record = check_package(self, folder, files, {'drivelink.elf': f'elf of {image}'.encode()})
+                    self.assertEqual((record['name'], record['channel'], record['public']),
+                                     (name, 'release', {'allowed': True}))
+                    self.assertEqual(record['methods'], ['serial_rom', 'ota'])
+                    self.assertEqual(record.get('needs'), psram[image])
+                    self.assertEqual([(file['role'], file['address']) for file in record['files']], [
+                        ('bootloader', '0x00000000'), ('partition_table', '0x00008000'), ('ota_data', '0x0000f000'),
+                        ('app', '0x00020000'), ('merged', '0x00000000')])
                     args = json.loads((folder / 'flash_args.json').read_text(encoding='utf-8'))
                     self.assertEqual((args['version'], args['image'], args['chip']), ('0.4.0', name, 'esp32s3'))
                     self.assertEqual(args['flash_settings'], SETTINGS)
                     self.assertEqual(args['flash_files']['0x20000'], 'drivelink-app.bin')
-                    self.assertEqual((folder / 'drivelink.elf').read_bytes(), f'elf of {image}'.encode())
                     self.assertIn(f'image {name},', (folder / 'README.txt').read_text(encoding='utf-8'))
-                    sums = dict(reversed(line.split('  ')) for line in
-                                (folder / 'SHA256SUMS').read_text(encoding='utf-8').splitlines())
-                    self.assertEqual(set(sums), expected_files - {'SHA256SUMS'})
-                    for file, digest in sums.items():
-                        self.assertEqual(hashlib.sha256((folder / file).read_bytes()).hexdigest(), digest, file)
-                    with zipfile.ZipFile(out / f'drivelink-firmware-0.4.0-{name}.zip') as archive:
-                        self.assertEqual(set(archive.namelist()), expected_files)
-                        for file in expected_files:
-                            self.assertEqual(archive.read(file), (folder / file).read_bytes(), file)
+
+    def test_the_aux_images(self):
+        buses = {'s3aux_spi': {'type': 'spi'}, 's3aux_i2c': {'type': 'i2c', 'clock_hz': 400000},
+                 's3aux_i2c_100khz': {'type': 'i2c', 'clock_hz': 100000}}
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, bus in buses.items():
+                with self.subTest(image=name):
+                    build, out = Path(tmp) / name, Path(tmp) / 'out'
+                    fake_aux_build(build, name)
+                    code, err = self.run_main(['--image', name, '--build', str(build), '--out', str(out)])
+                    self.assertEqual(code, 0, err)
+                    record = check_package(self, out / f'drivelink-firmware-0.4.0-{name}', {
+                        'drivelink-merged.bin', 'bootloader.bin', 'partition-table.bin', 'drivelink-app.bin',
+                        'flash_args.json'}, {'drivelink.elf': f'elf of {name}'.encode()})
+                    self.assertEqual((record['target']['role'], record['target']['bus'], record['methods']),
+                                     ('aux', bus, ['serial_rom']))
+                    self.assertEqual([board['name'] for board in record['target']['boards']],
+                                     [f'esp32s3_aux_devkit_{bus["type"]}'])
+                    self.assertFalse(record['public']['allowed'])  # distribution/D-37
+            code, err = self.run_main(['--image', 's3aux_i2c', '--build', str(Path(tmp) / 's3aux_spi'),
+                                       '--out', str(out)])
+            self.assertEqual(code, 1)
+            self.assertIn("names the 's3aux_spi' image", err)
 
     def test_a_failed_run_leaves_no_zip_of_an_earlier_run(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -1,5 +1,6 @@
 """Hardware-free checks of the Windows packaging helpers (no builds, no ISCC)."""
 import io
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -190,6 +191,28 @@ class BuildDepsCacheTest(unittest.TestCase):
                     mock.patch.dict(os.environ, {'DRIVELINK_DEPS_CACHE': '', 'PATH': ''}, clear=False):
                 package_win.build(out, 4)
             self.assertFalse(any(str(arg).startswith('-DFETCHCONTENT_BASE_DIR=') for arg in calls[0]))
+
+
+class InstallerTest(unittest.TestCase):
+    def test_the_record_lies_beside_the_installer(self):
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            (out / 'drivelink-app-0.3.1-windows-amd64.json').write_text('{}', encoding='utf-8')
+
+            def iscc(argv, **kwargs):
+                (out / 'DriveLink-0.3.2-setup.exe').write_bytes(b'installer')
+                return subprocess.CompletedProcess(argv, 0)
+            with mock.patch.object(package_win, 'find_iscc', return_value='ISCC.exe'), \
+                    mock.patch.object(package_win, 'run', side_effect=iscc), \
+                    mock.patch.object(package_win.version, 'commit', return_value=40 * 'a'), \
+                    mock.patch('builtins.print'):
+                package_win.installer(out / 'stage', out, None, '0.3.2')
+            [path] = out.glob('*.json')
+            self.assertEqual(path.name, 'drivelink-app-0.3.2-windows-amd64.json')
+            record = json.loads(path.read_text(encoding='utf-8'))
+            self.assertEqual(package_win.package_record.problems(record, out), [])
+            self.assertEqual(record['files'][0]['role'], 'installer')
+            self.assertEqual(record['target'], {'os': 'windows', 'arch': 'amd64'})
 
 
 class SplitModeCliTest(unittest.TestCase):
