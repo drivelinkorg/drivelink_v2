@@ -3,7 +3,6 @@
 // What vdev puts around the passes of the device's command task (`core_cfg`): the scenario `slow`,
 // work on state that belongs to that task, the reboot and the test trace.
 
-#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
@@ -11,10 +10,11 @@
 #include <functional>
 #include <mutex>
 #include <string>
+#include <thread>
 
 #include "core/core.hpp"
-#include "core_os/native_file.hpp"
 #include "core_os/types.hpp"
+#include "file_trace.hpp"
 
 namespace vdev
 {
@@ -45,10 +45,8 @@ public:
     /// `commands` core commands are on their way to the device, `saves` of them a SAVE. Call it before
     /// they get there. With setSlow() it waits for a pass that runs, but not long.
     void arrived(unsigned commands, unsigned saves);
-    /// Every file write takes `ms` longer. 0 ends that.
-    void setSlowWrites(unsigned ms) { m_slow_write_ms = ms; }
-    /// Every few milliseconds: traces a SAVE that is not answered for long, once.
-    void watch();
+    /// Every file write and erase takes `ms` longer. 0 ends that.
+    void setSlowWrites(unsigned ms) { m_files.setSlow(ms); }
     /// The connection ended, so what waits is refused and needs no delay.
     void forgetWaiting();
     /// Run `job` between two passes, also while a pass is held back.
@@ -68,8 +66,8 @@ private:
     void traceBefore();
     void traceAfter(Clock::time_point started);
     void report(const char *event, const std::string &more = {});
-    void writeBegins();
-    void writeEnded(const std::filesystem::path &path, core_os::Err result, std::chrono::microseconds took);
+    void watch();
+    void traceLateSaves();
 
     const Job m_on_reboot;
     const std::function<uint64_t()> m_saves_answered;
@@ -85,19 +83,22 @@ private:
     std::deque<Clock::time_point> m_waiting; ///< arrival times, oldest first
     std::deque<Job> m_jobs;
     uint64_t m_saves = 0;
-    /// The SAVE that arrived last, until watch() has traced it or nobody waits for it.
-    struct LastSave
-    {
-        bool watched = false;
-        Clock::time_point arrived{};
-        int64_t device_us = 0;       ///< the device's time then
-        uint64_t answered_before = 0;
-        uint64_t passes = 0;         ///< that started since
-    } m_last_save;
+    uint64_t m_passes = 0; ///< that started
 
-    const core_os::native::FileWriteObserver m_file_observer;
-    std::atomic<unsigned> m_slow_write_ms{0};
-    std::atomic<Clock::rep> m_write_since{0}; ///< of the file write that a SAVE is in, else 0
+    // What the watcher traces. It is a thread of its own, because a disk that hangs can stop the command
+    // task and the main thread.
+    struct WaitingSave
+    {
+        Clock::time_point arrived;
+        int64_t device_us;     ///< the device's time then
+        uint64_t passes;       ///< m_passes then
+        uint64_t answer;       ///< savesAnswered() once this one is answered
+    };
+    std::deque<WaitingSave> m_waiting_saves; ///< oldest first; one that was traced as late is gone
+    bool m_watch_ends = false;
+    std::condition_variable m_watch_wake;
+    FileTrace m_files;
+    std::thread m_watcher;
 
     // The trace, only from the command task.
     core::ArmStatus m_traced_arm = core::ArmStatus::Disarmed;

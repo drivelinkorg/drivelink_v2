@@ -15,15 +15,21 @@ namespace core_os::native
 // survives a killed process (not an OS crash or power loss). For test runs,
 // where a flush can take tens of milliseconds on a CI disk.
 void setDurableWrites(bool durable);
-// Stands around every writeFile(), on the thread that writes. `took` is PC time and includes begin().
-struct FileWriteObserver
+enum class FileOp : uint8_t
 {
-    void (*begin)(void *ctx, const std::filesystem::path &path);
-    void (*end)(void *ctx, const std::filesystem::path &path, Err result, std::chrono::microseconds took);
+    Write,
+    Erase,
+};
+// Stands around every writeFile() and eraseFile(), on the thread that calls it. `took` is PC time and
+// includes begin().
+struct FileObserver
+{
+    void (*begin)(void *ctx, FileOp op, const std::filesystem::path &path);
+    void (*end)(void *ctx, FileOp op, const std::filesystem::path &path, Err result, std::chrono::microseconds took);
     void *ctx;
 };
-// null ends it. Change it only while nothing writes; the observer must outlive its use.
-void setFileWriteObserver(const FileWriteObserver *observer);
+// null ends it. Change it only while no file is written or erased; the observer must outlive its use.
+void setFileObserver(const FileObserver *observer);
 [[nodiscard]] Err writeFile(const std::filesystem::path &path, std::span<const uint8_t> bytes);
 [[nodiscard]] Err eraseFile(const std::filesystem::path &path);
 // An unclean process exit is a crash. Configure before starting the core.

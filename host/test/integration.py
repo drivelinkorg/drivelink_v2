@@ -97,7 +97,7 @@ def check_scenarios(path):
 
 
 def check_save_trace(cli_path, path):
-    """The test trace tells a slow file write, a SAVE that fails and one that is late from each other."""
+    """The test trace tells slow files, a SAVE that fails and SAVEs that are late from each other."""
     core_command, core_response, system, save = 0x01, 0x41, 1, 5
     with tempfile.TemporaryDirectory(prefix='drivelink-trace-') as directory, \
             mock.patch.dict(os.environ, DRIVELINK_VDEV_TEST_TRACE='1'):
@@ -105,12 +105,12 @@ def check_save_trace(cli_path, path):
         with Vdev(path, '--scenario-file', control) as vdev:
             cli = Device(cli_path, vdev.endpoint)
 
-            def trace(until, seen):
-                """The trace lines after the first `seen`, up to one that starts with `until`: [(event, fields)]."""
+            def trace(until, seen, count=1):
+                """The trace lines after the first `seen`, once `count` start with `until`: [(event, fields)]."""
                 deadline = time.monotonic() + 10
                 while True:
                     lines = [line for line in vdev.stderr_tail.splitlines() if line.startswith('vdev ')][seen:]
-                    if any(line.startswith(f'vdev {until} ') for line in lines):
+                    if sum(line.startswith(f'vdev {until} ') for line in lines) >= count:
                         break
                     assert time.monotonic() < deadline, (until, lines)
                     time.sleep(.02)
@@ -124,31 +124,35 @@ def check_save_trace(cli_path, path):
             left = dict(plain)['SAVE left']
             assert left['result'] == '0' and int(left['save_us']) > 0, plain
 
-            vdev.scenario(control, 1, 'slow-writes 120')
+            vdev.scenario(control, 1, 'slow-writes 100')
             cli('save')
             slow = trace('SAVE end', len(plain))
-            writes = [fields for event, fields in slow if event == 'file write slow']
-            assert writes and all(int(fields['write_us']) >= 120_000 and fields['result'] == '0' and
+            # Not the crash counter's file, which vdev writes once after 30 s.
+            writes = [fields for event, fields in slow if event == 'file write slow' and fields['in_save'] == '1']
+            assert writes and all(int(fields['file_us']) >= 100_000 and fields['result'] == '0' and
                                   fields['file'].endswith('.blob') for fields in writes), slow
-            assert int(dict(slow)['SAVE left']['save_us']) >= 120_000 * len(writes), slow
+            assert int(dict(slow)['SAVE left']['save_us']) >= 100_000 * len(writes), slow
 
-            # Past the host's deadline. The late line comes while the SAVE is in its first write.
+            # Past the host's deadline, with a second SAVE behind the first. Both are late while the first is at its first file.
             vdev.scenario(control, 2, 'slow-writes 3000')
             seen = len(plain) + len(slow)
             with RawConnection(vdev.endpoint) as raw:
                 raw.send((core_command, bytes([CORE_PROTOCOL_VERSION, 1, system, save])))
-                late = trace('SAVE late', seen)
-                assert [event for event, _ in late] == ['SAVE start', 'SAVE entered', 'SAVE late'], late
-                fields = late[-1][1]
-                assert int(fields['wait_us']) >= 1_000_000 and int(fields['write_us']) > 0, late
+                trace('SAVE entered', seen)
+                raw.send((core_command, bytes([CORE_PROTOCOL_VERSION, 2, system, save])))
+                file = dict(trace('file write running', seen))['file write running']
+                assert int(file['file_us']) >= 500_000 and file['in_save'] == '1' and file['file'].endswith('.blob'), file
                 vdev.scenario(control, 3, 'slow-writes 0')
-                assert raw.reply(core_response)[1:5] == bytes([1, system, save, 0])
+                late = [fields for event, fields in trace('SAVE late', seen, 2) if event == 'SAVE late']
+                assert all(int(fields['wait_us']) >= 1_000_000 for fields in late), late
+                assert int(late[0]['file_us']) > 0 and int(late[0]['files_us']) > 0, late
+                assert raw.answers(2, 10) == [(1, 0, 0), (2, 0, 0)]
 
             cli.endpoint = vdev.restart('--fail-writes-after', '0')
             cli('save', code=5)
             failed = trace('SAVE end', 0)
             assert dict(failed)['SAVE left']['result'] != '0', failed
-    print('PASS the trace of a SAVE: plain, slow file writes, late and failed')
+    print('PASS the trace of a SAVE: plain, slow files, two late ones and failed')
 
 
 def main():

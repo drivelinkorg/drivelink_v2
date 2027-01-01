@@ -618,7 +618,6 @@ struct Server
             return;
         }
         scenario();
-        config.watch();
         if (!core_os::native::bootFileHealthy())
         {
             throw std::runtime_error("crash state persistence failed");
