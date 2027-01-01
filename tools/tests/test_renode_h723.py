@@ -481,6 +481,21 @@ class RunTest(EmulatorRuns, ScratchFolder):
         self.assertEqual(json.loads((self.out / 'bad/cli.jsonl').read_text())['code'], 5)
         self.assert_nothing_is_left(2)
 
+    def test_live_logs_stay_in_scratch_and_copy_out_on_failure(self):
+        seen = []
+
+        def check(board):
+            seen.append((board.emulator.output.parent, board.emulator.log_file.parent, board.emulator.trace_file.parent,
+                         board.emulator.scratch, list(board.folder.iterdir())))
+            raise renode_h723.Failed('stop')
+        code, _ = self.run_main({'one': check})
+        self.assertEqual(code, 1)
+        out_dir, log_dir, trace_dir, scratch, during = seen[0]
+        self.assertEqual((out_dir, log_dir, trace_dir), (scratch, scratch, scratch))
+        self.assertNotEqual(scratch, self.out / 'one')
+        self.assertEqual(during, [])
+        self.assertEqual(sorted(path.name for path in (self.out / 'one').iterdir()), ['log.txt', 'renode.txt', 'trace.txt'])
+
     def test_a_broken_rule_fails_a_scenario_that_passed_otherwise(self):
         self.renode(trace='5 breach RM0468 4.7.3: write without PG\n')
         code, output = self.run_main({'one': lambda board: None})

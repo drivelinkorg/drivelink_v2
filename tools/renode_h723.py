@@ -33,6 +33,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -299,16 +300,23 @@ class Renode:
 def renode(run, folder):
     """A Renode of its own with our models and the board, and nothing in its memories yet."""
     with tempfile.TemporaryDirectory(prefix=f'drivelink-renode-{folder.name}-') as scratch:
-        # Without ICU, which a small system lacks. What Renode writes itself goes with the scratch folder.
+        live = Path(scratch)
+        # Without ICU, which a small system lacks. Live logs stay in scratch: polling files on WSL's
+        # /mnt/c while Renode writes them can fail with ENODATA.
         env = {**os.environ, 'DOTNET_SYSTEM_GLOBALIZATION_INVARIANT': '1', 'TMPDIR': scratch, 'XDG_CONFIG_HOME': scratch}
-        argv = [run.renode, '--disable-gui', '--console', '--plain', '--hide-log', '--config', Path(scratch) / 'config']
-        with started(argv, folder / 'renode.txt', stdin=subprocess.PIPE, env=env) as process:
-            board = Renode(run, process, folder / 'renode.txt', Path(scratch))
-            # The log has a file of its own: on the console it would come in between the letters of an answer.
-            board.command(f'logFile "{board.log_file}" true', START_LIMIT_S)
-            board.command(f'include {monitor_path(MODELS / "h723.resc")}', START_LIMIT_S)
-            board.command(f'bench TraceTo "{board.trace_file}"')
-            yield board
+        argv = [run.renode, '--disable-gui', '--console', '--plain', '--hide-log', '--config', live / 'config']
+        try:
+            with started(argv, live / 'renode.txt', stdin=subprocess.PIPE, env=env) as process:
+                board = Renode(run, process, live / 'renode.txt', live)
+                # The log has a file of its own: on the console it would come in between the letters of an answer.
+                board.command(f'logFile "{board.log_file}" true', START_LIMIT_S)
+                board.command(f'include {monitor_path(MODELS / "h723.resc")}', START_LIMIT_S)
+                board.command(f'bench TraceTo "{board.trace_file}"')
+                yield board
+        finally:
+            for name in ('renode.txt', 'log.txt', 'trace.txt'):
+                if (live / name).exists():
+                    shutil.copyfile(live / name, folder / name)
 
 
 # --- The board with its app ----------------------------------------------------
@@ -332,7 +340,7 @@ class Board:
 
     def cli(self, *command, quiet=False):
         """The CLI's answer, or None when it failed and `quiet` is set. The board has to run."""
-        output = self.folder / 'answer.txt'
+        output = self.emulator.file('answer.txt')
         # The board runs slower than the real one, so its answers get more time than the default of 1.5 s.
         limit_ms = 3000 if quiet else 15000
         argv = [self.run.cli, '--endpoint', self.endpoint, '--timeout-ms', limit_ms, '--json', *command]

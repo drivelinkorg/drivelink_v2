@@ -7025,7 +7025,7 @@ groups:
       - tools/qemu_s3.py
       - tools/renode_h723.py
     keys:
-      - "8743c7ba61101d53"
+      - "d058321c5a77cc9c"
     category: coincidental
     reason: "The import header of two runners; each imports what it uses."
   - kind: renamed
