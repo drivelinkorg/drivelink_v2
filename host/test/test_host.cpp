@@ -453,6 +453,102 @@ TEST_CASE("blobs written without flushing still replace and reopen")
     CHECK_FALSE(std::filesystem::exists(dir / "test.p_a.blob.tmp"));
     std::filesystem::remove_all(dir);
 }
+TEST_CASE("a file observer gets the file, time and result of each write and erase")
+{
+    const auto dir =
+        std::filesystem::temp_directory_path() /
+        std::filesystem::path("drivelink-host-observer-" +
+                              std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    struct Seen
+    {
+        int begun = 0, ended = 0;
+        core_os::native::FileOp op = core_os::native::FileOp::Erase;
+        std::string file;
+        core_os::Err result = core_os::kOk;
+        std::chrono::microseconds took{};
+    } seen;
+    const core_os::native::FileObserver observer{
+        [](void *ctx, core_os::native::FileOp, const std::filesystem::path &)
+        {
+            ++static_cast<Seen *>(ctx)->begun;
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        },
+        [](void *ctx, core_os::native::FileOp op, const std::filesystem::path &path, core_os::Err result,
+           std::chrono::microseconds took)
+        {
+            auto &out = *static_cast<Seen *>(ctx);
+            ++out.ended;
+            out.op = op;
+            out.file = path.filename().string();
+            out.result = result;
+            out.took = took;
+        },
+        &seen};
+    struct End
+    {
+        ~End() { core_os::native::setFileObserver(nullptr); }
+    } end;
+    core_os::KvStore store;
+    REQUIRE(core_os::native::openFileStore(store, dir) == 0);
+    core_os::native::setFileObserver(&observer);
+    const uint8_t value = 1;
+    CHECK(store.set("test", "p_a", &value, 1) == 0);
+    CHECK(seen.begun == 1);
+    CHECK(seen.ended == 1);
+    CHECK(seen.file == "test.p_a.blob");
+    CHECK(seen.result == core_os::kOk);
+    CHECK(seen.took >= std::chrono::milliseconds(20));
+    CHECK(seen.op == core_os::native::FileOp::Write);
+    seen.took = {};
+    CHECK(store.eraseNamespace("test") == 0);
+    CHECK(seen.ended == 2);
+    CHECK(seen.op == core_os::native::FileOp::Erase);
+    CHECK(seen.file == "test.p_a.blob");
+    CHECK(seen.result == core_os::kOk);
+    CHECK(seen.took >= std::chrono::milliseconds(20));
+    std::filesystem::remove_all(dir); // the next write finds no folder
+    CHECK(store.set("test", "p_a", &value, 1) != 0);
+    CHECK(seen.ended == 3);
+    CHECK(seen.result != core_os::kOk);
+    core_os::native::setFileObserver(nullptr);
+    CHECK(store.set("test", "p_a", &value, 1) != 0);
+    CHECK(seen.begun == 3);
+}
+TEST_CASE("a slow write of the boot file doesn't hold up bootFileHealthy()")
+{
+    const auto file =
+        std::filesystem::temp_directory_path() /
+        ("drivelink-host-boot-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    struct End
+    {
+        ~End()
+        {
+            core_os::native::setFileObserver(nullptr);
+            (void)core_os::native::openBootFile({}); // no file, as before
+        }
+    } end;
+    bool answered = false;
+    std::future<bool> healthy;
+    struct Asked
+    {
+        bool &answered;
+        std::future<bool> &healthy;
+    } asked{answered, healthy};
+    // While the file is written, and its lock held. The write waits for the answer, but not for good.
+    const core_os::native::FileObserver observer{
+        [](void *ctx, core_os::native::FileOp, const std::filesystem::path &)
+        {
+            auto &out = *static_cast<Asked *>(ctx);
+            out.healthy = std::async(std::launch::async, core_os::native::bootFileHealthy);
+            out.answered = out.healthy.wait_for(std::chrono::seconds(5)) == std::future_status::ready;
+        },
+        [](void *, core_os::native::FileOp, const std::filesystem::path &, core_os::Err, std::chrono::microseconds) {},
+        &asked};
+    core_os::native::setFileObserver(&observer);
+    CHECK(core_os::native::openBootFile(file) == 0);
+    CHECK(answered);
+    std::filesystem::remove(file);
+}
 TEST_CASE("durable blobs survive reopening and an interrupted write")
 {
     const auto dir =

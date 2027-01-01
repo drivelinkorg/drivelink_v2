@@ -538,6 +538,11 @@ struct Server
             if(!number(command,ms) || !atEnd(command) || ms>1000) {return Outcome::Refused;}
             config.setSlow(ms);return Outcome::Ran;
         }
+        if(action=="slow-writes") {
+            unsigned ms=0;
+            if(!number(command,ms) || !atEnd(command) || ms>3000) {return Outcome::Refused;}
+            config.setSlowWrites(ms);return Outcome::Ran;
+        }
         if(action=="loop-stall") {
             // Busy-wait one tick of a running loop (the bench stall, without its
             // wire gate): its sources age and its subscriptions pause.

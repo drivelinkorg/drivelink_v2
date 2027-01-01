@@ -9,10 +9,12 @@
 #include <deque>
 #include <functional>
 #include <mutex>
-#include <vector>
+#include <string>
+#include <thread>
 
 #include "core/core.hpp"
 #include "core_os/types.hpp"
+#include "file_trace.hpp"
 
 namespace vdev
 {
@@ -43,10 +45,17 @@ public:
     /// `commands` core commands are on their way to the device, `saves` of them a SAVE. Call it before
     /// they get there. With setSlow() it waits for a pass that runs, but not long.
     void arrived(unsigned commands, unsigned saves);
+    /// Every file write and erase takes `ms` longer. 0 ends that.
+    void setSlowWrites(unsigned ms) { m_files.setSlow(ms); }
     /// The connection ended, so what waits is refused and needs no delay.
     void forgetWaiting();
     /// Run `job` between two passes, also while a pass is held back.
     void post(Job job);
+
+    // -- Command task --------------------------------------------------------
+
+    /// Core::save(), with its trace.
+    core::Status save(core::Core &core);
 
 private:
     using Clock = std::chrono::steady_clock;
@@ -56,7 +65,9 @@ private:
     void passEnded();
     void traceBefore();
     void traceAfter(Clock::time_point started);
-    void report(const char *event, int64_t dispatch_us = -1);
+    void report(const char *event, const std::string &more = {});
+    void watch();
+    void traceLateSaves();
 
     const Job m_on_reboot;
     const std::function<uint64_t()> m_saves_answered;
@@ -72,6 +83,22 @@ private:
     std::deque<Clock::time_point> m_waiting; ///< arrival times, oldest first
     std::deque<Job> m_jobs;
     uint64_t m_saves = 0;
+    uint64_t m_passes = 0; ///< that started
+
+    // What the watcher traces. It is a thread of its own, because a disk that hangs can stop the command
+    // task and the main thread.
+    struct WaitingSave
+    {
+        Clock::time_point arrived{};
+        int64_t device_us = 0; ///< the device's time then
+        uint64_t passes = 0;   ///< m_passes then
+        uint64_t answer = 0;   ///< savesAnswered() once this one is answered
+    };
+    std::deque<WaitingSave> m_waiting_saves; ///< oldest first; one that was traced as late is gone
+    bool m_watch_ends = false;
+    std::condition_variable m_watch_wake;
+    FileTrace m_files;
+    std::thread m_watcher;
 
     // The trace, only from the command task.
     core::ArmStatus m_traced_arm = core::ArmStatus::Disarmed;

@@ -108,6 +108,7 @@ units and pins there are, who may share them, how a duty or a clock is rounded, 
   | `src/link_port.*` | The byte transport between `Link` and the TCP client or PTY, over bounded buffers |
   | `src/frame_faults.*` | The scenarios that lose or hold frames, and the counts of `stats` |
   | `src/config_task.*` | The command task: `slow`, the way out at a reboot, and the test trace |
+  | `src/file_trace.*` | `slow-writes` and the trace of the files that vdev writes and erases |
   | `src/core_link_platform_vdev.*` | Identity, bench crash and the ROM loader |
   | `src/diag_platform_vdev.cpp`, `src/diag_platform_config.hpp` | The diagnostics' clock, reset reason, version, error categories and queue sizes |
 
@@ -290,6 +291,7 @@ vdev behaves normally.
 | `fault`, `fault-clear` | Raise/clear the real `core.LoopStalled` condition for loop 0; acknowledgement still uses the real core service |
 | `stall`, `resume` | Lose every frame in both directions, or stop that, while the core keeps running |
 | `slow N` | Hold each core command back until it is N ms old (0..1000). The command task waits with it, and so do status, events and group streams. DISARM, time and diagnostic queries keep running, and an ARM that a DISARM passed is refused with `Busy/DisarmRaced`. Eight commands wait; the next is refused with `Busy/StagingBusy`, as on a device |
+| `slow-writes N` | Every file write and erase takes N ms longer (0..3000; 0 ends that), as on a busy disk. A SAVE writes several files on the command task |
 | `reboot` | Rebuild the core, closing TCP or retaining the PTY and emitting Boot |
 | `drop-config-reply N` | Suppress the Nth following CMD_CONFIG reply after the real mutation, once (0 disables, maximum 32) |
 | `drop-set-reply N` | Suppress the Nth following PARAM SET reply after the real mutation, once (0 disables, maximum 32) |
@@ -353,16 +355,43 @@ ctest is run.
 | Variable | Effect |
 |---|---|
 | `DRIVELINK_VDEV_NO_SYNC=1` | Keeps the atomic replace but skips the flushes for every file vdev writes: KV blobs, `boot.state` and the OTA metadata in `ota.bin`. State still survives a killed process, not an OS crash. A flush per blob made SAVE outlast the host's 1.5 s request deadline on Windows CI runners |
-| `DRIVELINK_VDEV_TEST_TRACE=1` | Writes a stderr line when a SAVE starts and ends, and when vdev disarms or enters Fault |
+| `DRIVELINK_VDEV_TEST_TRACE=1` | Writes stderr lines on the way of a SAVE, for a file write or erase that takes 100 ms or more, and when vdev disarms or enters Fault |
 | `DRIVELINK_VDEV_TEST_PRIORITY=1` | Set on Windows only: moves normal-priority vdev processes to above-normal, which gives the request threads earlier CPU time under load while they use the core's usual deadlines. The loops and the safety monitor always run at time-critical priority on Windows (ci_gate/D-21) |
 
-Reading a trace line:
+The lines of a SAVE. `late` and the `file` lines can come between any others:
 
-- It has the device time, arm state, disarm reason, per-loop overrun counts and
+| Line | Written | Fields of its own |
+|---|---|---|
+| `vdev SAVE start` | Before the first pass of the command task since the request arrived from the client. The pass that takes it can be a later one | |
+| `vdev SAVE entered`, `vdev SAVE left` | At the start and the end of `Core::save()` | `save_us`, `result` and `detail` in the second |
+| `vdev file write running`, `vdev file erase running` | Once for each file that has taken 0.5 s and isn't done, in a SAVE or not | `file_us` until now, `in_save` (1: a SAVE's own), `file` |
+| `vdev file write slow`, `vdev file erase slow` | After a file that took 100 ms or more, in a SAVE or not | `file_us`, `in_save`, `result` (0: done), `file` |
+| `vdev SAVE late` | Once for each SAVE that is not answered 1 s after vdev read it | `wait_us`; `device_us`, by how much the device's time went on meanwhile; `passes` of the command task since then; `file_us`, how long the file that the SAVE is at has taken, 0 between two; `files_us`, all files of the SAVE that began last |
+| `vdev SAVE end` | After the pass that answered | `dispatch_us`, the longest pass of the command task |
+
+What a SAVE that a test gave up on shows:
+
+| Trace | Where it was lost |
+|---|---|
+| `entered` without `left`, and `in_save=1` in a `file` line or a large `files_us` in `late` | In the SAVE's files: the disk |
+| `entered` without `left`, a small `files_us` in `late` | In `Core::save()` itself |
+| No `entered`, `passes` grows by hundreds | The request, between the link and the command task's queue |
+| No `entered`, few `passes` | The command task got no turn or is still at an earlier command. With a small `device_us` the [clock](#desktop-timing) stood still |
+| `left` without `end` | The reply, between the command task and the link's buffer |
+| `end` | The reply was in the buffer: vdev's main thread, which puts it on the socket, the connection or the host |
+| No line of the SAVE | vdev didn't read the request: it never arrived, or the main thread was blocked or got no CPU time |
+
+- `late` comes 1 s after vdev read the request, and the host gives up 1.5 s after it sent it. Without a `late` line vdev
+  read it late or was killed early, so the table's rows with `late` can't be told apart.
+- The trace counts the answers and doesn't match them to requests. With several SAVEs in flight on one connection, one
+  that is never answered can show as a later one.
+
+Reading a line:
+
+- All but the `file` lines and `SAVE late` have the device time, arm state, disarm reason, per-loop overrun counts and
   `max_tick_gap_us`, the longest time since the previous line that the command
-  task did not run. A SAVE's end line also has `dispatch_us`, the longest pass of that task.
-- A SAVE that a test gave up on is a start line without an end line. One that
-  waited before its dispatch shows a long gap.
+  task did not run. A SAVE that waited before its dispatch shows a long gap.
+- Durations are on the PC's time, `t_us` and `device_us` on the device's.
 - The test fixtures include stderr in failure output.
 
 ## OTA simulation

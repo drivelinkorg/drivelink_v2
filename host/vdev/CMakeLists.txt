@@ -64,11 +64,14 @@ add_executable(drivelink-vdev
     src/frame_faults.cpp
     src/link_port.cpp
     src/config_task.cpp
+    src/file_trace.cpp
     src/core_link_platform_vdev.cpp
     src/diag_platform_vdev.cpp
     ${COMPONENTS}/core/backend/freertos/src/core_link.cpp)
 target_include_directories(drivelink-vdev PRIVATE ${COMPONENTS}/core/backend/freertos/include)
 drivelink_warnings(drivelink-vdev)
+# core::Core::save(), for the test trace (src/config_task.cpp). A changed signature fails the build.
+target_link_options(drivelink-vdev PRIVATE -Wl,--wrap=_ZN4core4Core4saveEv)
 target_include_directories(drivelink_diag_device PRIVATE src) # diag_platform_config.hpp
 # drivelink_link comes first: libdrivelink has another drivelink/link.hpp.
 target_link_libraries(drivelink-vdev PRIVATE drivelink_link drivelink_rtos_util drivelink_vdev_models drivelink_diag_device drivelink_asio drivelink)

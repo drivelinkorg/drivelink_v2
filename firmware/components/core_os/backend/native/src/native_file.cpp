@@ -23,6 +23,7 @@ namespace fs = std::filesystem;
 namespace
 {
 std::atomic<bool> g_durable{true};
+std::atomic<const FileObserver *> g_observer{nullptr};
 bool valid(const std::string &s)
 {
     return !s.empty() && s.size() <= kKvNameMax &&
@@ -49,12 +50,37 @@ Err syncDirectory(const fs::path &path)
     return result == 0 ? kOk : -1;
 #endif
 }
+Err replaceFile(const fs::path &path, std::span<const uint8_t> bytes);
+template <class Run> Err observed(FileOp op, const fs::path &path, Run run)
+{
+    const auto *observer = g_observer.load();
+    if (observer == nullptr)
+    {
+        return run();
+    }
+    const auto started = std::chrono::steady_clock::now();
+    observer->begin(observer->ctx, op, path);
+    const Err result = run();
+    const auto took = std::chrono::steady_clock::now() - started;
+    observer->end(observer->ctx, op, path, result, std::chrono::duration_cast<std::chrono::microseconds>(took));
+    return result;
+}
 } // namespace
+void setFileObserver(const FileObserver *observer)
+{
+    g_observer.store(observer);
+}
 void setDurableWrites(bool durable)
 {
     g_durable.store(durable, std::memory_order_relaxed);
 }
 Err writeFile(const fs::path &path, std::span<const uint8_t> bytes)
+{
+    return observed(FileOp::Write, path, [&] { return replaceFile(path, bytes); });
+}
+namespace
+{
+Err replaceFile(const fs::path &path, std::span<const uint8_t> bytes)
 {
     const auto temporary = fs::path(path.native() + fs::path(".tmp").native());
 #ifdef _WIN32
@@ -106,15 +132,16 @@ Err writeFile(const fs::path &path, std::span<const uint8_t> bytes)
 #endif
     return syncDirectory(path.parent_path());
 }
+} // namespace
 Err eraseFile(const fs::path &path)
 {
-    std::error_code ec;
-    fs::remove(path, ec);
-    if (ec)
-    {
-        return -1;
-    }
-    return syncDirectory(path.parent_path());
+    return observed(FileOp::Erase, path,
+                    [&]
+                    {
+                        std::error_code ec;
+                        fs::remove(path, ec);
+                        return ec ? Err{-1} : syncDirectory(path.parent_path());
+                    });
 }
 Err openFileStore(KvStore &store, const fs::path &directory)
 {
@@ -168,7 +195,8 @@ namespace
 {
 std::mutex boot_mutex;
 fs::path boot_path;
-bool boot_healthy = true, active = true;
+std::atomic<bool> boot_healthy{true}; // read without boot_mutex, which a write holds for as long as it takes
+bool active = true;
 Err persistBoot(uint32_t count)
 {
     if (boot_path.empty())
@@ -249,7 +277,6 @@ Err cleanBootFile()
 }
 bool bootFileHealthy()
 {
-    std::lock_guard lock(boot_mutex);
     return boot_healthy;
 }
 } // namespace core_os::native

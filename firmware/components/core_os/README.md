@@ -109,7 +109,8 @@ counts allocations and blocking calls in a tick, and KV operations.
   before boot makes each blob durable by flushing and atomically replacing
   it. `setDurableWrites(false)` (vdev's test setting) keeps the atomic
   replace and skips the flushes for every native file write: KV blobs, the
-  boot state and OTA metadata.
+  boot state and OTA metadata. `setFileObserver()` stands around each of
+  those writes and each erase, and gets its time and result; vdev's test trace uses it.
 - A multi-blob save relies on the core's generation commit.
 
 **[Boot information](include/core_os/boot_info.hpp)**

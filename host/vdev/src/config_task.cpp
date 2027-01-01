@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <iostream>
 #include <sstream>
+#include <type_traits>
 #include <utility>
 
 #ifdef _WIN32
@@ -35,6 +36,13 @@ int64_t microseconds(std::chrono::steady_clock::duration time)
 // A pass takes its command first, so one that has run this long takes none any more.
 constexpr std::chrono::milliseconds kPassTakesCommand{50};
 
+// Far above what a SAVE takes, and below the host's deadline of 1.5 s.
+constexpr std::chrono::milliseconds kLateSave{1000};
+constexpr std::chrono::milliseconds kWatchPeriod{20};
+
+// Who traces Core::save().
+std::atomic<ConfigTask *> s_save_tracer{nullptr};
+
 // The native backend runs every periodic task at a priority above all others on Windows. The command
 // task isn't a loop: on a board it runs below them, and here a SAVE writes files.
 void leaveLoopPriority()
@@ -46,9 +54,25 @@ void leaveLoopPriority()
 }
 } // namespace
 
-ConfigTask::ConfigTask(Job on_reboot, std::function<uint64_t()> saves_answered, bool trace)
-    : m_on_reboot(std::move(on_reboot)), m_saves_answered(std::move(saves_answered)), m_trace(trace)
+// The names below hold the function's name and parameters, not what it returns.
+static_assert(std::is_same_v<decltype(&core::Core::save), core::Status (core::Core::*)()>);
+// The linker sends the command service's call of core::Core::save() to wrappedSave() (--wrap in CMakeLists.txt).
+core::Status realSave(core::Core &core) __asm__("__real__ZN4core4Core4saveEv");
+core::Status wrappedSave(core::Core &core) __asm__("__wrap__ZN4core4Core4saveEv");
+core::Status wrappedSave(core::Core &core)
 {
+    auto *tracer = s_save_tracer.load();
+    return tracer != nullptr ? tracer->save(core) : realSave(core);
+}
+
+ConfigTask::ConfigTask(Job on_reboot, std::function<uint64_t()> saves_answered, bool trace)
+    : m_on_reboot(std::move(on_reboot)), m_saves_answered(std::move(saves_answered)), m_trace(trace), m_files(trace)
+{
+    if (m_trace)
+    {
+        s_save_tracer = this;
+        m_watcher = std::thread([this] { watch(); });
+    }
     core_os::native::setRebootHandler([](void *) { throw Rebooted{}; }, nullptr);
     core_os::native::wrapPeriodicTask(
         "core_cfg",
@@ -59,6 +83,16 @@ ConfigTask::ConfigTask(Job on_reboot, std::function<uint64_t()> saves_answered, 
 
 ConfigTask::~ConfigTask()
 {
+    if (m_watcher.joinable())
+    {
+        {
+            std::lock_guard lock(m_mutex);
+            m_watch_ends = true;
+        }
+        m_watch_wake.notify_all();
+        m_watcher.join();
+    }
+    s_save_tracer = nullptr;
     core_os::native::wrapPeriodicTask(nullptr, nullptr, nullptr);
     core_os::native::setRebootHandler(nullptr, nullptr);
 }
@@ -69,6 +103,7 @@ void ConfigTask::begin(core::Core &core)
     m_core = &core;
     m_ended = false;
     m_waiting.clear();
+    m_waiting_saves.clear();
 }
 
 void ConfigTask::end()
@@ -116,6 +151,11 @@ void ConfigTask::arrived(unsigned commands, unsigned saves)
         const auto room = core::platform::kCommandQueueDepth - std::min(m_waiting.size(), core::platform::kCommandQueueDepth);
         m_waiting.insert(m_waiting.end(), std::min<size_t>(commands, room), Clock::now());
         m_saves += saves;
+        for (unsigned i = 0; m_trace && i < saves; ++i)
+        {
+            const auto before = m_waiting_saves.empty() ? 0 : m_waiting_saves.back().answer;
+            m_waiting_saves.push_back({Clock::now(), core_os::nowUs(), m_passes, std::max(before, m_saves_answered()) + 1});
+        }
     }
     m_changed.notify_all();
 }
@@ -125,6 +165,7 @@ void ConfigTask::forgetWaiting()
     {
         std::lock_guard lock(m_mutex);
         m_waiting.clear();
+        m_waiting_saves.clear();
     }
     m_changed.notify_all();
 }
@@ -170,6 +211,7 @@ bool ConfigTask::waitForTurn()
         m_changed.wait_until(lock, due);
     }
     m_in_pass = !m_ended;
+    ++m_passes;
     return m_in_pass;
 }
 
@@ -231,7 +273,7 @@ void ConfigTask::traceAfter(Clock::time_point started)
     if (const auto ended = m_saves_answered(); ended != m_saves_ended)
     {
         m_saves_ended = ended;
-        report("SAVE end", m_longest_pass_us);
+        report("SAVE end", " dispatch_us=" + std::to_string(m_longest_pass_us));
     }
     const auto status = m_core->armStatus();
     if (status == m_traced_arm) { return; }
@@ -240,14 +282,69 @@ void ConfigTask::traceAfter(Clock::time_point started)
     else if (previous == core::ArmStatus::Armed) { report("disarm"); }
 }
 
+core::Status ConfigTask::save(core::Core &core)
+{
+    report("SAVE entered");
+    const auto entered = Clock::now();
+    m_files.saveBegins();
+    const auto status = realSave(core);
+    m_files.saveEnded();
+    report("SAVE left", " save_us=" + std::to_string(microseconds(Clock::now() - entered)) +
+                            " result=" + std::to_string(static_cast<unsigned>(status.result)) +
+                            " detail=" + std::to_string(static_cast<unsigned>(status.detail)));
+    return status;
+}
+
+// A test that gives up kills vdev, so this tells before that how far a SAVE is and which file hangs.
+void ConfigTask::watch()
+{
+    std::unique_lock lock(m_mutex);
+    while (!m_watch_wake.wait_for(lock, kWatchPeriod, [this] { return m_watch_ends; }))
+    {
+        lock.unlock();
+        m_files.traceRunning();
+        traceLateSaves();
+        lock.lock();
+    }
+}
+
+void ConfigTask::traceLateSaves()
+{
+    const auto now = Clock::now();
+    std::deque<WaitingSave> late;
+    uint64_t passes = 0;
+    {
+        std::lock_guard lock(m_mutex);
+        const auto answered = m_saves_answered();
+        while (!m_waiting_saves.empty())
+        {
+            const auto &oldest = m_waiting_saves.front();
+            const bool waits = oldest.answer > answered;
+            if (waits && now - oldest.arrived < kLateSave) { break; }
+            if (waits) { late.push_back(oldest); }
+            m_waiting_saves.pop_front();
+        }
+        passes = m_passes;
+    }
+    if (late.empty()) { return; }
+    const auto files = m_files.saveFiles();
+    std::ostringstream out;
+    for (const auto &save : late)
+    {
+        const auto device_us = core_os::nowUs();
+        out << "vdev SAVE late t_us=" << device_us << " wait_us=" << microseconds(now - save.arrived)
+            << " device_us=" << device_us - save.device_us << " passes=" << passes - save.passes
+            << " file_us=" << files.running.count() << " files_us=" << files.all.count() << '\n';
+    }
+    std::cerr << out.str();
+}
+
 // One stderr line per event. `max_tick_gap_us` is the longest time since the last line that the command
 // task did not run a pass: a request can have waited that long before its dispatch.
-void ConfigTask::report(const char *event, int64_t dispatch_us)
+void ConfigTask::report(const char *event, const std::string &more)
 {
     std::ostringstream out;
-    out << "vdev " << event << " t_us=" << core_os::nowUs();
-    if (dispatch_us >= 0) { out << " dispatch_us=" << dispatch_us; }
-    out << " max_tick_gap_us=" << microseconds(std::exchange(m_longest_gap, {}))
+    out << "vdev " << event << " t_us=" << core_os::nowUs() << more << " max_tick_gap_us=" << microseconds(std::exchange(m_longest_gap, {}))
         << " arm_state=" << static_cast<unsigned>(m_core->armStatus())
         << " disarm_reason=" << static_cast<unsigned>(m_core->lastDisarmReason()) << " overruns";
     for (size_t i = 0; i < m_core->loopCapacity(); ++i)
