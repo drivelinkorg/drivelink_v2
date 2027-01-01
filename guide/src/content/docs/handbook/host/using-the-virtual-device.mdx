@@ -7,6 +7,7 @@ sources:
   - host/vdev/src/main.cpp
   - host/agent/README.md
   - host/test/README.md
+  - tools/dev.py
 ---
 
 How do you work on a host program when no board is at hand, or when the case you want to see almost never happens on one? You start `drivelink-vdev`, the virtual device. To a host program it is a DriveLink device like any other: it describes itself, arms, runs loops, saves and restarts.
@@ -32,6 +33,14 @@ flowchart LR
 
 TCP is enough for most work. Choose the virtual serial port if the serial link itself is your subject, for example its rate or the [trial](/drivelink_v2/handbook/configuration/link-trial/) of a new one.
 
+From a checkout, start the STM32H723 model with:
+
+```sh
+python tools/dev.py vdev --board weact_mini_stm32h723
+```
+
+Wait for the `READY` line. The launcher picks a state folder and a scenario file for that board. Its defaults use TCP port 8765.
+
 ## Choose what it is
 
 Options at the start decide what the virtual device is. [Command-line options](/drivelink_v2/handbook/configuration/command-line-options/#virtual-device) lists them all.
@@ -39,13 +48,21 @@ Options at the start decide what the virtual device is. [Command-line options](/
 - **The identity.** Every virtual device has the same device ID unless you give it another. Do that if you run more than one.
 - **The memory.** Its saved configuration lies in a folder. Use a new, empty folder for a fresh device and keep a folder to continue later. Each test should have its own, so that no test depends on another.
 
-A new virtual device starts with the factory layout of the board it plays. For motors and sensors you add mock modules, such as `actuator.mock` and `feedback.mock`, or simulated aux controllers.
+A virtual device with a fresh state folder starts with the board's factory layout. You can add motor, encoder, servo and bus modules using the chosen board's pin and unit rules. Mock modules and `bus.sim` are also available for test layouts.
 
 ## Make a failure happen
 
 The most useful thing about the virtual device is that it fails when you want it to. A host program has to cope with a lost answer, but on a good cable you may wait for weeks to see one. Here you order it.
 
 You give the virtual device a **scenario file** at the start and write one line into it whenever something should happen. The line has a number, which must go up each time, and an action.
+
+If you started the STM32H723 from the checkout as above, run this in another terminal:
+
+```sh
+python tools/dev.py scenario --board weact_mini_stm32h723 imu-motion -0.5
+```
+
+The launcher writes to that board's scenario file and prints the virtual device's answer. Look for `SCENARIO` to confirm that it set the rotation rate.
 
 ```mermaid
 sequenceDiagram
@@ -74,6 +91,8 @@ sequenceDiagram
 | A restart that nobody asked for | `reboot` |
 | A loop that misses its time | `loop-stall` |
 | A sensor that is unplugged | `i2c-unplug`, then `i2c-replug` |
+| A local motor disconnected from its encoder | `motor-unplug`, then `motor-replug` |
+| An aux that disappears from its SPI bus | `spi-unplug`, then `spi-replug` |
 
 The Guide has the [full list](/drivelink_v2/reference/vdev/). Other failures are set at the start: a boot into [safe mode](/drivelink_v2/handbook/safety/safe-mode/), or storage that begins to refuse writes.
 
@@ -81,10 +100,10 @@ These controls aren't part of the protocol. No host can send them to a device, a
 
 ## Avoid the usual traps
 
-- **It disarms for no visible reason.** Your computer paused the program longer than a loop may be late, and the monitor did its job. If a test stays armed for seconds, run every loop at 10 Hz. DriveLink's own tests do that.
+- **A timed test behaves differently from a board.** The device clock normally waits for the loops, so it can fall behind the computer. Use `--pc-clock` if you need desktop time to elapse while a loop is paused. Check the watchdog and last disarm reason when investigating an unexpected stop.
 - **It starts in safe mode.** Ending the program by force counts as a crash, and three in a row lead to safe mode. End it in an orderly way, or use a new folder.
 - **It refuses to start in its folder.** Another virtual device is still using it.
-- **It has no `actuator.pwm_dir`.** The types that drive a motor or read an encoder on the board's own pins aren't offered. A file exported from a real robot therefore can't be applied unchanged.
+- **A layout is refused.** Check that you chose the right board and that the layout uses pins and units available on that profile.
 - **The agent says it is offline.** Another program is connected directly and holds the only place.
 - **Gains that work here fail on the robot.** The simulated motor has no load and no friction. Test your logic here and tune on the motor.
 

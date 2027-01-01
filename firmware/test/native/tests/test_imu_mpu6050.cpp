@@ -274,6 +274,8 @@ TEST_CASE("mpu6050: a BNO055 address fails stage 2 before any bus access")
 TEST_CASE("mpu6050: a missing sensor fails stage 5 with arg1 0")
 {
     CoreFixture f(0x68, {}, [] { fake_mpu6050::devices[0].unplug(); });
+    CHECK(f.c->findRecord(imu::kTypeId, 0)->state == core::InstanceState::Failed);
+    CHECK(f.c->findRecord(bus::kTypeId, 0)->state == core::InstanceState::Running); // it needs no device
     CHECK(f.c->arm().detail == core::Detail::StartFailed);
     const auto failure = soleInitFailure(f);
     CHECK(failure.arg0 == kStageIdentity);

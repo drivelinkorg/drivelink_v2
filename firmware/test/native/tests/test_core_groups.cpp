@@ -209,16 +209,26 @@ TEST_CASE("The config side's claim waits for a holder and gives up on one that s
     CHECK_FALSE(core::detail::claimWait(owned,wait,2));
     CHECK(owned.test_and_set());
 }
+// Command frames for group 0 from a thread of their own, one after the other. Every
+// frame claims the slot, accepted or not (stale epochs included).
+class FrameStream {
+public:
+    explicit FrameStream(core::GroupService &groups) : m_thread([this,&groups] {
+        const auto payload=frame(1,{testmod::f(6.F)});
+        while(!m_done.load()) { groups.receiveCommand(0,payload,101);m_frames.fetch_add(1);std::this_thread::yield(); }
+    }) { while(m_frames.load()==0) { std::this_thread::yield(); } }
+    ~FrameStream() { stop(); }
+    unsigned frames() const { return m_frames.load(); }
+    void stop() { m_done.store(true);if(m_thread.joinable()) { m_thread.join(); } }
+private:
+    std::atomic<bool> m_done{false};
+    std::atomic<unsigned> m_frames{0};
+    std::thread m_thread; // last: it uses the others
+};
 TEST_CASE("Group configure and clear wait out command frames that hold the slot") {
     Groups f;f.startSlowLoops();
     const core::Ref input{fx::kTypeId,0,fx::kVelocitySp};
-    std::atomic<bool> done{false};std::atomic<unsigned> frames{0};
-    // Every frame claims the slot, accepted or not (stale epochs included).
-    std::thread rx([&] {
-        const auto payload=frame(1,{testmod::f(6.F)});
-        while(!done.load()) { f.g().receiveCommand(0,payload,101);frames.fetch_add(1);std::this_thread::yield(); }
-    });
-    while(frames.load()==0) { std::this_thread::yield(); }
+    FrameStream rx(f.g());
     constexpr int kCycles=20;
     for(int i=0;i<kCycles;++i) {
         REQUIRE(retryGroupBusy([&] { return f.g().configure(cmd,0,0,1,{&input,1}); }).ok());
@@ -226,9 +236,27 @@ TEST_CASE("Group configure and clear wait out command frames that hold the slot"
         REQUIRE(retryGroupBusy([&] { return f.g().clear(cmd,0); }).ok());
         CHECK_FALSE(f.g().info(cmd,0)->configured);
     }
-    done.store(true);rx.join();f.c.stop();
+    rx.stop();f.c.stop();
     // Each mutation applied exactly once; refusals changed nothing.
     CHECK(f.g().info(cmd,0)->epoch==2*kCycles);
+}
+TEST_CASE("A clear isn't refused because a command frame holds the group for a moment") {
+    Groups f;
+    FrameStream rx(f.g());
+    // The group is empty, so a clear needs no loop, and only the frames can stand in its way.
+    // Clear until enough frames came meanwhile: the scheduler can leave the other thread out for a while.
+    constexpr unsigned kFrames=20'000;
+    const auto first=rx.frames();
+    const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(20);
+    int refused=0,clears=0;
+    while(rx.frames()-first<kFrames && std::chrono::steady_clock::now()<deadline) {
+        refused+=f.g().clear(cmd,0).ok()?0:1;
+        if(++clears%256==0) { std::this_thread::yield(); } // for a machine with one CPU to spare
+    }
+    const auto came=rx.frames()-first;
+    rx.stop();
+    REQUIRE(came>=kFrames);
+    CHECK(refused<=10); // a frame that the scheduler stopped halfway may hold it for longer than the wait
 }
 TEST_CASE("Group RX and telemetry slots remain coherent under concurrent use") {
     Groups f;

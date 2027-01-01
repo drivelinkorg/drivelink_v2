@@ -124,7 +124,7 @@ Full files replace the layout. Use `--patch` to keep unlisted loops and instance
 | `revert` | — | Revert live parameters and device name to the last saved configuration. |
 | `factory-reset` | — | Erase saved configuration and reboot to the factory layout. |
 | `reboot` | — | Reboot the board cleanly. When a serial link change is pending, prints the trial window and `link-confirm` command. |
-| `reboot-to-loader` | — | Reboot into the chip's ROM loader for flashing: ROM download mode on the ESP32-S3, ROM DFU on the STM32H723. Refused while armed. The virtual device refuses it as unsupported. |
+| `reboot-to-loader` | — | Reboot into the chip's ROM loader for flashing (ROM download mode on the ESP32-S3, ROM DFU on the STM32H723). Refused while armed. The virtual device acknowledges the request and its process exits with code 87. |
 | `link-confirm` | — | Confirm an active link trial (`LINK_CONFIRM`) after changing `link.baud`, `link.tx_pin`, `link.rx_pin` or `link.transport` (see [Device settings](/drivelink_v2/pc/settings/)). After a change of transport, run it on the new transport's port. A board with no UART link refuses it, and any `link.*` change, with `UartSettingsUnavailable` (detail `63`); a transport the board does not offer is refused with `TransportUnavailable` (detail `74`). |
 | `exit-safe-mode` | — | Clear the crash counter and reboot out of safe mode. |
 | `bench-crash` / `bench-stall` | *(none)* / `LOOP DURATION_MS` | Test hooks enabled only in `CONFIG_CORE_BENCH_CRASH` firmware or `drivelink-vdev --allow-crash`. Rejected by normal firmware. `--help` lists only `bench-stall`, but the CLI still accepts `bench-crash`. |
@@ -155,7 +155,7 @@ The error message says whether `DISARM` was sent.
 | Command | Arguments | Purpose |
 | --- | --- | --- |
 | `status` | `[COUNT]` | Stream periodic status frames (`0x80`). Omit `COUNT` to watch until `Ctrl+C`. |
-| `events` | `[COUNT]` | Watch diagnostic (`0xC0`) and core (`0xC1`) events. Each diagnostic record carries an `error_category` and the raw platform `error` (see [Diagnostic codes](/drivelink_v2/reference/codes/#diagnostic-codes)). |
+| `events` | `[COUNT]` | Watch diagnostic (`0xC0`) and core (`0xC1`) events. Each diagnostic record carries an `error_category` and the raw platform `error` (see [Diagnostic codes](/drivelink_v2/reference/codes/#diagnostic-codes)). To collect startup records over serial, pass the device's current rate as `--baud RATE`. |
 | `diag-info` | — | Read diagnostic uptime, reset reason, instance counts, safe-mode flag, and drop counters. |
 | `diag-entries` | — | List all allocated diagnostic slots with `occurred`/`active` state and counts. |
 | `diag-clear` | — | Clear `occurred` bits and zero diagnostic counts (does not clear active faults or acknowledge `Fault`). |

@@ -5,7 +5,7 @@
     python tools/faults.py run ID...             plant these faults, one after the other, and run their tests
     python tools/faults.py run --changed [BASE]  the same for the entries that the change since BASE touches
     python tools/faults.py run --all             the same for the whole catalog
-    python tools/faults.py cover AREA            the behaviors of the area's hardware cases without an entry
+    python tools/faults.py cover AREA            the behaviors of an area's hardware cases without an entry
 
 An entry of tools/faults/catalog/<area>.yaml names a behavior, a fault (a small replacement
 in production code) and the tests that must fail with it (simulation/D-36). A fault is never
@@ -41,6 +41,7 @@ import cmake_tests
 ROOT = Path(__file__).resolve().parent.parent
 CATALOG = 'tools/faults/catalog'
 CASES = 'tools/faults/cases.yaml'
+AREA_TABLE = 'tools/hilrun/areas.toml'   # which cases a change of an area needs
 OUT = 'build/faults'
 BASE_VARIABLE = 'DRIVELINK_FAULTS_BASE'
 WINDOWS = os.name == 'nt'
@@ -181,6 +182,11 @@ def count_cases(root, runs, name, case):
     return len(re.findall(rf'^(?:async )?def {re.escape(case)}\(', text, re.MULTILINE))
 
 
+def node_text(node):
+    """The `node` of a case, for a person."""
+    return f'{node[0]} and {len(node) - 1} more' if isinstance(node, list) else node
+
+
 class Checker:
     """Reads the case table and the catalog, and collects what is wrong with them."""
 
@@ -258,23 +264,23 @@ class Checker:
 
     def case_is_good(self, name, case, body):
         before = len(self.problems)
-        if not self.mapping(body, (name, case, ''), ('areas', 'node', 'behaviors'), ('keep',)):
+        if not self.mapping(body, (name, case, ''), ('id', 'node', 'behaviors'), ('keep',)):
             return False
-        areas = body['areas']
-        if not isinstance(areas, list) or not areas:
-            self.report(name, case, 'areas', 'is no list of areas')
-        else:
-            for area in areas:
-                if not isinstance(area, str) or area not in self.areas:
-                    self.report(name, case, 'areas', f'no area {area} in this file')
-        file, _, test = str(body['node']).partition('::')
-        if self.file_exists(file, (name, case, 'node')) and count_cases(self.root, 'vdev', file, test) != 1:
-            self.report(name, case, 'node', f'{file} does not define {test or "a test"} once')
+        self.text(body['id'], (name, case, 'id'))
+        nodes = body['node'] if isinstance(body['node'], list) else [body['node']]
+        if not nodes or len(set(map(str, nodes))) != len(nodes):
+            self.report(name, case, 'node', 'names no test, or one twice')
+        for node in nodes:
+            file, _, test = str(node).partition('::')
+            if self.file_exists(file, (name, case, 'node')) and count_cases(self.root, 'vdev', file, test) != 1:
+                self.report(name, case, 'node', f'{file} does not define {test or "a test"} once')
         behaviors, keep = body['behaviors'], body.get('keep')
         if behaviors is None and keep is not None:
             self.report(name, case, 'keep', 'needs the behaviors of the case')
-        if behaviors is not None and not (isinstance(behaviors, dict) and behaviors):
+        if behaviors is not None and not isinstance(behaviors, dict):
             self.report(name, case, 'behaviors', 'must map short names to sentences, or be null')
+        elif behaviors == {} and not keep:
+            self.report(name, case, 'behaviors', 'may be empty only if `keep` says what stays on hardware')
         for short, sentence in (behaviors.items() if isinstance(behaviors, dict) else ()):
             if not isinstance(short, str) or not BEHAVIOR.fullmatch(short):
                 self.report(name, case, f'behaviors.{short}', 'is no short name in lower case')
@@ -438,8 +444,53 @@ def read_catalog(root=ROOT):
     return checker
 
 
+def area_table(root):
+    from hilrun import areas
+    try:
+        return areas.parse(Path(root, AREA_TABLE).read_text(encoding='utf-8'))
+    except (OSError, ValueError) as error:
+        raise FaultsError(f'{AREA_TABLE}: {error}') from None
+
+
+class Proof:
+    """What the entries prove of the hardware cases that a change of an area needs (hilrun/areas.toml)."""
+
+    def __init__(self, catalog, table, area):
+        self.proofs = {}      # {behavior: [the entries that cover it]}
+        for entry in catalog.entries:
+            for item in entry.covers:
+                self.proofs.setdefault(item, []).append(entry.id)
+        # A main's startup case runs with every change, so an area that is free gives it up too.
+        wanted = {*area.cases, *table.startup.values()}
+        self.cases = {case: body for case, body in catalog.cases.items() if body['id'] in wanted}
+        self.behaviors = {f'{case}/{name}': text for case, body in self.cases.items()
+                          for name, text in (body['behaviors'] or {}).items()}
+        self.open = {item: text for item, text in self.behaviors.items() if item not in self.proofs}
+        self.unread = [case for case, body in self.cases.items() if body['behaviors'] is None]
+        self.unlisted = sorted(set(area.cases) - {body['id'] for body in catalog.cases.values()})
+        self.complete = bool(area.cases) and not (self.open or self.unread or self.unlisted)
+
+
+def check_free_areas(catalog, table):
+    """An area may be free only while its proofs are there (simulation/D-96)."""
+    for area in table.areas:
+        if area.free is None:
+            continue
+        found = Proof(catalog, table, area)
+        missing = [*found.open, *found.unread, *found.unlisted]
+        if missing or not found.complete:
+            catalog.report(AREA_TABLE, area.name, 'free', f'no entry shows a failing test for: {", ".join(missing) or "any case"}')
+        for name in area.free.proofs:
+            if not name.startswith(f'{CATALOG}/'):
+                catalog.report(AREA_TABLE, area.name, 'free.proofs', f'{name} is not in {CATALOG}')
+            else:
+                catalog.file_exists(name, (AREA_TABLE, area.name, 'free.proofs'))
+
+
 def check(_args, root=ROOT):
     catalog = read_catalog(root)
+    if not catalog.problems:
+        check_free_areas(catalog, area_table(root))
     for problem in catalog.problems:
         print(problem)
     if catalog.problems:
@@ -818,6 +869,8 @@ def junit_result(text, code, case):
             return ASSERTION, one_line(message)
         place = trace[-1].removesuffix(': AssertionError').replace('\\', '/').rpartition('/')[2]
         code_line = next((line[1:] for line in reversed(trace) if line.startswith('>')), message)
+        if code_line.lstrip().startswith('raise '):  # the message says more
+            code_line = message
         return ASSERTION, one_line(f'{place}: {one_line(code_line)}')
     return (PASSED, '') if code == 0 else (ERROR, f'the case passed, but the exit code is {code}')
 
@@ -1256,27 +1309,23 @@ def cover(args, root=ROOT):
     catalog = read_catalog(root)
     if catalog.problems:
         raise FaultsError('the catalog has problems:\n' + '\n'.join(catalog.problems))
-    if args.area not in catalog.areas:
-        raise FaultsError(f'no area {args.area}; there are {", ".join(catalog.areas)}')
-    cases = {case: body for case, body in catalog.cases.items() if args.area in body['areas']}
-    proofs = {}
-    for entry in catalog.entries:
-        for item in entry.covers:
-            proofs.setdefault(item, []).append(entry.id)
-    behaviors = {f'{case}/{name}': text for case, body in cases.items() for name, text in (body['behaviors'] or {}).items()}
-    open_ones = {item: text for item, text in behaviors.items() if item not in proofs}
-    unread = [case for case, body in cases.items() if body['behaviors'] is None]
-    keep = [(case, part) for case, body in cases.items() for part in body.get('keep') or ()]
-    print(f'{args.area}: {catalog.areas[args.area]}')
+    table = area_table(root)
+    area = next((area for area in table.areas if area.name.lower() == args.area.lower()), None)
+    if area is None:
+        raise FaultsError(f'no area {args.area}; there are {", ".join(area.name for area in table.areas)}')
+    found = Proof(catalog, table, area)
+    keep = [(case, part) for case, body in found.cases.items() for part in body.get('keep') or ()]
+    print(f'{area.name}: {area.about}')
     for title, lines in (
-            ('With an entry', [f'{item} ({", ".join(proofs[item])})' for item in behaviors if item in proofs]),
-            ('Without an entry', [f'{item}: {text}' for item, text in open_ones.items()]),
-            ('Not broken down into behaviors yet', [f'{case}: {cases[case]["node"]}' for case in unread]),
+            ('With an entry', [f'{item} ({", ".join(found.proofs[item])})' for item in found.behaviors if item in found.proofs]),
+            ('Without an entry', [f'{item}: {text}' for item, text in found.open.items()]),
+            ('Not broken down into behaviors yet', [f'{case}: {node_text(found.cases[case]["node"])}' for case in found.unread]),
+            (f'Not in {CASES}', found.unlisted),
             ('Stays on hardware', [f'{case}: {part["what"]} {part["why"]}' for case, part in keep])):
         if lines:
             print(f'\n{title}: {len(lines)}')
             print('\n'.join(f'  {line}' for line in lines))
-    return 1 if open_ones or unread or not cases else 0
+    return 0 if found.complete else 1
 
 
 def in_ci_image(entries, jobs, missing):
@@ -1348,7 +1397,7 @@ def arguments(argv):
     command.add_argument('--jobs', default=str(min(4, os.cpu_count() or 4)), help='compilers at a time (default: %(default)s)')
     command.set_defaults(handler=run_command)
     command = commands.add_parser('cover', help="what is left to prove for an area's hardware cases")
-    command.add_argument('area')
+    command.add_argument('area', help=f'an area of {AREA_TABLE}')
     command.set_defaults(handler=cover)
     return parser.parse_args(argv)
 

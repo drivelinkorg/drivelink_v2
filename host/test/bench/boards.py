@@ -15,9 +15,10 @@ from pathlib import Path
 import shutil
 import time
 
-from . import h723_pins
+from . import h723_pins, swd
 from .cli import CdcDevice, Device
 from .endpoints import as_endpoint
+from .evidence import read_json, write_json
 from .fixture import (
     H723_CAP_DIR,
     H723_CAP_PWM,
@@ -30,6 +31,7 @@ from .fixture import (
 from .inventory import RESERVED_GPIOS, PortUnavailable
 from .lock import board_lock_path
 from .measured_fixture import SAFETY_PWM_HZ, FixtureProfile, open_uart_client, open_usb_client
+from .swd_dump import loader_copying, read_boot_record, summarize, take_dump
 
 DEFAULT_KIND = 'esp32s3'  # the main of an inventory or a record that names no kind
 
@@ -123,6 +125,7 @@ class Board:
     recovery_cases: str | None = None  # node ID prefix of the cases that need the recovery images
     drives_only_bare = False  # a case that drives pins may need no equipment; collection refuses it otherwise
     missing_port_note: str | None = None
+    has_swd = False  # an ST-Link can reach it: it has `dump` and `rescue`
     # What a run adds to the time of its cases, for `hil.py list` and a run's plan. Measured, in
     # plans/hw_tests/performance-audit.md: the checks around a case, and building and writing an image.
     case_overhead_s: float
@@ -204,12 +207,21 @@ class Board:
         """
         raise NotImplementedError
 
-    def reach_for_restore(self, flash, inventory, lock, logfile, *, mutated, reset, may_pulse):
+    def reach_for_restore(self, flash, inventory, lock, logfile, *, mutated, reset, may_pulse, note=print):
         """Prepare a board that may not answer for a restore. Returns whether the fixture reset it.
 
         `reset`: whether the fixture may be used at all. `may_pulse()` is asked just before a pulse on a wired line.
+        A fixture that fails ends no restore: `note` gets the reason.
         """
         return False
+
+    def dump(self, inventory_path, path, command, note):
+        """Save what a board that stopped answering still tells to `path`, or `note` why that failed and return None."""
+        raise NotImplementedError
+
+    def rescue(self, record, guard, device, directory, logfile):
+        """Bring back a board that its other routes don't reach, as the last step of a recovery. Returns what it wrote."""
+        raise NotImplementedError
 
 
 # GPIOs of the S3 devkit that the pool cases may use. They avoid the strapping pins (0, 3, 45, 46), the
@@ -334,6 +346,7 @@ class WeActH723(Board):
     )
     logical_slot = True
     keeps_port = False
+    has_swd = True
     # BenchCrash executes an undefined instruction: CFSR has UNDEFINSTR.
     crash_records = CrashRecords(panic_cause=0x10000, watchdog_names_task=True)
     min_capture_bytes = 64 * 1024  # `capture_ring_bytes` in memory_map.json
@@ -384,7 +397,9 @@ class WeActH723(Board):
         images = {}
         for name, found in self.images.items():
             if name == 'normal' or name in wanted:
-                self.build_app(directory, name, found.mode, begin)
+                built = self.build_app(directory, name, found.mode, begin)
+                if name == 'normal':  # for a rescue of a board whose loader is gone (hw_tests/D-61)
+                    shutil.copyfile(built.path.with_name('drivelink_h723_loader.bin'), directory / 'loader.bin')
                 images[name] = self.read_image(directory / f'{name}.bin')
         shutil.copyfile(bench_fw.H723_FIRMWARE / 'memory_map.json', directory / 'memory_map.json')
         for name in self.recovery_images if recovery else ():
@@ -392,12 +407,13 @@ class WeActH723(Board):
         return images
 
     def build_app(self, directory, name, mode, begin):
-        """Build the app in the startup-test `mode` into the run folder as `name`.bin."""
+        """Build the app in the startup-test `mode` into the run folder as `name`.bin. Returns the image as built."""
         import bench_fw
 
         begin(name, f'Building H723 {name} app')
         built = bench_fw.build_h723_app(directory / f'build-{name}.log', mode)
         shutil.copyfile(built.path, directory / f'{name}.bin')
+        return built
 
     def build_ota_candidate(self, directory, baseline, begin):
         path = directory / 'variant.bin'  # image B, which the recovery cases install too
@@ -406,12 +422,16 @@ class WeActH723(Board):
         return self.read_image(path)
 
     def artifacts(self, directory):
-        return dict(memory_map_sha=file_sha(directory / 'memory_map.json'),
-                    normal_bin_sha=file_sha(directory / 'normal.bin'))
+        loader = directory / 'loader.bin'
+        return dict(memory_map_sha=file_sha(directory / 'memory_map.json'), normal_bin_sha=file_sha(directory / 'normal.bin'),
+                    **(dict(loader_bin_sha=file_sha(loader)) if loader.is_file() else {}))
 
     def check_artifacts(self, directory, record):
-        if any(record[name] != value for name, value in self.artifacts(directory).items()):
-            raise ValueError('H723 recovery artifacts differ from the recorded app or memory map')
+        found = self.artifacts(directory)
+        if 'loader_bin_sha' not in record:  # a run from before T3 kept no loader
+            found.pop('loader_bin_sha', None)
+        if any(record[name] != value for name, value in found.items()):
+            raise ValueError('H723 recovery artifacts differ from the recorded loader, app or memory map')
 
     def read_image(self, path):
         import bench_fw
@@ -423,17 +443,27 @@ class WeActH723(Board):
         import bench_fw
         import h723_ota
 
-        from .evidence import read_json
-
         mmap = read_json(directory / 'memory_map.json')
         digests = {'normal.bin': artifacts['normal_bin_sha'],
                    **{f'{name}.bin': file_sha(directory / f'{name}.bin') for name in images if name != 'normal'}}
         dfu = bench_fw.H723Flash(board, device, logfile, lock, mmap, digests)
         return h723_ota.H723OtaFlash(dfu, board, device, logfile, lock, mmap, digests)
 
-    def reach_for_restore(self, flash, inventory, lock, logfile, *, mutated, reset, may_pulse):
+    def reach_for_restore(self, flash, inventory, lock, logfile, *, mutated, reset, may_pulse, note=print):
         flash.allow_existing_dfu = mutated
-        return bool(mutated and reset and h723_reach_dfu(inventory, lock, logfile, may_pulse))
+        if not mutated or not reset:
+            return False
+        try:
+            return bool(h723_reach_dfu(inventory, lock, logfile, may_pulse))
+        except Exception as exc:  # the fixture is one route of several
+            note(f'The fixture did not bring the board into ROM DFU: {exc}')
+            return False
+
+    def dump(self, inventory_path, path, command, note):
+        return h723_dump(inventory_path, path, command, note)
+
+    def rescue(self, record, guard, device, directory, logfile):
+        return h723_rescue(record, guard, device, directory, logfile)
 
 
 ADAPTERS: dict[str, Board] = {board.kind: board for board in (Esp32S3(), WeActH723())}
@@ -511,3 +541,87 @@ def h723_reach_dfu(inventory, lock, log_path, may_pulse, *, open_fixture=None, p
             raise RuntimeError('the fixture double NRST did not bring the H723 into ROM DFU. '
                                + bench_fw.H723_HOLD_HELP)
     return True
+
+
+def h723_dump(inventory_path, path, command, note=print, *, open_probe=None):
+    """Save what the H723 still tells over ST-Link to `path`. A dump that isn't possible is noted, nothing more."""
+    try:
+        with path.with_suffix('.log').open('a', encoding='utf-8') as log, \
+                (open_probe or swd.open_probe)('h723', inventory=inventory_path, command=command, log=log) as probe:
+            dump = take_dump(probe)
+        write_json(path, dump)
+    except Exception as exc:  # a restore follows, whatever went wrong here
+        note(f'The H723 does not answer, and there is no register dump over ST-Link: {exc}')
+        return None
+    note(f'The H723 does not answer. {path.name}: {summarize(dump)}')
+    return dump
+
+
+H723_COPY_WAIT_S = 180  # an install or rollback of the largest app takes under two minutes
+H723_COPY_POLL_S = 5
+
+
+def h723_wait_copied(probe, *, sleep=time.sleep):
+    """Wait while the loader copies an app. Returns whether it did.
+
+    Its journal resumes a copy that is cut short, over whatever was written there in the meantime.
+    """
+    for waited in range(0, H723_COPY_WAIT_S + 1, H723_COPY_POLL_S):
+        try:
+            copying = loader_copying(read_boot_record(probe))
+        except swd.SwdError:
+            copying = False  # after a power-up without a loader this ECC RAM can't be read
+        if not copying:
+            return waited > 0
+        if not waited:
+            print(f'The loader is copying an app: waiting up to {H723_COPY_WAIT_S} s for it to finish.')
+        sleep(H723_COPY_POLL_S)
+    raise RuntimeError(f'the H723 loader still copies an app after {H723_COPY_WAIT_S} s; nothing was written. '
+                       'Power-cycle the board and run the recovery again')
+
+
+def h723_rescue(record, guard, device, directory, log_path, *, open_probe=None):
+    """Bring back over ST-Link an H723 that USB, ROM DFU and the fixture don't reach, as `recover`'s last step.
+
+    Writes the run's app, and its loader when the board's is missing or too old (hw_tests/D-61), then waits for the app.
+    The dump comes first, because the write discards the boot record it reads. The caller has checked the
+    run's files, and checks and restores the board as after any other flash. A board that was only busy with an
+    install is waited for and, when it answers then, not written here.
+    """
+    import bench_fw
+
+    print('Nothing reaches the H723 over USB: going on over ST-Link.')
+    loader = directory / 'loader.bin'
+    if 'loader_bin_sha' not in record or not loader.is_file():
+        loader = None
+    with Path(log_path).open('a', encoding='utf-8') as log, \
+            (open_probe or swd.open_probe)('h723', inventory=record['inventory'], command='hil.py recover',
+                                           log=log) as probe:
+        if h723_wait_copied(probe):
+            try:
+                device.connect(timeout=30)
+                print('The board answers again after the copy; nothing was written over ST-Link.')
+                return dict(loader_written=False, app_written=False)
+            except AssertionError as exc:
+                if not getattr(exc, 'no_reply', False):
+                    raise
+        dump = take_dump(probe)
+        write_json(directory / 'recovery-swd-dump.json', dump)
+        print(f'recovery-swd-dump.json: {summarize(dump)}')
+
+        def before_loader():
+            record['loader_pending'] = True
+            write_json(guard, record)
+
+        wrote_loader = bench_fw.h723_swd_rescue(
+            probe, directory / 'normal.bin', read_json(directory / 'memory_map.json'), loader,
+            loader_pending=record.get('loader_pending', False), before_loader=before_loader)
+        if record.pop('loader_pending', None):
+            write_json(guard, record)
+    print('Wrote the loader and the app.' if wrote_loader else 'Wrote the app; the board keeps its loader.')
+    try:
+        device.connect(timeout=60)  # the loader checks and adopts the app first
+    except AssertionError as error:
+        raise RuntimeError('the H723 was written over ST-Link but its app does not answer '
+                           f'({str(error)[:200]}). ' + bench_fw.H723_HOLD_HELP) from error
+    return dict(loader_written=wrote_loader, app_written=True, dump='recovery-swd-dump.json')

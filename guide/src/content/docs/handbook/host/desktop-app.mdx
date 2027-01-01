@@ -77,6 +77,8 @@ An image for the device or an aux controller can be chosen only while the device
 
 The app arms only when you press ARM, and it sends values only after its own ARM was accepted. If it connects directly to a device that is armed already, it only watches. You have to disarm and arm again before you can send anything.
 
+The ARM reply can reach the app ahead of a status sampled just before it. After a successful reply, the app allows for one stale Disarmed status while it waits for the arm state to settle. Subsequent status updates decide whether the app can send manual commands.
+
 Manual commands follow a strict rule for what is safe to send: **zero has to be a safe value**. The app offers a slider only for inputs whose range is limited and includes zero. While you don't touch the slider, it sends zero.
 
 ```mermaid

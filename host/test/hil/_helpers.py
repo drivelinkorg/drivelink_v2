@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -21,6 +22,16 @@ def endpoint_for(request: pytest.FixtureRequest, bench) -> str:
     return as_endpoint(bench.protocol_port)
 
 
+def script_error(name: str, code: int, stderr: str) -> Exception:
+    """What a failed script raises here: an AssertionError only if one of its own checks failed, so that a timeout,
+    a lost connection or a crash of the script doesn't count as one (tools/faults/README.md)."""
+    trace = stderr.rpartition('Traceback (most recent call last):')[2] if 'Traceback (most' in stderr else ''
+    raised = re.search(r'^\S.*', trace, re.MULTILINE)  # the lines before it are indented, those after are its message
+    reason = raised.group() if raised else 'no traceback'
+    kind = AssertionError if reason.startswith('AssertionError') else RuntimeError
+    return kind(f'{name} ended with exit code {code}: {reason}')
+
+
 def run_uart_comm_script(script_name: str, *args: str, timeout: int = 120) -> subprocess.CompletedProcess[str]:
     script = UART_COMM_DIR / script_name
     result = subprocess.run(
@@ -33,7 +44,8 @@ def run_uart_comm_script(script_name: str, *args: str, timeout: int = 120) -> su
     print(result.stdout, end='')
     if result.stderr:
         print(result.stderr, end='', file=sys.stderr)
-    assert result.returncode == 0, (script_name, result.returncode, result.stdout, result.stderr)
+    if result.returncode:
+        raise script_error(script_name, result.returncode, result.stderr)
     return result
 
 

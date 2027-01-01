@@ -47,6 +47,11 @@ def state(c, expected, reason=None, **kwargs):
                       and (reason is None or p[-1] == reason), **kwargs)
 
 
+def device_us(payload):
+    """The device's time in a STATUS or subscription frame."""
+    return struct.unpack_from('<Q', payload, 4)[0]
+
+
 def check_panic(record, cause):
     """A panic with a PC and no fault address. `cause` holds the bits the board's cause must have; 0: no cause."""
     assert record['kind'] == 1 and record['pc'] and int(record['elf_sha256'], 16), record
@@ -75,10 +80,13 @@ def main(argv=None):
                     help='the record of a watchdog reset names a task and has no PC')
     ap.add_argument('--bench', action='store_true')
     ap.add_argument('--wdt', action='store_true')
+    ap.add_argument('--no-crash', action='store_true',
+                    help='with --bench: leave out the BenchCrash and its record, for vdev, which ends at a crash')
     ap.add_argument('--any-core', action='store_true', help='run the real-time control loop with automatic initial placement')
     ap.add_argument('--stack-wait', type=float, default=0, help='disarmed seconds before cleanup for stack observation')
     args = ap.parse_args(argv)
     assert not args.wdt or args.bench, '--wdt requires --bench'
+    assert not args.no_crash or args.bench and not args.wdt, '--no-crash requires --bench and refuses --wdt'
     c = Client(args)
     motor = None
     settings = None
@@ -130,8 +138,15 @@ def main(argv=None):
             return wait_frame(c, sub_channel, lambda p: len(p)==20 and p[1]==sub_epoch
                               and abs(struct.unpack_from('<f',p,12)[0]-value)<1e-5, **kwargs)
 
-        c.request(1,2); send(.6)
+        c.request(1,2)
+        if (args.port or '').startswith('tcp://'):
+            # vdev holds its clock while a tick runs, so a value sent at once can carry the microsecond of
+            # ARM, and only later ones count. Wait for a tick that began after ARM. A board's clock never stops.
+            armed_us = device_us(state(c,1,keepalive=send))
+            wait_frame(c, sub_channel, lambda p: p[1]==sub_epoch and device_us(p) > armed_us, keepalive=send)
+        send(.6)
         state(c,1,keepalive=send)
+        sample(.6,keepalive=send)  # it can be of the tick that took the value, and the motor moves one later
         p = sample(.6,keepalive=send)
         assert struct.unpack_from('<f',p,16)[0]>0
         c.request(1,5,accepted=(6,))
@@ -187,7 +202,7 @@ def main(argv=None):
                 record = decode_crash_record(c.request(1, 14))
                 check_watchdog(record, args.watchdog_names_task)
                 print('PASS Task WDT reboot and crash record over the link', record, flush=True)
-            else:
+            elif not args.no_crash:
                 c.request(1, 3, msg_type=0x03)
                 c.crash(2)
                 record = decode_crash_record(c.request(1, 14))
@@ -199,7 +214,7 @@ def main(argv=None):
             time.sleep(args.stack_wait)
     finally:
         if motor is not None:
-            if c.uid is not None:
+            if not c.keeps_port:
                 # A failure may have come with a reset, which leaves a handle that no longer works.
                 c.close()
                 c.connect()

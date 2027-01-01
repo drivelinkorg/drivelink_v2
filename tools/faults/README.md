@@ -12,7 +12,7 @@ python tools/faults.py check                 # every entry is complete and its o
 python tools/faults.py run FC-CORE-02        # plant this fault and run its tests; several IDs are fine
 python tools/faults.py run --changed [BASE]  # the entries that the change since BASE touches
 python tools/faults.py run --all             # the whole catalog
-python tools/faults.py cover core            # the behaviors of an area's hardware cases without an entry; exit code 1 if any is left
+python tools/faults.py cover "Core services" # the behaviors of an area's hardware cases without an entry; exit code 1 if any is left
 ```
 
 ## Files
@@ -20,7 +20,7 @@ python tools/faults.py cover core            # the behaviors of an area's hardwa
 | File | Holds |
 |---|---|
 | `catalog/<area>.yaml` | The entries of an area |
-| `cases.yaml` | The hardware cases: areas, behaviors and what stays on hardware |
+| `cases.yaml` | The hardware cases: checklist ID, behaviors and what stays on hardware |
 
 The tests are in `tools/tests/test_faults.py`.
 
@@ -66,11 +66,19 @@ entries:
 Write `file:` and `body: [...]` on one line each and without quotes. CI reads the names from the lines, because the job that
 selects the others has no PyYAML. `check` compares them with the parsed file.
 
+**Try a new fault once against its hardware case** on vdev, where the case runs there, before `covers` names it. Often the case passes: a second barrier
+hides the fault, the host library refuses first, or the case asks only for an answer. Then take another fault, make the case stricter, or leave
+`covers` empty with the reason. A case that can't even start with the fault shows nothing about the behavior.
+
 ## The case table
 
-Each case of `cases.yaml` has its `areas`, its pytest `node`, its `behaviors` (a short name and a sentence each) and
+Each case of `cases.yaml` has its `id` in [coverage.toml](../../host/test/hil/coverage.toml), its pytest `node` (or a list of them, for an ID with several tests), its `behaviors` (a short name and a sentence each) and
 `keep`: what stays on hardware, and why. `behaviors: null` says that nobody has gone through the case yet, and counts
-as open (simulation/D-52).
+as open (simulation/D-52). `behaviors: {}` says that the whole case stays on hardware, and needs a `keep`.
+
+[The area table](../hilrun/README.md#code-areas) says which cases a change of an area needs, and `cover` takes the name of an area
+there. `check` fails while an area is marked `free` and one of its cases isn't in `cases.yaml`, isn't broken down, or has a behavior
+without an entry (simulation/D-96). S3-01, which shows that the S3 starts, counts for every area.
 
 ## What a change touches
 
@@ -131,6 +139,22 @@ each night. What selects them and what to do when an entry is red:
 - The tests run against fakes and simulations. Whether those behave like the hardware is shown by the comparisons of
   [the design](../../plans/simulation/design.md), not here.
 - `held` was true for the code of that run. The nightly run finds the entries that lost their hold since.
+- The builds are those of the PC. What only a build for the chip refuses, such as a stack frame over 1,024 bytes, can't
+  be an entry; the firmware jobs show it.
+
+## Writing an entry
+
+- **A `.cpp` file, if the behavior allows it.** Such a fault builds in 3 to 6 s. One in a header that most files include,
+  such as `identity_codec.hpp`, takes 70 to 80 s, and the job has 20 min.
+- **The builds have `-Werror`.** A fault that leaves a parameter or a variable unused fails the build, which is a
+  `wrong failure`. Turn the condition around instead of taking it out.
+- **A race needs a test that counts.** A test that tries again until it works hides the defect. Run the two sides against each other
+  many times and limit the failures (FC-CORE-66).
+- **A raw smoke counts by its own verdict.** The case fails with an assertion only if the script ended in an `AssertionError`
+  (`run_uart_comm_script`), and its message is what the run shows.
+- **A mock can hide a fault** by doing the same thing itself. The mock actuator goes to 0 on a disarm, so the core's own part
+  needs another test (FC-SAFETY-09).
+- **A fault that no test notices** is a missing test: write it in the same change.
 
 ## Reviewing an entry
 

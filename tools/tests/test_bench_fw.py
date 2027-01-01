@@ -1,5 +1,6 @@
 """Hardware-free checks of bench flashing isolation and fail-closed guards."""
 import contextlib
+import functools
 import hashlib
 import json
 import io
@@ -1148,6 +1149,7 @@ class F411BenchTest(unittest.TestCase):
             variables[f'DRIVELINK_{board}BENCH_LOCK'] = str(locks / f'bench{"-" + board[:-1].lower() if board else ""}.lock')
         self.enterContext(mock.patch.dict('os.environ', variables))
         self.calls = []
+        self.stlink = False  # run_f411 passes --dfu
 
     def write_inventory(self, f411_entry=True, dfu_serial=None):
         from test_bench_port import H723_ONLY
@@ -1199,7 +1201,7 @@ class F411BenchTest(unittest.TestCase):
                 mock.patch.object(runner, 'run_step', side_effect=self.fake_run_step), \
                 mock.patch.object(bench_fw, 'capture', side_effect=enumerate_usb), \
                 contextlib.redirect_stdout(buf):
-            rc = bench_fw.main(['f411', *args])
+            rc = bench_fw.main(['f411', *(() if self.stlink else ('--dfu',)), *args])
         return rc, buf.getvalue()
 
     def test_shared_dfu_helpers_take_either_board(self):
@@ -1413,6 +1415,98 @@ class F411BenchTest(unittest.TestCase):
         self.assertIn(f'-B {build} -G Ninja', output)
         self.assertIn('-DDRIVELINK_F411_BENCH_STARTUP=off -DDRIVELINK_F411_LINK=i2c_100khz', output)
         self.assertIn(str(build / 'drivelink_f411_app.bin'), output)
+
+    def use_stlink(self, *targets):
+        """Route `f411` to a fake programmer whose probes reach `targets`."""
+        swd = bench_fw.swd_module()
+        from bench.tests.fake_swd import FakeProgrammer
+        self.stlink = True
+        programmer = FakeProgrammer(*targets)
+        self.enterContext(mock.patch.object(swd, 'open_probe', functools.partial(swd.open_probe, run=programmer,
+                                                                                 sleep=mock.Mock())))
+        # The real memory map: it names the bootloader's sectors.
+        (self.f411 / 'memory_map.json').write_bytes(
+            (config.ROOT / config.AUX_F411 / 'memory_map.json').read_bytes())
+        return programmer
+
+    def targets(self):
+        bench_fw.swd_module()
+        from bench.tests.fake_swd import FakeTarget
+        return FakeTarget('h723', self.H723_UID.hex()), FakeTarget('f411', self.F411_UID.hex())
+
+    def test_stlink_is_the_default_and_writes_what_dfu_writes(self):
+        h723, f411 = self.targets()
+        self.use_stlink(h723, f411)
+        self.write_inventory()
+        build = self.f411 / 'build'
+        for args, written in (((), {0x08000000: 'boot_spi', 0x0800C000: 'app', 0x08008000: 'record'}),
+                              (('--no-record',), {0x08000000: 'boot_spi', 0x0800C000: 'app', 0x08008000: 'no_record'}),
+                              (('--app-only',), {0x0800C000: 'app'})):
+            with self.subTest(args=args):
+                f411.flash.clear()
+                f411.resets = 0
+                self.calls.clear()
+                code, output = self.run_f411(*args)
+                self.assertEqual(code, 0, output)
+                self.assertEqual(f411.flash, {address: (build / f'drivelink_f411_{name}.bin').read_bytes()
+                                              for address, name in written.items()})
+                self.assertEqual((f411.resets, f411.erased), (1, []))
+                self.assertEqual([step.title for step in self.calls], ['configure', 'build'])  # no DFU step
+                self.assertIn('started on ST-Link probe 1', output)
+        self.assertEqual((h723.flash, h723.resets, self.connects), ({}, 0, []))
+        self.assertFalse(self.f411_lock.exists())
+
+    def test_stlink_erases_the_bootloader_alone(self):
+        h723, f411 = self.targets()
+        self.use_stlink(f411)
+        self.write_inventory()
+        code, output = self.run_f411('--erase-bootloader')
+        self.assertEqual(code, 0, output)
+        self.assertEqual((f411.erased, f411.flash, self.calls), (['[0 1]'], {}, []))
+        self.assertIn('aux bootloader erased on ST-Link probe 0', output)
+
+    def test_stlink_refuses_without_the_board_its_lock_or_a_yes_for_a_supply(self):
+        h723, f411 = self.targets()
+        programmer = self.use_stlink(h723)
+        self.write_inventory()
+        code, output = self.run_f411()
+        self.assertEqual((code, 'no ST-Link reaches board' in output), (1, True), output)
+        programmer.targets = [f411]
+        lock = bench_fw.bench_lock_module()
+        with lock.BenchLock(lock.board_lock_path('h723')) as held:
+            held.path.write_text(held.path.read_text(encoding='utf-8').replace(held._host, 'elsewhere'),
+                                 encoding='utf-8')
+            code, output = self.run_f411()
+            self.assertEqual((code, 'held by' in output), (1, True), output)
+            held.path.unlink()
+        text = self.inventory.read_text(encoding='utf-8')
+        self.inventory.write_text(text.replace('driver_supply = false', 'driver_supply = true'), encoding='utf-8')
+        code, output = self.run_f411()
+        self.assertEqual((code, '--allow-powered' in output), (1, True), output)
+        self.assertEqual(f411.flash, {})
+        self.assertEqual(self.run_f411('--allow-powered')[0], 0)
+        self.assertEqual(f411.resets, 1)
+        self.write_inventory(f411_entry=False)
+        code, output = self.run_f411()
+        self.assertEqual((code, 'no f411 entry' in output), (1, True), output)
+
+    def test_the_dfu_options_need_dfu(self):
+        self.write_inventory()
+        self.stlink = True
+        for args, message in ((('--serial', '0A0B0C0D0E0F'), 'pass --dfu'), (('--port', 'USB1'), 'pass --dfu'),
+                              (('--dfu', '--allow-powered'), 'is for ST-Link')):
+            with self.subTest(args=args):
+                code, output = self.run_f411(*args)
+                self.assertEqual((code, message in output, self.calls), (1, True, []), output)
+
+    def test_stlink_dry_run_shows_the_writes_and_runs_nothing(self):
+        programmer = self.use_stlink(*self.targets())
+        self.write_inventory()
+        code, output = self.run_f411('--dry-run', '--image', 'i2c')
+        self.assertEqual((code, programmer.calls, self.calls), (0, [], []), output)
+        self.assertIn('find the probe whose chip is an STM32F411', output)
+        self.assertIn(f"write and verify {self.f411 / 'build' / 'i2c' / 'drivelink_f411_app.bin'} at 0x0800C000", output)
+        self.assertNotIn('-l usb', output)
 
     def test_the_record_matches_the_bootloaders_encoding(self):
         # The same bytes as aux_controller/test/native/tests/test_bootloader.cpp's golden record.

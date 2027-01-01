@@ -139,7 +139,7 @@ measure against effort, with portable code first (D-33).
 | Stacks of the real image | S3-19, H7-03 |
 | Motors, servos, sensors, robot | AX-07, AX-08, RO-01, `bno055-calibration`, `mpu6050-breakout` |
 
-Five failures have no proven cause (HD-10, HD-12, HD-19, HD-26, HD-27). No software test can claim to cover them.
+Four failures have no proven cause (HD-10, HD-12, HD-19, HD-26). No software test can claim to cover them. HD-27 has its cause since D-100.
 
 ## 7. Planned phases of the neighbors
 

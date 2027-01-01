@@ -2,8 +2,8 @@ cmake_minimum_required(VERSION 3.20)
 
 # The aux controller's STM32F411 (WeAct Black Pill): the aux bootloader of the
 # image's bus (boot_spi or boot_i2c, aux_controller/D-29) and the app it starts (aux_controller/D-25),
-# flashed over ROM USB DFU (tools/bench_fw.py f411), on the shared STM32
-# platform (firmware/platforms/stm32/, README "Families").
+# flashed over ST-Link or ROM USB DFU (tools/bench_fw.py f411), on the shared
+# STM32 platform (firmware/platforms/stm32/, README "Families").
 
 get_filename_component(DRIVELINK_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
 include(${DRIVELINK_ROOT}/cmake/DriveLinkVersion.cmake)

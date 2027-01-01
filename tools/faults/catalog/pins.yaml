@@ -1,0 +1,470 @@
+# The check of pins and units, and pin drive. The format: tools/faults/README.md.
+area: pins
+entries:
+  - id: FC-PINS-01
+    behavior: A unit past the last one of its pool is refused with InvalidUnit.
+    fault:
+      file: hwcaps/src/checker.cpp
+      old: claim.unit >= static_cast<uint8_t>(pool->first_unit + pool->unit_count)
+      new: claim.unit > static_cast<uint8_t>(pool->first_unit + pool->unit_count)
+    tests:
+      - runs: native
+        file: hwcaps/test/test_checker.cpp
+        case: "hwcaps checker: ESP32-S3 pooled limits, explicit units, and LEDC freq timers"
+    covers: [S3-11/unit-range, S3-13/channel-range]
+    history: none
+    history_reason: No defect of the range of units is recorded.
+  - id: FC-PINS-02
+    behavior: The last unit of a pool can be used.
+    fault:
+      file: hwcaps/src/checker.cpp
+      old: claim.unit >= static_cast<uint8_t>(pool->first_unit + pool->unit_count)
+      new: claim.unit >= static_cast<uint8_t>(pool->first_unit + pool->unit_count - 1U)
+    tests:
+      - runs: native
+        file: hwcaps/test/test_checker.cpp
+        case: "hwcaps checker: ESP32-S3 pooled limits, explicit units, and LEDC freq timers"
+    covers: [S3-11/all-units]
+    history: none
+    history_reason: No defect of the range of units is recorded.
+  - id: FC-PINS-03
+    behavior: A unit of a pool that another instance has is refused with UnitBusy.
+    fault:
+      file: hwcaps/src/checker.cpp
+      old: if (exclusive || existing->exclusive) {
+      new: if (channel != kNoChannel && (exclusive || existing->exclusive)) {
+    tests:
+      - runs: native
+        file: hwcaps/test/test_checker.cpp
+        case: "hwcaps checker: ESP32-S3 pooled limits, explicit units, and LEDC freq timers"
+    covers: [S3-11/unit-taken, S3-13/channel-taken]
+    history: none
+    history_reason: No defect of units used twice is recorded.
+  - id: FC-PINS-04
+    behavior: Servos with the same frequency share a timer of the S3.
+    fault:
+      file: hwcaps/src/checker.cpp
+      old: fc->frequency_hz != 0U && frequency_hz != 0U && fc->frequency_hz != frequency_hz
+      new: fc->frequency_hz != 0U && frequency_hz != 0U
+    tests:
+      - runs: native
+        file: hwcaps/test/test_checker.cpp
+        case: "hwcaps checker: ESP32-S3 pooled limits, explicit units, and LEDC freq timers"
+    covers: [S3-13/timer-shared]
+    history: none
+    history_reason: No defect of shared timers is recorded.
+  - id: FC-PINS-05
+    behavior: A second frequency on a timer of the S3 is refused with FrequencyConflict.
+    fault:
+      file: hwcaps/src/checker.cpp
+      old: |-
+        conflict_owner = fc->owner;
+                        return false;
+      new: |-
+        conflict_owner = fc->owner;
+                        return true;
+    tests:
+      - runs: native
+        file: hwcaps/test/test_checker.cpp
+        case: "hwcaps checker: ESP32-S3 pooled limits, explicit units, and LEDC freq timers"
+    covers: [S3-13/timer-frequency]
+    history: none
+    history_reason: No defect of shared timers is recorded.
+  - id: FC-PINS-06
+    behavior: A timer past the last one of the S3 is refused with InvalidUnit.
+    fault:
+      file: hwcaps/src/checker.cpp
+      old: sub_unit >= static_cast<uint8_t>(pool.freq_first_unit + pool.freq_unit_count)
+      new: sub_unit > static_cast<uint8_t>(pool.freq_first_unit + pool.freq_unit_count)
+    tests:
+      - runs: native
+        file: hwcaps/test/test_checker.cpp
+        case: "hwcaps checker: sub-units exist only on frequency-unit pools"
+    covers: [S3-13/timer-range]
+    history: none
+    history_reason: No defect of the range of timers is recorded.
+  - id: FC-PINS-07
+    behavior: Two outputs with the same frequency share a timer of the STM32.
+    fault:
+      file: hwcaps/src/checker.cpp
+      old: existing->frequency_hz != 0U && freq_hz != 0U && existing->frequency_hz != freq_hz
+      new: existing->frequency_hz != 0U && freq_hz != 0U
+    tests:
+      - runs: native
+        file: hwcaps/test/test_checker.cpp
+        case: "hwcaps checker: STM32 fixed-AF shared timers, encoders, buses, and conflict kinds"
+    covers: [H7-06/shared-timer]
+    history: none
+    history_reason: No defect of shared timers is recorded.
+  - id: FC-PINS-08
+    behavior: Another frequency on a timer of the STM32 in use is refused with FrequencyConflict.
+    fault:
+      file: hwcaps/src/checker.cpp
+      old: if (existing->frequency_hz != 0U && freq_hz != 0U
+      new: if (channel == kNoChannel && existing->frequency_hz != 0U && freq_hz != 0U
+    tests:
+      - runs: native
+        file: hwcaps/test/test_checker.cpp
+        case: "hwcaps checker: STM32 fixed-AF shared timers, encoders, buses, and conflict kinds"
+    covers: [H7-06/frequency-conflict]
+    history: none
+    history_reason: No defect of shared timers is recorded.
+  - id: FC-PINS-09
+    behavior: The timer of an encoder is refused for a PWM output with UnitBusy.
+    fault:
+      file: hwcaps/src/checker.cpp
+      old: if (exclusive || existing->exclusive) {
+      new: if (exclusive) {
+    tests:
+      - runs: native
+        file: hwcaps/test/test_checker.cpp
+        case: "hwcaps checker: STM32 fixed-AF shared timers, encoders, buses, and conflict kinds"
+    covers: [H7-06/encoder-timer]
+    history: none
+    history_reason: No defect of the timer of an encoder is recorded.
+  - id: FC-PINS-10
+    behavior: A unit that the board keeps for itself is refused with InvalidUnit.
+    fault:
+      file: hwcaps/src/checker.cpp
+      old: |-
+        reserved.unit == unit) {
+                    return true;
+      new: |-
+        reserved.unit == unit) {
+                    return false;
+    tests:
+      - runs: native
+        file: hwcaps/test/test_checker.cpp
+        case: "hwcaps checker: WeAct reserves TIM5 without excluding another AF on PA0"
+    covers: [H7-06/reserved-timer]
+    history: none
+    history_reason: No defect of reserved units is recorded.
+  - id: FC-PINS-11
+    behavior: A pin that the overlay of the board reserves is refused.
+    fault:
+      file: hwcaps/src/checker.cpp
+      old: const uint8_t flags = pinFlags(board, claim.pin, opts.closed_groups);
+      new: const uint8_t flags = pin_desc->flags;
+    tests:
+      - runs: native
+        file: hwcaps/test/test_checker.cpp
+        case: "hwcaps checker: pin flags, existence, extra reserved, and link pins"
+    covers: [S3-17/pin-reserved]
+    history: none
+    history_reason: No defect of reserved pins is recorded.
+  - id: FC-PINS-12
+    behavior: The pins of the active link are refused.
+    fault:
+      file: hwcaps/src/checker.cpp
+      old: opts.extra_reserved_pins.contains(claim.pin) ||
+      new: (opts.check_link_pins && opts.extra_reserved_pins.contains(claim.pin)) ||
+    tests:
+      - runs: native
+        file: hwcaps/test/test_checker.cpp
+        case: "hwcaps checker: pin flags, existence, extra reserved, and link pins"
+    covers: []
+    covers_reason: No hardware case tries it. S3-17 tries a pin that the board always reserves.
+    history: none
+    history_reason: No defect of the link's pins is recorded.
+  - id: FC-PINS-13
+    behavior: A pin that another instance has is refused with PinConflict.
+    fault:
+      file: hwcaps/src/checker.cpp
+      old: if (state.pins.contains(claim.pin)) {
+      new: if (state.pins.contains(claim.pin) && !isOutputFunction(claim.fn)) {
+    tests:
+      - runs: native
+        file: hwcaps/test/test_checker.cpp
+        case: "hwcaps checker: a LayoutChecker reserves only what is committed (multi_controller/D-88)"
+    covers: []
+    covers_reason: No hardware case tries it. S3-11 and S3-13 give every instance its own pins.
+    history: none
+    history_reason: No defect of pins used twice is recorded.
+  - id: FC-PINS-14
+    behavior: A pin can be used only once in an instance.
+    fault:
+      file: hwcaps/src/checker.cpp
+      old: if (deltaHasPin(delta, claim.pin)) {
+      new: if (deltaHasPin(delta, claim.pin) && !isOutputFunction(claim.fn)) {
+    tests:
+      - runs: native
+        file: hwcaps/test/test_checker.cpp
+        case: "hwcaps checker: pin flags, existence, extra reserved, and link pins"
+    covers: []
+    covers_reason: No hardware case tries it. S3-11 and S3-13 give every instance its own pins.
+    history: none
+    history_reason: No defect of pins used twice is recorded.
+  - id: FC-PINS-15
+    behavior: An output on a pin that can only be an input is refused.
+    fault:
+      file: hwcaps/src/checker.cpp
+      old: if (isOutputFunction(claim.fn) && (flags & pin_flag::kInputOnly) != 0U) {
+      new: if (!isOutputFunction(claim.fn) && (flags & pin_flag::kInputOnly) != 0U) {
+    tests:
+      - runs: native
+        file: hwcaps/test/test_checker.cpp
+        case: "hwcaps checker: pin flags, existence, extra reserved, and link pins"
+    covers: []
+    covers_reason: No hardware case tries it.
+    history: none
+    history_reason: No defect of pins that are only inputs is recorded.
+  - id: FC-PINS-16
+    behavior: An output on a pin that decides how the chip boots is refused.
+    fault:
+      file: hwcaps/src/checker.cpp
+      old: if (opts.enforce_unsafe_at_reset && isOutputFunction(claim.fn)
+      new: if (opts.enforce_unsafe_at_reset && !isOutputFunction(claim.fn)
+    tests:
+      - runs: native
+        file: hwcaps/test/test_checker.cpp
+        case: "hwcaps checker: pin flags, existence, extra reserved, and link pins"
+    covers: []
+    covers_reason: No hardware case tries it.
+    history: none
+    history_reason: No defect of pins that decide how the chip boots is recorded.
+  - id: FC-PINS-17
+    behavior: A pin that the module's memory uses is refused, and free on a module without that memory.
+    fault:
+      file: hwcaps/src/mcu.cpp
+      old: if ((ov->group & closed_groups) != 0U) {
+      new: if (ov->group != 0U && closed_groups == pin_group::kAll) {
+    tests:
+      - runs: native
+        file: hwcaps/test/test_checker.cpp
+        case: "hwcaps checker: closed pin groups refuse their pins like reserved ones"
+    covers: []
+    covers_reason: The hardware cases use no pin of these groups, since not every board has them free.
+    history: none
+    history_reason: No defect of the pin groups is recorded.
+  - id: FC-PINS-18
+    behavior: A pin that cannot do the function of its parameter is refused.
+    fault:
+      file: hwcaps/src/checker.cpp
+      old: (c.fn != PinFunction::SpiCs && findAltFunc(*pin, c.fn, kNoUnit, pkind) == nullptr)
+      new: (c.fn == PinFunction::SpiCs && findAltFunc(*pin, c.fn, kNoUnit, pkind) == nullptr)
+    tests:
+      - runs: native
+        file: hwcaps/test/test_checker.cpp
+        case: "hwcaps checker: STM32 fixed-AF shared timers, encoders, buses, and conflict kinds"
+    covers: []
+    covers_reason: No hardware case tries it. S3-17 gives each type pins that fit.
+    history: none
+    history_reason: No defect of pins that do not fit is recorded.
+  - id: FC-PINS-19
+    behavior: Two outputs cannot use the same channel of a timer.
+    fault:
+      file: hwcaps/src/checker.cpp
+      old: if ((existing->channel_mask & bit) != 0U) {
+      new: if (exclusive && (existing->channel_mask & bit) != 0U) {
+    tests:
+      - runs: native
+        file: hwcaps/test/test_checker.cpp
+        case: "hwcaps checker: STM32 fixed-AF shared timers, encoders, buses, and conflict kinds"
+    covers: []
+    covers_reason: No hardware case tries it. H7-06 puts its outputs on two channels.
+    history: none
+    history_reason: No defect of the channels is recorded.
+  - id: FC-PINS-20
+    behavior: The pins of an encoder must be on one timer.
+    fault:
+      file: hwcaps/src/checker.cpp
+      old: |-
+        if (af == nullptr) {
+                    mismatch_member = idx;
+                    return false;
+      new: |-
+        if (af == nullptr) {
+                    mismatch_member = idx;
+                    continue;
+    tests:
+      - runs: native
+        file: hwcaps/test/test_checker.cpp
+        case: "hwcaps checker: STM32 fixed-AF shared timers, encoders, buses, and conflict kinds"
+    covers: []
+    covers_reason: No hardware case tries it. S3-10 and S3-17 give the encoder pins of one timer.
+    history: none
+    history_reason: No defect of pins on two timers is recorded.
+  - id: FC-PINS-21
+    behavior: A unit that was tried and not used stays free.
+    fault:
+      file: hwcaps/src/checker.cpp
+      old: delta.unit_count = saved_unit_count;
+      new: (void)saved_unit_count;
+    tests:
+      - runs: native
+        file: hwcaps/test/test_checker.cpp
+        case: "hwcaps checker: a fixed-AF group takes the first unit that is free, and leaves no trace of the others"
+    covers: []
+    covers_reason: The units are always saved with the layout, so no hardware case lets the checker choose.
+    history: none
+    history_reason: No defect of the choice of a unit is recorded.
+  - id: FC-PINS-22
+    behavior: An instance that was refused reserves nothing.
+    fault:
+      file: hwcaps/src/checker.cpp
+      old: |-
+        if (res.ok()) {
+                m_pending = true;
+      new: |-
+        if (res.ok() || req.claims.size() == 1U) {
+                m_pending = true;
+    tests:
+      - runs: native
+        file: hwcaps/test/test_checker.cpp
+        case: "hwcaps checker: a LayoutChecker reserves only what is committed (multi_controller/D-88)"
+    covers: []
+    covers_reason: No hardware case tries it. S3-11 and S3-13 read only the first refusal.
+    history: none
+    history_reason: No defect of refused instances is recorded.
+  - id: FC-PINS-23
+    behavior: A layout without the unit of a pin is refused with UnitRequired.
+    fault:
+      file: hwcaps/src/checker.cpp
+      old: if (claim.unit == kNoUnit && opts.require_explicit_units) {
+      new: if (claim.unit == kNoUnit && !opts.require_explicit_units) {
+    tests:
+      - runs: native
+        file: hwcaps/test/test_checker.cpp
+        case: "hwcaps checker: explicit units are required when asked (multi_controller/D-87)"
+    covers: []
+    covers_reason: No hardware case tries it. The cases save a unit for each instance.
+    history: none
+    history_reason: No defect of missing units is recorded.
+  - id: FC-PINS-24
+    behavior: An SPI unit takes no more chip selects than it has.
+    fault:
+      file: hwcaps/src/checker.cpp
+      old: return used < limit;
+      new: return used <= limit;
+    tests:
+      - runs: native
+        file: hwcaps/test/test_checker.cpp
+        case: "hwcaps checker: ESP32-S3 SPI per-unit chip-select capacity (SPI2=6, SPI3=3)"
+    covers: []
+    covers_reason: No hardware case tries it. S3-15 uses one chip select.
+    history: none
+    history_reason: No defect of the number of chip selects is recorded.
+  - id: FC-PINS-25
+    behavior: A layout may use every place of the table of units.
+    fault:
+      file: hwcaps/src/checker.cpp
+      old: state.unit_count + added >= kMaxUnitClaims
+      new: state.unit_count + added + 1U >= kMaxUnitClaims
+    tests:
+      - runs: native
+        file: hwcaps/test/test_checker.cpp
+        case: "hwcaps checker: the unit limit counts every new unit of the instance"
+    covers: []
+    covers_reason: No board has as many units as the table holds.
+    history: none
+    history_reason: No defect of the table of units is recorded.
+  - id: FC-PINS-26
+    behavior: A drive level over the limit of the pin is refused.
+    fault:
+      file: hwcaps/src/drive.cpp
+      old: |-
+        return setting <= limit ? findDriveLevel(mcu, setting) : nullptr;
+      new: |-
+        return limit != DriveLevel::Auto ? findDriveLevel(mcu, setting) : nullptr;
+    tests:
+      - runs: native
+        file: hwcaps/test/test_drive.cpp
+        case: "hwcaps drive: a pin's limit caps auto and refuses a setting above it"
+      - runs: native
+        file: firmware/test/native/tests/test_pin_drive.cpp
+        case: "Pin drive: a live SET refuses a level the chip or the pin lacks"
+    covers: []
+    covers_reason: No case of the area measures the strength of a pin. host/test/pin_drive_bench.py reads it back from the registers, by hand.
+    history: none
+    history_reason: No defect of the limit of a pin is recorded.
+  - id: FC-PINS-27
+    behavior: The automatic level stays within the limit of the pin.
+    fault:
+      file: hwcaps/src/drive.cpp
+      old: if (entry.level > limit) {
+      new: if (entry.level > DriveLevel::VeryHigh) {
+    tests:
+      - runs: native
+        file: hwcaps/test/test_drive.cpp
+        case: "hwcaps drive: a pin's limit caps auto and refuses a setting above it"
+    covers: []
+    covers_reason: No case of the area measures the strength of a pin. host/test/pin_drive_bench.py reads it back from the registers, by hand.
+    history: none
+    history_reason: No defect of the limit of a pin is recorded.
+  - id: FC-PINS-28
+    behavior: The automatic level of an SPI pin rises when the clock is over half of what a level is rated for.
+    fault:
+      file: hwcaps/src/drive.cpp
+      old: entry.rated_mhz * 500'000U
+      new: entry.rated_mhz * 1'000'000U
+    tests:
+      - runs: native
+        file: hwcaps/test/test_drive.cpp
+        case: "hwcaps drive: auto rises on SPI pins past half a level's rating"
+      - runs: native
+        file: firmware/test/native/tests/test_pin_drive.cpp
+        case: "Pin drive: auto on bus.spi follows the clock the driver took, up a level and back"
+    covers: []
+    covers_reason: No case of the area measures the strength of a pin. host/test/pin_drive_bench.py reads it back from the registers, by hand.
+    history: none
+    history_reason: No defect of the automatic level is recorded.
+  - id: FC-PINS-29
+    behavior: An open-drain pin starts at the level of the chip for open drain.
+    fault:
+      file: hwcaps/src/drive.cpp
+      old: fn == PinFunction::GpioOpenDrain && mcu
+      new: fn == PinFunction::GpioOut && mcu
+    tests:
+      - runs: native
+        file: hwcaps/test/test_drive.cpp
+        case: "hwcaps drive: a pin's limit caps auto and refuses a setting above it"
+    covers: []
+    covers_reason: No case of the area measures the strength of a pin. host/test/pin_drive_bench.py reads it back from the registers, by hand.
+    history: none
+    history_reason: No defect of the level of open-drain pins is recorded.
+  - id: FC-PINS-30
+    behavior: A saved drive level is set when the module starts.
+    fault:
+      file: firmware/components/core/src/pin_drive.cpp
+      old: resolve(mcu, pin.pin, pin.function, pin.setting, spi_hz);
+      new: resolve(mcu, pin.pin, pin.function, hw::DriveLevel::Auto, spi_hz);
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_pin_drive.cpp
+        case: "Pin drive: every setting is applied at open and live, and locked while armed"
+    covers: []
+    covers_reason: No case of the area measures the strength of a pin. host/test/pin_drive_bench.py reads it back from the registers, by hand.
+    history: none
+    history_reason: No defect of the saved level is recorded.
+  - id: FC-PINS-31
+    behavior: A SET of a drive level changes the pin at once.
+    fault:
+      file: firmware/components/core/src/pin_drive.cpp
+      old: |-
+        &pin.setting, on_change)
+      new: |-
+        &pin.setting, pin.setting == hw::DriveLevel::Auto ? nullptr : on_change)
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_pin_drive.cpp
+        case: "Pin drive: every setting is applied at open and live, and locked while armed"
+    covers: []
+    covers_reason: No case of the area measures the strength of a pin. host/test/pin_drive_bench.py reads it back from the registers, by hand.
+    history: none
+    history_reason: No defect of the live SET is recorded.
+  - id: FC-PINS-32
+    behavior: A drive level that the driver refuses fails the start of the module.
+    fault:
+      file: firmware/components/core/src/pin_drive.cpp
+      old: |-
+        first = first != core_os::kOk ? first : err;
+      new: |-
+        first = err > 0 ? err : first;
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_pin_drive.cpp
+        case: "Pin drive: a level the driver refuses fails the start, and shows live"
+    covers: []
+    covers_reason: No case of the area measures the strength of a pin. host/test/pin_drive_bench.py reads it back from the registers, by hand.
+    history: none
+    history_reason: No defect of the error of the driver is recorded.

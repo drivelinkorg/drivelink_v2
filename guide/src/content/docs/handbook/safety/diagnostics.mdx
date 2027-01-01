@@ -9,6 +9,10 @@ sources:
   - protocol/defs/diag_codes.yaml
   - protocol/defs/system.yaml
   - docs/protocol/diag.md
+  - host/vdev/src/diag_platform_config.hpp
+  - host/vdev/src/diag_platform_vdev.cpp
+  - host/vdev/src/frame_faults.cpp
+  - host/vdev/src/main.cpp
 ---
 
 import ProtocolCodes from '../../../../components/ProtocolCodes.astro';
@@ -111,6 +115,8 @@ Both take effect at once. A shorter interval reports sooner and uses more of the
 ## Platform differences
 
 Codes, table and reporter are the same everywhere. The raw error number in a record is the platform's own: an ESP-IDF error on the ESP32-S3, and a driver's own number on the STM32H723. Next to it stands an error category that means the same on every platform.
+
+The virtual device uses the firmware reporter and the same queue sizes as the boards. It clears the reporter's state at each boot and reports reset reason `4` (panic) after a simulated crash, or `0` (unknown) otherwise. A TCP client that connects after boot can get records that were queued, while the Boot event itself is lost.
 
 ## Decisions
 

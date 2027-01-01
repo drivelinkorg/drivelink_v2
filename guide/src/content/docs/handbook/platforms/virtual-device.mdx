@@ -7,25 +7,28 @@ sources:
   - host/vdev/src
   - host/vdev/CMakeLists.txt
   - firmware/components/core_os/backend/native
+  - firmware/components/rtos_util/backend/native
   - firmware/components/mod_mock
   - firmware/components/i2c_sim
   - firmware/components/imu_fusion
   - tools/handbook/target_types.yaml
 ---
 
-The virtual device is a program, `drivelink-vdev`, that behaves like a DriveLink board. It isn't a model of the firmware: it is the firmware's own core, built for a computer. Only the hardware around the core is simulated. The host tools, the desktop app and the [automatic tests](/drivelink_v2/handbook/testing/test-layers/) use it in place of a board.
+The virtual device is a program, `drivelink-vdev`, that runs the DriveLink firmware core on a computer. It uses the same command link, diagnostics reporter, loop scheduler and module code as the device, with simulated peripherals. The host tools, the desktop app and the [automatic tests](/drivelink_v2/handbook/testing/test-layers/) use it in place of a board.
 
 ## Where it fits
 
 ```mermaid
 flowchart LR
   accTitle: What is real and what is simulated in the virtual device
-  accDescr: A host tool connects over TCP or, on Linux, over a virtual serial port. Inside the program, the real core and module types run on a computer backend of core_os. The module types work on simulated hardware, which consists of mock modules, a servo PWM unit, I2C sensors and aux controllers with motors. Files in the state folder take the place of flash.
-  host[Host tool] <-->|TCP or virtual serial port| core
+  accDescr: A host tool connects over TCP or a Linux virtual serial port. The firmware link passes commands to the core and sends back replies and diagnostic events. The core runs the module code over simulated peripherals and uses native threads, a device clock and files for storage.
+  host[Host tool] <-->|TCP or virtual serial port| transport
   subgraph vdev [drivelink-vdev]
-    core[Real core] --> modules[Real module types]
-    modules --> sim[Simulated hardware]
-    core --> os[Threads, clock, files]
+    transport[Native transport] <--> link[Firmware link]
+    link <--> core[Firmware core]
+    core --> diag[Diagnostics reporter] --> link
+    core --> modules[Module code] --> sim[Simulated peripherals]
+    core --> os[Threads, device clock, files]
   end
   os <--> state[(State folder)]
 ```
@@ -50,10 +53,10 @@ The virtual device has its own list of module types, because not all hardware ca
 | --- | --- |
 | Mock motor, encoder and sensor fusion | The same mock types as on a board |
 | Cascade controller | The real type |
-| Servo output | The real type on a simulated PWM unit |
+| Local PWM motor output, quadrature encoder and servo | The real types on simulated ESP32-S3 peripherals or STM32H723 timers |
 | I2C bus and IMU | The real types on simulated sensors |
-| Aux controller link and its motors, encoders and servos | The real types on simulated aux controllers |
-| Local PWM motor output, local encoder, SPI bus | Not offered |
+| SPI bus and aux controller link | The real types over a simulated SPI bus with an aux on each configured chip select |
+| Aux motors, encoders and servos | The real types over the same shared firmware code as the physical aux |
 
 The [platform comparison](/drivelink_v2/handbook/platforms/comparison/) lists every type by platform.
 
@@ -61,15 +64,21 @@ The [platform comparison](/drivelink_v2/handbook/platforms/comparison/) lists ev
 
 A mock motor and a mock encoder form a pair, and the encoder follows the motor. You can add a dead zone, a limit, a delay and noise, to see how a controller copes.
 
-On a simulated aux controller, each encoder follows the motor of the same position. The motor model is simple: at full duty it settles at 2880 counts per second, with a time constant of 0.1 seconds. There is no load, no friction and no current. A controller that behaves well here has the right logic, but its gains still need tuning on the real motor.
+On the main board, each encoder follows the motor opened in the same position. On an aux, each encoder follows the motor on the matching channel. At full duty the modeled motor settles at 2880 counts per second with a time constant of 0.1 seconds. The model leaves out load, friction and current. Tune gains on the physical motor.
 
 ### Simulated sensors
 
-Every I2C bus carries four sensors: two BNO055 and two MPU6050, each at one of its two usual addresses. Any other address stays silent. All of them report one slow, steady rotation without noise. The real driver talks to them register by register, so its startup, calibration and error handling run as on a board.
+Every simulated I2C unit carries two BNO055 and two MPU6050 sensors, one at each of their supported addresses. They report a slow, steady rotation by default. A scenario can add seeded noise or make a sensor stop answering. The driver talks to the sensors register by register, exercising startup, calibration and error handling.
 
 ### Simulated aux controllers
 
-A simulated bus, `bus.sim`, takes the place of the wires. Behind it runs the same shared code that the aux firmware uses, with the simulated motors as its hardware. You can make an aux controller disappear and return, or lose a share of the messages. An update and the [recovery of a lost bootloader](/drivelink_v2/handbook/communication/aux-updates/#if-the-bootloader-itself-is-lost) work too, since the chip's built-in bootloader is simulated as well.
+The ESP32-S3 main's `bus.spi` talks to a simulated ESP32-S3 aux. The STM32H723 main's SPI bus talks to a simulated Black Pill STM32F411 aux. A scenario can unplug a chip select or attach a freshly booted aux there.
+
+Use `bus.sim` to simulate SPI or I2C framing, to remove nodes or lose a share of messages, and to exercise aux updates and [bootloader recovery](/drivelink_v2/handbook/communication/aux-updates/#if-the-bootloader-itself-is-lost).
+
+### Device time
+
+The native clock waits at deadlines of loops, the safety monitor and the motor model until each has had a chance to run. A desktop scheduling pause therefore looks like slower device time. A loop that is actually stuck eventually lets the clock advance so the monitor can detect a stall. The socket and scenario command delays use the computer's clock. Pass `--pc-clock` to use it for the whole virtual device.
 
 ### State folder
 
@@ -89,7 +98,7 @@ An update runs through the real [update service](/drivelink_v2/handbook/firmware
 
 ## Limits and failures
 
-A desktop computer isn't a real-time system. It can pause a program for longer than a control loop allows. The safety monitor then disarms, as it would on a board, so an unexpected disarm on a busy computer isn't a fault in the firmware. Slow loops avoid it. Apart from such pauses, loops keep their set rate up to 1000 Hz, because the program waits on the finest timers that the computer has.
+Device time can fall behind the computer's clock. A host that stops sending commands while the virtual device is still running can still trip the command watchdog. Use a board for measurements that depend on the actual timing of hardware.
 
 The virtual device can't show:
 
@@ -109,11 +118,13 @@ It also checks one rule that a board can't check for itself. While a real-time l
 | --- | --- | --- |
 | Host link | UART or USB | TCP on the same computer, or a virtual serial port on Linux |
 | Tasks | FreeRTOS | Threads of the computer |
-| Timing | Steady | Depends on what else the computer does |
+| Timing | The hardware clock keeps advancing | The device clock waits at loop deadlines by default |
 | Storage | Flash | Files |
 | After a restart command | The chip resets | The core is built again in the same process |
 
 On the virtual serial port, the rate must match the saved one, as on a real wire. Over TCP the link settings can be changed but have no effect on the connection.
+
+A soft reboot closes TCP and a new TCP client misses the Boot event. An attached client over PTY can stay connected and receive the event. The firmware's diagnostics reporter can queue records while there is no client.
 
 ## Decisions
 

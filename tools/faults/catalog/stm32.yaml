@@ -17,7 +17,7 @@ entries:
         file: firmware/test/native/tests/test_stm32_spi_driver.cpp
         case: "stm32 spi: one transfer: the DMA setup, the chip-select order and the timestamp"
     covers: []
-    covers_reason: The bench cases of the H723 are not in the case table yet.
+    covers_reason: No case of the table has an aux on the SPI of the H723.
     history: none
     history_reason: No defect of this order is recorded. The audit of the software tests planted this fault, and no test noticed it.
   - id: FC-STM32-02
@@ -39,7 +39,7 @@ entries:
         file: firmware/test/native/tests/test_stm32_i2c_driver.cpp
         case: "stm32 i2c: a timeout resets PE and the unit works again"
     covers: []
-    covers_reason: The bench cases of the H723 are not in the case table yet.
+    covers_reason: No case of the table has an aux on the I2C of the H723.
     history: none
     history_reason: No defect of this wait is recorded. The audit of the software tests took out the three reads but left the one of the next line, which the manual accepts.
   - id: FC-STM32-03
@@ -53,7 +53,7 @@ entries:
         file: firmware/test/native/tests/test_stm32_tim_driver.cpp
         case: "stm32 tim: an encoder's inputs settle to their pull-ups before it counts (HD-11)"
     covers: []
-    covers_reason: The bench cases of the H723 are not in the case table yet.
+    covers_reason: H7-06 reads the count with nothing attached, but it needs the pull-ups of a board, and this software test has only the registers.
     history:
       - defect: On the H723 board an encoder without a motor showed a count of 2 right after the start, because the timer counted the edges of its own pull-ups.
         pr: 294
@@ -84,7 +84,7 @@ entries:
         file: firmware/test/native/tests/test_stm32_nor.cpp
         case: W25Q64 counts a finished program or erase whose status poll came after the timeout
     covers: []
-    covers_reason: The bench cases of the H723 are not in the case table yet.
+    covers_reason: The self-test of the flash is not in the case table yet.
     history:
       - defect: A write to the H723's NOR flash once reported a timeout on the bench. The late poll was found by reading the code and is the likely cause, but it was never proven.
         pr: 290
@@ -112,7 +112,7 @@ entries:
         file: firmware/test/native/tests/test_stm32_joining.cpp
         case: "stm32 joining: a motor output sets DIR before the compare, and keeps it at zero"
     covers: []
-    covers_reason: The bench cases of the H723 are not in the case table yet.
+    covers_reason: H7-F5 measures the order of the two pins on the board, and that stays on hardware.
     history: none
     history_reason: No defect of this order is recorded.
   - id: FC-STM32-06
@@ -126,6 +126,21 @@ entries:
         file: firmware/test/native/tests/test_stm32_joining.cpp
         case: "stm32 joining: an encoder counts up while A leads B, whichever channel A is on"
     covers: []
-    covers_reason: The bench cases of the H723 are not in the case table yet.
+    covers_reason: H7-F8 has A on the first channel.
     history: none
     history_reason: No defect of this sign is recorded.
+  - id: FC-STM32-07
+    behavior: The H723 I2C master resets its unit when a transfer finds it busy, so the transfer runs at once.
+    fault:
+      file: firmware/platforms/stm32/i2c_v2/src/master.cpp
+      old: if ((i2c.ISR & kIsrBusy) != 0U) {
+      new: if ((i2c.ISR & kIsrBusy) != 0U && m_unit_resets != 0U) {
+    tests:
+      - runs: native
+        file: firmware/test/native/tests/test_stm32_i2c_driver.cpp
+        case: "stm32 i2c: a BUSY left set before a transfer resets PE and the transfer runs"
+    covers: []
+    covers_reason: The state came from the lines of a wired aux, and no case here has one.
+    history:
+      - defect: After an aux was reset, the I2C unit of the H723 stayed busy. The next transfer waited for its timeout, and the loop overran.
+        pr: 355

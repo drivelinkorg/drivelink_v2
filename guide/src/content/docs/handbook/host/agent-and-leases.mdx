@@ -102,7 +102,7 @@ If the device doesn't answer, the agent goes on after its waiting time instead o
 
 ### A late ARM
 
-One case needs extra care. The old holder may have sent ARM just before it lost the lease. A DISARM that overtakes it [cancels it](/drivelink_v2/handbook/host/lost-answers/#arm-and-disarm), but the agent doesn't rely on that alone. It waits for the outcome of the ARM and then sends DISARM again. It grants the lease only when every DISARM has been answered or has run out of time.
+The old holder may have sent ARM just before it lost the lease. DISARM bypasses the agent's request queue and [cancels an ARM it overtakes](/drivelink_v2/handbook/host/lost-answers/#arm-and-disarm). The agent withdraws an ARM still waiting in its own queue with `Busy/DisarmRaced`. If an ARM was already sent, the agent waits for its outcome and sends DISARM again. It grants the lease only when every DISARM has been answered or has run out of time.
 
 There is also a check that doesn't depend on any of this. Whenever the device reports that it is armed while nobody holds the lease, the agent disarms it.
 

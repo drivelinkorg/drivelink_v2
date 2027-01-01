@@ -26,11 +26,13 @@ IMU_FUSION_INPUTS = ('vendor/xio_fusion',)
 # What vdev and the native tests build beside firmware/components: bus.sim's simulated aux and
 # the fusion library.
 SIM_INPUTS = ('aux_controller/common', 'aux_controller/bootloader', *IMU_FUSION_INPUTS)
+# The raw smokes, which the HIL suite runs on vdev, with the frame reference.
+RAW_SMOKE_INPUTS = (':(glob)firmware/test/uart_comm/*.py',)
 # How the sanitizer builds are made and run.
 SANITIZER_INPUTS = ('cmake', 'tools/sanitizers.py', 'tools/setup_linux.sh', *VALIDATE_INPUTS)
 HOST_COMMON_INPUTS = (
     'host/superbuild', 'host/cmake', 'host/libdrivelink', 'host/config_yaml', 'host/vdev', 'host/cli', 'host/test',
-    'protocol', 'hwcaps', 'firmware/components', *SIM_INPUTS, 'firmware/test/uart_comm/protocol.py',
+    'protocol', 'hwcaps', 'firmware/components', *SIM_INPUTS, *RAW_SMOKE_INPUTS,
     'firmware/test/native/third_party/doctest', 'cmake', 'VERSION', 'LICENSE', 'NOTICE', *VALIDATE_INPUTS,
 )
 FW_PROJECT_INPUTS = (
@@ -51,7 +53,8 @@ QEMU_S3_INPUTS = (
     'host/test/ota_smoke.py', 'host/test/ota_fixture.py',
     *(f'host/test/bench/{module}.py' for module in (
         '__init__', 'boards', 'cli', 'console', 'endpoints', 'evidence', 'feed', 'fixture', 'h723_pins', 'inventory',
-        'layout', 'lock', 'measured_fixture', 'ota_return', 'runner', 'scenario', 'stacks', 'vdev', 'wait')),
+        'layout', 'lock', 'measured_fixture', 'ota_return', 'runner', 'scenario', 'stacks', 'swd', 'swd_dump',
+        'vdev', 'wait')),
     'firmware/test/uart_comm/smoke_core_firmware.py', 'firmware/test/uart_comm/protocol.py',
 )
 # What the H723 loader and app builds read. fw_update is the loader's update engine and the
@@ -196,6 +199,7 @@ CHECKS = [
                  plans.plan_hil_unit,
                  inputs=('host/test', 'tools/hil.py', 'tools/hilrun', 'tools/bench_fw.py', 'tools/s3_images.py',
                          'tools/h723_ota.py', 'tools/wsl_serial.py', 'tools/tests/hil', *VALIDATE_INPUTS, 'docs/bench.example.toml',
+                         'tools/faults/cases.yaml',
                          'firmware/test/uart_comm', f'{config.FW_S3}/partitions.csv', 'protocol',
                          # the inventory test reads the S3 board's generated pin table, and the
                          # H723 pin test the WeAct board, its MCU and the vendor pin data
@@ -279,7 +283,7 @@ CHECKS = [
                  reusable=False),   # the commit it compares with and the rest of the builds count too
     config.Check('host-win', 'host build and tests, Qt MinGW', plans.plan_host_win, windows_only=True,
                  inputs=('host', ':(exclude)host/ros', ':(exclude)host/agent', 'protocol', 'hwcaps',
-                         'firmware/components', *SIM_INPUTS, 'firmware/test/uart_comm/protocol.py',
+                         'firmware/components', *SIM_INPUTS, *RAW_SMOKE_INPUTS,
                          'firmware/test/native/third_party/doctest',
                          'cmake', 'VERSION', 'LICENSE', 'NOTICE', 'tools/setup_windows.py', *VALIDATE_INPUTS),
                  toolchain=HOST_WIN_TOOLS),
@@ -293,7 +297,7 @@ CHECKS = [
                  toolchain=QT_KIT),
     config.Check('host-linux', 'host build and tests, Linux (through WSL on Windows)', plans.plan_host_linux,
                  inputs=('host', ':(exclude)host/ros', 'protocol', 'hwcaps', 'firmware/components',
-                         *SIM_INPUTS, 'firmware/test/uart_comm/protocol.py',
+                         *SIM_INPUTS, *RAW_SMOKE_INPUTS,
                          'firmware/test/native/third_party/doctest',
                          'cmake', 'VERSION', 'LICENSE', 'NOTICE', 'tools/setup_linux.sh', *VALIDATE_INPUTS),
                  locks=('linux-deps',)),

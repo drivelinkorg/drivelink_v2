@@ -39,7 +39,7 @@ runs them as the gate does.
 | `host-cli-replay` | `cli_replay.py` | The CLI's output and parsing against a scripted peer, `disarm` against one that never answers GET_INFO, and the refusal of one with another core version (both on Linux also over a PTY) |
 | `host-bench-lib` | `bench/tests` (unittest) | The bench library |
 | `host-hil-harness-unit` | `hil/tests` (pytest) | The HIL harness |
-| `host-aux-bus-bench-script`, `host-aux-hil-bench-script`, `host-h723-uart-bench-script`, `host-pin-drive-bench-script` | `test_aux_bus_bench.py`, `test_aux_hil_bench.py`, `test_h723_uart_bench.py`, `test_pin_drive_bench.py` | The bench scripts of those names, against fakes |
+| `host-aux-bus-bench-script`, `host-aux-hil-bench-script`, `host-h723-uart-bench-script`, `host-pin-drive-bench-script`, `host-swd-bench-script` | `test_aux_bus_bench.py`, `test_aux_hil_bench.py`, `test_h723_uart_bench.py`, `test_pin_drive_bench.py`, `test_swd_bench.py` | The bench scripts of those names, against fakes |
 
 ## Integration against vdev
 
@@ -47,7 +47,7 @@ runs them as the gate does.
 |---|---|---|
 | `host-integration` | `integration.py` | The CLI against a vdev process, including the loop placement, capture, test generator, OTA, motor and time smoke scripts |
 | `host-cli-commands` | `cli_commands.py` | The CLI commands that no other test here runs (`factory-reset`, `reboot-to-loader`, `ota-confirm`), `testgen-wait` on a running test, and the messages of most refusals of wrong arguments or options, none of which may arm |
-| `host-hil-vdev-aux`, `-motor`, `-signals`, `-core` | [hil/](hil/README.md) with `--target vdev` | The HIL suite as the S3, in four parts; a file that no part names in `CMakeLists.txt` runs in `-core`. It also runs most smoke scripts, and is the only CTest for the identity, IMU, servo and aux ones |
+| `host-hil-vdev-aux`, `-motor`, `-signals`, `-core` | [hil/](hil/README.md) with `--target vdev` | The HIL suite as the S3, in four parts; a file that no part names in `CMakeLists.txt` runs in `-core`. It also runs most smoke scripts, and is the only CTest for the identity, IMU, servo and aux ones and for the raw ones in `firmware/test/uart_comm/`, which speak to vdev over TCP |
 | `host-hil-vdev-h723`, `-h723-motor` | The same with `--vdev-board h723` | The cases that depend on the board, on vdev as an H723, in two parts |
 | `host-model` | `model_integration.py`, `model_probe` | The public snapshot consumer |
 | `host-async` | `async_integration.py`, `async_probe` | The async client on a real core |
@@ -109,6 +109,7 @@ evidence.
 | `aux_hil_bench.py` | Two boards, a main and an aux, on SPI or I2C. Read [docs/bench.md](../../docs/bench.md) before connecting outputs |
 | `h723_uart_bench.py` | The H723's UART host link through the S3 devkit; it drives pins and needs `--confirm-pins` |
 | `pin_drive_bench.py` | Hardware pin-drive register checks (ST-Link SWD on H723/F411 and USB-JTAG on ESP32-S3), compensation-cell checks, and F411 bootloader updates; drives pins and needs `--confirm-pins` |
+| `swd_bench.py` | The ST-Link probes: which board each reaches, read and flash errors over speed, and what a halt does. Unloaded boards only |
 
 `python tools/hil.py run TARGET GROUP...` runs the [hardware tests](hil/README.md) of a bench board,
 and `list` shows them. Those that use a harness need the user's `confirm NAME`

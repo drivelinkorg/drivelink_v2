@@ -39,12 +39,38 @@ FILES = {
 CASES = {
     'areas': {'imu': 'The sensors.', 'core': 'The core.'},
     'cases': {
-        'S3-06': {'areas': ['core'], 'node': f'{HIL_TEST}::test_name',
+        'S3-06': {'id': 'HIL-IDENTITY', 'node': f'{HIL_TEST}::test_name',
                   'behaviors': {'revert': 'REVERT brings the name back.', 'save': 'SAVE keeps the name.'},
                   'keep': [{'what': 'The time of a write.', 'why': "The flash is the board's."}]},
-        'S3-14': {'areas': ['imu', 'core'], 'node': f'{HIL_TEST}::test_name', 'behaviors': None},
+        'S3-14': {'id': 'HIL-IMU', 'node': f'{HIL_TEST}::test_name', 'behaviors': None},
     },
 }
+AREAS = '''
+[startup]
+esp32s3 = "HIL-START"
+h723 = "HIL-CDC"
+[[area]]
+name = "Core services"
+about = "The core."
+cases = ["HIL-IDENTITY", "HIL-IMU"]
+portable = ["firmware/components/core/"]
+[[area]]
+name = "IMU"
+about = "The sensors."
+cases = ["HIL-IMU"]
+portable = ["firmware/components/imu/"]
+[[area]]
+name = "Motor"
+about = "The motors."
+cases = ["HIL-IDENTITY", "HIL-MOTOR"]
+portable = ["firmware/components/motor/"]
+[[area]]
+name = "Rest"
+about = "The rest."
+reason = "nothing runs it"
+portable = ["firmware/"]
+'''
+FREE = 'free = { since = 2026-12-30, pr = 594, proofs = ["tools/faults/catalog/imu.yaml"] }'
 ENTRY = {
     'id': 'FC-IMU-01', 'behavior': 'The driver waits after the reset.',
     'fault': {'file': DRIVER, 'old': 'wait(100);', 'new': 'wait(10);'},
@@ -71,6 +97,7 @@ class Tree(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name).resolve()
         self.cases = copy.deepcopy(CASES)
+        self.areas = AREAS
         self.entry = copy.deepcopy(ENTRY)
         for name, text in FILES.items():
             self.write(name, text)
@@ -82,6 +109,7 @@ class Tree(unittest.TestCase):
 
     def catalog(self, *entries, area='imu', file=None):
         self.write(faults.CASES, yaml.safe_dump(self.cases))
+        self.write(faults.AREA_TABLE, self.areas)
         entries = [dict(entry) for entry in entries or (self.entry,)]
         text = yaml.dump({'area': area, 'entries': entries}, sort_keys=False, default_flow_style=None, width=1000,
                          Dumper=Flat)
@@ -264,8 +292,8 @@ class CheckTest(Tree):
 
     def test_the_case_table(self):
         case = self.cases['cases']['S3-06']
-        for change, field in ((dict(areas=['none']), 'areas'), (dict(node=f'{HIL_TEST}::test_gone'), 'node'),
-                              (dict(node='host/test/gone.py::test_name'), 'node'), (dict(behaviors={}), 'behaviors'),
+        for change, field in ((dict(id=''), 'id'), (dict(node=f'{HIL_TEST}::test_gone'), 'node'),
+                              (dict(node='host/test/gone.py::test_name'), 'node'), (dict(behaviors=['x']), 'behaviors'),
                               (dict(behaviors={'Not short': 'x'}), 'behaviors'), (dict(keep=[]), 'keep'),
                               (dict(keep=[{'what': 'The time.'}]), 'keep[1].why')):
             with self.subTest(field):
@@ -273,6 +301,28 @@ class CheckTest(Tree):
                 self.assertIn(f'S3-06: {field}', self.problems()[0])
         self.cases['cases']['S3-06'] = {**case, 'behaviors': None}
         self.assertIn('keep: needs the behaviors', self.problems()[0])
+
+    def test_a_case_of_several_tests(self):
+        case = self.cases['cases']['S3-14']
+        good = f'{HIL_TEST}::test_name'
+        for node, problem in (([good, f'{HIL_TEST}::test_gone'], 'does not define test_gone once'),
+                              ([good, good], 'one twice'), ([], 'names no test')):
+            with self.subTest(problem):
+                self.cases['cases']['S3-14'] = {**case, 'node': node}
+                self.assertIn(problem, ' '.join(self.problems()))
+        self.write(HIL_TEST, FILES[HIL_TEST] + '\n\ndef test_other(bench):\n    pass\n')
+        nodes = [good, f'{HIL_TEST}::test_other']
+        self.cases['cases']['S3-14'] = {**case, 'node': nodes}
+        self.assertEqual(self.problems(), [])
+        self.assertEqual(faults.node_text(nodes), f'{good} and 1 more')
+        self.assertEqual(faults.node_text(good), good)
+
+    def test_a_case_without_behaviors_says_what_stays_on_hardware(self):
+        case = self.cases['cases']['S3-14']
+        self.cases['cases']['S3-14'] = {**case, 'behaviors': {}}
+        self.assertIn('S3-14: behaviors: may be empty only if', self.problems()[0])
+        self.cases['cases']['S3-14']['keep'] = [{'what': 'The clock.', 'why': "It is the chip's."}]
+        self.assertEqual(self.problems(), [])
 
     def test_the_scan_without_yaml_finds_what_the_parser_does(self):
         self.catalog()
@@ -544,6 +594,11 @@ class JunitReportTest(unittest.TestCase):
             for file in ('host/test/name_smoke.py', 'C:\\\\work\\\\name_smoke.py'):
                 self.assertEqual(faults.junit_result(junit_report(failure(message, file=file)), 1, 'test_name'),
                                  ('assertion', "name_smoke.py:12: assert name == 'saved'"))
+
+    def test_a_raised_assertion_shows_its_message(self):
+        text = failure('AssertionError: smoke.py ended').replace("assert name == 'saved'", 'raise script_error(name)')
+        self.assertEqual(faults.junit_result(junit_report(text), 1, 'test_name'),
+                         ('assertion', 'name_smoke.py:12: AssertionError: smoke.py ended'))
 
     def test_another_exception_is_none(self):
         for text in (failure('RuntimeError: AssertionError: quoted', 'RuntimeError'), failure('Failed: told', 'Failed')):
@@ -1111,27 +1166,73 @@ class CoverTest(Tree):
         code, out, _ = quietly(faults.cover, faults.arguments(['cover', area]), self.root)
         return code, out
 
+    def prove_all(self):
+        del self.cases['cases']['S3-14'], self.cases['cases']['S3-06']['behaviors']['save']
+        self.areas = AREAS.replace('"HIL-IDENTITY", "HIL-IMU"', '"HIL-IDENTITY"')
+
     def test_what_is_left_is_named(self):
-        code, out = self.cover('core')
+        code, out = self.cover('core services')
         self.assertEqual(code, 1)
         self.assertIn('With an entry: 1\n  S3-06/revert (FC-IMU-01)', out)
         self.assertIn('Without an entry: 1\n  S3-06/save: SAVE keeps the name.', out)
         self.assertIn('Not broken down into behaviors yet: 1\n  S3-14: ', out)
         self.assertIn("Stays on hardware: 1\n  S3-06: The time of a write. The flash is the board's.", out)
 
-    def test_an_open_behavior_or_an_unread_case_alone_is_enough(self):
-        self.assertEqual(self.cover('imu')[0], 1)
-        del self.cases['cases']['S3-14']
-        self.assertEqual(self.cover('core')[0], 1)
+    def test_an_open_behavior_an_unread_case_or_an_unlisted_one_alone_is_enough(self):
+        self.assertEqual(self.cover('IMU')[0], 1)
+        del self.cases['cases']['S3-06']['behaviors']['save']
+        code, out = self.cover('Motor')
+        self.assertEqual(code, 1)
+        self.assertIn(f'Not in {faults.CASES}: 1\n  HIL-MOTOR', out)
+        self.prove_all_but_save()
+        self.assertEqual(self.cover('Core services')[0], 1)
+
+    def prove_all_but_save(self):
+        self.cases = copy.deepcopy(CASES)
+        self.prove_all()
+        self.cases['cases']['S3-06']['behaviors']['save'] = 'SAVE keeps the name.'
 
     def test_nothing_is_left(self):
-        del self.cases['cases']['S3-14'], self.cases['cases']['S3-06']['behaviors']['save']
-        self.assertEqual(self.cover('core')[0], 0)
-        self.assertEqual(self.cover('imu')[0], 1)   # an area without a case proves nothing
+        self.prove_all()
+        self.assertEqual(self.cover('Core services')[0], 0)
+        self.assertEqual(self.cover('Rest')[0], 1)   # an area without a case proves nothing
+
+    def test_the_startup_case_counts_for_every_area(self):
+        self.prove_all()
+        self.cases['cases']['S3-01'] = {'id': 'HIL-START', 'node': f'{HIL_TEST}::test_name', 'behaviors': None}
+        code, out = self.cover('Core services')
+        self.assertEqual(code, 1)
+        self.assertIn('S3-01', out)
 
     def test_an_unknown_area(self):
-        with self.assertRaisesRegex(faults.FaultsError, 'no area motor'):
-            self.cover('motor')
+        with self.assertRaisesRegex(faults.FaultsError, 'no area core; there are Core services, IMU'):
+            self.cover('core')
+
+    def check(self, area='Core services', free=FREE):
+        """The exit code of `check` with this area free, and what it says."""
+        self.areas = self.areas.replace(f'name = "{area}"', f'name = "{area}"\n{free}')
+        self.catalog()
+        code, out, _ = quietly(faults.check, None, self.root)
+        return code, out
+
+    def test_a_free_area_needs_its_proofs(self):
+        self.assertEqual(self.check('none')[0], 0)
+        code, out = self.check()
+        self.assertEqual(code, 1)
+        self.assertIn('Core services: free: no entry shows a failing test for: S3-06/save, S3-14', out)
+        self.assertNotIn('IMU: free', out)
+
+    def test_a_free_area_with_its_proofs(self):
+        self.prove_all()
+        self.assertEqual(self.check()[0], 0)
+
+    def test_a_case_that_nobody_listed_and_a_proof_that_is_gone(self):
+        self.assertIn('S3-06/save, HIL-MOTOR', self.check('Motor')[1])
+        self.prove_all()
+        for name, message in (('tools/faults/catalog/gone.yaml', 'no file'), ('README.md', 'is not in')):
+            code, out = self.check(free=FREE.replace('tools/faults/catalog/imu.yaml', name))
+            self.assertEqual((code, message in out), (1, True), out)
+            self.areas = self.areas.replace('\n' + FREE.replace('tools/faults/catalog/imu.yaml', name), '')
 
 
 if __name__ == '__main__':

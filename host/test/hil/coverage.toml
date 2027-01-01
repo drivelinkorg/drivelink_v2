@@ -13,7 +13,7 @@ HIL-CAPTURE-MOCK = { vdev = 1, esp32s3 = 1, h723 = 1 }
 HIL-CLOCK = { vdev = 2, esp32s3 = 2, h723 = 2 }
 HIL-CONFORMANCE = { vdev = 1, esp32s3 = 1, h723 = 1 }
 HIL-CONFORMANCE-GPIO = { esp32s3 = 1, h723 = 1 }
-HIL-CORE-LAYOUT = { esp32s3 = 1, h723 = 1 }
+HIL-CORE-LAYOUT = { vdev = 1, esp32s3 = 1, h723 = 1 }
 HIL-CORE-LINK = { vdev = 4 }
 HIL-CORE-SMOKE = { vdev = 1, esp32s3 = 1, h723 = 1 }
 HIL-DIAG-REPORTER = { vdev = 6 }
@@ -50,12 +50,12 @@ HIL-MOTOR-STALL = { vdev = 1, esp32s3 = 1, h723 = 1 }
 HIL-MOTOR-VDEV = { vdev = 1 }
 HIL-OTA = { esp32s3 = 1, h723 = 1 }
 HIL-OTA-VDEV = { vdev = 1 }
-HIL-PROTOCOL = { esp32s3 = 1, h723 = 1 }
+HIL-PROTOCOL = { vdev = 1, esp32s3 = 1, h723 = 1 }
 HIL-SAFE-MODE = { esp32s3 = 1, h723 = 1 }
-HIL-SAFETY = { esp32s3 = 1, h723 = 1 }
-HIL-SAFETY-BENCH = { esp32s3 = 1, h723 = 1 }
+HIL-SAFETY = { vdev = 1, esp32s3 = 1, h723 = 1 }
+HIL-SAFETY-BENCH = { vdev = 1, esp32s3 = 1, h723 = 1 }
 HIL-SERVO-VDEV = { vdev = 1 }
-HIL-SOURCES = { esp32s3 = 1, h723 = 1 }
+HIL-SOURCES = { vdev = 1, esp32s3 = 1, h723 = 1 }
 HIL-STACK-BENCH = { esp32s3 = 1, h723 = 1 }
 HIL-STACK-NORMAL = { esp32s3 = 1, h723 = 1 }
 HIL-TESTGEN-MOCK = { vdev = 1, esp32s3 = 1, h723 = 1 }

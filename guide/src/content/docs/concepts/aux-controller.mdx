@@ -44,6 +44,8 @@ The loop rules come from the bus:
 
 The `node_id` is the aux's place on its bus: its chip-select slot on SPI (`0` is `cs0`), or its 7-bit address on I²C. One SPI bus serves up to four aux. Each aux serves up to 16 channels.
 
+Read the SPI bus's `actual_clock_hz` signal to see the rate the driver selected. An ESP32-S3 main board uses the closest available rate, which can be above `clock_hz`. An STM32H723 main board uses a rate at or below it.
+
 An I²C aux can share its bus with an IMU on the same loop. Give them
 different addresses and check the loop rate with both devices connected.
 See [Share the bus with an aux](/drivelink_v2/pc/imu/#share-the-bus-with-an-aux).

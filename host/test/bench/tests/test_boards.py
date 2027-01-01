@@ -122,7 +122,7 @@ class BoardsTest(unittest.TestCase):
 
     def test_recovery_artifacts_that_differ_are_refused(self):
         for kind, names, message in (('esp32s3', ('partition-table.bin',), 'partition table differs'),
-                                     ('h723', ('memory_map.json', 'normal.bin'), 'app or memory map')):
+                                     ('h723', ('memory_map.json', 'normal.bin', 'loader.bin'), 'app or memory map')):
             for changed in names:
                 with self.subTest(kind=kind, changed=changed), tempfile.TemporaryDirectory() as folder:
                     directory = Path(folder)
@@ -133,6 +133,16 @@ class BoardsTest(unittest.TestCase):
                     (directory / changed).write_bytes(b'changed')
                     with self.assertRaisesRegex(ValueError, message):
                         adapter(kind).check_artifacts(directory, record)
+
+    def test_a_record_from_before_the_loader_was_kept_stays_valid(self):
+        with tempfile.TemporaryDirectory() as folder:
+            directory = Path(folder)
+            for name in ('memory_map.json', 'normal.bin'):
+                (directory / name).write_bytes(b'as built')
+            record = adapter('h723').artifacts(directory)
+            self.assertNotIn('loader_bin_sha', record)
+            (directory / 'loader.bin').write_bytes(b'put there later')
+            adapter('h723').check_artifacts(directory, record)
 
     def test_every_board_has_an_image_with_fault_injection(self):
         self.assertEqual({kind: board.images['bench'].mode for kind, board in ADAPTERS.items()},

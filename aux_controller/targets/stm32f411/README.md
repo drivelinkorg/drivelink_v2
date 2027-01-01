@@ -159,7 +159,7 @@ The boot line ends with the bootloader's handoff:
   lines never interleave; a line that finds the port closed or its buffer full is
   dropped.
 - `dfu_serial` is the serial ROM DFU reports for the same chip, which
-  `bench_fw.py f411` uses to pick the board.
+  `bench_fw.py f411 --dfu` uses to pick the board.
 - The PC13 LED (lit low) blinks once a second (on and off for half a second each).
 - Any fault, stack overflow or failed allocation resets the MCU.
 
@@ -281,7 +281,7 @@ handoff written, so the app starts from a reset state.
   no USB port: a held board shows no CDC port.
 
 **The record** is written only after the image's SHA-256, descriptor and vector table
-check out. `bench_fw.py f411` writes one for the app it flashes over ROM DFU
+check out. `bench_fw.py f411` writes one for the app it flashes
 ([bench](../../../docs/bench.md#stm32f411-aux-black-pill)).
 
 ## Watchdog and bench mode

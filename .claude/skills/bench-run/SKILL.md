@@ -63,7 +63,8 @@ Hard rules). The code and the
 ## 3. Record
 
 1. One short row per actual run at the top of `plans/hardware-log.md`
-   (`python tools/hil.py log RUN --write` for HIL runs). Add a file
+   (`python tools/hil.py log RUN --write` for HIL runs, `python tools/full_bench.py record RUN RUN` for a
+   [full bench run on `main`](../../../docs/bench.md#full-bench-run-on-main) that passed). Add a file
    in `plans/hardware-checks/` for each new deferred check
    ([rules](../../../plans/hardware-checks/README.md)).
 2. Close the open checks that the runs proved, whatever their phase. Run

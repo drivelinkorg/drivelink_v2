@@ -60,6 +60,8 @@ DISARM is the exception to the order. It doesn't wait for other calls, it has a 
 
 If a read isn't answered, the library asks again in most cases. After an unanswered change it doesn't, because the device may have carried it out. [When an answer is lost](/drivelink_v2/handbook/host/lost-answers/) explains what a program does then.
 
+Callers of `Session::asyncRequest()` can use `RequestLimits` to set a timeout for one attempt, suppress automatic repeats or tie the request to the current boot generation. A request tied to an old generation fails with `boot_changed` before it is sent. The agent uses these limits when forwarding a client's request.
+
 ### The device model
 
 Most programs want to know the device as a whole: its module types, its layout, its settings and its state. The device model loads all of that when a program connects and keeps it up to date from the device's events.
@@ -82,6 +84,8 @@ stateDiagram-v2
 An old snapshot stays readable after a restart or a lost connection. A program therefore checks that the current one is marked as connected and ready before it acts on it.
 
 Loading takes several requests, one after another. Status and events that arrive in the meantime are kept and applied at the end. If another program changes the layout in the middle, the result can mix old and new. After a change of its own, a program asks the model to read the layout and the settings again. That is quicker than a full load, because the descriptors stay the same until the device restarts.
+
+If the boot generation changes during a load or configuration refresh, the error carries `boot_changed`. This lets a caller such as `config apply --reboot --wait` retry the load within its reconnect window. If a USB reset closes the port, the caller must open a new session.
 
 ### Live values
 

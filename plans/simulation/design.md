@@ -328,8 +328,8 @@ D-36, SIM6. It makes the first proof of [§5](#5-evidence-bar) repeatable and ke
 
 SIM10 writes it, after hw_tests T10a. Until then every firmware PR follows the present rule.
 
-**Table.** T10a's area table (hw_tests/D-35) gets one more field for each area: `portable: bench` or `portable: free`, with the date, the
-catalog entries and the PR of the user's yes. `hil.py` reads it, and selects no case for a free path. It prints which paths were free
+**Table.** An area of T10a's table (hw_tests/D-35) that is free has the key `free` with the date, the
+catalog files and the PR of the user's yes. Without the key it keeps its bench run, and `safety = true` marks an area that can never be free. `hil.py` reads it, and selects no case for a free path. It prints which paths were free
 and why, so the PR can quote it.
 
 **Order** (D-42):
@@ -337,10 +337,11 @@ and why, so the PR can quote it.
 | Step | Phase | Free after it |
 |---|---|---|
 | 1 | SIM10 | Portable parts of core services, IMU, wire library and catalog |
-| 2 | SIM11 | Portable parts of storage, motor and encoder, servo, pins and capabilities, bus modules, OS layer, host link. Each area alone, with its proofs and the user's yes |
+| 2 | SIM11 | Portable parts of saved layout, motor and encoder, pins with pin drive, and what the bus modules share. Servo, OS layer, key-value stores, pin tables, host link and the bus modules with the ROM recovery stay on the bench (D-98, D-99, D-101, D-102) |
 | 3 | SIM12b | Portable parts of the aux common code and the link module, once hw_tests T10b has the wired cases in the table (D-44) |
 
-**Draft of the wording** for the root `CLAUDE.md` ("Hardware checks") and `docs/development.md`:
+**Draft of the wording.** SIM10 wrote it into [docs/development.md](../../docs/development.md#when-a-pr-needs-a-bench-run),
+which counts now, and in short into the root `CLAUDE.md`:
 
 > A PR runs the cases that `hil.py` selects for its paths. It needs **no bench run** when each changed firmware file is one of these. A firmware
 > file is any file that a build of a main or aux image reads, `vendor/`, `cmake/`, definitions and generated files included.
@@ -376,7 +377,7 @@ The safety net of D-3. It is neither scheduled nor a release gate (hw_tests/D-4,
   `hil.py list` shows the same. The job finds the last full run from its row in the hardware log, which names the commit.
 - **Passed** means that every selected case passed on one commit of `main`, a rerun as the runner allows it included. If a case fails, the run
   isn't a full one: the count goes on, and no further area gets free until the case has passed on a later commit. An area whose own case failed goes back (D-41).
-- **After a defect** (D-41): file it, find the PR among those listed, and set the area to `bench` in the table. It gets free
+- **After a defect** (D-41): file it, find the PR among those listed, and remove the area's `free` key in the table. It gets free
   again with a fix, a software test, a catalog entry and the user's yes. Two within 30 firmware PRs: the user reviews the rule.
 - **First run:** Part 2 of SIM10, before the first area is free. It is the only bench run that the plan needs.
 
@@ -427,6 +428,10 @@ the safety list into core safety, S3 update and H723 loader. T10a builds the rea
 The shares are the scenarios A to C of [audit §4](audit.md#4-how-far-the-main-measure-can-go): 13, 16 and 19 of 53. With PR 390 kept on the bench (D-43)
 C is 18, or 34 %. So **the target of 30 % is met by two PRs to spare, or by none without the names in build files.** The judgment calls of D-24 could add one PR more.
 
+**Counted with the tool in SIM11:** 14 of 53 (26 %) with the areas of SIM10, and the same with those of SIM11. The target of 30 % is 16. Five PRs of scenario C keep their run: 404 (`bus_i2c.cpp`, D-102),
+326 (it also changes the pin generator, `tools/hwcaps/model.py`, and the rule frees no Python file), 329 (it also made a library public in a component's build file), 380 (the pin tables, D-101) and 390 (D-43).
+335 and 527 are free beyond scenarios B and A.
+
 ## 15. Risks and migration
 
 | Risk | Answer |
@@ -454,5 +459,5 @@ C is 18, or 34 %. So **the target of 30 % is met by two PRs to spare, or by none
 - **By its nature:** the reasons and cases of [audit §6](audit.md#6-what-stays-on-hardware): 46 of 98 cases and 34 of 51 open checks.
 - **By the rule:** PRs with changed machine code in boot, update and safety code, and in platform drivers and targets
   (D-15, D-26), whatever their software tests show.
-- **Unexplained:** HD-10, HD-12, HD-19, HD-26 and HD-27. S3-09 can't leave before HD-27 has a cause.
+- **Unexplained:** HD-10, HD-12, HD-19 and HD-26. HD-27 has its cause (D-100).
 - **Aux timing:** transfers on real wires, held lines and the cutoff at the pins (hw_tests T11, T15, T17).

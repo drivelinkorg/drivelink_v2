@@ -11,6 +11,7 @@ sources:
   - firmware/components/mod_servo
   - firmware/platforms
   - host/vdev/CMakeLists.txt
+  - host/vdev/README.md
   - firmware/components/os_base
   - tools/layers.yaml
 ---
@@ -64,10 +65,10 @@ A shared file never includes a header of a chip maker or of a particular operati
 | Interface | ESP32-S3 | STM32H723 | Virtual device |
 | --- | --- | --- | --- |
 | `core_os`: tasks and locks | FreeRTOS, shared by both | FreeRTOS, shared by both | Threads of the computer |
-| `core_os`: clock, storage, updates | ESP-IDF | First-party code | Computer clock and files |
-| Motor and encoder seam | MCPWM and PCNT units | Timers | None |
-| Servo seam | LEDC channels | Timers | Simulated |
-| `bus_master` | ESP-IDF drivers | First-party drivers | Simulated I2C only |
+| `core_os`: clock, storage, updates | ESP-IDF | First-party code | Device clock that waits at loop deadlines by default, files for storage and updates |
+| Motor and encoder seam | MCPWM and PCNT units | Timers | ESP32-S3 MCPWM and PCNT models or STM32H723 timer models |
+| Servo seam | LEDC channels | Timers | ESP32-S3 LEDC or STM32H723 timer model |
+| `bus_master` | ESP-IDF drivers | First-party drivers | Simulated I2C sensors and SPI auxes, with board-specific pin and unit rules |
 
 An aux controller is a further backend of the motor and servo seams. A module type that drives a motor on an aux uses the same logic as a local one, and the backend sends its duty over the aux link instead of writing it to a pin.
 

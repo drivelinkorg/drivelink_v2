@@ -35,7 +35,7 @@ At most three sessions at once. A phase starts when the phases it depends on are
 
 | Visit | For | Then usable by |
 |---|---|---|
-| 1. SWD wires to the H723 and the F411 | T3 | all later phases |
+| 1. The ST-Link on the H723, then on the F411, where it stays (D-94). With a second one: both boards wired | T3 | all later phases |
 | 2. Harness A, with the fixture's reset, SDA and SCL lines in one go, by the pin plan of T9a | T9b | T11, T13a, Q8, T15, T17 |
 | 3. S3 on the fixture beside the H723 | T14 | – |
 | 4. Attended cases without a motor | T13b | – |
@@ -89,15 +89,12 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
   write with the other board's ID is refused, and so is a search while one of the boards is
   locked, and any connection with a supply declared and no yes; a rescued H723 passes `bare` with its layout;
   the effect of a 10 s halt on the watchdog is recorded for each tool.
-- **Bench:** H723, F411, both probes. **User:** wire SWDIO, SWCLK and GND to each board, and
-  get the second probe onto USB. If it can't be made to appear, one probe is moved (D-27).
+- **Bench:** H723 and F411, with one probe that is moved once (D-94). **User:** wire SWDIO, SWCLK and GND to the
+  H723, and move them to the F411 when asked. What needs two probes at once is the open check
+  [stlink-two-probes](../hardware-checks/stlink-two-probes.md).
 - **Coverage:** one ROM DFU flash of the F411 runs in the same session, so that the path keeps
   its evidence.
-- **Notes from earlier phases:** T4 moves the H723 parts of `tools/hil.py` that T3 edits into
-  `host/test/bench/boards.py` (`WeActH723`). For the PR that merges second: saving `loader.bin` goes
-  to `build()`, its digest to `artifacts()` and `check_artifacts()` (a record without it stays
-  valid), the fixture error that no longer ends a recovery to `reach_for_restore()`, and the dump
-  and the rescue become members that a board without ST-Link leaves out.
+- **Plan:** [phase-t3.md](phase-t3.md)
 
 ## T4 — Board adapter
 
@@ -310,6 +307,8 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
     `test_areas.py` demands an area for each case that `coverage.toml` counts on a main, so a pair's column needs the same test.
   - T10a: `areas.BUILDS` names the CI builds of each main. A pair adds the builds of its aux (`aux-f411`, `aux-s3`), and the
     area "Aux firmware" then gets cases in place of its reason and its check by hand.
+  - SIM10: a [full bench run on `main`](../../docs/bench.md#full-bench-run-on-main) holds no pair (simulation/D-94). With pairs in the
+    runner, `tools/hilrun/full_bench.py` has to demand them: `refusals`, and the text "No main and aux pair ran" of `row`.
 
 ## T11 — Bench actions and the other aux cases
 
@@ -326,6 +325,10 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
 - **Gate:** each replaced hand step is shown once beside the hand (design §8). The group `aux`
   runs on harness A from start to end with nobody at the bench after the confirmation, apart
   from the attended cases, which it lists and doesn't start.
+- **Notes from earlier phases:** T3: the flash prompts of `aux_hil_bench.py` name ROM DFU, because
+  the search for a probe takes the H723's lock, which the script holds (D-62). A provider inside
+  the runner has both locks: `bench.swd.open_probe('f411')` then uses them as they are. With one ST-Link it
+  stays on the F411 (D-94): a case that needs it on the H723 is reported as not run, with the board that needs it.
 - **Bench:** harness A. **User:** one session for the comparison by hand and the attended cases,
   and the `boot0` wire with its pull-down.
 - **Coverage:** old script and runner on the same firmware for each case. Closes
@@ -382,10 +385,15 @@ the runner for the pairs of harness A (D-50), so T12 waits for it with removing 
   NCS, WP# and HOLD# lines, a reset during the scratch erase and a littlefs compaction.
 - **Depends on:** T5, T11.
 - **Gate:** the pass criteria of each check that it closes.
+- **Notes from earlier phases:** T3: `bench.swd.open_probe('h723')` and `Probe.program` write an old
+  loader. An app or loader written that way passes the update journal by, as over DFU. With one ST-Link the
+  user moves it from the F411 to the H723 for these checks (D-94). The rescue of an H723 whose loader is
+  missing is the open check `h723-rescue-loader`. `h723-runner-recovery` needs the probe off the H723, because
+  `recover` would otherwise rescue the board.
 - **Bench:** H723, F411 and S3, no supply. **User:** the attended cases in one session. The blank
   NOR wipes the saved layout: record it and ask first.
 - **Coverage:** adds only. Closes `h723-loader-pairing`, `h723-install-power-cut`,
-  `h723-runner-recovery`, `s3-interrupted-runs`, `h723-loader-hardware` and
+  `h723-runner-recovery`, `h723-rescue-loader`, `s3-interrupted-runs`, `h723-loader-hardware` and
   `h723-blank-nor-and-iwdg` (its option-byte part is dropped, D-13). What can't be run stays in
   its check.
 
@@ -403,7 +411,8 @@ the runner for the pairs of harness A (D-50), so T12 waits for it with removing 
   `s3-fixture-suite` if Q8 has not.
 - **Notes from earlier phases:** T4: the gaps marked T14 in `host/test/hil/coverage.toml` pair the
   `C2B-*` and `M10B-*` IDs. `C2B-RESET` has no twin on the H723. T8: the fixture cases no longer run on
-  `generic` (D-82), and a wired case can't be marked `generic`.
+  `generic` (D-82), and a wired case can't be marked `generic`. simulation SIM11: six of these cases are in `tools/faults/cases.yaml` by checklist ID and pytest node, and
+  entries of `tools/faults/catalog/motor.yaml` cover them. A merged or renamed case changes both files in the same PR; `faults.py check` fails otherwise.
 
 - **Plan:** [phase-t14.md](phase-t14.md)
 
@@ -462,9 +471,19 @@ The fixture doesn't decode the aux buses (D-76). Timing inside the frames is lef
 - **Scope:** OpenOCD configurations, launch entries and `jtag.py`-style commands for the H723 and the
   F411 (D-25), with the watchdog behavior measured in T3. Not related to any test.
 - **Depends on:** T3.
+- **Notes from earlier phases:** T3: `host/test/swd_bench.py halt` measures what a halt does to the
+  watchdog; the results are in its PR and in `docs/bench.md`. OpenOCD picks an ST-Link by serial number, and
+  two clones may share theirs. The launch entries must work with one probe and with two (D-94): find the board's
+  probe by the chip behind it (D-27), for example through OpenOCD's `adapter usb location`, and use the same way in
+  `swd_bench.py halt --tool openocd`, which refuses two probes until then.
+  As measured, the H723 doesn't run on after a 10 s halt with OpenOCD: its `tim5_clock` check sees the pause,
+  records a watchdog crash, and IWDG1 resets the board 2 to 12 s after the resume. The F411 ran on. So the gate below
+  can't pass on the H723 with OpenOCD's target file alone: settle first what a halt may do to that check. Changing the
+  check itself is a safety rule and needs the user's yes.
 - **Gate:** break, step and detach on both boards; the firmware runs on afterwards, and the
   reset cause is as documented.
-- **Bench:** both probes, both boards. No user, once wired.
+- **Bench:** both boards. **User:** with one ST-Link, move it to the H723 and back. Two at once are part of
+  [stlink-two-probes](../hardware-checks/stlink-two-probes.md) until there is a second.
 - **Coverage:** none affected.
 
 ## T20 — Panel: Python and vdev tests

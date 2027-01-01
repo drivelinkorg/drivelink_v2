@@ -42,6 +42,18 @@ class CliError(AssertionError):
         self.stderr_tail = stderr[-1000:]
         super().__init__((reason, command, exit_code, envelope, self.stderr_tail))
 
+    @property
+    def no_reply(self):
+        """Nothing came from the device: no port, or no answer in time.
+
+        False when it answered with anything, and when the port is there but can't be opened, as when
+        another program has it: that says nothing about the device.
+        """
+        error = self.envelope.get('error') if isinstance(self.envelope, dict) else None
+        if self.exit_code == 3:
+            return not str(error).startswith('open: ')
+        return self.exit_code in (None, 4)
+
 
 def retryable_rejection(command, result):
     """Only explicit rejections that guarantee the command had no effect.
@@ -186,8 +198,13 @@ class Device:
         return result.returncode == 5
 
     def connect(self, timeout=20, probe='info'):
-        """Poll a readiness read, retrying only the expected reconnect errors."""
+        """Poll a readiness read, retrying only the expected reconnect errors.
+
+        The last attempt gets only the time that is left and is usually cut off. The error raised is then
+        the one the attempt before it ended with.
+        """
         deadline = time.monotonic() + timeout
+        last = None
         command = (probe,)
         while True:
             try:
@@ -195,10 +212,13 @@ class Device:
                 envelope = self._envelope(command, result, result.stdout, (0,))
                 return envelope.get('data', envelope)
             except CliError as error:
+                if error.exit_code is None and last is not None:
+                    raise last from error
                 rebooted = (error.exit_code == 6 and isinstance(error.envelope, dict)
                             and error.envelope.get('error') == 'device reboot during request')
                 if (error.exit_code not in (3, 4) and not rebooted) or time.monotonic() >= deadline:
                     raise
+                last = error
             time.sleep(min(.05, max(0, deadline - time.monotonic())))
 
     def reboot(self, save=True, *, probe='info', timeout=20):

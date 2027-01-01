@@ -1,11 +1,11 @@
 # The hardware cases that software tests are meant to take over, for `python tools/faults.py cover`.
 #
-# areas: each area with what it holds. `cover AREA` says what is left there.
+# areas: each file of the catalog with what its entries are about.
 # cases: each case of the bench by its ID in plans/hw_tests/test-inventory.md, with
-#   areas      the areas whose changes the case is about
+#   id         its ID in host/test/hil/coverage.toml. tools/hilrun/areas.toml says which areas need it
 #   node       the pytest case
 #   behaviors  a short name and a sentence for each behavior the case checks; null while nobody
-#              has gone through the case
+#              has gone through the case, and {} if the whole case stays on hardware
 #   keep       what stays on hardware, and why
 # The format is described in README.md beside this file.
 areas:
@@ -13,45 +13,109 @@ areas:
   imu: IMU (mod_imu_i2c, imu_fusion and the vendored filter).
   wire: Wire library (protocol/).
   catalog: Module catalog (module_catalog).
-  stm32: STM32 drivers and the code that joins them to the buses and modules (firmware/platforms/stm32). Their cases of the bench (H7, F4) are not in this file yet.
-  safety: Boot, update and safety. Only the two cases that a change to the areas above selects today are listed here, not every case of this area.
+  stm32: STM32 drivers and the code that joins them to the buses and modules (firmware/platforms/stm32).
+  safety: Boot, update and safety.
+  pins: The check of pins and units, and pin drive (hwcaps, core/pin_drive).
+  bus: Bus modules (mod_bus, bus_master).
+  motor: Motor and encoder modules (mod_motor, cascade, pid, velocity_estimator).
+  link: Host link (link).
 
 cases:
   S3-01:
-    areas: [core]
+    id: HIL-CORE-SMOKE
     node: host/test/hil/test_core.py::test_hardware_smoke
-    behaviors: null
+    behaviors:
+      discovery: The device lists its module types, their items and its diagnostic codes.
+      pending: Instances that were added and their new values are in the pending layout only, until SAVE and a reboot. SET on them answers PendingReboot.
+      new-loop: A loop that was added is there after the reboot and is reported with the rate it was given.
+      live-rate: SET on the rate of a running loop is taken at once.
+      live-rate-saved: The rate is the same after SAVE and a reboot.
+      # That the mock actuator stays at 0 while disarmed is not listed: the mock does that itself.
+      action-blob: An action returns the bytes it was given.
+      status-loops: STATUS counts the overruns of every loop, also of one that was added.
+      diagnostics: The device answers what its diagnostic state is, and lists its entries.
+      crash-refused: The normal image refuses BenchCrash.
+      remove: Removed instances are gone after SAVE and a reboot, and the saved layout is back.
+    keep:
+      - what: SAVE and the reload after a real reset.
+        why: The storage is ESP-IDF's NVS on the board's flash.
   S3-02:
-    areas: [wire]
+    id: HIL-PROTOCOL
     node: host/test/hil/test_core.py::test_smoke_protocol_firmware
-    behaviors: null
+    behaviors:
+      diag-info: GetInfo is answered with the version, the number of the request and the result.
+      diag-entries: GetEntries is answered with a page of entries.
+      time-ping: A time request is answered with its own number, the time of its arrival and a time of sending that isn't earlier.
+      time-short: A time request that is too short gets no answer.
+      time-version: A time request of another version gets no answer.
+    keep:
+      - what: The answers come from the board's real tasks within their stacks.
+        why: The stacks are those of ESP-IDF's build.
   S3-03:
-    areas: [core]
+    id: HIL-CORE-LAYOUT
     node: host/test/hil/test_core.py::test_smoke_core_firmware
-    behaviors: null
+    behaviors:
+      crash-refused: The normal image refuses BenchCrash.
+      paging: Types, items and codes come in pages that lead to the end, each with whole records.
+      pending: LIST shows added instances in the pending layout, and SET on one answers PendingReboot.
+      save-reboot: SAVE and a reboot make the pending layout the active one.
+      # That the mock actuator stays at 0 while disarmed is not listed: the mock does that itself.
+      action-blob: An action returns the bytes it was given.
+      status-stream: STATUS arrives by itself, with its version and one overrun counter for each loop.
+      remove: Removed instances are gone after SAVE and a reboot.
+    keep:
+      - what: SAVE and the reload after a real reset.
+        why: The storage is ESP-IDF's NVS on the board's flash.
   S3-04:
-    areas: [safety]
+    id: HIL-SAFETY
     node: host/test/hil/test_core.py::test_smoke_safety_firmware
-    behaviors: null
+    behaviors:
+      limit-too-low: SET on a limit is refused when the layout already needs more.
+      arm-command: After ARM a command reaches the actuator, and the motor moves.
+      armed-refusals: While armed the device refuses SAVE, clearing a command group and a parameter that is locked while armed.
+      fast-disarm: DISARM in a frame of its own type disarms, and the actuator's input goes to 0.
+      stale-command: A command from before ARM doesn't come back after it, also not when only frames without values follow.
+      arm-blocker: A module that is not ready refuses ARM.
+      fault: A fault that a module reports disarms at once and latches, and ACK_FAULT is refused while its cause lasts.
+      ack-fault: After ACK_FAULT the device can be armed again. Before it, ARM is refused although the cause is gone.
+      watchdog: Without frames for the time that is set the device disarms with the reason Watchdog.
+      watchdog-rearm: After the command timeout ARM works without ACK_FAULT.
+      stall-refused: The normal image refuses BenchStall.
   S3-05:
-    areas: [core]
+    id: HIL-SOURCES
     node: host/test/hil/test_core.py::test_smoke_sources_firmware
-    behaviors: null
+    behaviors:
+      same-loop: A source in the same loop is read in the same tick, with age 0.
+      cross-loop: A source in another loop arrives with its value and an age that is valid.
+      sixteen-links: With 16 linked values the first and the last consumer get valid samples.
+    keep:
+      - what: The longest tick and the overruns with 0 and with 16 linked values.
+        why: The time is that of the board's two cores.
   S3-06:
-    areas: [core]
+    id: HIL-IDENTITY
     node: host/test/hil/test_identity.py::test_identity
     behaviors:
       device-id: The device reports its own ID of 1 to 16 bytes, and the ID stays the same through renames and reboots.
       rename: A new name is reported at once and marks the settings as unsaved, also while the device is armed.
-      name-limits: Names of 0 to 16 bytes of UTF-8 are taken. A longer name or one with a control character is refused, and the old one stays. The host library refuses it, so the case doesn't show that the device would.
+      name-lengths: Names of 0 to 16 bytes of UTF-8 are taken.
+      name-too-long: A longer name is refused, and the old one stays. The host library refuses it, so the case doesn't show that the device would.
+      name-control: A name with a control character is refused, and the old one stays. The host library refuses it, so the case doesn't show that the device would.
       save: SAVE keeps the name through a reboot and clears the mark for unsaved settings.
       unsaved: A name that was not saved is gone after a reboot.
       revert: REVERT brings back the saved name.
+    keep:
+      - what: The ID is the chip's own, the one in the bench's inventory.
+        why: The board reads it from its chip. vdev gets its ID from its command line.
+      - what: SAVE and the reload after a real reset.
+        why: The storage is the board's flash.
   S3-07:
-    areas: [core]
+    id: HIL-CAPTURE-MOCK
     node: host/test/hil/test_capture.py::test_capture_mock
     behaviors:
-      wrong-state: ARM without a configuration, a new configuration while armed, reading an unfinished capture and TRIGGER after the end are refused.
+      # The case also reads an unfinished capture. The host library refuses that, before the device is asked.
+      unconfigured: ARM without a configuration is refused.
+      armed-config: A new configuration is refused while a capture is armed.
+      late-trigger: TRIGGER is refused after the end of a capture.
       threshold: A rising threshold on a command input fires at the sample where the input crosses it.
       history: The samples before the trigger are kept, as many as were asked for.
       trigger-index: The reported index is that of the sample that fired the trigger.
@@ -70,7 +134,7 @@ cases:
       - what: The capture memory is larger than the fallback without PSRAM.
         why: The memory is the board's.
   S3-08:
-    areas: [core]
+    id: HIL-TESTGEN-MOCK
     node: host/test/hil/test_testgen.py::test_testgen_mock
     behaviors:
       idle-stop: STOP without a run is accepted and changes nothing.
@@ -82,24 +146,321 @@ cases:
       controller-input: The controller takes the generated value as its input, and the motor follows.
       completion: A run ends by itself after its repeats, with the reason completed.
       stop-holds: STOP ends a run with the reason stopped, and the last value stays.
-      command-ignored: A command to the generated input is dropped during a run. The next one after it takes over.
+      command-ignored: A command that was sent during a run doesn't change the value that STOP leaves. The next one after it takes over.
       watchdog: Generating doesn't feed the command timeout, so a run without commands ends with the reason disarmed.
     keep:
       - what: While generating at 1 kHz no control tick is missed, overruns or takes longer than its period.
         why: The time is that of the board's processor.
+  S3-09:
+    id: HIL-MOTOR-MOCK
+    node: host/test/hil/test_motor.py::test_motor_mock
+    behaviors:
+      wiring-saved: The controller's wiring and gains are the same after SAVE and a reboot.
+      mode-wait: After a change of the mode the controller waits for a command of the new mode. Neither the value from before nor a frame without values counts.
+      velocity: In velocity mode the motor settles at the speed that was asked for.
+      position: In position mode the motor settles at the position that was asked for.
+      watchdog: Without commands the device disarms, and the duty of the controller and of the actuator goes to 0.
+      rearm: After the next ARM the old position target doesn't come back, also not when a frame without values follows.
+    keep:
+      # HD-27: commands were late, not wrong. The board is right to disarm then.
+      - what: The commands arrive in time for the watchdog of 1 s.
+        why: The time is that of the UART, its USB adapter and the board's tasks.
+      - what: The receive task stays free to run on both cores after commands with floating point values (issue 397).
+        why: ESP-IDF's scheduler pins a task when it first uses the FPU.
+  S3-10:
+    id: HIL-MOTOR-FUNCTION
+    node: host/test/hil/test_motor.py::test_motor_real_no_motor
+    behaviors:
+      starts: The PWM output and the encoder start with the pins and the units that were saved.
+      forced: While disarmed the output is forced low.
+      released: After ARM the output is released.
+      # The output has a limit of its own (FC-MOTOR-12). This case can't tell the two apart.
+      duty-cap: The controller doesn't go over the duty limit, in both directions.
+      watchdog: Without commands the output is forced low.
+      disarm: DISARM forces the output low.
+    keep:
+      - what: The pins of an encoder with nothing on them don't count.
+        why: The pull-ups, the glitch filter and the start of the counter are the chip's. HD-11 passed the register models.
+      - what: The PWM units and the counter of the chip start on the pins of the board.
+        why: The drivers of ESP-IDF and the timers of the H723 decide that.
+  S3-11:
+    id: HIL-MOTOR-POOL
+    node: host/test/hil/test_motor.py::test_motor_pool
+    behaviors:
+      unit-range: A unit that the chip doesn't have is refused with InvalidUnit.
+      unit-taken: A unit that another instance has is refused with UnitBusy.
+      all-units: As many instances start as the chip has units.
+    keep:
+      - what: All units of the chip run at the same time, each output with its own frequency.
+        why: The drivers of ESP-IDF hand out the units and the clocks of the chip.
+  S3-13:
+    id: S5-1-POOL
+    node: host/test/hil/test_servo.py::test_servo_pool
+    behaviors:
+      channel-range: A channel that the chip doesn't have is refused with InvalidUnit.
+      channel-taken: A channel that another servo has is refused with UnitBusy.
+      timer-shared: Servos with the same frequency share a timer.
+      timer-frequency: A second frequency on a timer in use is refused with FrequencyConflict.
+      timer-range: A timer that the chip doesn't have is refused with InvalidUnit.
+    keep:
+      - what: Eight servos on one timer, and four timers with their own frequency, start and run without an overrun.
+        why: The LEDC driver of ESP-IDF and the time of the board's processor decide that.
   S3-14:
-    areas: [imu]
+    id: HIL-IMU-MISSING
     node: host/test/hil/test_imu.py::test_imu_missing_sensor
-    behaviors: null
+    behaviors:
+      failed-instance: The IMU instance is Failed after the boot.
+      init-entry: The entry InitFailed names the stage at which the sensor didn't answer.
+      arm-refused: While the IMU is failed ARM is refused.
+    keep:
+      - what: The I2C bus starts and runs without a device on it, and reports the sensor as absent.
+        why: ESP-IDF's I2C driver and the open lines of the board decide that.
+  S3-15:
+    id: HIL-AUX-BARE
+    node: host/test/hil/test_aux.py::test_aux_bus_bench
+    behaviors:
+      starts: Both buses start without a device on them, with the settings that were saved.
+      link-down: The link to an aux that isn't there reports LinkDown. Nothing else blocks ARM, and no BusFault is active.
+      overload: A bus whose exchanges need more than half of the loop's period reports BusOverloaded.
+      overload-clears: BusOverloaded goes away when the loop runs at its own rate again.
+    keep:
+      - what: The units of the chip start and end their transfers without a device, and the loop goes on.
+        why: The drivers, the open lines and the pull-ups of the board decide that.
+      - what: An I2C unit that keeps the bus busy after a disturbance is freed (HD-24).
+        why: The state came from the wires of a real unit. A native test shows only that the driver resets the unit (FC-STM32-07).
   S3-16:
-    areas: [core, wire, catalog]
+    id: HIL-CONFORMANCE
     node: host/test/hil/test_conformance.py::test_conformance_pinless
-    behaviors: null
+    behaviors: &conformance
+      registered: Every type of the catalog is registered.
+      defaults: A new instance has the default of each parameter.
+      clamp-low: A value below the lowest is set to the lowest.
+      clamp-high: A value above the highest is set to the highest.
+      enum: Each value of an enumeration is taken. The host library refuses another one, so the case doesn't show that the device would.
+      # Pins that the board doesn't offer are not listed: on a board the case leaves out the types with pins.
+      wiring-ref: A wiring reference to an instance that doesn't exist is refused.
+      source-ref: A source reference to a signal that doesn't exist is refused.
+      persistence: Persistent parameters keep their values through SAVE and a reboot, those of each type.
+      starts: Each new instance runs after SAVE and a reboot, with values that are not the defaults.
+      # The case also looks at read-only and at unsaved parameters, but no type of the catalog has one.
+      live-params: SET on a live parameter of a running instance is taken at once, and its answer has the value.
+      actions: Each action without arguments runs, or gives the one refusal that is expected.
+      remove: Removed instances are gone after SAVE and a reboot.
+    keep:
+      - what: SAVE and the reload after a real reset.
+        why: The storage is the board's flash.
+  S3-17:
+    id: HIL-CONFORMANCE-GPIO
+    node: host/test/hil/test_conformance.py::test_conformance_gpio
+    behaviors:
+      registered: Every type of the catalog is registered.
+      defaults: A new instance has the default of each parameter.
+      clamp-low: A value below the lowest is set to the lowest.
+      clamp-high: A value above the highest is set to the highest.
+      enum: Each value of an enumeration is taken. The host library refuses another one, so the case doesn't show that the device would.
+      wiring-ref: A wiring reference to an instance that doesn't exist is refused.
+      source-ref: A source reference to a signal that doesn't exist is refused.
+      persistence: Persistent parameters keep their values through SAVE and a reboot, those of each type.
+      starts: Each new instance runs after SAVE and a reboot, with values that are not the defaults.
+      live-params: SET on a live parameter of a running instance is taken at once, and its answer has the value.
+      actions: Each action without arguments runs, or gives the one refusal that is expected.
+      remove: Removed instances are gone after SAVE and a reboot.
+      pin-reserved: A pin that the board keeps for itself is refused.
+    keep:
+      - what: Each type with pins starts on the pins of the board.
+        why: The drivers of the chip decide that.
+      - what: SAVE and the reload after a real reset.
+        why: The storage is the board's flash.
+  S3-19:
+    id: HIL-STACK-NORMAL
+    node: host/test/hil/test_loop_affinity.py::test_stacks
+    behaviors: {}
+    keep:
+      - what: Loops run on the core they are given, and their stacks keep the reserve.
+        why: Both are measured on ESP-IDF's scheduler with the image of the board.
+  S3-20:
+    id: HIL-LINK-RATE
+    node: host/test/hil/test_link.py::test_link_rate_trial
+    behaviors:
+      trial: A saved link rate runs as a trial after the reboot.
+      confirm: LINK_CONFIRM ends the trial, and the new rate stays after the next reboot.
+    keep:
+      - what: The UART runs at the new rate.
+        why: The rate is that of the board's UART and its USB adapter.
+  S3-21:
+    id: HIL-CLOCK
+    node: host/test/hil/test_time.py::test_time_sync
+    behaviors:
+      answers: Time requests are answered, each with the times of its arrival and of its sending in this order.
+    keep:
+      - what: The answers also come while a subscription streams and a capture records.
+        why: That is a matter of the link's rate and the processor's load. FC-LINK-21 has the order of sending, which this case doesn't notice.
+      - what: The device's time can be mapped to the host's within 2 ms, and the estimate stays stable.
+        why: The drift is that between two oscillators, and the delays are those of the link.
+      - what: No control tick overruns during the traffic.
+        why: The time is that of the board's processor.
+  S3-23:
+    id: HIL-SAFE-MODE
+    node: host/test/hil/test_core.py::test_smoke_core_safe_mode
+    behaviors:
+      # The case runs the whole of S3-03 first. Its behaviors are listed there.
+      three-crashes: After three crashes in a row the device boots in safe mode.
+      nothing-runs: In safe mode no module and no loop runs.
+      exit: EXIT_SAFE_MODE restarts with the saved layout, which safe mode kept.
+    keep:
+      - what: A panic resets the board, and the crash counter survives the reset.
+        why: The panic handler, the reset and the memory that survives it are the chip's.
+      - what: Safe mode leaves the layout in the flash as it is.
+        why: The storage is ESP-IDF's NVS on the board's flash.
   S3-24:
-    areas: [safety]
+    id: HIL-SAFETY-BENCH
     node: host/test/hil/test_core.py::test_smoke_safety_bench
-    behaviors: null
+    behaviors:
+      realtime-stall: A stall of the real-time loop disarms with a fault and the reason LoopStalled, while the loop still hangs.
+      background-stall: A stall of a background loop does the same.
+      recovery: Once the loop runs again, ACK_FAULT is accepted and the device can be armed.
+    keep:
+      - what: While a loop really hangs, the monitor and the link go on and the host sees the disarm at once.
+        why: The board's scheduler decides which tasks still run. Status frames once came only after the stall (issue 397).
+      - what: BenchCrash ends in a panic, and the next boot returns its record.
+        why: The panic handler, the reset and the memory that survives it are the chip's.
+  S3-27:
+    id: HIL-STACK-BENCH
+    node: host/test/hil/test_loop_affinity.py::test_stacks_bench
+    behaviors: {}
+    keep:
+      - what: The stacks of the bench image keep the reserve.
+        why: They are measured on ESP-IDF's scheduler with the image of the board.
+  S3-28:
+    id: HIL-UART-APP
+    node:
+      - firmware/test/uart_comm/pytest_uart_comm.py::test_ping_echo_single_byte
+      - firmware/test/uart_comm/pytest_uart_comm.py::test_echo_multi_byte_payload
+      - firmware/test/uart_comm/pytest_uart_comm.py::test_echo_max_payload
+      - firmware/test/uart_comm/pytest_uart_comm.py::test_echo_empty_payload
+      - firmware/test/uart_comm/pytest_uart_comm.py::test_crc_error_increments_counter
+      - firmware/test/uart_comm/pytest_uart_comm.py::test_multiple_crc_errors_counted
+      - firmware/test/uart_comm/pytest_uart_comm.py::test_counter_delta_isolation
+      - firmware/test/uart_comm/pytest_uart_comm.py::test_stream_received_by_callback
+      - firmware/test/uart_comm/pytest_uart_comm.py::test_stream_slot_cleared_after_read
+      - firmware/test/uart_comm/pytest_uart_comm.py::test_sendcmd_with_stream_type
+      - firmware/test/uart_comm/pytest_uart_comm.py::test_esp_sends_stream_to_pc
+      - firmware/test/uart_comm/pytest_uart_comm.py::test_stream_frame_crc_is_valid
+      - firmware/test/uart_comm/pytest_uart_comm.py::test_response_msg_type_in_rsp_range
+      - firmware/test/uart_comm/pytest_uart_comm.py::test_baud_ack_alive_ping
+      - firmware/test/uart_comm/pytest_uart_comm.py::test_stray_bytes_ignored_before_frame
+      - firmware/test/uart_comm/pytest_uart_comm.py::test_back_to_back_burst
+      - firmware/test/uart_comm/pytest_uart_comm.py::test_oversized_len_does_not_flush
+      - firmware/test/uart_comm/pytest_uart_comm.py::test_truncated_frame_then_valid
+      - firmware/test/uart_comm/pytest_uart_comm.py::test_invalid_send_args_rejected
+      - firmware/test/uart_comm/pytest_uart_comm.py::test_bad_hcrc_false_preamble
+      - firmware/test/uart_comm/pytest_uart_comm.py::test_back_to_back_max_frames
+      - firmware/test/uart_comm/pytest_uart_comm.py::test_esp_sends_max_stream_frame
+    behaviors:
+      # What the test app does itself is not listed: which answer it gives and that it hands out a received stream frame once.
+      frames: Frames with 0 to 1,024 bytes of payload arrive whole and are answered with the same bytes.
+      burst: Frames that follow each other without a gap are all taken, in their order.
+      crc: A frame with a wrong CRC is dropped and counted once, and no other error counter moves.
+      stray-bytes: Bytes before a frame are skipped.
+      false-start: A false start of a frame, with a wrong CRC of its header, costs no byte of the frame after it.
+      too-long: A header that announces more than the greatest length is skipped, and the frame after it is taken.
+      cut-off: A frame that stops in the middle is dropped after a while, and the next one is taken.
+      stream-in: A stream frame reaches the callback of its channel.
+      stream-out: sendData sends a stream frame with up to 1,024 bytes.
+      send-refused: Sending refuses a message type of another class.
+      no-data-refused: Sending refuses a length without data, for answers and for stream frames.
+    keep:
+      - what: Bursts of 4 KB at 921,600 baud arrive without a lost byte.
+        why: The UART, its DMA and the buffers of ESP-IDF's driver take them.
+  S3-29:
+    id: HIL-MODEL-PARITY
+    node: host/test/hil/test_model_parity.py::test_model_parity
+    behaviors:
+      imu-stage: An IMU that isn't there fails with the stage at which it first reads the sensor.
+    keep:
+      - what: The SPI clocks and the encoder's glitch filter have the values that ESP-IDF chooses, and an absent IMU fails with the error code of its I2C driver.
+        why: The drivers of the chip decide these values. On vdev they come from models, which are compared with the board here.
+  S3-F2:
+    id: HIL-FIXTURE-PWM
+    node: host/test/hil/test_fixture.py::test_fixture_pwm
+    behaviors: &fixture-pwm
+      duty: The commanded duty reaches the driver with its value.
+      direction: The sign of the commanded duty reaches the driver.
+      frequency: The saved PWM frequency reaches the driver.
+    keep: &fixture-pwm-keep
+      - what: The frequency, the duty and the level of DIR on the pins.
+        why: The fixture measures what the timers of the chip put out.
+  S3-F4:
+    id: HIL-FIXTURE-REVERSAL
+    node: host/test/hil/test_fixture.py::test_fixture_reversal
+    behaviors: &fixture-reversal
+      zero-tick: A reversal passes through a tick with a duty of 0.
+    keep: &fixture-reversal-keep
+      - what: DIR changes only while the PWM pin is low for a whole period.
+        why: The fixture measures when the chip takes over a new duty and when DIR changes.
+  S3-F7:
+    id: HIL-FIXTURE-ENCODER
+    node: host/test/hil/test_fixture.py::test_fixture_encoder
+    behaviors:
+      invert: With the inverted direction the count has the other sign.
+      filter: The saved time of the glitch filter reaches the driver.
+    keep: &fixture-encoder-keep
+      - what: Every edge up to 500 kHz is counted, also past 16 bits in both directions.
+        why: The counter of the chip and its driver count them.
+      - what: The glitch filter drops short pulses and passes long ones.
+        why: The filter is the chip's.
+  H7-01:
+    id: HIL-H723-CDC
+    node: host/test/hil/test_h723.py::test_h723_cdc
+    behaviors:
+      answers: Each time request is answered once, with its own number and the times of its arrival and of its sending.
+      malformed: A time request that is too short or of another version gets no answer.
+      clean-start: After the port is opened, no answer or stream frame of the connection before arrives.
+      status-stream: STATUS arrives by itself, with its version and one overrun counter for each loop.
+      # The form of an event is not listed: the case checks it only if one comes by chance.
+    keep:
+      - what: The supervisor sees within 1 s that the tasks of the link run, also when nothing is sent.
+        why: The native test waits up to 10 s, because a PC keeps no such deadline (simulation/D-102).
+      - what: The USB device shows up with its identity, and frames pass over it.
+        why: The USB unit of the chip and its driver do that.
   H7-04:
-    areas: [core, wire, catalog]
+    id: HIL-CONFORMANCE
     node: host/test/hil/test_conformance.py::test_conformance_pinless
-    behaviors: null
+    behaviors: *conformance
+    keep:
+      - what: SAVE and the reload after a real reset.
+        why: The storage is the board's flash.
+  H7-06:
+    id: HIL-H723-SHARED
+    node: host/test/hil/test_h723_pins.py::test_h723_shared_timer
+    behaviors:
+      shared-timer: Two outputs with the same frequency share a timer, on two channels.
+      frequency-conflict: Another frequency on a timer in use is refused with FrequencyConflict.
+      encoder-timer: The timer of an encoder is refused for a PWM output with UnitBusy.
+      reserved-timer: A timer that the board keeps for itself is refused with InvalidUnit.
+      forced: Both outputs are forced low while disarmed, and released after ARM.
+    keep:
+      - what: The pins of an encoder with nothing on them don't count.
+        why: The pull-ups and the counter are the chip's. HD-11 passed the register models.
+      - what: The force of one channel leaves the other channel of the timer alone.
+        why: The registers of the timer do that. A native test shows it on their model, the fixture on the pins.
+      - what: The servo puts out its pulse on an advanced timer, and parks after DISARM.
+        why: The servo module keeps its bench run (simulation/D-98).
+  H7-F2:
+    id: HIL-FIXTURE-PWM
+    node: host/test/hil/test_fixture.py::test_fixture_pwm
+    behaviors: *fixture-pwm
+    keep: *fixture-pwm-keep
+  H7-F5:
+    id: HIL-FIXTURE-REVERSAL
+    node: host/test/hil/test_fixture.py::test_fixture_reversal
+    behaviors: *fixture-reversal
+    keep: *fixture-reversal-keep
+  H7-F8:
+    id: HIL-FIXTURE-ENCODER
+    node: host/test/hil/test_fixture.py::test_fixture_encoder
+    behaviors:
+      invert: With the inverted direction the count has the other sign.
+      filter: The saved time of the glitch filter reaches the driver.
+      filter-capped: A time that is longer than the chip's longest filter is cut to that, and reported once.
+    keep: *fixture-encoder-keep

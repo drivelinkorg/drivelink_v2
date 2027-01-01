@@ -2,6 +2,7 @@
 from argparse import Namespace
 from contextlib import contextmanager, nullcontext, redirect_stderr, redirect_stdout
 from datetime import datetime, timedelta, timezone
+import functools
 import hashlib
 import io
 import os
@@ -23,13 +24,15 @@ import bench_fw
 import h723_image
 import h723_ota
 import wsl_serial
-from bench import Snapshot, boards, confirm, load_inventory, write_json
+from bench import CliError, Snapshot, boards, confirm, load_inventory, write_json
 from bench.lock import (LOCK_ENV, OWNER_ENV, BenchLock, BenchLockError, bench_lock_path,
                         board_lock_path, recovery_path)
 from bench.ota_return import is_home
 from bench.safety import checked_board
 from bench.stacks import require_baseline
+from bench.swd_dump import LOADER_ENGINE
 from bench.tests.fakes import OtaBoard, private_locks
+from bench.tests.test_swd_dump import boot_record, memory
 from hilrun.selection import by_groups
 from ota_fixture import ota_fixture
 from runner_fakes import bench_file, case, confirmed, empty_report, fake_bench, phases, real_cases, run_args
@@ -778,6 +781,7 @@ class HilTest(unittest.TestCase):
             path = self.run / 'built.bin'
             identity = mode.encode().ljust(32, b'.')
             path.write_bytes(h723_image.description(identity, b'0.3+b' if mode == 'variant' else b'0.3'))
+            (self.run / 'drivelink_h723_loader.bin').write_bytes(b'loader')  # the build leaves it beside the app
             return Mock(path=path)
 
         ota = dict(id='test_ota.py::test_ota_bench', image='normal', verdict='pending')
@@ -909,6 +913,249 @@ class HilTest(unittest.TestCase):
         self.assertEqual(seen[-1], (cli, h723_ota.H723OtaFlash, True, 'h723', 0, 'cd' * 32, directory))
         self.assertFalse(guard.exists())
         self.assertTrue(hil.read_json(directory / 'recovery-result.json')['layout_verified'])
+
+    H723_UID = '0123456789abcdef01234567'
+    LOADER_DESCRIPTOR = 0x08000400
+
+    def rescue_bench(self, *, loader=True, boot_abi=1):
+        """A recovery whose H723 answers only over ST-Link, until something is written to it over SWD."""
+        from bench.inventory import PortUnavailable, PortSpec
+        from bench.tests.fake_swd import FakeProgrammer, FakeTarget
+
+        lock, directory, _, guard = self.h723_recovery_run()
+        self.enterContext(patch.dict(os.environ, private_locks(self.run)))
+        (directory / 'normal.bin').write_bytes((directory / 'normal.bin').read_bytes().ljust(200_000, b'\x5a'))
+        record = hil.read_json(guard)
+        record['normal_bin_sha'] = hil.file_sha(directory / 'normal.bin')
+        if loader:
+            (directory / 'loader.bin').write_bytes(b'\x11' * 300)
+            record['loader_bin_sha'] = hil.file_sha(directory / 'loader.bin')
+        write_json(guard, record)
+        board = FakeTarget('h723', self.H723_UID)
+        if boot_abi:
+            for index, word in enumerate(struct.unpack('<3I', bench_fw.H723_LOADER_MAGIC + bytes((1, boot_abi, 0, 0)))):
+                board.memory[self.LOADER_DESCRIPTOR + 4 * index] = word
+        programmer = FakeProgrammer(board)
+        self.enterContext(patch.object(boards.swd, 'open_probe', functools.partial(boards.swd.open_probe, run=programmer,
+                                                                               sleep=Mock())))
+        self.enterContext(patch.object(bench_fw, 'find_stm32_programmer', return_value='cli'))
+        self.enterContext(patch.object(bench_fw, 'list_dfu_devices', return_value=[]))
+        # The CDC port is gone until the app was written.
+        self.enterContext(patch.object(PortSpec, 'resolve', side_effect=lambda: 'COM10' if board.resets else
+                                       (_ for _ in ()).throw(PortUnavailable('absent'))))
+        self.enterContext(patch.object(boards.CdcDevice, 'connect', side_effect=lambda timeout=20, probe='info':
+                                       {'device_id': self.H723_UID} if board.resets else
+                                       (_ for _ in ()).throw(CliError(('info',), 3, None, '', 'no port'))))
+        restores = []
+
+        def restore_board(device, flash, slot, normal, snapshot, result, *, recovery_root, kind, pair):
+            restores.append(board.resets)
+            if not board.resets:
+                flash.write(slot, normal)  # the real writers: OTA, then DFU, neither can reach it
+            result.update(image_verified=True)
+
+        self.enterContext(patch.object(hil, 'restore_board', side_effect=restore_board))
+        return lock, directory, guard, board, programmer, restores
+
+    def recover_output(self, lock):
+        with redirect_stdout(io.StringIO()) as out:
+            hil.recover_board('h723', lock)
+        return out.getvalue()
+
+    def test_recover_writes_an_unreachable_h723_over_stlink_as_the_last_step(self):
+        lock, directory, guard, board, programmer, restores = self.rescue_bench()
+        output = self.recover_output(lock)
+        self.assertEqual(restores, [0, 1])  # the USB routes first, then every check again on the written board
+        app = (directory / 'normal.bin').read_bytes()
+        self.assertEqual(board.flash, {0x08040000: app[131072:], 0x08020000: app[:131072]})  # its own loader stays
+        write = programmer.calls[-1]
+        self.assertLess(write.index('0x08040000'), write.index('0x08020000'))  # the vector table's sector last
+        # The empty boot record ends the hold after three failed starts, which a debugger's reset does not.
+        self.assertEqual(write[write.index('-w32'):], ['-w32', '0x38000000', '0x00000000', '-w32', '0x38000100',
+                                                       '0x00000000', '-w32', '0x38000104', '0x5a5aa5a5', '-rst'])
+        halts = [index for index, call in enumerate(programmer.calls) if '-halt' in call]
+        self.assertLess(halts[0], len(programmer.calls) - 1)  # the dump was taken before the write
+        self.assertTrue((directory / 'recovery-swd-dump.json').is_file())
+        self.assertIn('the board keeps its loader', output)
+        self.assertFalse(hil.read_json(directory / 'recovery-result.json')['rescue']['loader_written'])
+        self.assertFalse(guard.exists())
+        self.assertFalse(list(directory.glob('*.head.bin')) + list(directory.glob('*.tail.bin')))
+
+    def test_a_rescue_writes_the_loader_only_when_the_boards_is_missing(self):
+        lock, directory, guard, board, programmer, _ = self.rescue_bench(boot_abi=0)
+        output = self.recover_output(lock)
+        self.assertEqual(board.flash[0x08000000], b'\x11' * 300)
+        write = programmer.calls[-1]
+        self.assertLess(write.index('0x08000000'), write.index('0x08020000'))
+        self.assertIn('Wrote the loader and the app', output)
+        self.assertFalse(guard.exists())
+
+    def test_a_rescue_without_a_saved_loader_writes_nothing_and_keeps_the_record(self):
+        lock, _, guard, board, _, _ = self.rescue_bench(loader=False, boot_abi=0)
+        with self.assertRaisesRegex(bench_fw.H723LoaderTooOld, 'the run folder keeps no loader; nothing was written'):
+            self.recover_output(lock)
+        self.assertEqual((board.flash, board.resets), ({}, 0))
+        self.assertTrue(guard.is_file())
+
+    def test_a_changed_saved_loader_is_refused(self):
+        lock, directory, guard, board, _, _ = self.rescue_bench(boot_abi=0)
+        (directory / 'loader.bin').write_bytes(b'another build')
+        with self.assertRaisesRegex(ValueError, 'recorded loader, app or memory map'):
+            self.recover_output(lock)
+        self.assertEqual((board.flash, guard.is_file()), ({}, True))
+
+    def test_an_interrupted_rescue_keeps_the_record_and_runs_again(self):
+        lock, _, guard, board, programmer, _ = self.rescue_bench()
+        programmer.fail = lambda arguments: 'USB lost' if '-w' in arguments else None
+        with self.assertRaisesRegex(boards.swd.SwdError, 'USB lost'):
+            self.recover_output(lock)
+        self.assertTrue(guard.is_file())
+        programmer.fail = None
+        self.recover_output(lock)
+        self.assertFalse(guard.exists())
+
+    def test_a_cut_loader_write_is_repeated_though_its_descriptor_reads_well(self):
+        lock, _, guard, board, programmer, _ = self.rescue_bench(boot_abi=0)
+
+        def cut(command, values):
+            if command == '-w' and values[1] == '0x08000000':
+                board.memory |= {self.LOADER_DESCRIPTOR + 4 * index: word for index, word in enumerate(
+                    struct.unpack('<3I', bench_fw.H723_LOADER_MAGIC + bytes((1, 1, 0, 0))))}
+                return 'USB lost'
+            return None
+
+        programmer.fail_at = cut
+        with self.assertRaisesRegex(boards.swd.SwdError, 'USB lost'):
+            self.recover_output(lock)
+        self.assertTrue(hil.read_json(guard)['loader_pending'])
+        programmer.fail_at = None
+        output = self.recover_output(lock)
+        self.assertEqual(board.flash[0x08000000], b'\x11' * 300, output)
+        self.assertFalse(guard.exists())
+
+    def test_an_unreadable_loader_descriptor_counts_as_missing(self):
+        lock, _, _, board, programmer, _ = self.rescue_bench()
+        programmer.fail = lambda arguments: 'ECC error' if '0x08000400' in arguments else None
+        with patch.object(boards.swd, 'READ_ATTEMPTS', 2):
+            self.recover_output(lock)
+        self.assertIn(0x08000000, board.flash)
+
+    def test_a_rescue_waits_for_a_loader_that_copies_an_app(self):
+        copying = memory(boot_record(boot_flags=LOADER_ENGINE))
+        for ends, answers in ((True, True), (True, False), (False, False)):
+            with self.subTest(ends=ends, answers=answers):
+                lock, directory, guard, board, programmer, restores = self.rescue_bench()
+                board.memory |= copying
+                polls = []
+
+                def wait(_seconds, board=board, polls=polls, ends=ends, answers=answers):
+                    polls.append(1)
+                    if ends and len(polls) == 3:
+                        board.memory |= memory(boot_record())
+                        board.resets += answers  # this bench's sign that USB is back
+
+                with patch.object(boards.h723_wait_copied, '__kwdefaults__', {'sleep': wait}):
+                    if ends:
+                        self.recover_output(lock)
+                        self.assertEqual((bool(board.flash), restores), (not answers, [0, 1]))
+                    else:
+                        with self.assertRaisesRegex(RuntimeError, 'still copies an app.*nothing was written'):
+                            self.recover_output(lock)
+                        self.assertEqual((board.flash, board.resets, guard.is_file()), ({}, 0, True))
+                        self.assertFalse(programmer.commands('-halt'))
+                shutil.rmtree(directory)
+
+    def test_an_h723_that_answers_or_whose_port_is_in_use_is_not_rescued(self):
+        from bench.inventory import PortSpec
+
+        for code, error in ((6, 'incompatible core protocol'), (3, 'open: Access is denied.')):
+            with self.subTest(code=code):
+                lock, directory, guard, board, programmer, _ = self.rescue_bench()
+                failure = CliError(('info',), code, {'ok': False, 'error': error}, '', 'unexpected CLI result')
+                with patch.object(PortSpec, 'resolve', return_value='COM10'), \
+                        patch.object(boards.CdcDevice, 'connect', side_effect=failure), \
+                        self.assertRaisesRegex(bench_fw.FlashNotStarted, f'nothing was written.*{error}'):
+                    self.recover_output(lock)
+                self.assertEqual((programmer.calls, board.resets, guard.is_file()), ([], 0, True))
+                shutil.rmtree(directory)
+
+    def test_recover_needs_no_rescue_when_the_board_answers_and_no_probe_changes_an_unchanged_board(self):
+        lock, _, guard, board, programmer, restores = self.rescue_bench()
+        record = hil.read_json(guard)
+        write_json(guard, dict(record, mutated=False))
+        with patch.object(hil, 'board_unchanged', side_effect=RuntimeError('no answer')), \
+                self.assertRaisesRegex(RuntimeError, 'no answer'):
+            self.recover_output(lock)
+        self.assertEqual(programmer.calls, [])
+        write_json(guard, record)
+        board.resets = 1
+        self.recover_output(lock)
+        self.assertEqual((programmer.calls, restores[-1]), ([], 1))
+
+    def test_a_failed_fixture_route_goes_on_to_the_rescue(self):
+        lock, _, _, board, _, _ = self.rescue_bench()
+        with patch.object(boards, 'h723_reach_dfu', side_effect=RuntimeError('fixture absent')):
+            output = self.recover_output(lock)
+        self.assertEqual(board.resets, 1, output)
+        self.assertIn('fixture absent', output)
+
+    def test_a_failed_fixture_in_a_run_stays_in_its_report(self):
+        run, report = self.recovery_case_run()
+        with patch.object(hil, 'restore_board') as restore, redirect_stdout(io.StringIO()), \
+                patch.object(boards, 'h723_reach_dfu', side_effect=RuntimeError('fixture absent')):
+            run.restore()
+        restore.assert_called_once()
+        self.assertIn('fixture absent', report['restore']['fixture_error'])
+        self.assertIn('fixture absent', (self.run / 'runner.log').read_text(encoding='utf-8'))
+        self.assertEqual((report['errors'], run.guard.exists()), ([], False))
+
+    def test_no_probe_leaves_the_record_and_names_the_wiring(self):
+        lock, _, guard, _, programmer, _ = self.rescue_bench()
+        programmer.targets = []
+        with self.assertRaisesRegex(boards.swd.ProbeNotFound, "SWDIO, SWCLK and GND to 'h723'"):
+            self.recover_output(lock)
+        self.assertTrue(guard.is_file())
+
+    def silent_run(self, connect):
+        run, report = self.restore_run(mutated=True)
+        run.kind, run.flash = 'h723', Mock()
+        run.device.connect.side_effect = connect
+        return run, report
+
+    def test_a_silent_h723_is_dumped_before_the_restore(self):
+        from bench.tests.fake_swd import FakeProgrammer, FakeTarget
+
+        order = []
+        programmer = FakeProgrammer(FakeTarget('h723', self.H723_UID))
+        programmer.on_call = lambda _arguments: order.append('swd')
+        run, report = self.silent_run(CliError(('info',), None, None, '', 'CLI timed out'))
+        with patch.dict(os.environ, private_locks(self.run)), redirect_stdout(io.StringIO()), \
+                patch.object(boards.swd, 'open_probe', functools.partial(boards.swd.open_probe, run=programmer, sleep=Mock())), \
+                patch.object(hil, 'restore_board', side_effect=lambda *_a, **_k: order.append('restore')):
+            run.restore()
+        self.assertEqual((order[0], order[-1], order.count('restore')), ('swd', 'restore', 1))
+        self.assertEqual(report['dump']['file'], 'swd-dump.json')
+        self.assertIn('PC 0x08020100', report['dump']['summary'])
+        self.assertEqual(hil.read_json(self.run / 'swd-dump.json')['kind'], 'h723')
+        self.assertEqual(report['errors'], [])
+
+    def test_a_dump_that_fails_changes_nothing_and_a_board_that_answers_gets_none(self):
+        busy = BenchLockError(self.run / 'bench-f411.lock', None, 'bench lock held')
+        silent = CliError(('info',), 4, {'ok': False, 'error': 'no reply'}, '', 'unexpected CLI result')
+        held = CliError(('info',), 3, {'ok': False, 'error': 'open: Access is denied.'}, '', 'unexpected CLI result')
+        for connect, error, noted in ((silent, boards.swd.ProbeNotFound('no ST-Link reaches it'), True),
+                                      (silent, busy, True), (None, None, False), (held, None, False),
+                                      (silent, subprocess.TimeoutExpired('git', 10), True),
+                                      (CliError(('info',), 6, None, '', 'incompatible protocol'), None, False)):
+            with self.subTest(connect=connect, error=error):
+                run, report = self.silent_run(connect)
+                out = io.StringIO()
+                with patch.object(boards.swd, 'open_probe', side_effect=error) as probe, \
+                        patch.object(hil, 'restore_board') as restore, redirect_stdout(out):
+                    run.restore()
+                restore.assert_called_once()
+                self.assertEqual((probe.called, 'no register dump' in out.getvalue()), (noted, noted))
+                self.assertEqual((report['errors'], 'dump' in report), ([], False))
 
     @contextmanager
     def killed_wired_run(self, *, cdc=False, dfu=False, holds=True):
@@ -1323,6 +1570,13 @@ class HilTest(unittest.TestCase):
         run.confirmation = confirmed(run.inventory.path)
         return run, report
 
+    def recovery_case_run(self):
+        """The restore of an H723 run that holds the fixture and ran a recovery case."""
+        run, report = self.restore_run(mutated=True)
+        run.kind, run.flash, run.fixture_lock = 'h723', Mock(), Mock()
+        report['tests'] = [{'id': RECOVERY_CASE + 'test_h723_fixture_qual', 'verdict': 'pass'}]
+        return run, report
+
     def test_h723_restore_does_not_reset_for_deferred_recovery(self):
         for recovery_verdict in ('deferred', 'pass'):
             with self.subTest(recovery_verdict=recovery_verdict):
@@ -1363,20 +1617,20 @@ class HilTest(unittest.TestCase):
     def test_h723_restore_waits_for_usb_before_the_fixture_after_a_cut_off_ota_case(self):
         """As in a recovery: the loader may still copy an image, and then the port comes back by itself (hw_tests/D-83)."""
         for pair in ('pair', None):
-            run, report = self.restore_run(mutated=True)
-            run.kind, run.flash, run.fixture_lock = 'h723', Mock(), Mock()
-            report['tests'] = [{'id': RECOVERY_CASE + 'test_h723_fixture_qual', 'verdict': 'pass'}]
+            run, report = self.recovery_case_run()
             done = []
             run.device.connect.side_effect = lambda *, timeout, done=done: done.append(('connect', timeout))
             with self.subTest(pair=pair), patch.object(hil, 'recorded_pair', return_value=pair), \
                     patch.object(boards, 'h723_reach_dfu', side_effect=lambda *_, done=done: done.append('fixture')), \
                     patch.object(hil, 'restore_board', side_effect=lambda *_, pair, done=done, **__: done.append(pair)):
                 run.restore()
-                self.assertEqual(done, [*([('connect', 45)] if pair else []), 'fixture', pair])
+                # The second connect asks whether the board is silent and needs a dump.
+                self.assertEqual(done, [*([('connect', 45)] if pair else []), ('connect', 6), 'fixture', pair])
 
     def test_h723_recovery_images_are_built_only_for_a_pending_recovery_case(self):
         image = self.run / 'built.bin'
         image.write_bytes(h723_image.description(bytes.fromhex('cd' * 32)) + b'app')
+        (self.run / 'drivelink_h723_loader.bin').write_bytes(b'loader')
         for verdict, modes in (('pending', ['off', *boards.WeActH723.recovery_images]), ('deferred', ['off'])):
             run = self.new_run(kind='h723')
             run.kind, run.inventory, run.device, run.lock = 'h723', Mock(), Mock(), Mock()
@@ -1387,6 +1641,7 @@ class HilTest(unittest.TestCase):
                 flash, artifacts = run.prepare_flash(None, rows)
                 self.assertEqual([call.args[1] for call in build.call_args_list], modes)
                 self.assertEqual(flash.digests, {'normal.bin': artifacts['normal_bin_sha']})
+                self.assertEqual(artifacts['loader_bin_sha'], hashlib.sha256(b'loader').hexdigest())  # for a rescue
 
     def h723_bench_run(self, build):
         """A run of an H723 that built both its images with `build`, on a board that runs `normal` in
@@ -1420,7 +1675,8 @@ class HilTest(unittest.TestCase):
                 patch.object(hil, 'checked_board'), patch.object(hil, 'verify_snapshot'), \
                 redirect_stdout(io.StringIO()):
             flash, artifacts = run.prepare_flash(None, rows)
-            self.assertEqual(set(artifacts), {'memory_map_sha', 'normal_bin_sha'})  # all that a restore writes
+            # All that a restore writes, and the loader that a rescue may need.
+            self.assertEqual(set(artifacts), {'memory_map_sha', 'normal_bin_sha', 'loader_bin_sha'})
             run.guard, record = self.guarded()
             run.recovery = dict(record, slot=0, **artifacts)
             run.flash = hil.GuardedFlash(flash, run.guard, run.recovery)
@@ -1435,6 +1691,7 @@ class HilTest(unittest.TestCase):
             modes.append((logfile.name, mode))
             path = self.run / f'built-{mode}.bin'
             path.write_bytes(h723_image.description(mode.encode().ljust(32, b'.')) + mode.encode())
+            (self.run / 'drivelink_h723_loader.bin').write_bytes(b'loader')  # the build leaves it beside the app
             return Mock(path=path)
 
         with contextmanager(self.h723_bench_run)(build) as (run, ota, device, uid):

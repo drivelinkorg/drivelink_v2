@@ -237,6 +237,8 @@ TEST_CASE("hwcaps checker: ESP32-S3 pooled limits, explicit units, and LEDC freq
     // Explicit unit out of range -> InvalidUnit; explicit unit collision -> UnitBusy.
     const std::array bad_unit{PinClaimRequest{1U, PinFunction::MotorPwm, 0U, PeripheralKind::Mcpwm, 6U}};
     CHECK(checkInstance(kTestS3Board, {0U, bad_unit}).conflict == ConflictKind::InvalidUnit);
+    const std::array last_unit{PinClaimRequest{1U, PinFunction::MotorPwm, 0U, PeripheralKind::Mcpwm, 5U}};
+    CHECK(checkInstance(kTestS3Board, {0U, last_unit}).ok());
 
     const std::array m0{PinClaimRequest{1U, PinFunction::MotorPwm, 0U, PeripheralKind::Mcpwm, 2U}};
     const std::array m1{PinClaimRequest{2U, PinFunction::MotorPwm, 0U, PeripheralKind::Mcpwm, 2U}};

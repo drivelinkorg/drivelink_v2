@@ -1,11 +1,11 @@
-"""F3d bare-board smoke. Main firmware, both USB connections, no hardware attached.
+"""F3d bare-board smoke. Main firmware, both USB connections, no hardware attached; or vdev, as --port tcp://HOST:PORT.
 Creates temporary mock instances, saves/reboots, runs actions and cleans them up.
 --safe-mode requires CONFIG_CORE_BENCH_CRASH=y; normal builds reject BenchCrash.
 """
 import argparse
+import socket
 import struct
 import time
-import serial
 from protocol import UartCommProto, CORE_PROTOCOL_VERSION
 
 # What GET_INFO must report: MCU, cores, board, transport and the start of the image name.
@@ -20,12 +20,34 @@ PORT_RETURN_S=15
 def add_link_args(parser):
     """The port, and the board behind it: host/test/bench/boards.py gives the values for a HIL run."""
     where=parser.add_mutually_exclusive_group(required=True)
-    where.add_argument("--port",help="serial port of a board whose port stays when it reboots")
+    where.add_argument("--port",help="serial port of a board whose port stays when it reboots, or vdev's tcp://HOST:PORT")
     where.add_argument("--uid",help="USB serial number of a board that is its own USB device: its port goes away "
                        "at each reboot and may come back under another name")
     parser.add_argument("--baud",type=int,default=921600)
     parser.add_argument("--identity",default=S3_DEVKIT,metavar="MCU,CORES,BOARD,TRANSPORT,IMAGE",
                         help="the identity the board must report (default: the ESP32-S3 devkit)")
+
+class TcpPort:
+    """vdev's TCP endpoint with the calls of a serial port that UartCommProto makes. It needs no pyserial."""
+    in_waiting=4096 # read() returns what has arrived, so this is only its limit
+    def __init__(self,endpoint,timeout):
+        host,port=endpoint.removeprefix("tcp://").rsplit(":",1)
+        self.socket=socket.create_connection((host,int(port)),timeout=3)
+        self.socket.settimeout(timeout)
+    def read(self,size):
+        try:data=self.socket.recv(size)
+        except TimeoutError:return b""
+        if not data:raise ConnectionResetError("vdev closed the connection")
+        return data
+    def write(self,data):self.socket.sendall(data)
+    def wait_closed(self,timeout):
+        """Until vdev closes the connection, as it does at a reboot."""
+        deadline=time.monotonic()+timeout
+        while time.monotonic()<deadline:
+            try:self.read(self.in_waiting)
+            except ConnectionError:return
+        raise TimeoutError(f"vdev did not reboot within {timeout:g} s")
+    def close(self):self.socket.close()
 
 class Client:
     def __init__(self, args):
@@ -36,9 +58,18 @@ class Client:
         self.uid=args.uid and args.uid.casefold()
         self.serial=self.proto=None
         self.seq=0
-        if self.uid is None:self.open()
+        if self.keeps_port:self.open()
+    @property
+    def tcp(self):return self.uid is None and str(self.port).startswith("tcp://")
+    @property
+    def keeps_port(self):
+        """Whether the open port outlives a reboot. A board's own USB port and a connection to vdev don't."""
+        return self.uid is None and not self.tcp
     def open(self):
-        if self.uid is None:
+        if self.tcp:
+            self.serial=TcpPort(self.port,timeout=.1)
+        elif self.uid is None:
+            import serial # here: vdev needs no pyserial
             self.serial=serial.Serial(self.port,self.baud,timeout=.1)
         else:
             from smoke_h723_cdc import match_uid, open_cdc # here: a board with a fixed port needs no port list
@@ -97,17 +128,20 @@ class Client:
                 if self.serial is None:self.open()
                 return self.info()
             except OSError as error: # a TimeoutError is one too
-                if self.uid is None and not isinstance(error,TimeoutError):raise
+                if self.keeps_port and not isinstance(error,TimeoutError):raise
                 last=error
             except AssertionError as error:last=error
             # A USB port can open on the device that just went away: take a new handle for each try.
-            if self.uid is not None:self.close()
+            if not self.keeps_port:self.close()
             time.sleep(.2)
         raise TimeoutError(f"board did not boot: {last}") from last
     def restarted(self,settle):
         """GET_INFO of the next boot, after a request that resets the board within about `settle` seconds."""
-        if self.uid is None:
+        if self.keeps_port:
             time.sleep(settle)
+        elif self.tcp:
+            self.serial.wait_closed(settle+PORT_RETURN_S)
+            self.close()
         else:
             from smoke_h723_cdc import wait_for_reconnect
             self.close()

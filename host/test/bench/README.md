@@ -27,6 +27,7 @@ The Python package `bench`, shared by the smoke and bench scripts in
 | `stacks` | `parse` keeps each task's minimum free bytes across all stack marks. `require_free` requires more than 1,024 bytes by default and identifies missing or low tasks. `require_baseline` compares with a stored baseline |
 | `evidence` | `write_json` writes UTF-8 to a temporary file beside the destination and replaces the destination on success. `read_json` reads the complete report |
 | `inventory`, `lock` | Which board and harness a run may use, and exclusive access to it ([Inventory and locks](#inventory-and-locks)) |
+| `swd`, `swd_dump` | ST-Link access to the STM32 boards, and what it reads from one that stopped answering ([ST-Link](#st-link)) |
 | `confirm` | The stored wiring confirmations: `question` gives what a dialog shows, `confirm` stores the user's yes, `refresh` returns those that hold now and ends the others, `still_confirmed` is the check during a run |
 | `wiring` | The other end of each line of a harness: the fixture's pin or the aux's |
 | `fixture` | Fixture client ([Fixture](#fixture)) |
@@ -234,6 +235,31 @@ reset target that the wired harness declares (`main`, or `h723`).
 - Watchdog shutdown needs an independent cutoff and at least 200 ms of later
   capture.
 - Apply the checks to each output required by the bench case.
+
+## ST-Link
+
+`open_probe(kind, inventory=...)` yields the `Probe` of the inventory's `h723` or `f411`
+board, through STM32CubeProgrammer. The rules for its use are in the
+[bench guide](../../../docs/bench.md#st-link).
+
+- **Finding the board.** Probes are numbered by their position on USB, and the clones share a
+  serial number. The search reads the chip's device ID and unique ID behind each one.
+  `ProbeNotFound` says what each probe reached.
+- **Locks.** The search holds the H723's and the F411's locks, the context afterwards the
+  board's own. A lock that the caller or its runner already holds is used and kept.
+- **Refusals** raise `SwdRefused` before the programmer starts: a declared motor or driver
+  supply without `allow_powered`, a file that isn't a `.bin` (other formats bring their own
+  addresses), a write outside the flash (one exception: the H723's boot record page), an erase of all sectors, and every programmer command that isn't on the short
+  list in `_check_actions`. Option bytes, read protection and mass erase are not on it.
+- **Reads.** Now and then a read comes back shifted, so `read_blocks` and `read_words` return
+  only what two reads agree on. They don't halt the core. `core_registers` does, briefly.
+- **Writes.** `program` reads the unique ID again, then writes, verifies and resets in one
+  connection. The reset is a software reset.
+- **`swd_dump`:** `take_dump` reads fault registers, reset flags and the H723's boot record, and
+  halts the core last. A part that fails is listed under `problems`. The layout follows
+  `HandoffBlock` in the firmware; a test compares the two.
+
+`tests/fake_swd.py` stands in for the programmer in every offline test.
 
 ## Tests
 
