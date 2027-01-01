@@ -16,7 +16,7 @@ need a scope or an analyzer. T15 repeats the held-line cases without a hand on t
 With per-run approval, on the
 [H723 aux harness](../../docs/bench.md#h723-main-with-an-aux): `sda-held`,
 `sda-release`, `scl-held` and `request-cut` (on SPI and on I2C) of
-`aux_hil_bench.py --main h723`, and the `steady` cases, recording the
+`aux_hil_bench.py --main h723 --aux <f411|s3-aux>`, and the `steady` cases, recording the
 driver counters. Remove `bus.spi` and
 `bus.i2c` on the bare board first, before wiring.
 

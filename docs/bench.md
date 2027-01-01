@@ -350,9 +350,9 @@ before another halt that is to show what the watchdog does.
 | Command | ST-Link does |
 |---|---|
 | `bench_fw.py f411` | Flashes the F411 ([below](#stm32f411-aux-black-pill)) |
-| `hil.py recover RUN` | Rescues an H723 that nothing else reaches ([H723 recovery](#h723-recovery)) |
+| `hil.py recover h723` | Rescues an H723 that nothing else reaches ([H723 recovery](#h723-recovery)) |
 | `hil.py run h723+f411:spi aux` | Finds and flashes the F411 of a [pair](#runs-of-a-main-with-an-aux), and resets it in a case. `hil.py recover f411` flashes it again |
-| `hil.py run --board h723` | Reads the registers of an H723 that stopped answering ([register dump](#run-folders-and-reports)) |
+| `hil.py run h723 GROUP` | Reads the registers of an H723 that stopped answering ([register dump](#run-folders-and-reports)) |
 | `pin_drive_bench.py` | Reads the live pin-drive registers of either board, without halting it |
 | `swd_bench.py` | Lists the probes with the board behind each (`probes`), and measures reads, flash cycles and halts |
 
@@ -539,7 +539,7 @@ A pair is a target too: `h723+f411:spi`, `h723+f411:i2c` and `h723+s3-aux:i2c`, 
   the aux's boot line names that image and version. The report has it under `boards.aux`.
 - **Afterwards** the main gets its normal firmware and layout back. The aux keeps the image that was tested: it has no saved
   layout (hw_tests/D-99). The run checks its boot line once more.
-- **`--changed`** selects cases of the mains only. Name the group for a pair.
+- **`--changed`** selects cases of the mains only. It names the pairs that a change concerns, to be run by their group.
 
 ### Run folders and reports
 

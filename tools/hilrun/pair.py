@@ -55,14 +55,13 @@ class AuxSide:
     def flash(self):
         """Write the image that was built, in full and always: then the record says what is on the aux."""
         self.run.phase('flash', f'Writing the {self.image.name} image to the {self.adapter.title}', f'aux-{self.image.name}')
-        command = [sys.executable, str(HIL_PY), 'recover', self.pair.aux]
-        guard = recovery_path(self.lock.path, self.pair.aux)
-        write_json(guard, dict(
+        command = [sys.executable, str(HIL_PY), 'recover', self.pair.aux, '--lock-path', str(self.lock.path)]
+        self.guard = recovery_path(self.lock.path, self.pair.aux)
+        write_json(self.guard, dict(
             run=str(self.run.directory.resolve()), inventory=str(self.inventory.path), kind=self.board.kind,
             board=self.board.name, device_id=self.board.device_id, folder=self.folder.name, image=self.image.to_record(),
             main=dict(kind=self.pair.main, lock=str(self.main_lock.path)),
             command=subprocess.list2cmdline(command)))
-        self.guard = guard
         self.adapter.write(self.inventory.path, self.folder, self.image, self.log)
         boot = self.verify()
         self.run.report['boards']['aux']['images'].append(dict(
@@ -75,19 +74,32 @@ class AuxSide:
 
     def check(self):
         """After the restore of the main: the aux keeps its image, and the record goes when it runs that one."""
-        if self.guard is None:
-            return  # never written
-        restore = self.run.report['restore']
-        restore['aux_verified'] = False
+        if not self.touched:
+            return
         try:
             self.verify()
         except Exception as exc:
             self.run.error(exc)
-            restore['aux_recovery'] = read_json(self.guard)['command']
-            self.run.note(f"Recovery record retained at {self.guard}. Run {restore['aux_recovery']}")
-            return
-        restore['aux_verified'] = True
-        self.guard.unlink()
+            self.retain()
+        except BaseException:
+            self.run.error(f'check of the {self.adapter.title} interrupted')
+            self.retain()
+            raise
+        else:
+            self.run.report['restore']['aux_verified'] = True
+            self.guard.unlink()
+
+    @property
+    def touched(self):
+        """Whether the run may have written the aux: from its record on."""
+        return self.guard is not None and self.guard.exists()
+
+    def retain(self):
+        """Say that the aux keeps its record, and how to recover it."""
+        if self.touched:
+            command = read_json(self.guard)['command']
+            self.run.report['restore'].update(aux_verified=False, aux_recovery=command)
+            self.run.note(f'Recovery record retained at {self.guard}. Run {command}')
 
 
 def recover(kind, lock_path=None):
@@ -97,9 +109,10 @@ def recover(kind, lock_path=None):
     with BenchLock(Path(main['lock'])) as main_lock, BenchLock(board_lock_path(kind, lock_path)) as lock:
         guard = recovery_path(lock.path, kind)
         record = read_json(guard)  # as it is now that nothing else can change it
-        if recovery_path(main_lock.path, main['kind']).exists():
-            raise RuntimeError(f"the {main['kind']} of this run is not recovered yet and comes first: run `hil.py recover`. "
-                               f'The {kind} was not written')
+        pending = recovery_path(main_lock.path, main['kind'])
+        if pending.exists():
+            raise RuntimeError(f"the {main['kind']} of this run is not recovered yet and comes first, so the {kind} was not "
+                               f"written. Run {read_json(pending)['command']}")
         directory = Path(record['run'])
         if not directory.is_dir():
             raise ValueError(f'the run folder {directory} is gone, and the recovery record at {guard} needs its firmware; '

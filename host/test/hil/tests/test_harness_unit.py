@@ -19,7 +19,7 @@ EXAMPLE_TOML = REPO_ROOT / 'docs' / 'bench.example.toml'
 if str(HOST_TEST_DIR) not in sys.path:
     sys.path.insert(0, str(HOST_TEST_DIR))
 
-from bench import BenchLock, Snapshot, confirm, load_inventory, read_bench
+from bench import BenchLock, Snapshot, auxes, confirm, load_inventory, read_bench
 from bench.lock import LOCK_ENV, OWNER_ENV, recovery_path
 from bench.tests.fakes import bench_text
 
@@ -281,6 +281,70 @@ def test_under_the_runner_only_its_copy_of_the_confirmation_counts(
     else:
         assert result.returncode == 4, shown
         assert copy == 'broken' or f'is not for the wiring of {board}' in shown
+
+
+PAIR_CASE = """
+import pytest
+
+@pytest.mark.hil(group='aux', auxes=('f411',), targets=('bench',), checklist=('X',))
+def test_pair(aux):
+    pass
+"""
+PAIR = 'h723+f411:spi'
+
+
+@pytest.mark.parametrize('wrong', ('', 'token', 'run', 'device_id', 'bus', 'pair'))
+def test_a_pair_needs_the_lock_and_the_record_of_this_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, wrong: str) -> None:
+    suite, inv_path = _write_temp_suite(tmp_path, PAIR_CASE)
+    loaded, evidence, snapshot = load_inventory(inv_path, 'h723'), tmp_path / 'evidence', tmp_path / 'snapshot.json'
+    aux = loaded.aux_of('f411')
+    snapshot.write_text(json.dumps(Snapshot(loaded.main.device_id, [], [], []).to_json()), encoding='utf-8')
+    image = auxes.AuxImage(name='spi', transport='i2c' if wrong == 'bus' else 'spi', i2c_hz=None, version='0.3.2',
+                           build_id='01234567', elf_sha='ab' * 32, app_bytes=1, files=())
+    record = dict(run=str(tmp_path), board=aux.name, device_id=aux.device_id, image=image.to_record())
+    record |= {wrong: 'another'} if wrong in record else {}
+    with BenchLock(tmp_path / 'mine.lock') as lock:
+        with BenchLock(tmp_path / 'f411.lock', token='another' if wrong == 'token' else lock.info.token) as aux_lock:
+            monkeypatch.setenv(OWNER_ENV, lock.info.token)
+            monkeypatch.setenv('DRIVELINK_F411_BENCH_LOCK', str(aux_lock.path))
+            recovery_path(aux_lock.path, 'f411').write_text(json.dumps(record), encoding='utf-8')
+            recovery_path(lock.path, 'h723').write_text(json.dumps(dict(
+                run=str(tmp_path), inventory_sha=loaded.sha256, slot=0, kind='h723', board='h723',
+                device_id=loaded.main.device_id)), encoding='utf-8')
+            result = _run_pytest(
+                suite, '--target', 'bench', '--board', 'h723', '--inventory', str(inv_path), '--lock-held',
+                '--lock-path', str(lock.path), '--inventory-sha', loaded.sha256, '--run-snapshot', str(snapshot),
+                '--image-sha', 'a' * 64, '--image-slot', '0', '--cli', 'fake-cli', '--evidence', str(evidence),
+                '--pair', 'h723+s3-aux:i2c' if wrong == 'pair' else PAIR)
+    shown = result.stdout + result.stderr
+    if wrong:
+        assert result.returncode == 4, shown
+    else:
+        assert result.returncode not in (0, 4), shown  # it was not skipped, and went on to the board, which isn't there
+        assert 'runs on a pair' not in shown
+    if wrong in ('run', 'device_id', 'bus'):
+        assert 'the recovery record of the f411 does not match this session' in shown
+
+
+def test_a_pair_runs_under_the_runner_alone(tmp_path: Path) -> None:
+    suite, inv_path = _write_temp_suite(tmp_path, PAIR_CASE)
+    result = _run_pytest(suite, '--target', 'bench', '--board', 'h723', '--inventory', str(inv_path), '--pair', PAIR)
+    assert result.returncode == 4
+    assert f'python tools/hil.py run {PAIR} aux' in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize('session, passes', ((2, True), (1, False)))
+def test_the_boot_case_needs_a_new_boot(session: int, passes: bool) -> None:
+    from hil.test_pairs import test_aux_boots_its_image as case
+
+    boots = [dict(session=number, handoff=dict(requested=False, installed=False, sha_us=31000)) for number in (1, session)]
+    aux = SimpleNamespace(boot=lambda: boots.pop(0), reset=lambda: None)
+    evidence = SimpleNamespace(metric=lambda *_: None)
+    if passes:
+        case(aux, evidence)
+    else:
+        with pytest.raises(AssertionError, match='boot before the reset'):
+            case(aux, evidence)
 
 
 def test_the_runners_confirmation_needs_the_runners_lock(tmp_path: Path) -> None:

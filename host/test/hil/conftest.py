@@ -335,10 +335,11 @@ def runner_aux(pair, inventory, run):
     path = board_lock_path(pair.aux)
     delegated_owner(path)
     record, board = read_json(recovery_path(path, pair.aux)), inventory.aux_of(pair.aux)
-    if (pair.main != inventory.main.kind or board is None or record['run'] != run
+    image = AuxImage.from_record(record['image'])
+    if (pair.main != inventory.main.kind or board is None or record['run'] != run or image.transport != pair.bus
             or (record['board'], record['device_id']) != (board.name, board.device_id)):
         raise ValueError(f'the recovery record of the {pair.aux} does not match this session')
-    return AuxContext(pair, board, AuxImage.from_record(record['image']), inventory.path, Path(run) / 'aux-reset.log')
+    return AuxContext(pair, board, image, inventory.path, Path(run) / 'aux-reset.log')
 
 
 def pytest_sessionstart(session: pytest.Session) -> None:

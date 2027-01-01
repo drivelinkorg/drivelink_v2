@@ -220,6 +220,12 @@ class Issue512Tests(unittest.TestCase):
 
 
 class TestFileTests(unittest.TestCase):
+    def test_what_concerns_a_pair_names_it_for_its_main(self):
+        for path in ('host/test/hil/test_pairs.py', 'aux_controller/common/src/watchdog.cpp'):
+            self.assertEqual(change(path, kind=S3).notes, [])
+            note, = change(path, kind=H723).notes
+            self.assertIn('hil.py run h723+f411:spi|h723+f411:i2c aux', note)
+
     def test_a_smoke_selects_the_cases_that_use_it_without_a_start(self):
         self.assertEqual(ids('host/test/servo_smoke.py'), {'S5-1-FUNCTION', 'S5-1-POOL'})
         self.assertEqual(ids('host/test/servo_smoke.py', kind=H723), {'S5-1-FUNCTION'})

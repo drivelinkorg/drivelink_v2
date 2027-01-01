@@ -488,7 +488,12 @@ class Run:
                     self.aux.flash()
                 self.run_sessions(rows)
             finally:
-                self.restore()
+                try:
+                    self.restore()
+                except BaseException:  # interrupted
+                    if self.aux:
+                        self.aux.retain()
+                    raise
                 if self.aux:
                     self.aux.check()
                 self.fixture_lock = None

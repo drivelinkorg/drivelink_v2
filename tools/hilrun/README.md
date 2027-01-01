@@ -30,7 +30,7 @@ put a narrow area before the folder around it.
 | Key of an `[[area]]` | Holds |
 |---|---|
 | `name`, `about` | The name in the report, and what the area is |
-| `cases` | IDs of [coverage.toml](../../host/test/hil/coverage.toml), wired cases included. Each main runs those it has. An area whose cases all run on a pair names its `by_hand` checks only: `--changed` selects for the mains |
+| `cases` | IDs of [coverage.toml](../../host/test/hil/coverage.toml), wired cases included. Each main runs those it has. An area whose cases all run on a pair names its `by_hand` checks and the pairs: `--changed` selects for the mains |
 | `reason` | Why there are none, in place of `cases` |
 | `portable`, `platform` | Paths: code that the native tests and vdev also run, and code of one platform, target or board. A `platform` folder inside a `portable` one, such as `backend/freertos/`, is platform |
 | `boards` | The only mains it concerns, where the CI map is coarser |

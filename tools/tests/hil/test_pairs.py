@@ -39,6 +39,7 @@ class PairTests(FolderTest):
         self.f411 = FakeTarget('f411', F411_UID)
         self.programmer = FakeProgrammer(FakeTarget('h723', H723_UID), self.f411)
         self.steps = []  # what the run did, in order
+        self.interrupt_read = False
         self.at, self.left = None, {}  # where the run is killed, and the records it leaves then
         self.pytest = Mock(side_effect=self.passing)
         self.main_restore = Mock(side_effect=self.restored)
@@ -91,6 +92,9 @@ class PairTests(FolderTest):
 
     def console(self, port, *, seconds, dtr):
         """What the fake F411 says: nothing unless its record names its app."""
+        self.step('read')
+        if self.interrupt_read and 'restore-main' in self.steps:
+            raise KeyboardInterrupt
         app = self.f411.flash.get(APP)
         if app is None or self.f411.flash.get(RECORD) != bench_fw.f411_record(app):
             return 'noise\n'
@@ -158,7 +162,7 @@ class PairTests(FolderTest):
     def test_the_order_of_a_run(self):
         """The aux is found before a build, and both records are there before the first write."""
         _, _, out = self.start(at='write')
-        self.assertEqual(self.steps, ['find', 'build-main', 'build-aux', 'find', 'write', 'case', 'restore-main'], out)
+        self.assertEqual(self.steps, ['find', 'build-main', 'build-aux', 'find', 'write', 'read', 'case', 'restore-main', 'read'], out)
         self.assertEqual(set(self.left), {'h723', 'f411'})
 
     def test_the_cases_reach_both_boards_with_one_token(self):
@@ -213,7 +217,7 @@ class PairTests(FolderTest):
             self.assertEqual((code, report['verdict']), (3, 'error'), out)
             self.assertIn(message, out)
             self.assertNotIn('case', self.steps)
-            self.assertEqual(self.steps[-1], 'restore-main')
+            self.assertIn('restore-main', self.steps)
             self.assertEqual((self.record('h723').exists(), self.record('f411').exists()), (False, True))
             self.assertIs(report['restore']['aux_verified'], False)
             self.assertFalse(hil.restored(report['restore']))
@@ -226,6 +230,27 @@ class PairTests(FolderTest):
         code, report, _ = self.start()
         self.assertEqual((code, report['restore']['aux_verified']), (3, True))
         self.assertEqual((self.record('h723').exists(), self.record('f411').exists()), (True, False))
+
+    def test_an_interrupted_restore_names_the_recovery_of_the_aux(self):
+        def main():
+            self.main_restore.side_effect = KeyboardInterrupt
+
+        def aux():
+            self.main_restore.side_effect = self.restored
+            self.interrupt_read = True
+
+        for arrange, left in ((main, {'h723', 'f411'}), (aux, {'f411'})):
+            with self.subTest(arrange.__name__):
+                arrange()
+                code, report, out = self.start()
+                self.assertNotEqual(code, 0)
+                self.assertEqual({kind for kind in ('h723', 'f411') if self.record(kind).exists()}, left)
+                self.assertIs(report['restore']['aux_verified'], False)
+                command = report['restore']['aux_recovery']
+                self.assertIn(f'recover f411 --lock-path {board_lock_path("f411")}', command)
+                self.assertIn(command, out)
+                for kind in left:
+                    self.record(kind).unlink()
 
     def kill(self, at):
         """Leave the bench as a run that was killed at a step does."""
@@ -249,8 +274,8 @@ class PairTests(FolderTest):
             return self.hil('recover', *target)
 
     def test_recover_after_a_kill_at_each_point(self):
-        for at, pending, steps in (('build-aux', set(), []), ('write', {'h723', 'f411'}, ['recover-main', 'find', 'write']),
-                                   ('case', {'h723', 'f411'}, ['recover-main', 'find', 'write'])):
+        for at, pending, steps in (('build-aux', set(), []), ('write', {'h723', 'f411'}, ['recover-main', 'find', 'write', 'read']),
+                                   ('case', {'h723', 'f411'}, ['recover-main', 'find', 'write', 'read'])):
             with self.subTest(at):
                 self.assertEqual(set(self.kill(at)), pending)
                 if at == 'write':
@@ -286,6 +311,42 @@ class PairTests(FolderTest):
             self.assertNotIn('write', self.steps)
             self.assertTrue(self.record('h723').exists() and self.record('f411').exists())
 
+    def test_a_main_with_another_lock_is_named_by_its_own_command(self):
+        other = self.folder / 'other'
+        other.mkdir()
+        self.main_restore.side_effect = RuntimeError('offline')
+        self.hil('run', SPI, 'aux', '--lock-path', str(other / 'my.lock'))
+        record = recovery_path(other / 'my.lock', 'h723')
+        self.assertTrue(record.exists())
+        write_json(self.record('f411'), dict(main=dict(kind='h723', lock=str(other / 'my.lock'))))
+        code, out = self.recover()
+        self.assertEqual(code, 3)
+        self.assertIn(f"Run {hil.read_json(record)['command']}", out)
+        self.assertIn(str(other / 'my.lock'), out)
+
+    def test_the_recovery_holds_the_main_and_waits_for_a_killed_runs_case(self):
+        self.kill('case')
+        self.record('h723').unlink()
+        with BenchLock(board_lock_path('h723')):
+            code, out = self.recover('f411')
+        self.assertEqual((code, self.steps), (3, []), out)
+        self.assertIn('held by pid', out)
+        with patch.object(pair, 'wait_for_child', side_effect=RuntimeError('process 1 of the killed run')) as wait:
+            code, out = self.recover('f411')
+        self.assertEqual((code, self.steps), (3, []), out)
+        wait.assert_called_once_with(Path(json.loads(self.left['f411'])['run']))
+        self.assertTrue(self.record('f411').exists())
+
+    def test_a_recovery_that_ends_with_another_image_keeps_the_record(self):
+        self.kill('case')
+        self.record('h723').unlink()
+        old = f411_app('spi', 0x11)
+        self.f411.flash.update({APP: old, RECORD: bench_fw.f411_record(old)})
+        with patch.object(auxes.swd.Probe, 'program'):
+            code, out = self.recover('f411')
+        self.assertEqual((code, self.record('f411').exists()), (3, True), out)
+        self.assertIn('build_id 11111111, not abababab', out)
+
     def test_either_board_alone_can_be_pending(self):
         self.kill('case')
         self.record('f411').unlink()
@@ -294,7 +355,7 @@ class PairTests(FolderTest):
         self.kill('case')
         self.record('h723').unlink()
         self.assertEqual(self.recover('f411')[0], 0)
-        self.assertEqual(self.steps, ['find', 'write'])
+        self.assertEqual(self.steps, ['find', 'write', 'read'])
         code, out = self.recover('f411')
         self.assertEqual((code, out), (0, 'f411: no recovery is pending\n'))
 
