@@ -10,10 +10,11 @@ import hashlib
 from pathlib import Path
 import re
 import shutil
+import sys
 import zipfile
 
 import package_record
-from package_common import Failure, say
+from package_common import Failure, Unavailable, say
 from stamp_h723_descriptor import FIELDS, FORMAT, IMAGE, MAGIC, SCAN, SIZE, VERSION
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,6 +36,19 @@ def write_zip(files, path):
     with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as archive:
         for file, name in files:
             archive.write(file, name)
+
+
+def run_packager(name, work):
+    """Run `work` and turn its errors into the packagers' exit codes: 0 ok, 1 failure, 2 missing prerequisite."""
+    try:
+        work()
+    except Unavailable as error:
+        print(f'{name}: unavailable: {error}', file=sys.stderr)
+        return 2
+    except (Failure, OSError, ValueError) as error:
+        print(f'{name}: failed: {error}', file=sys.stderr)
+        return 1
+    return 0
 
 
 class Package:

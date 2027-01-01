@@ -1,5 +1,6 @@
 """Hardware-free checks of the .deb packaging helpers (no builds, no dpkg)."""
 import io
+import itertools
 import json
 from pathlib import Path
 import re
@@ -33,7 +34,7 @@ class VersionTest(unittest.TestCase):
             self.skipTest('needs dpkg')
         ordered = ['0.3.2~ubuntu26.04', '0.3.2+gfffffff~ubuntu26.04', '0.3.3~main.999+gfffffff~ubuntu26.04', main,
                    '0.3.3~ubuntu24.04']
-        for older, newer in zip(ordered, ordered[1:]):
+        for older, newer in itertools.pairwise(ordered):
             done = subprocess.run(['dpkg', '--compare-versions', older, 'lt', newer])
             self.assertEqual(done.returncode, 0, f'{older} < {newer}')
 

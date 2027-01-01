@@ -15,6 +15,7 @@ import binascii
 import copy
 from dataclasses import dataclass, field
 import hashlib
+import itertools
 import json
 from pathlib import Path
 import sys
@@ -121,7 +122,7 @@ def _content(data):
     for name in names:
         if version.channel(name) != data['channel']:
             raise Refused('content', f'{name} is not a version of the channel {data["channel"]}')
-    if any(_order(after) >= _order(before) for before, after in zip(names, names[1:])):
+    if any(_order(after) >= _order(before) for before, after in itertools.pairwise(names)):
         raise Refused('content', 'the versions are not in order, newest first')
     for entry in data['versions']:
         packages = [package['record']['name'] for package in entry['packages']]

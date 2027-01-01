@@ -560,6 +560,7 @@ cmake:
   # The CMake modules that include() may name without being read.
   includes:
     - cmake/DriveLinkSourcePaths.cmake
+    - cmake/DriveLinkUsbIdentity.cmake
     - cmake/DriveLinkVersion.cmake
     - cmake/DriveLinkWarnings.cmake
     - $ENV{IDF_PATH}/tools/cmake/project.cmake

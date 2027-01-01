@@ -37,7 +37,7 @@ ROOT = TOOLS.parent
 sys.path.insert(0, str(TOOLS))
 import package_record
 import version
-from firmware_package import Package, check_mode, stm32_app, usb_reason
+from firmware_package import Package, check_mode, run_packager, stm32_app, usb_reason
 from package_common import Failure, Unavailable, say
 
 TARGET = ROOT / 'firmware/targets/stm32h723'
@@ -160,15 +160,8 @@ def main(argv=None):
     parser.add_argument('--build', type=Path, default=BUILD)
     parser.add_argument('--out', type=Path, default=ROOT / 'build/firmware-h723')
     args = parser.parse_args(argv)
-    try:
-        build_package(args.build.resolve(), args.out.resolve(), version.full())
-    except Unavailable as error:
-        print(f'package_h723: unavailable: {error}', file=sys.stderr)
-        return 2
-    except (Failure, OSError, ValueError, UnicodeDecodeError) as error:
-        print(f'package_h723: failed: {error}', file=sys.stderr)
-        return 1
-    return 0
+    return run_packager('package_h723',
+                        lambda: build_package(args.build.resolve(), args.out.resolve(), version.full()))
 
 
 if __name__ == '__main__':

@@ -41,8 +41,9 @@ def normalize_version(raw):
 
 
 def firmware_assets(version):
-    """The firmware zips a release of `version` publishes, one per ESP32-S3 image."""
-    return [f'drivelink-firmware-{version}-{s3_images.name(image)}.zip' for image in s3_images.IMAGES]
+    """The firmware zips a release of `version` publishes, one per ESP32-S3 image, and the zips of their symbols."""
+    return [f'drivelink-{kind}-{version}-{s3_images.name(image)}.zip' for kind in ('firmware', 'symbols')
+            for image in s3_images.IMAGES]
 
 
 def semver_tuple(text):

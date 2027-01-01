@@ -33,13 +33,10 @@ import json
 from pathlib import Path
 import sys
 
-TOOLS = Path(__file__).resolve().parent
-ROOT = TOOLS.parent
-sys.path.insert(0, str(TOOLS))
+from firmware_package import ROOT, Package, check_mode, run_packager, stm32_app, usb_reason
+from package_common import Failure, Unavailable, say
 import package_record
 import version
-from firmware_package import Package, check_mode, stm32_app, usb_reason
-from package_common import Failure, Unavailable, say
 
 TARGET = ROOT / 'aux_controller/targets/stm32f411'
 NOTICES = TARGET / 'notices/THIRD_PARTY_NOTICES.txt'
@@ -137,17 +134,12 @@ def main(argv=None):
     parser.add_argument('--build', type=Path, default=TARGET / 'build')
     parser.add_argument('--out', type=Path, default=ROOT / 'build/firmware-f411')
     args = parser.parse_args(argv)
-    try:
+
+    def work():
         full = version.full()
         for image in IMAGES:
             build_package(image, args.build.resolve(), args.out.resolve(), full)
-    except Unavailable as error:
-        print(f'package_f411: unavailable: {error}', file=sys.stderr)
-        return 2
-    except (Failure, OSError, ValueError) as error:
-        print(f'package_f411: failed: {error}', file=sys.stderr)
-        return 1
-    return 0
+    return run_packager('package_f411', work)
 
 
 if __name__ == '__main__':

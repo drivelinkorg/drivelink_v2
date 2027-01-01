@@ -1086,7 +1086,7 @@ it rolls back.
 <a id="m9b-package-and-bench-tools-over-ota"></a>
 
 - **Package:** on Windows `python tools/validate.py --only fw-h723-package`
-  writes `build/firmware-h723/drivelink-h723-firmware-<ver>/` with the loader,
+  writes `build/firmware-h723/drivelink-firmware-<ver>-stm32h723/` with the loader,
   the app, `memory_map.json`, `flash_args.json`, `README.txt` and `SHA256SUMS`.
   It is a development package: it uses the shared test VID/PID and is not a
   release artifact.

@@ -499,7 +499,7 @@
     },
     {
       "label": "Package H723 firmware",
-      "detail": "To build/firmware-h723/ (development package)",
+      "detail": "To build/firmware-h723/",
       "type": "process",
       "command": "python",
       "linux": { "command": "python3" },

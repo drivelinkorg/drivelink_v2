@@ -99,10 +99,11 @@ class ReleaseRepoTest(unittest.TestCase):
         self.assertEqual(release.git(self.root, 'rev-parse', 'HEAD').stdout.strip(), before)
         self.assertEqual(release.git(self.root, 'tag', '--list').stdout.strip(), '')
 
-    def test_the_plan_lists_one_firmware_zip_per_image(self):
+    def test_the_plan_lists_the_zips_of_each_image(self):
         self.assertEqual(release.firmware_assets('0.4.0'),
                          ['drivelink-firmware-0.4.0-esp32s3.zip', 'drivelink-firmware-0.4.0-esp32s3-r8-xip.zip',
-                          'drivelink-firmware-0.4.0-esp32s3-r2-xip.zip'])
+                          'drivelink-firmware-0.4.0-esp32s3-r2-xip.zip', 'drivelink-symbols-0.4.0-esp32s3.zip',
+                          'drivelink-symbols-0.4.0-esp32s3-r8-xip.zip', 'drivelink-symbols-0.4.0-esp32s3-r2-xip.zip'])
         args = release.arguments(['0.2.2', '--dry-run'])
         with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(release.execute(args, root=self.root), 0)

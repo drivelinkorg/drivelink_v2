@@ -14,6 +14,7 @@ the constants. Standard library only.
 import argparse
 import datetime
 import hashlib
+import itertools
 import json
 import os
 from pathlib import Path
@@ -145,7 +146,7 @@ def write_app(out, full, paths, role, *, system, release=None, arch='amd64'):
 def _overlaps(files):
     spans = sorted((int(file['address'], 16), int(file['address'], 16) + file['size'], file['name'])
                    for file in files if 'address' in file and file['role'] != 'merged')
-    return [f'record.files: {after[2]} overlaps {before[2]}' for before, after in zip(spans, spans[1:])
+    return [f'record.files: {after[2]} overlaps {before[2]}' for before, after in itertools.pairwise(spans)
             if after[0] < before[1]]
 
 
