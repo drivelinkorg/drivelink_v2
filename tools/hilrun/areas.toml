@@ -135,7 +135,7 @@ platform = [
 name = "Aux firmware"
 about = "The firmware of the aux controllers, and the STM32F411 part of the shared STM32 folders"
 safety = true
-reason = "the mains run without it, and the runner has no case with an aux yet"
+cases = ["HIL-AUX-BOOT"]  # runs on a pair, which `--changed` only names until T10b of hw_tests
 by_hand = ["host/test/aux_hil_bench.py"]
 portable = ["aux_controller/"]
 platform = [
@@ -814,6 +814,8 @@ portable = [
     "host/test/hil/pytest.ini",
     "host/test/hil/coverage.toml",
     "host/test/bench/__init__.py",
+    "host/test/bench/aux_boot.py",
+    "host/test/bench/auxes.py",
     "host/test/bench/boards.py",
     "host/test/bench/cli.py",
     "host/test/bench/confirm.py",

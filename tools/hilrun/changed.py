@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import subprocess
 
-from bench.boards import DEFAULT_KIND, adapter
+from bench.boards import DEFAULT_KIND, PAIRS, adapter
 from validation import state
 
 from . import areas, free
@@ -94,6 +94,7 @@ class _Rules:
         self.cases = [case for case in cases if images_of(case, found.kind)]
         self.checks = [check['path'] for check in other_checks()]
         self.ids = set()
+        self.on_pairs = {name for case in cases if case['auxes'] for name in case['checklist']}
 
     def _take(self, name, path, cases):
         """Select these cases for a path. Returns whether there were any."""
@@ -105,6 +106,14 @@ class _Rules:
 
     def _by_hand(self, paths):
         self.found.by_hand += [path for path in paths if path not in self.found.by_hand]
+
+    def _on_pairs(self, path, cases):
+        """Name the pairs of this main whose cases concern a path: they are run by their group."""
+        names = [name for name, pair in PAIRS.items()
+                 if pair.main == self.found.kind and any(case['auxes'] and name in case['boards'] for case in cases)]
+        if names:
+            self.found.notes.append(f'{path} concerns cases of a main with an aux, which this does not select: '
+                                    f'hil.py run {"|".join(names)} aux')
 
     def _about(self, ids):
         return [case for case in self.cases if set(ids) & set(case['checklist'])]
@@ -131,8 +140,9 @@ class _Rules:
     def _area(self, path, area):
         kind, builds = self.found.kind, areas.mains_that_build(path)
         built = kind in builds and not area.every_main
-        if not area.cases:
+        if set(area.cases) <= self.on_pairs:  # none, or only on a main with an aux, which this doesn't select
             self._by_hand(area.by_hand)
+            self._on_pairs(path, [case for case in self.every_case if set(area.cases) & set(case['checklist'])])
             if built and not area.by_hand:
                 self.found.uncovered.append(path)
             return
@@ -152,6 +162,8 @@ class _Rules:
         if area is not None and not area.concerns(self.found.kind):
             return
         users = [case for case in self.every_case if holds(self.uses.by_case(case['nodeid']), path)]
+        if path not in self.uses.shared:
+            self._on_pairs(path, users)
         if self._take(TEST_FILES, path, [case for case in self.cases if case in users]):
             return
         if any(case['boards'] for case in users) or area is not None or path in self.checks:

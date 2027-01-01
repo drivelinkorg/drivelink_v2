@@ -93,12 +93,10 @@ def wiring_digest(bench: BenchFile, harness: WiredHarness) -> str:
     equipment; and the identity of the fixture. Notes, ports and `wired` don't count."""
     boards = {name: {key: bench.data['boards'][name].get(key) for key in ('device_id', 'harness', 'equipment')}
               for name in harness.holds() if name in bench.mains}
-    aux = {}
-    if harness.aux_boards:
-        aux = {'board': bench.aux.board, 'peer_node': bench.aux.peer_node,
-               'serials': [port and port.usb_serial for port in (bench.aux.console, bench.aux.peer_console)]}
+    auxes = {name: [bench.auxes[name].device_id, bench.auxes[name].node, bench.auxes[name].console.usb_serial]
+             for name in harness.holds() if name in bench.auxes}
     lines = {key: value for key, value in bench.data['harness'][harness.name].items() if key != 'wired'}
-    return digest({'harness': {harness.name: lines}, 'boards': boards, 'aux': aux,
+    return digest({'harness': {harness.name: lines}, 'boards': boards, 'auxes': auxes,
                    'fixture': bench.fixture.board_id if harness.uses_fixture else None})
 
 

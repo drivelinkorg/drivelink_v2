@@ -10,6 +10,8 @@ The Python package `bench`, shared by the smoke and bench scripts in
 |---|---|
 | `cli` | `Device` runs the shipped CLI ([CLI calls](#cli-calls)) |
 | `boards` | One adapter for each main board ([Board adapters](#board-adapters)) |
+| `auxes` | One adapter for each aux that the runner takes into a run: its images, its writer and the check of its boot line ([Board adapters](#board-adapters)) |
+| `aux_boot` | Reads the F411's `aux boot` line: board, bus, session, version, build ID and the bootloader's handoff |
 | `groups` | The [groups](../hil/README.md#markers-and-deferral) of the cases, with one line each |
 | `ledger` | Reads, checks and updates the [coverage ledger](../hil/README.md#coverage-ledger) |
 | `endpoints` | Endpoint names, port lookup and vdev detection ([Endpoints](#endpoints)) |
@@ -99,6 +101,10 @@ know about a main board (hw_tests/D-21). In a case it is `bench.board`.
 | `build()`, `build_ota_candidate()`, `flash()`, `artifacts()`, `check_artifacts()`, `reach_for_restore()` | The runner's part: images into the run folder, the writer, the files that a recovery needs, and reaching a board that doesn't answer |
 | The flags with a default in `Board` | How the board differs, each with its reason |
 
+`PAIRS` lists the mains with an aux and a bus that are targets of the runner (hw_tests/D-19). `auxes.aux_adapter(kind)` gives the
+aux's side: `locate()`, `build()`, `write()`, `reset()`, `read_boot()` and `check_boot()`. An `AuxImage` names the files that were
+written, with their digests, and what the boot line has to say. **A new aux** adds a class to `AUXES`, its pairs, and its names in `lock.py`.
+
 **A new main** adds a class to `ADAPTERS`, its inventory entry and its lock and recovery names in
 `lock.py`. It then gets every shared case. Give those it can't pass yet a gap in the ledger.
 The bench scripts outside the runner (`aux_hil_bench.py`, `pin_drive_bench.py`) and
@@ -140,7 +146,8 @@ Before a run that drives pins, follow the [approvals](../../../docs/bench.md#app
 ## Inventory and locks
 
 `load_inventory(path, board)` gives the bench as one main has it: its identity, flash method, port, pins and
-equipment. `read_bench(path)` is the whole file with every harness. See the
+equipment, and in `harness.aux` its lines to each aux of the wired harness. `auxes` has every aux of the file, an
+F411 or an S3 aux, by its entry. `read_bench(path)` is the whole file with every harness. See the
 [template](../../../docs/bench.example.toml). Without a path they read `inventory_path()`:
 the configured inventory, else `bench.local.toml` at the repository root.
 
@@ -154,8 +161,8 @@ the configured inventory, else `bench.local.toml` at the repository root.
 - **WeAct H723** has its own bare equipment flags, and a USB serial matching its
   complete device UID.
 - **`f411`** (the Black Pill aux) is the same as the WeAct, with its own USB ID,
-  an optional `dfu_serial` and bare, unpowered equipment. The HIL runner refuses
-  it.
+  an optional `dfu_serial` and bare, unpowered equipment. The HIL runner takes
+  it only as the aux of a pair.
 
 `list_boards(path)` returns every board of the inventory, the aux and the fixture
 included, with its kind, port and `note`.
@@ -173,12 +180,12 @@ inventory label. It refuses an override that names another board's lock or
 |---|---|
 | S3 | `bench.lock` |
 | WeAct H723 | `bench-h723.lock` |
-| Black Pill F411 | `bench-f411.lock` |
+| Black Pill F411 | `bench-f411.lock`, in a run of a pair after the main's lock and with its token |
 | Fixture | `fixture.lock`, taken after the board lock |
 | Wired aux bench cases | `bench-aux-peer.lock`, taken after the main's lock |
 
 - `BenchLock` takes over only provably stale owners.
-- Each main-board recovery record blocks its own resource. `main_board_lock(kind)` takes
+- Each recovery record blocks its own board. `main_board_lock(kind)` takes
   the lock and checks that record.
 
 ## Fixture

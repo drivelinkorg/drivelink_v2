@@ -3,7 +3,7 @@ import datetime
 import unittest
 
 from runner_fakes import real_cases  # first: it puts tools/ on the path
-from bench.boards import ADAPTERS
+from bench.boards import ADAPTERS, PAIRS
 from bench.ledger import load_ledger
 from hilrun import areas, uses
 from hilrun.listing import other_checks
@@ -94,11 +94,11 @@ class TableTests(unittest.TestCase):
     def test_the_mains_are_those_of_the_bench(self):
         self.assertEqual(set(areas.BUILDS), set(ADAPTERS))
 
-    def test_every_id_is_in_the_ledger_and_has_a_case_on_a_main(self):
+    def test_every_id_is_in_the_ledger_and_has_a_case_on_a_main_or_a_pair(self):
         ledger = load_ledger().cases
         for area in self.table.areas:
             with self.subTest(area.name):
-                mains = area.boards or tuple(ADAPTERS)
+                mains = area.boards or (*ADAPTERS, *PAIRS)
                 self.assertEqual([name for name in area.cases if not set(ledger.get(name, ())) & set(mains)], [])
         for kind, name in self.table.startup.items():
             self.assertIn(kind, ledger[name])

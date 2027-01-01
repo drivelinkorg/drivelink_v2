@@ -25,7 +25,7 @@ import zlib
 
 from bin2uf2 import validate_fixture_uf2
 import bench_port
-from stamp_h723_descriptor import FIELDS, FORMAT, MAGIC, SCAN, SIZE, STM32H723, VERSION
+from stamp_h723_descriptor import FIELDS, FORMAT, IMAGE, MAGIC, SCAN, SIZE, STM32F411, STM32H723, VERSION
 import s3_images
 from validation import config, runner, toolchains, workspace
 
@@ -757,19 +757,28 @@ def check_h723_binaries(args, mmap, build_dir):
         check_stm32_binary(path, max_bytes, 'H723', role, args.startup_test if role == 'app' else None)
 
 
-def h723_app_image(path):
-    path = Path(path)
-    prefix = path.read_bytes()[:SCAN]
+def stm32_descriptor(path, board):
+    """The one stamped app descriptor in an STM32 app binary."""
+    prefix = Path(path).read_bytes()[:SCAN]
     offset = prefix.find(MAGIC)
     if offset < 0 or prefix.find(MAGIC, offset + 1) != -1 or len(prefix) < offset + SIZE:
-        raise ValueError(f'{path}: expected one H723 app descriptor in the first {SCAN} bytes')
+        raise ValueError(f'{path}: expected one {board} app descriptor in the first {SCAN} bytes')
     desc = prefix[offset:offset + SIZE]
-    fields = desc[FIELDS]
-    version = desc[VERSION]
-    if (desc[8:12] != bytes((FORMAT, STM32H723, 4, 0)) or not version[0] or version[-1]
-            or fields[:8] != fields[8:16] or not any(fields[8:])):
-        raise ValueError(f'{path}: expected a stamped WeAct MiniSTM32H723 app descriptor')
-    return AppImage(path, fields[8:].hex(), version.split(b'\0', 1)[0].decode('utf-8'), 'drivelink_h723_app')
+    fields, version = desc[FIELDS], desc[VERSION]
+    if desc[8] != FORMAT or not version[0] or version[-1] or fields[:8] != fields[8:16] or not any(fields[8:]):
+        raise ValueError(f'{path}: expected a stamped {board} app descriptor')
+    return desc
+
+
+def descriptor_image(path, desc, project):
+    return AppImage(Path(path), desc[FIELDS][8:].hex(), desc[VERSION].split(b'\0', 1)[0].decode('utf-8'), project)
+
+
+def h723_app_image(path):
+    desc = stm32_descriptor(path, 'WeAct MiniSTM32H723')
+    if desc[9:12] != bytes((STM32H723, 4, 0)):
+        raise ValueError(f'{path}: the app descriptor is not of a WeAct MiniSTM32H723')
+    return descriptor_image(path, desc, 'drivelink_h723_app')
 
 
 def h723_app_args(startup_test='off'):
@@ -1199,6 +1208,23 @@ def f411_check_app(mmap, build_dir, startup_test, image='spi', flash='all'):
     if flash != 'app-only':
         check_stm32_binary(build_dir / F411_BOOT_BINS[image], int(mmap['flash']['boot']['size_bytes']), 'F411',
                            'bootloader')
+
+
+# The GNU build ID note: name size 4, 20 bytes of SHA-1, type 3, "GNU\0", then the ID.
+GNU_BUILD_ID = struct.pack('<3I', 4, 20, 3) + b'GNU\0'
+
+
+def f411_app_image(path, image):
+    """The app binary of the link `image`, and the first 4 bytes of its GNU build ID, which the console reports."""
+    desc = stm32_descriptor(path, 'STM32F411')
+    if desc[9] != STM32F411 or desc[IMAGE].rstrip(b'\0') != f'f411_{image}'.encode():
+        raise ValueError(f'{path}: the app descriptor is not of the F411 {image} image')
+    blob = Path(path).read_bytes()
+    note = blob.find(GNU_BUILD_ID)
+    if note < 0 or blob.find(GNU_BUILD_ID, note + 1) != -1:
+        raise ValueError(f'{path}: expected one GNU build ID')
+    start = note + len(GNU_BUILD_ID)
+    return descriptor_image(path, desc, 'drivelink_f411_app'), blob[start:start + 4].hex()
 
 
 def f411_record(app):

@@ -107,8 +107,10 @@ class SwdTest(unittest.TestCase):
 
     def test_needs_the_boards_inventory_entry(self):
         text = EXAMPLE_TOML.read_text(encoding='utf-8')
-        start, end = text.index('[boards.f411]'), text.index('# The aux. Today')
-        self.inventory.write_text(text[:start] + text[end:], encoding='utf-8')
+        for first, after in (('[boards.f411]', '# The S3 aux devkit'),
+                             ('[harness.a.h723.aux.f411.roles]', '[harness.a.h723.aux.s3-aux.roles]')):
+            text = text[:text.index(first)] + text[text.index(after):]
+        self.inventory.write_text(text, encoding='utf-8')
         with self.assertRaisesRegex(swd.SwdRefused, 'no f411 entry'), self.open('f411', FakeProgrammer(self.f411)):
             pass
         self.inventory.unlink()

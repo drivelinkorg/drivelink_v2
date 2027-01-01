@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 from dataclasses import dataclass, replace
 import datetime
 import functools
@@ -32,7 +32,8 @@ HARDWARE_LOG = ROOT / 'plans' / 'hardware-log.md'
 sys.path.insert(0, str(HOST_TEST))
 
 from bench import Snapshot, load_inventory, read_json, restore, save_recovery, wait_until, write_json
-from bench.boards import ADAPTERS, DEFAULT_KIND, adapter, file_sha
+from bench.auxes import AUXES
+from bench.boards import ADAPTERS, DEFAULT_KIND, PAIRS, TARGETS, adapter, file_sha, main_kind, target_name
 from bench.confirm import still_confirmed
 from bench.console import capture
 from bench.groups import EVERYTHING, GROUPS
@@ -46,12 +47,12 @@ from bench.runner import wait_for_child
 from bench.safety import check_identity, checked_board, snapshot_board, verify_snapshot
 from bench.swd_dump import summarize
 from bench.uart_hil import open_ready
-from hilrun import child, full_bench, history, listing, wiring
+from hilrun import child, full_bench, history, listing, pair as pairs, wiring
 from hilrun.changed import select_changed
 from hilrun.child import GRACE_S
 from hilrun.events import LONG_RUN, Events, Stopped, event_stream
 from hilrun.selection import (ALL, GENERIC, OTA_CASES, Selection, by_groups, case_id, images_of, is_wired, not_run_reasons,
-                              read_ids, target_kind)
+                              named_target, read_ids)
 from hilrun.session import Session
 
 CONFIRMATION = 'confirmation.json'  # the run's copy of the wiring confirmation, for its pytest sessions
@@ -80,9 +81,9 @@ def output(argv):
     return subprocess.check_output(argv, cwd=ROOT, encoding='utf-8', timeout=15).strip()
 
 
-def kept_runs(kind, lock_path=None):
-    """Where the runs of this kind of board keep their folders."""
-    return board_lock_path(kind, lock_path).parent
+def kept_runs(target, lock_path=None):
+    """Where the runs of this target keep their folders."""
+    return board_lock_path(main_kind(target), lock_path).parent
 
 
 def runs_root(lock_path=None):
@@ -194,9 +195,12 @@ def connected_port(resolve):
     return port if port.casefold() in {found.device.casefold() for found in comports()} else None
 
 
-def available_ports(inventory):
+def available_ports(inventory, target=None):
+    """The ports that are there now, or None for each. The aux of a pair is at `aux`, wired or not."""
+    aux = inventory.aux_of(PAIRS[target].aux) if target in PAIRS else None
     return {'main': connected_port(inventory.main.protocol.resolve) if inventory.main.protocol else None,
-            'aux_console': connected_port(inventory.aux.console.resolve) if inventory.aux else None,
+            **{wired.name: connected_port(wired.console.resolve) for wired in inventory.wired_auxes()},
+            **({'aux': aux and connected_port(aux.console.resolve)} if target in PAIRS else {}),
             'fixture': connected_port(inventory.fixture.resolve_port) if inventory.fixture else None}
 
 
@@ -289,7 +293,7 @@ def runner_kind(target, inventory=None):
     """The kind of board that TARGET names: `s3`, `h723` or a main of the inventory. The S3 without one."""
     if target is None:
         return DEFAULT_KIND
-    kind = target_kind(target) or load_inventory(workspace.inventory_path(inventory), target).main.kind
+    kind = named_target(target) or load_inventory(workspace.inventory_path(inventory), target).main.kind
     if kind not in ADAPTERS:
         mains = ' and the '.join(board.title for board in ADAPTERS.values())
         raise ValueError(f'board {target!r} is an {kind}; the HIL runner drives the {mains} '
@@ -298,9 +302,18 @@ def runner_kind(target, inventory=None):
 
 
 def selected_kind(args):
-    if args.target == ALL:
-        raise ValueError(f'{args.command} takes one board, not {ALL!r}')
+    if args.target == ALL or args.target in PAIRS:
+        raise ValueError(f'{args.command} takes one board, not {args.target!r}')
     return runner_kind(args.target, args.inventory)
+
+
+def selected_target(args):
+    """The target that a command names: a main, or a pair."""
+    if args.target not in PAIRS:
+        return selected_kind(args)
+    if getattr(args, 'changed', None) is not None:
+        raise ValueError('--changed selects cases of a main alone; name the groups of a pair')
+    return args.target
 
 
 def inventory_of(kind, inventory=None):
@@ -320,7 +333,7 @@ def board_unchanged(device, snapshot, slot, original_sha, kind=DEFAULT_KIND):
 
 
 class Run:
-    """One run of one board: what `selection` picks from the collected `cases`."""
+    """One run of one target, a main or a pair: what `selection` picks from the collected `cases`."""
 
     def __init__(self, args, directory, report, selection, cases=(), events=None, held=None):
         self.args, self.directory, self.report = args, directory, report
@@ -329,6 +342,7 @@ class Run:
         self.confirmation = None  # of the harness, as this run began with it
         self.wired = frozenset()  # the wired cases that it starts
         self.selection, self.cases = selection, cases
+        self.aux = None  # the AuxSide of a pair
         self.inventory = self.device = self.lock = self.fixture_lock = self.snapshot = self.flash = None
         self.images = {}
         self.ota_pairs = {}  # image -> OtaPair, for each image that the OTA case runs on
@@ -336,7 +350,8 @@ class Run:
         self.slot = None
         self.guard = None
         self.recovery = {}  # what `guard` holds, once the run may change the board
-        self.kind = selection.kind
+        self.target = selection.target
+        self.kind = main_kind(self.target)
         self.at = dict(phase='preflight', image=None, case=None)  # where a stop finds the run
 
     @property
@@ -361,13 +376,13 @@ class Run:
         if name != 'restore':
             self.events.check()
             self.at = dict(phase=name, image=image, case=None)
-        self.events.emit('phase', target=self.board.target, phase=name, image=image, text=text)
+        self.events.emit('phase', target=target_name(self.target), phase=name, image=image, text=text)
         self.log(text)
 
     def execute(self, lock):
         self.lock = lock
         args = self.args
-        self.phase('preflight', f'{self.board.target}: checking the bench')
+        self.phase('preflight', f'{target_name(self.target)}: checking the bench')
         inventory = inventory_of(self.kind, args.inventory)
         board = inventory.main
         require_recovered(lock.path, self.kind)
@@ -391,17 +406,25 @@ class Run:
         rows = self.report['tests']
         write_json(self.directory / 'collection.json', self.cases)
         cases = self.selection.pick(self.cases)
-        ports = available_ports(inventory)
+        ports = available_ports(inventory, self.target)
         self.report['boards']['main'] = dict(kind=self.kind, name=board.name, device_id=board.device_id,
                                              port=ports['main'], images=[])
         for case, image in cases:
             rows.append(test_row(case, image, not_run_reasons(
-                case, image, inventory, ports, confirmed=self.confirmation is not None, attended=args.attended,
+                case, image, inventory, ports, target=self.target, confirmed=self.confirmation is not None, attended=args.attended,
                 full=self.selection.full)))
         if self.board.missing_port_note and not ports['main']:
             self.report['run']['note'] = self.board.missing_port_note
         if not any(row['verdict'] == 'pending' for row in rows):
             return
+        if self.target in PAIRS:
+            self.aux = pairs.AuxSide(self)
+        with self.aux.taken(lock, inventory, ports['aux']) if self.aux else nullcontext():
+            self.start(inventory, ports, cases)
+
+    def start(self, inventory, ports, cases):
+        """Check and build under the locks of the boards, then run the sessions and restore."""
+        args, lock, board, rows = self.args, self.lock, inventory.main, self.report['tests']
         pending_fixture = [
             case for (case, _), row in zip(cases, rows, strict=True)
             if is_wired(case) and row['verdict'] == 'pending'
@@ -434,6 +457,8 @@ class Run:
         shutil.copyfile(baseline, self.stack_file)
 
         flash, artifacts = self.prepare_flash(ports['main'], rows)
+        if self.aux:
+            self.aux.build(self.begin_build)
         self.events.check()
         snapshot_file = self.directory / 'snapshot.json'
         save_recovery(snapshot_file, self.snapshot)
@@ -459,9 +484,18 @@ class Run:
             # Only now: a busy fixture ends the run before anything changed the board, so it leaves no record.
             write_json(self.guard, self.recovery)
             try:
+                if self.aux:
+                    self.aux.flash()
                 self.run_sessions(rows)
             finally:
-                self.restore()
+                try:
+                    self.restore()
+                except BaseException:  # interrupted
+                    if self.aux:
+                        self.aux.retain()
+                    raise
+                if self.aux:
+                    self.aux.check()
                 self.fixture_lock = None
 
     def run_sessions(self, rows):
@@ -582,6 +616,8 @@ class Run:
             argv += ['--h723-images', str(self.directory)]
         if wired:
             argv += ['--confirmation', str(self.directory / CONFIRMATION)]
+        if self.aux:
+            argv += ['--pair', self.target]
         if self.args.attended:
             argv.append('--attended')
         if self.args.long:
@@ -596,11 +632,13 @@ class Run:
                'DRIVELINK_HIL_CLI_LOG': str(batch / 'cli.jsonl'),
                'DRIVELINK_HIL_LAYOUT_RECOVERY': str(batch / 'layout-recovery.json'),
                'DRIVELINK_HIL_STACK_BASELINE': str(self.stack_file)}
+        if self.aux:
+            env[self.aux.adapter.lock_env] = str(self.aux.lock.path)
         if self.fixture_lock is not None:
             env[FIXTURE_LOCK_ENV] = str(self.fixture_lock.path)
             env[FIXTURE_OWNER_ENV] = self.fixture_lock.info.token
         timeout = RECOVERY_SESSION_TIMEOUT_S if recovery_group else SESSION_TIMEOUT_S
-        session = Session(self.events, self.kind, self.directory, batch, rows)
+        session = Session(self.events, self.target, self.directory, batch, rows)
         try:
             code = invoke(argv, batch / 'pytest.log', timeout=timeout, env=env,
                           link=session.link(RECOVERY_GRACE_S if recovery_group else GRACE_S))
@@ -816,14 +854,14 @@ def summary(report):
 
 
 def reruns_cmd(args):
-    """List the cases of a board kind that failed or were rerun, the most reruns first."""
-    kind = selected_kind(args)
-    kept = {key: case.counts for key, case in history.load(kept_runs(kind, args.lock_path), kind).items()}
+    """List the cases of a target that failed or were rerun, the most reruns first."""
+    target = selected_target(args)
+    kept = {key: case.counts for key, case in history.load(kept_runs(target, args.lock_path), target).items()}
     unstable = {key: counts for key, counts in kept.items() if counts['failed'] or counts['reruns']}
     for key, counts in sorted((kept if args.all else unstable).items(),
                               key=lambda item: (-item[1]['reruns'], -item[1]['failed'], item[0])):
         print(history.counts_line(*key, counts))
-    print(f'{len(unstable)} of {len(kept)} {adapter(kind).target} cases failed or needed a rerun in the kept runs')
+    print(f'{len(unstable)} of {len(kept)} {target_name(target)} cases failed or needed a rerun in the kept runs')
     return 0
 
 
@@ -834,9 +872,9 @@ def print_groups():
 
 
 def run_targets(args):
-    """The kinds of board that a run drives. `all` leaves out, and names, a main that isn't connected."""
+    """The targets that a run drives. `all` leaves out, and names, each with a board that isn't connected."""
     if args.target != ALL:
-        return [selected_kind(args)]
+        return [selected_target(args)]
     path, found = workspace.inventory_path(args.inventory), []
     listed = {entry.kind: entry for entry in list_boards(path)}
     for kind, board in ADAPTERS.items():
@@ -846,6 +884,15 @@ def run_targets(args):
             say(f'{board.target}: not connected, skipped')
         else:
             found.append(kind)
+    for name, pair in PAIRS.items() if args.changed is None else ():
+        if pair.main not in found:
+            continue  # said above
+        if pair.aux not in listed:
+            say(f'{name}: no {pair.aux} in {path}, skipped')
+        elif connected_port(listed[pair.aux].port.resolve) is None:
+            say(f'{name}: the {pair.aux} is not connected, skipped')
+        else:
+            found.append(name)
     return found
 
 
@@ -853,49 +900,49 @@ def say(message):
     print(message, flush=True)
 
 
-def select(args, kinds, tell=say, reports=None):
-    """Yield (Selection, cases, what to put into the report) for each board that has something to run.
+def select(args, targets, tell=say, reports=None):
+    """Yield (Selection, cases, what to put into the report) for each target that has something to run.
 
-    `tell` gets what a person should know: what --changed found, and why a board has nothing. With `reports`,
+    `tell` gets what a person should know: what --changed found, and why a target has nothing. With `reports`,
     a dict, what --changed found goes there by target instead.
     """
     cases = functools.cache(collected_cases)
-    ids = read_ids(args.ids, list(ADAPTERS) if args.target == ALL else kinds, cases(None)) if args.ids else {}
-    for kind in kinds:
+    ids = read_ids(args.ids, TARGETS if args.target == ALL else targets, cases(None)) if args.ids else {}
+    for target in targets:
         asked = dict(ids=None, failed=args.failed, changed=None)
         if args.changed is not None:
-            changed = select_changed(args.changed, cases(None), worktree=args.worktree, kind=kind)
+            changed = select_changed(args.changed, cases(None), worktree=args.worktree, kind=target)
             selection, asked['changed'] = changed.selection, changed.to_dict()
             if reports is None:
                 for line in changed.lines():
                     tell(line)
             else:
-                reports[adapter(kind).target] = changed
+                reports[target_name(target)] = changed
             if selection is None:
                 continue
             selection = replace(selection, only=args.only)
         elif args.ids:
-            selection = Selection(kind, only=args.only, ids=ids[kind])
-            asked['ids'] = sorted(f'{node}@{image}' for node, image in ids[kind])
+            selection = Selection(target, only=args.only, ids=ids[target])
+            asked['ids'] = sorted(f'{node}@{image}' for node, image in ids[target])
         else:
-            selection = by_groups(kind, args.groups, generic=args.generic and GENERIC in adapter(kind).images,
-                                  only=args.only)
+            selection = by_groups(target, args.groups, only=args.only,
+                                  generic=args.generic and GENERIC in adapter(main_kind(target)).images)
             if args.failed:
                 selection = failed_last(args, selection, cases(None), tell)
         found = cases(selection.only)
         if not selection.pick(found):
-            tell(f'{adapter(kind).target}: no case matches this selection')
+            tell(f'{target_name(target)}: no case matches this selection')
             continue
         yield selection, found, asked
 
 
 def failed_last(args, selection, cases, tell):
     """Narrow the selection to the cases whose last kept result is a failure or an error."""
-    kept = history.load(kept_runs(selection.kind, args.lock_path), selection.kind)
-    known = {(case['nodeid'], image) for case in cases for image in images_of(case, selection.kind)}
+    kept = history.load(kept_runs(selection.target, args.lock_path), selection.target)
+    known = {(case['nodeid'], image) for case in cases for image in images_of(case, selection.target)}
     failed = {key for key, case in kept.items() if case.last is not None and case.last.failed}
     for node, image in sorted(failed - known):
-        tell(f'{adapter(selection.kind).target}: {node}@{image} failed last, but no case has that ID now')
+        tell(f'{target_name(selection.target)}: {node}@{image} failed last, but no case has that ID now')
     return replace(selection, ids=frozenset(failed & known), full=True)
 
 
@@ -905,20 +952,27 @@ def filtered(args):
 
 def list_cmd(args):
     """Print the groups of each target, or the cases of a selection, with when they last passed."""
-    kinds = list(ADAPTERS) if args.target in (None, ALL) else [selected_kind(args)]
+    if args.target not in (None, ALL):
+        names = [selected_target(args)]
+    else:
+        names = TARGETS if args.changed is None else list(ADAPTERS)
     commits, notes, targets, changed = listing.Commits(), [], [], {}
 
-    def add(kind, cases, pairs=None):
-        kept = history.load(kept_runs(kind, args.lock_path), kind)
-        targets.append(listing.target_entry(kind, cases, kept, commits, pairs))
+    def add(target, cases, pairs=None):
+        kept = history.load(kept_runs(target, args.lock_path), target)
+        entry = listing.target_entry(target, cases, kept, commits, pairs)
+        if entry['cases']:
+            targets.append(entry)
+        elif args.target not in (None, ALL):
+            notes.append(f'{target_name(target)}: no case runs on it yet')
 
     if filtered(args):
-        for selection, cases, _ in select(args, kinds, notes.append, changed):
-            add(selection.kind, cases, selection.pick(cases))
+        for selection, cases, _ in select(args, names, notes.append, changed):
+            add(selection.target, cases, selection.pick(cases))
     else:
         cases = collected_cases()
-        for kind in kinds:
-            add(kind, cases)
+        for target in names:
+            add(target, cases)
     other = [] if filtered(args) or args.target not in (None, ALL) else listing.other_checks()
     due = None if filtered(args) else full_bench_status(notes)
     if args.json:
@@ -1002,13 +1056,13 @@ def is_terminal(stream):
 
 
 def run_selected(args, events):
-    kinds = run_targets(args)
-    if args.generic and not any(GENERIC in adapter(kind).images for kind in kinds):
+    targets = run_targets(args)
+    if args.generic and not any(GENERIC in adapter(main_kind(target)).images for target in targets):
         raise ValueError(f'the {GENERIC} image is ESP32-S3 only')
-    chosen = list(select(args, kinds, events.note))
+    chosen = list(select(args, targets, events.note))
     if not chosen:
         # No run folder, no report, no hardware-log row.
-        return EXIT['pass'] if kinds and (args.failed or args.changed is not None) else EXIT['deferred']
+        return EXIT['pass'] if targets and (args.failed or args.changed is not None) else EXIT['deferred']
     held = wiring.RunWiring()
     ask_wiring(args, chosen, held, events)
     if events.stopped:
@@ -1022,13 +1076,13 @@ def run_selected(args, events):
     codes = []
     for selection, cases, asked in chosen:
         if events.stopped:
-            events.note(f'{adapter(selection.kind).target}: not started, {events.stopped}')
+            events.note(f'{target_name(selection.target)}: not started, {events.stopped}')
             codes.append(EXIT['stopped'])
             break
         report = run_board(args, selection, cases, asked, events, held)
         codes.append(EXIT[report['verdict']])
         if INTERRUPTED in report['errors']:
-            break  # Ctrl+C ends the whole run, not only this board's part
+            break  # Ctrl+C ends the whole run, not only this target's part
     return max(codes, key=WORST.index)
 
 
@@ -1038,10 +1092,10 @@ def ask_wiring(args, chosen, held, events):
     if not person_present(args):
         return
     for selection, cases, _ in chosen:
-        inventory = inventory_of(selection.kind, args.inventory)
-        ports = available_ports(inventory)
-        if (any(is_wired(case) and not not_run_reasons(case, image, inventory, ports, confirmed=True, attended=args.attended,
-                                                       full=selection.full)
+        inventory = inventory_of(main_kind(selection.target), args.inventory)
+        ports = available_ports(inventory, selection.target)
+        if (any(is_wired(case) and not not_run_reasons(case, image, inventory, ports, target=selection.target, confirmed=True,
+                                                       attended=args.attended, full=selection.full)
                 for case, image in selection.pick(cases)) and held.current(inventory) is None):
             held.ask(inventory, events, wiring.VSCODE if args.events else 'terminal')
         if events.stopped:
@@ -1052,22 +1106,24 @@ def make_plan(args, chosen, held):
     """What a run is about to do, for its client. Looks up the ports, and opens none."""
     boards, rows, seconds, untimed = [], [], 0, 0
     for selection, cases, _ in chosen:
-        kind = selection.kind
+        target, kind = selection.target, main_kind(selection.target)
         inventory = inventory_of(kind, args.inventory)
-        ports = available_ports(inventory)
-        kept, start = history.load(kept_runs(kind, args.lock_path), kind), []
+        ports = available_ports(inventory, target)
+        kept, start = history.load(kept_runs(target, args.lock_path), target), []
         confirmed = held.current(inventory) is not None
         for case, image in selection.pick(cases):
-            reasons = not_run_reasons(case, image, inventory, ports, confirmed=confirmed, attended=args.attended,
-                                      full=selection.full)
-            rows.append(dict(id=case_id(kind, case['nodeid'], image), group=case['group'], wired=is_wired(case),
+            reasons = not_run_reasons(case, image, inventory, ports, target=target, confirmed=confirmed,
+                                      attended=args.attended, full=selection.full)
+            rows.append(dict(id=case_id(target, case['nodeid'], image), group=case['group'], wired=is_wired(case),
                              attended=case['attended'], reasons=reasons,
                              expected_s=kept.get((case['nodeid'], image), listing.NEVER).typical_s))
             if not reasons:
                 start.append((case, image))
-        more, unknown = listing.expected(kind, start, kept)
+        more, unknown = listing.expected(target, start, kept)
         seconds, untimed = seconds + more, untimed + unknown
-        boards.append(dict(target=adapter(kind).target, kind=kind, name=inventory.main.name, port=ports['main']))
+        boards.append(dict(target=target_name(target), kind=kind, name=inventory.main.name, port=ports['main']))
+        if target in PAIRS and (aux := inventory.aux_of(PAIRS[target].aux)):
+            boards.append(dict(target=target, kind=aux.kind, name=aux.name, port=ports['aux']))
     return dict(boards=boards, cases=rows, expected_s=seconds, untimed=untimed)
 
 
@@ -1083,9 +1139,10 @@ def start_long_run(args, plan, events):
 
 
 def run_board(args, selection, cases, asked, events, held):
-    """Run one board under its lock and return the report."""
-    lock = BenchLock(board_lock_path(selection.kind, args.lock_path))
-    asked = dict(target=adapter(selection.kind).target, board_kind=selection.kind, groups=list(args.groups),
+    """Run one target under the lock of its main and return the report."""
+    kind = main_kind(selection.target)
+    lock = BenchLock(board_lock_path(kind, args.lock_path))
+    asked = dict(target=target_name(selection.target), board_kind=kind, groups=list(args.groups),
                  filters=dict(only=args.only, generic=args.generic, long=args.long, **asked), attended=args.attended,
                  client=args.client)
     with ExitStack() as stack:
@@ -1119,7 +1176,7 @@ def run_with_report(args, asked, selection, cases, lock, events, held, *, lock_e
                                      for path in directory.rglob('*') if path.is_file()
                                      and path.name != 'report.json')
         write_json(directory / 'report.json', report)
-        history.add_counts(report, directory.parent, selection.kind)  # reads the report just written
+        history.add_counts(report, directory.parent, selection.target)  # reads the report just written
         write_json(directory / 'report.json', report)
         for row in report['tests']:
             if 'history' in row:
@@ -1131,10 +1188,11 @@ def run_with_report(args, asked, selection, cases, lock, events, held, *, lock_e
 
 
 def restored(restore):
-    """Whether the board is back as preflight found it, or None if the run never touched it."""
+    """Whether the main is back as preflight found it and the aux runs the image of the run, or None if the run never
+    touched them."""
     if not restore['attempted']:
         return None
-    return bool(restore['bench_refused'] or restore.get('unchanged_verified'))
+    return bool((restore['bench_refused'] or restore.get('unchanged_verified')) and restore.get('aux_verified', True))
 
 
 def retain_cli(cli, directory):
@@ -1162,17 +1220,23 @@ def run_directory(arg, lock_path=None):
 
 
 def recover(args):
-    """Restore each board whose last run left a recovery record, or only TARGET. One that fails keeps its record."""
-    kinds = list(ADAPTERS) if args.target in (None, ALL) else [selected_kind(args)]
-    pending = [kind for kind in kinds if recovery_path(board_lock_path(kind, args.lock_path), kind).exists()]
+    """Restore each board whose last run left a recovery record, or only TARGET. One that fails keeps its record.
+
+    The mains come first: the aux of a run isn't written while its main is still pending.
+    """
+    every = args.target in (None, ALL)
+    names = [*ADAPTERS, *AUXES] if every else [args.target if args.target in AUXES else selected_kind(args)]
+    pending = [kind for kind in names if recovery_path(board_lock_path(kind, args.lock_path), kind).exists()]
+    names = {kind: kind if kind in AUXES else adapter(kind).target for kind in names}
     if not pending:
-        print(f"{', '.join(adapter(kind).target for kind in kinds)}: no recovery is pending")
+        print(f"{', '.join(names.values())}: no recovery is pending")
     code = 0
     for kind in pending:
         try:
-            print(f'{adapter(kind).target}: {recover_board(kind, args.lock_path)}')
+            done = pairs.recover(kind, args.lock_path) if kind in AUXES else recover_board(kind, args.lock_path)
+            print(f'{names[kind]}: {done}')
         except ERRORS as exc:
-            print(f'ERROR {adapter(kind).target}: {exc}', file=sys.stderr)
+            print(f'ERROR {names[kind]}: {exc}', file=sys.stderr)
             code = 3
     return code
 
@@ -1254,6 +1318,8 @@ def read_report(directory):
                                                         'disarmed', 'bench_refused'))
             or restore.get('image') != 'normal'):
         raise ValueError('passing report lacks verified normal restoration')
+    if report['verdict'] in ('pass', 'pass-after-rerun') and 'aux' in report['boards'] and restore.get('aux_verified') is not True:
+        raise ValueError('passing report lacks the verified image of the aux')
     return report
 
 
@@ -1286,6 +1352,9 @@ def draft_log(report, directory, note=''):
     counts = Counter(row['verdict'] for row in report['tests'])
     imgs = ', '.join(f"{row['mode']} {row['elf_sha'][:16]}" for row in board.get('images', []))
     steps = ', '.join(f'{number} {name}' for name, number in sorted(counts.items()))
+    aux = report['boards'].get('aux')
+    if aux:
+        imgs += ''.join(f", {aux['kind']} {row['mode']} {row['elf_sha'][:16]}" for row in aux['images'])
     lowest = [free for tasks in report['stacks'].get('main', {}).values() for free in tasks.values()]
     result = f"{report['verdict']} ({steps or 'no cases'})."
     if run.get('stopped'):
@@ -1375,6 +1444,7 @@ def describe_entry(entry, port, args):
             locks.enter_context(BenchLock(lock_path))
             if entry.kind == 'f411':
                 locks.enter_context(BenchLock(resource_lock_path('aux-peer')))  # aux_hil_bench.py reads its console
+                require_recovered(lock_path, entry.kind)
                 return describe_f411(port)
             require_recovered(lock_path, entry.kind)
             cli, _ = cli_defaults(args)
@@ -1396,14 +1466,12 @@ def status_all(args):
     """One paragraph per inventory board: what it reports now, when its groups last passed, and its note."""
     for entry in list_boards(workspace.inventory_path(args.inventory)):
         port, lines = None, []
-        if entry.port is not None:
-            try:
-                port = connected_port(entry.port.resolve)
-                lines = describe_entry(entry, port, args) if port else []
-            except (OSError, ValueError, RuntimeError, AssertionError, KeyError, SystemExit) as exc:
-                port, lines = port or 'not found', [f'not read: {exc}']
-        state = f'the {entry.kind} entry' if entry.port is None else port or 'absent'
-        print(f'{entry.name}{"" if entry.port is None or entry.kind == entry.name else f" ({entry.kind})"}: {state}')
+        try:
+            port = connected_port(entry.port.resolve)
+            lines = describe_entry(entry, port, args) if port else []
+        except (OSError, ValueError, RuntimeError, AssertionError, KeyError, SystemExit) as exc:
+            port, lines = port or 'not found', [f'not read: {exc}']
+        print(f'{entry.name}{"" if entry.kind == entry.name else f" ({entry.kind})"}: {port or "absent"}')
         passes = last_passes(entry.kind) if entry.main and entry.kind in ADAPTERS else {}
         lines += [f'last passed, {name}: {text}' for name, text in passes.items()]
         for line in [*lines, *([f'note: {entry.note}'] if entry.note else [])]:
@@ -1476,17 +1544,17 @@ def main(argv=None):
         if name in ('review', 'log'):
             command.add_argument('run')
         if name == 'run':
-            command.add_argument('target', metavar='TARGET', help=f's3, h723, a main of the inventory, or {ALL} for '
-                                                                  'each connected main in turn')
+            command.add_argument('target', metavar='TARGET', help=f's3, h723, a main of the inventory, a main with an '
+                                 f'aux ({", ".join(PAIRS)}), or {ALL} for each of them that is connected, in turn')
             command.add_argument('groups', nargs='*', metavar='GROUP', help='what to run; without one, prints the groups')
         elif name == 'list':
-            command.add_argument('target', nargs='?', metavar='TARGET', help='s3, h723 or a main of the inventory (default: '
-                                                                             'every one)')
+            command.add_argument('target', nargs='?', metavar='TARGET', help='s3, h723, a main of the inventory, or a main with '
+                                                                             'an aux (default: every one)')
             command.add_argument('groups', nargs='*', metavar='GROUP', help='list the cases of these groups')
             command.add_argument('--json', action='store_true')
         elif name == 'recover':
-            command.add_argument('target', nargs='?', metavar='TARGET', help='s3, h723 or a main of the inventory (default: '
-                                                                             'every board with a pending recovery)')
+            command.add_argument('target', nargs='?', metavar='TARGET', help=f's3, h723, a main of the inventory or {", ".join(AUXES)} '
+                                                                             '(default: every board with a pending recovery)')
         elif name in ('status', 'lock', 'unlock', 'reruns'):
             command.add_argument('target', nargs='?', metavar='TARGET', help='s3 (default), h723 or a main of the inventory')
         elif name == 'confirm':

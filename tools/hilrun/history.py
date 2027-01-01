@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 import statistics
 
 from bench import read_json
-from bench.boards import DEFAULT_KIND
+from bench.boards import DEFAULT_KIND, PAIRS
 
 SCHEMAS = (1, 2)
 PASSED = ('pass', 'pass-after-rerun')
@@ -62,11 +62,16 @@ class Case:
         return statistics.median(times[-TYPICAL_PASSES:]) if times else None
 
 
-def _results(path, kind):
+def target_of(run):
+    """The target of a run, from the `run` table of its report. A pair's has the kind of its main as `board_kind`."""
+    return run['target'] if run.get('target') in PAIRS else run.get('board_kind', DEFAULT_KIND)
+
+
+def _results(path, target):
     """The rows of a report that count, as pairs of (node, image) and Result. Raises on a report of another form."""
     report = read_json(path)
     run = report['run']
-    if report['schema'] not in SCHEMAS or run.get('board_kind', DEFAULT_KIND) != kind:
+    if report['schema'] not in SCHEMAS or target_of(run) != target:
         return []
     git = run['git']
     rows = []
@@ -79,12 +84,12 @@ def _results(path, kind):
     return rows
 
 
-def load(root, kind):
+def load(root, target):
     """{(node, image): Case} over the run folders in `root`."""
     cases = {}
     for path in sorted(root.glob('*/report.json')):
         try:
-            rows = _results(path, kind)
+            rows = _results(path, target)
         except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError):
             continue
         for key, result in rows:
@@ -92,10 +97,10 @@ def load(root, kind):
     return cases
 
 
-def add_counts(report, root, kind):
+def add_counts(report, root, target):
     """Give each case that failed or was rerun its counts over the kept runs, this one included."""
     unstable = [row for row in report['tests'] if row['attempts'] and (row['rerun'] or row['verdict'] in FAILED)]
-    cases = load(root, kind) if unstable else {}
+    cases = load(root, target) if unstable else {}
     for row in unstable:
         if (row['id'], row['image']) in cases:
             row['history'] = cases[row['id'], row['image']].counts

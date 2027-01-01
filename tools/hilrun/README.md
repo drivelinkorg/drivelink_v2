@@ -1,6 +1,6 @@
 # Parts of the hardware test runner
 
-`tools/hil.py` is the command and the run of one board: lock, preflight, build,
+`tools/hil.py` is the command and the run of one main, alone or with an aux: lock, preflight, build,
 flash, tests, restore. Its parts are here. `tools/hil/` can't be the name: the
 package would hide `hil.py`.
 
@@ -18,6 +18,7 @@ package would hide `hil.py`.
 | `events` | What a run tells its client, the client's answers, and the stop |
 | `child` | A child process that is followed, answered, stopped, and killed if it must be |
 | `session` | One pytest session as events, and as the results of its cases |
+| `pair` | The aux in a run of a [pair](../../docs/bench.md#runs-of-a-main-with-an-aux): its lock, image, recovery record and recovery |
 | `wiring` | `confirm`, and the wiring question of a run |
 
 ## Code areas
@@ -29,7 +30,7 @@ put a narrow area before the folder around it.
 | Key of an `[[area]]` | Holds |
 |---|---|
 | `name`, `about` | The name in the report, and what the area is |
-| `cases` | IDs of [coverage.toml](../../host/test/hil/coverage.toml), wired cases included. Each main runs those it has |
+| `cases` | IDs of [coverage.toml](../../host/test/hil/coverage.toml), wired cases included. Each main runs those it has. An area whose cases all run on a pair names its `by_hand` checks and the pairs: `--changed` selects for the mains |
 | `reason` | Why there are none, in place of `cases` |
 | `portable`, `platform` | Paths: code that the native tests and vdev also run, and code of one platform, target or board. A `platform` folder inside a `portable` one, such as `backend/freertos/`, is platform |
 | `boards` | The only mains it concerns, where the CI map is coarser |

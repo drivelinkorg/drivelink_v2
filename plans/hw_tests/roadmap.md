@@ -17,17 +17,18 @@ At most three sessions at once. A phase starts when the phases it depends on are
 | 2 | T4 |
 | 3 | T5, T6 |
 | 4 | T7, T8, T9a, T10a |
-| 5 | T9b, T14 |
-| 6 | T10b, T11, T19 |
-| 7 | T13a, T13b, `static_analysis` Q8 |
-| 8 | T12, T15, T20 |
-| 9 | T17, T18, T21 |
+| 5 | T9b1, T14 |
+| 6 | T9b2, T19 |
+| 7 | T10b, T11 |
+| 8 | T13a, T13b, `static_analysis` Q8 |
+| 9 | T12, T15, T20 |
+| 10 | T17, T18, T21 |
 
 - **Outside wait:** Q8 also depends on Q7b to Q7e of `static_analysis`. T12 and T18 wait with
   it; the other phases don't.
 - **Boards:** only one session at a time uses a board; the locks refuse the second. Sharing a
-  board: T2 and T3 (H723), T5 and T6 (S3, H723), T8 and T9a (H723), T9b and T14 (H723), the
-  phases of wave 7, T12 and T15 (H723).
+  board: T2 and T3 (H723), T5 and T6 (S3, H723), T8 and T9a (H723), T9b1 and T14 (H723), the
+  phases of wave 8, T12 and T15 (H723).
 - T5 merges before T6, which renames the suites that T5 adds to. Both are built on T4's branch at the
   same time (D-71).
 
@@ -36,7 +37,7 @@ At most three sessions at once. A phase starts when the phases it depends on are
 | Visit | For | Then usable by |
 |---|---|---|
 | 1. The ST-Link on the H723, then on the F411, where it stays (D-94). With a second one: both boards wired | T3 | all later phases |
-| 2. Harness A, with the fixture's reset, SDA and SCL lines in one go, by the pin plan of T9a | T9b | T11, T13a, Q8, T15, T17 |
+| 2. Harness A, with the fixture's reset, SDA and SCL lines in one go, by the pin plan of T9a | T9b2 | T11, T13a, Q8, T15, T17 |
 | 3. S3 on the fixture beside the H723 | T14 | – |
 | 4. Attended cases without a motor | T13b | – |
 | 5. Harnesses B and C, with pull-ups for I2C at 400 kHz | T12 | T17 (C), T18 |
@@ -243,25 +244,43 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
 
 ## T9b — Pairs in the runner
 
+Split in two (D-95).
+
+### T9b1 — Two boards in one run
+
 - **Scope:**
-  - Two boards in one run: locks, preflight, recovery and restore (design §7).
-  - `steady`, `hello` and the disarmed `closed-loop` as cases for H723 × F411 on both buses and
-    H723 × S3 on I2C. Device verdict apart from the waveform.
-  - Aux images built and flashed by the runner. Times in every report.
+  - An entry for each aux in the bench file; `[boards.aux]` goes (D-96).
+  - Pair targets such as `h723+f411:spi` in `list`, `run`, `--ids`, the history and the ledger.
+  - Two boards in one run: locks, preflight, recovery and restore (design §7). The F411's image is built and
+    flashed by the runner (D-99).
+  - One case that needs no wire between the boards: the F411 boots the image that was flashed.
 - **Depends on:** T3, T9a.
+- **Gate:** a run that is killed after the aux flash is recovered on both boards.
+- **Bench:** the new case for the F411 on `spi` and on `i2c`, and the killed run. No line of harness A is needed.
+- **Coverage:** the ledger gains the new case; no other row changes.
+- **Plan:** [phase-t9b1.md](phase-t9b1.md)
+
+### T9b2 — The traffic cases
+
+- **Scope:**
+  - `steady`, `hello` and the disarmed `closed-loop` as cases for H723 × F411 on both buses and
+    H723 × S3 on I2C. Device verdict apart from the waveform. On I2C `steady` and `hello` run at 400 kHz and
+    `closed-loop` at 100 kHz (D-100). The S3 aux keeps the run with a 3072-byte stack.
+  - `hello` starts its session by a change of a drive level (D-97), and `closed-loop` runs without the motor lines (D-98).
+  - The S3 aux built, flashed and recovered by the runner. Times in every report.
+- **Depends on:** T9b1.
 - **Gate:** each case runs once through the old script and once through the runner on the same
-  firmware, with the same device results. A run that is killed after the aux flash is
-  recovered on both boards.
-- **Bench:** harness A. **User:** wire and check it once, with the fixture's reset, SDA and SCL
+  firmware, with the same device results.
+- **Bench:** harness A. **User:** wire and check it once, with the S3 aux and the fixture's reset, SDA and SCL
   lines; confirm. The fixture's firmware keeps the new pins as inputs until T11 and T15.
 - **Coverage:** the ledger gains the aux cases with their old names. The H723 rows of
-  `aux-closed-loop-disarmed` are done except the S3 aux on SPI.
+  `aux-closed-loop-disarmed` are done except the S3 aux on SPI and the meter reading of the four motor lines.
 - **Notes from earlier phases:**
   - T8: the bare bus and IMU cases of the H723 run on pins of their own (D-80), on SPI4 and I2C2; harness A has SPI2 and
     I2C1. They run while harness A is wired, as long as the TFT header stays empty. `aux_hil_bench.py --case bare` still uses
     harness A's pins, so it is refused then.
-  - T9a: harness A stands in the example bench file with `wired = false`. It must hold the H723's fixture lines too, and the S3 main's
-    if it stays on the fixture, because two wired harnesses may not share the fixture. Then it takes the place of `fixture`.
+  - T9a: harness A stands in the example bench file with `wired = false`. It holds the fixture lines of both mains (D-101),
+    because two wired harnesses may not share the fixture, and takes the place of `fixture`.
   - T9a: wire the fixture's lines by the [pin plan](phase-t9a.md#the-pin-plan): `GP12`, `GP13`, `GP20` and `GP28`, each through 330 Ω.
     Flash the fixture of T9a or later first, which refuses `GP28`. Measure the released levels, and look up the pull-ups on the F411
     board and the S3 devkit.
@@ -293,9 +312,9 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
 
 ## T10b — Selection for pairs, and evidence
 
-- **Scope:** the wired pairs and the cases that T8 and T9b add join the table of T10a. `prune` for raw
+- **Scope:** the wired pairs and the cases that T8 and T9b2 add join the table of T10a. `prune` for raw
   folders (D-44).
-- **Depends on:** T8, T9b, T10a.
+- **Depends on:** T8, T9b2, T10a.
 - **Gate:** as T10a, for the added cases.
 - **Bench:** none.
 - **Coverage:** a test fails when a case is reachable by no path.
@@ -321,7 +340,7 @@ also for `--restore` (HWT-07, issue #511). With an F411 aux it also takes the F4
   - The F411's ROM DFU flash as an attended case (D-24).
   - The fixture's reset target for the F411. Fixture protocol: ask the user first.
   - BOOT0 of the F411 on the main's `boot0` wire.
-- **Depends on:** T9b.
+- **Depends on:** T9b2.
 - **Gate:** each replaced hand step is shown once beside the hand (design §8). The group `aux`
   runs on harness A from start to end with nobody at the bench after the confirmation, apart
   from the attended cases, which it lists and doesn't start.

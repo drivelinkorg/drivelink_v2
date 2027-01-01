@@ -86,7 +86,7 @@ _BOARD_LOCK_NAMES = {'esp32s3': 'bench.lock', 'h723': 'bench-h723.lock', 'f411':
 
 
 def board_lock_path(kind, override=None):
-    """Resolve a main board's lock, refusing an override that names another board's lock file."""
+    """Resolve a board's lock, refusing an override that names another board's lock file."""
     path = resource_lock_path({'esp32s3': 'bench', 'h723': 'h723', 'f411': 'f411'}[kind], override)
     foreign = {name for other, name in _BOARD_LOCK_NAMES.items() if other != kind} | {'fixture.lock'}
     if path.name.casefold() in foreign:
@@ -100,7 +100,8 @@ def fixture_lock_path(override=None):
 
 
 def recovery_path(path, kind='esp32s3'):
-    return path.with_name({'esp32s3': 'bench-recovery.json', 'h723': 'bench-h723-recovery.json'}[kind])
+    return path.with_name({'esp32s3': 'bench-recovery.json', 'h723': 'bench-h723-recovery.json',
+                           'f411': 'bench-f411-recovery.json'}[kind])
 
 
 def require_recovered(path, kind='esp32s3'):
@@ -302,13 +303,15 @@ def require_fixture_reset_locks(kind='esp32s3'):
 
 
 class BenchLock:
-    """Exclusive bench lock with a durable owner record."""
+    """Exclusive bench lock with a durable owner record. The locks of one run may share their `token`, so that its
+    children need only one."""
 
-    def __init__(self, path=None, *, command=None, pid_alive=None):
+    def __init__(self, path=None, *, command=None, pid_alive=None, token=None):
         self.path = Path(path) if path is not None else bench_lock_path()
         self._command = command or ' '.join(sys.argv)
         self._pid_alive = pid_alive or _pid_alive
         self._host = socket.gethostname()
+        self._token = token
         self.info = None
         self.stale_takeover = None
 
@@ -335,7 +338,7 @@ class BenchLock:
     def acquire(self):
         info = LockInfo(os.getpid(), self._host, self._command,
                         datetime.datetime.now(datetime.timezone.utc).isoformat(),
-                        uuid.uuid4().hex, sys.platform)
+                        self._token or uuid.uuid4().hex, sys.platform)
         with guard(self.path):
             try:
                 owner = read_lock(self.path)

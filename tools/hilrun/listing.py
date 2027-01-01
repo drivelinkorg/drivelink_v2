@@ -4,7 +4,8 @@ from __future__ import annotations
 import subprocess
 import tomllib
 
-from bench.boards import adapter
+from bench.auxes import aux_adapter
+from bench.boards import PAIRS, adapter, main_kind, target_name
 from bench.groups import EVERYTHING, GROUPS
 from validation import config
 
@@ -33,16 +34,18 @@ class Commits:
         return self.known[sha]
 
 
-def expected(kind, pairs, kept):
+def expected(target, pairs, kept):
     """(seconds, number of cases without a known time) for a run of these pairs of case and image.
 
     The seconds hold the usual time of each case that has one, and what the runner adds for it and its image.
     """
-    board = adapter(kind)
+    board = adapter(main_kind(target))
     times = {(case['nodeid'], image): kept.get((case['nodeid'], image), NEVER).typical_s for case, image in pairs}
     known = {key: seconds for key, seconds in times.items() if seconds is not None}
     total = (sum(known.values()) + len(known) * board.case_overhead_s
              + len({image for _, image in known}) * board.image_overhead_s)
+    if known and target in PAIRS:
+        total += aux_adapter(PAIRS[target].aux).image_overhead_s
     return round(total), len(times) - len(known)
 
 
@@ -51,16 +54,16 @@ def _result(result, commits):
                            dirty=result.dirty, behind=commits.behind(result.sha))
 
 
-def case_entry(kind, case, image, kept, commits):
+def case_entry(target, case, image, kept, commits):
     found = kept.get((case['nodeid'], image), NEVER)
-    return dict(id=case_id(kind, case['nodeid'], image), node=case['nodeid'], image=image, group=case['group'],
+    return dict(id=case_id(target, case['nodeid'], image), node=case['nodeid'], image=image, group=case['group'],
                 wired=is_wired(case), attended=case['attended'], full_only=case['full_only'],
-                generic=GENERIC in images_of(case, kind), checklist=list(case['checklist']),
+                generic=GENERIC in images_of(case, target), checklist=list(case['checklist']),
                 file=(HIL / case['nodeid'].partition('::')[0]).relative_to(config.ROOT).as_posix(), line=case['line'],
                 typical_s=found.typical_s, last=_result(found.last, commits), last_pass=_result(found.last_pass, commits))
 
 
-def group_entry(kind, name, pairs, kept, commits):
+def group_entry(target, name, pairs, kept, commits):
     """A group passed when the last of its cases did: the oldest last pass among them (hw_tests/D-73).
 
     A run of a group leaves its full-only cases out, so its entry counts them apart in `full_only`. They
@@ -70,7 +73,7 @@ def group_entry(kind, name, pairs, kept, commits):
     pairs = [pair for pair in pairs if pair not in left_out]
     cases = [kept.get((case['nodeid'], image), NEVER) for case, image in pairs]
     passes = [case.last_pass for case in cases if case.last_pass is not None]
-    seconds, untimed = expected(kind, pairs, kept)
+    seconds, untimed = expected(target, pairs, kept)
     return dict(name=name, holds=GROUPS.get(name, EVERYTHING_TEXT), cases=len(pairs),
                 full_only=len(left_out),
                 wired=sum(is_wired(case) for case, _ in pairs), attended=sum(case['attended'] for case, _ in pairs),
@@ -80,16 +83,17 @@ def group_entry(kind, name, pairs, kept, commits):
                 failed_last=sum(case.last is not None and case.last.failed for case in cases))
 
 
-def target_entry(kind, cases, kept, commits, pairs=None):
-    """A board with its groups and cases: those of `pairs`, or without them all that it has."""
+def target_entry(target, cases, kept, commits, pairs=None):
+    """A main or a pair with its groups and cases: those of `pairs`, or without them all that it has."""
     if pairs is None:
-        groups = [(name, by_groups(kind, [name]).pick(cases)) for name in (*GROUPS, EVERYTHING)]
+        groups = [(name, by_groups(target, [name]).pick(cases)) for name in (*GROUPS, EVERYTHING)]
         pairs = groups[-1][1]
     else:
         groups = [(name, [pair for pair in pairs if pair[0]['group'] == name]) for name in GROUPS]
-    return dict(target=adapter(kind).target, kind=kind, title=adapter(kind).title,
-                groups=[group_entry(kind, name, found, kept, commits) for name, found in groups if found],
-                cases=[case_entry(kind, case, image, kept, commits) for case, image in pairs])
+    board = adapter(main_kind(target))
+    return dict(target=target_name(target), kind=board.kind, title=PAIRS[target].title if target in PAIRS else board.title,
+                groups=[group_entry(target, name, found, kept, commits) for name, found in groups if found],
+                cases=[case_entry(target, case, image, kept, commits) for case, image in pairs])
 
 
 def other_checks():

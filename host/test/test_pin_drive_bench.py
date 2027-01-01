@@ -187,13 +187,13 @@ class BenchFlowAndSafeguardTest(unittest.TestCase):
             path = bench_file(tmp)
             with harness_moved(path), patch.object(pdb, 'CdcDevice', side_effect=RuntimeError('stop')), \
                     self.assertRaisesRegex(RuntimeError, 'stop'):
-                pdb.main(['aux-drive', '--aux', 's3', '--transport', 'spi', '--inventory', str(path), '--cli', 'cli',
+                pdb.main(['aux-drive', '--aux', 'f411', '--transport', 'spi', '--inventory', str(path), '--cli', 'cli',
                           '--out', str(Path(tmp) / 'out'), '--confirm-pins'])
 
     def test_a_case_with_an_aux_needs_its_harness_wired(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(pdb, 'CdcDevice') as device:
             for wired in ((), ('fixture',)):
-                with self.subTest(wired=wired), self.assertRaisesRegex(SystemExit, 'no wired harness of the H723 has aux_roles'):
+                with self.subTest(wired=wired), self.assertRaisesRegex(SystemExit, 'no wired harness of the H723 has lines to the f411 aux'):
                     pdb.main(['f411-boot', '--transport', 'spi', '--image', 'app.bin', '--cli', 'cli', '--confirm-pins',
                               '--inventory', str(bench_file(tmp, *wired)), '--out', str(Path(tmp) / 'out')])
             device.assert_not_called()
@@ -213,7 +213,7 @@ class BenchFlowAndSafeguardTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path, out = bench_file(tmp, 'a'), str(Path(tmp) / 'out')
             for argv in (['main-bare', '--board', 'h723', '--skip-regs'],
-                         ['aux-drive', '--aux', 's3', '--transport', 'spi'],
+                         ['aux-drive', '--aux', 'f411', '--transport', 'spi'],
                          ['f411-boot', '--transport', 'spi', '--image', 'app.bin']):
                 # The first device the command opens: its inventory is also the one the recovery hint names.
                 with self.subTest(argv=argv), patch.dict('os.environ', {

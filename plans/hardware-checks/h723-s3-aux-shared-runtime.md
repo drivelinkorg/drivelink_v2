@@ -6,7 +6,7 @@ phase: hw_tests:T12
 
 ## Run
 
-`aux_hil_bench.py --main h723` on the
+`aux_hil_bench.py --main h723 --aux s3-aux` on the
 [wired harness](../../docs/bench.md#with-the-s3-aux): `steady`, `hello` and `reset` on
 SPI, and `link-loss` and `watchdog` on SPI and I2C.
 

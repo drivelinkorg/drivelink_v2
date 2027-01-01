@@ -12,8 +12,8 @@ split the function of the pin check that the F411 runs on each configuration
 ## Run
 
 On the wired [H723 aux harness](../../docs/bench.md#h723-main-with-an-aux) without
-driver supply, run `aux_hil_bench.py --main h723` with the F411 on
-SPI and on I2C at 400 kHz, and with the S3 aux on I2C at 400 kHz: `steady`, `hello`, `reset`
+driver supply, run `aux_hil_bench.py --main h723` with `--aux f411` on
+SPI and on I2C at 400 kHz, and with `--aux s3-aux` on I2C at 400 kHz: `steady`, `hello`, `reset`
 and `watchdog`. The S3 aux on SPI needs another harness and is part of
 [h723-s3-aux-shared-runtime](h723-s3-aux-shared-runtime.md).
 

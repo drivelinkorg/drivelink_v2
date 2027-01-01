@@ -17,7 +17,7 @@ from unittest.mock import patch
 from runner_fakes import FolderTest, case, empty_report, real_cases  # first: it puts tools/ on the path
 import hil
 from bench import write_json
-from bench.boards import adapter
+from bench.boards import PAIRS, adapter
 from bench.groups import GROUPS
 from bench.lock import LOCK_ENV
 from hilrun import full_bench, history, listing
@@ -36,11 +36,11 @@ class ListTests(FolderTest):
         self.cases = [case(A, boards=(S3, H723), checklist=['HIL-A'], generic=True), case(B, image='bench'),
                       case(W, group='measured', needs=('bare', 'fixture'), attended=True)]
 
-    def keep(self, name, sha, *rows, kind=S3, schema=2, dirty=False):
+    def keep(self, name, sha, *rows, kind=S3, schema=2, dirty=False, **more):
         """The report of a run on `name`, a date, with rows of (case, image, verdict, seconds)."""
         folder = self.folder / name
         folder.mkdir()
-        run = dict(id=name, started=f'{name}T10:00:00+00:00', git=dict(sha=sha, dirty=dirty))
+        run = dict(id=name, started=f'{name}T10:00:00+00:00', git=dict(sha=sha, dirty=dirty), **more)
         if kind != S3 or schema == 2:
             run['board_kind'] = kind
         write_json(folder / 'report.json', dict(empty_report(**run), schema=schema, tests=[
@@ -99,7 +99,7 @@ class ListTests(FolderTest):
     def test_without_a_target_every_main_and_what_stays_outside(self):
         lines = self.lines()
         self.assertEqual([line for line in lines if line.startswith(('s3 (', 'h723 ('))], ['s3 (ESP32-S3)', 'h723 (H723)'])
-        self.assertIn('Main with a wired aux controller (moves here in T9b, T11, T12)', lines)
+        self.assertIn('Main with a wired aux controller (moves here in T9b2, T11, T12)', lines)
         self.assertNotIn('Outside this runner', self.lines('h723'))
 
     def test_the_list_says_whether_a_full_bench_run_is_due(self):
@@ -164,6 +164,19 @@ class ListTests(FolderTest):
         # A board without a case is still JSON, with the reason in the notes.
         found = json.loads(self.hil('list', 'h723', 'link', '--json')[1])
         self.assertEqual((found['targets'], found['notes']), ([], ['h723: no case matches this selection']))
+
+    def test_a_pair_has_its_own_entry_and_its_own_past(self):
+        spi, i2c, other = PAIRS
+        self.cases.append(case(W, group='aux', auxes=['f411'], boards=(spi, i2c)))
+        self.keep('2026-12-20', OLD, (W, 'normal', 'pass', 10), kind=H723, target=spi)
+        found = json.loads(self.hil('list', '--json')[1])
+        entries = {target['target']: target for target in found['targets']}
+        self.assertEqual(list(entries), ['s3', 'h723', spi, i2c])  # no entry for a pair without a case
+        self.assertEqual((entries[spi]['kind'], entries[spi]['title']), (H723, 'H723 with the f411 aux on SPI'))
+        self.assertEqual([[case['id'] for case in entries[name]['cases']] for name in (spi, i2c)],
+                         [[f'{name} {W}@normal'] for name in (spi, i2c)])
+        self.assertEqual([entries[name]['cases'][0]['last'] is None for name in (spi, i2c)], [False, True])
+        self.assertIn(f'{other}: no case runs on it yet', self.lines(other))
 
     def test_the_whole_list_is_as_recorded(self):
         self.assertEqual(self.record(), RECORDED.read_text(encoding='utf-8'),

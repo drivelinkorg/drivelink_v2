@@ -24,7 +24,7 @@ COMMIT = 'a' * 40
 
 def report(kind='esp32s3', sha=COMMIT, **run):
     target = {'esp32s3': 's3', 'h723': 'h723'}[kind]
-    return dict(verdict='pass', tests=[dict(id='test_a.py::test_a', image='normal', verdict='pass')], run={**dict(
+    return dict(verdict='pass', boards=dict(main={}), tests=[dict(id='test_a.py::test_a', image='normal', verdict='pass')], run={**dict(
         id=f'20270101-100000-{target}', board_kind=kind, target=target, groups=['everything'],
         filters=dict(only=None, generic=False, long=False, ids=None, failed=False, changed=None),
         git=dict(sha=sha, branch='main', dirty=False), ended='2027-01-01T11:00:00+00:00'), **run})
@@ -155,6 +155,8 @@ class RecordTests(unittest.TestCase):
         again['verdict'] = again['tests'][0]['verdict'] = 'pass-after-rerun'
         again['tests'][0]['rerun'] = True
         self.assertEqual(self.refusals(report(), again), '')
+        again['boards']['aux'] = {}  # a run of the H723 with its aux is none of the H723
+        self.assertIn('one run of each main', self.refusals(report(), again))
         folders = {'20270101-100000-s3': 'C:/runs/s3', '20270101-100000-h723': 'C:/runs/h723'}
         row = full_bench.row([again, report()], folders)
         self.assertEqual(row, f'| 2027-01-01 | Full bench run | `{COMMIT}` of main: s3 everything 20270101-100000-s3, '

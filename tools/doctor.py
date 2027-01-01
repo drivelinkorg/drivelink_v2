@@ -381,8 +381,7 @@ def port_specs(path):
     for board in names:
         inventory = bench_port.load(path, board)
         specs.append((f'board {board} protocol', inventory.main.protocol))
-    if inventory.aux is not None:
-        specs.append(('aux console', inventory.aux.console))
+    specs += [(f'{aux.name} console', aux.console) for aux in inventory.auxes.values() if aux.name not in names]
     if inventory.fixture is not None:
         fixture = inventory.fixture
         specs.append(('fixture', types.SimpleNamespace(resolve=fixture.resolve_port, usb_serial=fixture.usb_serial)))

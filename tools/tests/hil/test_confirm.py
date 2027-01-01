@@ -34,7 +34,8 @@ class ConfirmTest(FolderTest):
     def test_the_list_names_each_harness_and_its_state(self):
         code, out = self.hil('confirm')
         self.assertEqual((code, out.splitlines()), (0, ['fixture: wired (h723, main, the fixture), not confirmed',
-                                                        'a: not wired (aux, h723, the fixture)']))
+                                                        'a: not wired (f411, h723, main, s3-aux, the fixture)',
+                                                        'b: not wired (h723, s3-aux)']))
         self.hil('confirm', 'fixture', '--by-agent')
         self.assertRegex(self.hil('confirm')[1], r'fixture: wired .*, confirmed until 20\d\d-\d\d-\d\d \d\d:\d\d\S+ by agent')
 
@@ -87,7 +88,7 @@ class ConfirmTest(FolderTest):
     def test_json_is_what_a_dialog_shows_and_stores_nothing(self):
         data = json.loads(self.hil('confirm', '--json')[1])
         self.assertEqual((data['version'], data['bench'], self.stored()), (1, str(self.inventory), []))
-        fixture, other = data['harnesses']
+        fixture, other, _ = data['harnesses']
         self.assertEqual((fixture['harness'], fixture['wired'], fixture['confirmed'], fixture['refused']),
                          ('fixture', True, None, None))
         question = fixture['question']
@@ -101,8 +102,8 @@ class ConfirmTest(FolderTest):
 
     def test_what_is_refused(self):
         for argv, message in ((('confirm', 'a', '--by-agent'), 'is not wired'),
-                              (('confirm', 'b', '--by-agent'), "no harness 'b'"),
-                              (('confirm', 'b'), "no harness 'b'"),
+                              (('confirm', 'c', '--by-agent'), "no harness 'c'"),
+                              (('confirm', 'c'), "no harness 'c'"),
                               (('confirm', '../b', '--withdraw'), 'no harness name')):
             with self.subTest(argv):
                 code, out = self.hil(*argv)
@@ -119,7 +120,7 @@ class ConfirmTest(FolderTest):
         self.hil('confirm', 'fixture', '--by-agent')
         with patch.object(hil, 'connected_port', return_value=None), patch.object(hil, 'last_passes', return_value={}):
             self.assertIn('harness fixture: wired (h723, main, the fixture), confirmed until', self.hil('status', '--all')[1])
-            [fixture, other] = json.loads(self.hil('status')[1])['harnesses']
+            [fixture, other, _] = json.loads(self.hil('status')[1])['harnesses']
             self.assertEqual((fixture['by'], other['wired'], other['confirmed']), ('agent', False, None))
             text = self.inventory.read_text(encoding='utf-8')
             self.inventory.write_text(text.replace('servo = 47\n', 'servo = 42\n'), encoding='utf-8')

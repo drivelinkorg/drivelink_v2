@@ -268,7 +268,7 @@ that this table doesn't name:
 | UART link | `h723_uart_bench.py` | `--confirm-pins` of the script |
 
 **The three scripts keep their own questions and flags** until their cases move to the runner (hw_tests
-T9b, T11 and T13a). A stored confirmation doesn't answer them: an agent asks the user before each
+T9b2, T11 and T13a). A stored confirmation doesn't answer them: an agent asks the user before each
 of those runs, and passes a flag only after the yes. A new harness needs its own qualification first.
 
 <a id="wiring-confirmation"></a>
@@ -350,8 +350,9 @@ before another halt that is to show what the watchdog does.
 | Command | ST-Link does |
 |---|---|
 | `bench_fw.py f411` | Flashes the F411 ([below](#stm32f411-aux-black-pill)) |
-| `hil.py recover RUN` | Rescues an H723 that nothing else reaches ([H723 recovery](#h723-recovery)) |
-| `hil.py run --board h723` | Reads the registers of an H723 that stopped answering ([register dump](#run-folders-and-reports)) |
+| `hil.py recover h723` | Rescues an H723 that nothing else reaches ([H723 recovery](#h723-recovery)) |
+| `hil.py run h723+f411:spi aux` | Finds and flashes the F411 of a [pair](#runs-of-a-main-with-an-aux), and resets it in a case. `hil.py recover f411` flashes it again |
+| `hil.py run h723 GROUP` | Reads the registers of an H723 that stopped answering ([register dump](#run-folders-and-reports)) |
 | `pin_drive_bench.py` | Reads the live pin-drive registers of either board, without halting it |
 | `swd_bench.py` | Lists the probes with the board behind each (`probes`), and measures reads, flash cycles and halts |
 
@@ -378,7 +379,7 @@ before another halt that is to show what the watchdog does.
 | `bench.lock` | S3 runs: the runner, direct bench pytest, `wsl_serial.py run`, `bench_fw.py` while it flashes, `aux_hil_bench.py` and `aux_bus_bench.py` with the S3 as main |
 | `bench-h723.lock` (beside the S3 lock) | H723 runs, `bench_fw.py h723` and the two aux scripts with `--main h723`, so S3 runs are not blocked (multi_controller/D-53). Override with `DRIVELINK_H723_BENCH_LOCK`, the same absolute path for manual tools and the service |
 | `bench-h723.lock` and `bench-f411.lock` together | Every [ST-Link](#st-link) command while it looks for its probe |
-| `bench-f411.lock` | `bench_fw.py f411`, and `aux_hil_bench.py` with the F411 as aux, except while one of its prompts asks for a flash of the F411 (hw_tests/D-54) |
+| `bench-f411.lock` | `bench_fw.py f411`, and `aux_hil_bench.py` with the F411 as aux, except while one of its prompts asks for a flash of the F411 (hw_tests/D-54). A run of a [pair](#runs-of-a-main-with-an-aux), after the main's lock. Override with `DRIVELINK_F411_BENCH_LOCK` |
 | `bench-aux-peer.lock` | Wired cases of `aux_hil_bench.py`, for the shared aux |
 | `fixture.lock` (`DRIVELINK_FIXTURE_LOCK`) | Fixture runs and flashes, taken after the board's lock |
 
@@ -394,8 +395,8 @@ before another halt that is to show what the watchdog does.
 
 ### Groups and commands
 
-A run names a target (`s3`, `h723`, a main of the inventory, or `all` for each connected main in
-turn) and the [groups](../host/test/hil/README.md#groups) of cases to run:
+A run names a target (`s3`, `h723`, a main of the inventory, a [pair](#runs-of-a-main-with-an-aux), or `all` for each
+connected main and pair in turn) and the [groups](../host/test/hil/README.md#groups) of cases to run:
 
     python tools/hil.py list                    # the groups of both mains, and when each last passed
     python tools/hil.py list s3 safety          # its cases, their usual time and last result
@@ -524,6 +525,22 @@ A change to the shared fixture code selects `measured` on both mains, and `recov
 to the core, the safety and watchdog code, their smokes or the runner also selects the cases of the
 `bench` image, and one to the files that hold the startup images' code selects `recovery` (hw_tests/D-68).
 
+### Runs of a main with an aux
+
+A pair is a target too: `h723+f411:spi`, `h723+f411:i2c` and `h723+s3-aux:i2c`, each a main, an aux and the bus between them
+(hw_tests/D-19). It runs the cases of the group `aux`, and a main alone never does. The S3 aux has no case yet.
+
+    python tools/hil.py run h723+f411:spi aux
+
+- **Needs:** the aux's own entry in the inventory with its `device_id`, its console port, and an [ST-Link](#st-link) on the F411.
+- **Locks:** the main's, the aux's, then the fixture's. A busy aux, a pending recovery of either board, a probe that
+  doesn't reach the F411 or a declared supply ends the run before a build, with nothing changed.
+- **The aux image** of the bus is built and written in every run, with its bootloader and its record. The run goes on only when
+  the aux's boot line names that image and version. The report has it under `boards.aux`.
+- **Afterwards** the main gets its normal firmware and layout back. The aux keeps the image that was tested: it has no saved
+  layout (hw_tests/D-99). The run checks its boot line once more.
+- **`--changed`** selects cases of the mains only. It names the pairs that a change concerns, to be run by their group.
+
 ### Run folders and reports
 
 - Run folders sit beside the lock, in the primary checkout's
@@ -570,8 +587,13 @@ notes whether any write or test could have changed the board. Before
 restoring, the runner sends DISARM; a latched fault does not block the
 normal-image flash, whose reboot clears it.
 
+The F411 of a [pair](#runs-of-a-main-with-an-aux) has a record of its own, `bench-f411-recovery.json`. It names the files of
+the image that the run wrote. `recover` takes the mains first, and refuses the aux while its main is still pending, so that no link
+drives the bus meanwhile. Then it checks the files' digests, writes all of them again over ST-Link and checks the boot line. `bench_fw.py
+f411` still works with a pending record, for a repair by hand, but doesn't clear it.
+
 If restoration fails, keep the board unloaded and run `python tools/hil.py recover`. It
-restores each board that has a pending record, or only the target you name. The printed command
+restores each board that has a pending record, or only the target you name (`s3`, `h723`, `f411`). The printed command
 also names the lock, for a run with an override. It:
 
 - waits up to two minutes for the pytest process of a killed runner, which ends by itself but
@@ -1168,7 +1190,8 @@ wired to the [aux harness](#h723-main-with-an-aux).
 - **Inventory:** a `[boards.<name>]` entry with `kind = "f411"` and
   `flash = "dfu"`, its UID as `device_id`, and optionally `dfu_serial` (12 hex
   characters). Selected as a board, its equipment tags are `["bare"]` only. As
-  the aux, `[boards.aux]` names it with `board`.
+  an aux, a harness names it in the lines of a main, and its CDC port is the aux
+  console.
 - **Entering ROM DFU:** hold `BOOT0`, press and release `NRST`, then release
   `BOOT0`. The board has no software DFU request. AN2606 lists 25 MHz among the
   crystals its USB DFU accepts, but the bootloader measures the crystal against
@@ -1279,7 +1302,7 @@ or the F411 Black Pill (aux_controller/D-12).
 ### Running a case
 
 ```powershell
-python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport <spi|i2c> --case <case> --out build/hil/<new directory>
+python host/test/aux_hil_bench.py --cli <cli> --main h723 --aux <f411|s3-aux> --transport <spi|i2c> --case <case> --out build/hil/<new directory>
 ```
 
 - The script takes the H723's port, device id, aux console, bus units and reset
@@ -1339,11 +1362,12 @@ python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport <spi|i2c> 
    | PD10 | EN | Aux reset, open-drain |
    | GND | GND | Reference |
 
-4. In `bench.local.toml`, set `wired = true` for the harness with these lines (`[harness.a]` in
-   [bench.example.toml](bench.example.toml), its `aux_roles`) and `wired = false` for every other one that holds the
-   H723 or the fixture. The scripts need that too, and it ends the [confirmation](#wiring-confirmation) of the harness that
-   you took off. `[boards.aux]` names COM5.
-5. Run the cases, starting with `steady` on each bus.
+4. In `bench.local.toml`, set `wired = true` for the harness with these lines (`[harness.b]` in
+   [bench.example.toml](bench.example.toml)) and `wired = false` for every other one that holds the
+   H723. The scripts need that too, and it ends the [confirmation](#wiring-confirmation) of the harness that
+   you took off. `[boards.s3-aux]` names the aux console and its I2C address, and
+   `[harness.b.h723.aux.s3-aux.roles]` the H723's pins.
+5. Run the cases with `--aux s3-aux`, starting with `steady` on each bus.
 
 ### Motor roles
 
@@ -1360,7 +1384,7 @@ drives them.
 
 - With the F411, fit a 10 kΩ pull-down to GND on each of the four lines: the
   Black Pill has none.
-- Declare the H723 pins as `motor_roles` of the harness (`[harness.a.h723.motor_roles]` in
+- Declare the H723 pins as `motor_roles` of the aux they go to (`[harness.a.h723.aux.f411.motor_roles]` in
   [bench.example.toml](bench.example.toml)), on pins of no other line. Both
   cases are refused until all four are declared, and the report records them as
   `motor_roles`.
@@ -1390,13 +1414,12 @@ the S3 aux keeps its I2C wires (PB8/PB9).
    | PD10 | NRST | Aux reset, open-drain |
    | GND | GND | Reference |
 
-4. Keep the harness's `aux_roles`. In `[boards.aux]` replace `console` with
-   `board = "f411"`, the F411 entry (the commented line in
-   [bench.example.toml](bench.example.toml)).
-5. Run `steady`, `hello`, `reset`, `watchdog`, `link-loss` and `closed-loop`
+4. In `bench.local.toml`, wire the harness that gives these lines to the F411: `[harness.a.h723.aux.f411.roles]`
+   in [bench.example.toml](bench.example.toml).
+5. With `--aux f411`, run `steady`, `hello`, `reset`, `watchdog`, `link-loss` and `closed-loop`
    (4096 B).
 
-With the F411 named, `aux_hil_bench.py --main h723`:
+With `--aux f411`, `aux_hil_bench.py --main h723`:
 
 - reads the aux console on the F411's CDC port, found from its UID serial, and
   finds it again after each aux reset;
@@ -1490,7 +1513,7 @@ and I2C sections above. On I2C the S3 aux must sit on the bus as for
 Flash the F411 with the bootloader and app of the run's bus first, then:
 
 ```powershell
-python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport spi --case update --image <spi app .bin> --refused-image <i2c app .bin> --out <new dir>
+python host/test/aux_hil_bench.py --cli <cli> --main h723 --aux f411 --transport spi --case update --image <spi app .bin> --refused-image <i2c app .bin> --out <new dir>
 ```
 
 - **It checks** that `--refused-image` (another bus or clock) is refused with the
@@ -1517,7 +1540,7 @@ Wiring and rules are those of the SPI and I2C sections above, plus:
   pin that stays unconnected and is checked with a meter. You hold the F411's
   BOOT0 button in its place (aux_controller/D-48).
 - **I2C:** the S3 aux sits on the bus as for [`pair`](#two-aux-on-one-i2c-bus),
-  with one more wire, from the role `aux_peer_nrst` to its EN. It is held in
+  with one more wire, from its own role `aux_nrst` to its EN. It is held in
   reset during a recovery. Without its `nrst` the main refuses one.
 - **The erase** over DFU is asked for before the test layout is set up: on an
   active aux bus the F411's ROM may answer there instead of on USB.
@@ -1529,13 +1552,13 @@ Wiring and rules are those of the SPI and I2C sections above, plus:
 
 | WeAct H723 | Goes to | Role |
 |---|---|---|
-| PD5 | nothing | `aux_boot0` |
-| PE15 | S3 aux EN | `aux_peer_nrst` |
+| PD5 | nothing | `aux_boot0` of the F411 |
+| PE15 | S3 aux EN | `aux_nrst` of the S3 aux |
 
-Declare both in the harness's `aux_roles` ([bench.example.toml](bench.example.toml)), and flash the F411 in full with the run's bus first. Then:
+Declare both in the `roles` of their aux ([bench.example.toml](bench.example.toml)), and flash the F411 in full with the run's bus first. Then:
 
 ```powershell
-python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport spi --case recover --boot-image <drivelink_f411_boot_spi.bin> --image <spi app .bin> --out <new dir>
+python host/test/aux_hil_bench.py --cli <cli> --main h723 --aux f411 --transport spi --case recover --boot-image <drivelink_f411_boot_spi.bin> --image <spi app .bin> --out <new dir>
 ```
 
 - **It checks**, in order: an update can't reach the erased F411; a recovery with
@@ -1556,17 +1579,11 @@ python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport spi --case
 
 The `pair` case (aux_controller/D-22) runs the F411 and the S3 aux on the H723's
 one `bus.i2c` at 400 kHz on the 100 Hz loop: the F411 at its node with PD10 as
-its reset, the S3 at `peer_node` with none, each with a servo on its own unwired
+its reset, the S3 at the `node` of its entry with none, each with a servo on its own unwired
 pin (F411 PA8, S3 GPIO8). The wiring is the I2C table above, with the S3 on its
-I2C image at 0x28 and the F411 at 0x30. Name the S3 beside the F411 in
-`[boards.aux]`:
-
-```toml
-[boards.aux]
-board = "f411"
-peer_console = { usb_serial = "5A7B000002", role = "aux-peer-console" }
-peer_node = 0x28
-```
+I2C image at 0x28 and the F411 at 0x30. It is harness A of
+[bench.example.toml](bench.example.toml), which has a table of lines for each
+aux, and the case runs with `--aux f411`.
 
 In order, it checks:
 

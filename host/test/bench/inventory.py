@@ -46,16 +46,16 @@ FIXTURE_ROLE_PINS = {
 }
 HARNESS_NAME_RE = re.compile(r'[a-z0-9-]+')
 _HARNESS_KEYS = frozenset({'wired', 'note'})
-_LINE_KEYS = ('fixture_roles', 'reset_target', 'led', 'aux_roles', 'motor_roles')  # of a board in a harness
+_LINE_KEYS = ('fixture_roles', 'reset_target', 'led', 'aux')  # of a board in a harness
 
-
-# `[boards.aux]` keys for the S3 aux beside an F411 aux (aux_controller/D-22). The I2C addresses: the S3 aux's two (its strap)
-# and the F411's four, 0x30 plus its straps PB0 (+1) and PB1 (+2) (aux_controller/D-14), clear of each other and of the F411's
-# ROM bootloader at 0x39 (AN2606).
-PEER_KEYS = frozenset({'peer_console', 'peer_node'})
-AUX_PEER = 'aux peer'  # that S3's name among the boards
+# The aux boards (hw_tests/D-96). An F411 is an entry like a main's, with its CDC port as the console. The S3 aux has an
+# entry of its own kind. Its I2C address is one of two (its strap); the F411 has four, 0x30 plus its straps PB0 (+1) and
+# PB1 (+2) (aux_controller/D-14), clear of the S3's and of the F411's ROM bootloader at 0x39 (AN2606).
+S3_AUX = 's3-aux'
+AUX_KINDS = ('f411', S3_AUX)
 S3_I2C_NODES = (0x28, 0x29)
 F411_I2C_NODES = range(0x30, 0x34)
+_S3_AUX_KEYS = frozenset({'kind', 'console', 'device_id', 'node', 'note'})
 
 
 class PortUnavailable(RuntimeError):
@@ -94,14 +94,19 @@ class MainBoard:
 
 @dataclass(frozen=True)
 class AuxBoard:
+    name: str  # its entry in `[boards]`
+    kind: str  # one of AUX_KINDS
     console: PortSpec
-    images: tuple[str, ...] = ()
-    kind: str = 'esp32s3'  # the aux's MCU: the S3 devkit, or an inventory F411 entry (aux_controller 9c)
-    board: str | None = None  # `[boards.aux] board`: the F411 entry whose CDC port is the console
-    # With an F411 aux, the S3 aux beside it on the H723's I2C bus (aux_controller 9d, aux_controller/D-22): its console and
-    # its I2C address, read only by aux_hil_bench.py --case pair.
-    peer_console: PortSpec | None = None
-    peer_node: int | None = None
+    device_id: str | None = None
+    node: int | None = None  # the S3 aux's I2C address; the F411 says its own on its boot line
+
+
+@dataclass(frozen=True)
+class AuxLines:
+    """The lines from a main to one aux, by role. The pins are the main's."""
+    roles: dict[str, int]  # of h723_pins.AUX_ROLES: a bus is there with all of its lines or not at all
+    # Pins wired to the aux's motor and encoder pins (aux_controller/D-10); the main never drives them.
+    motor_roles: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -110,9 +115,7 @@ class BoardLines:
     fixture_roles: dict[str, int] = field(default_factory=dict)
     reset_target: int | None = None
     led: int | None = None  # the Pico GPIO that reads the H723 loader LED (PE3), Fixture Protocol v3
-    aux_roles: dict[str, int] = field(default_factory=dict)  # the main's side of an aux harness (M11, multi_controller/D-166)
-    # Pins wired to the aux's motor and encoder pins (aux_controller/D-10); the main never drives them.
-    motor_roles: dict[str, int] = field(default_factory=dict)
+    aux: dict[str, AuxLines] = field(default_factory=dict)  # by the aux's entry
 
     @property
     def uses_fixture(self) -> bool:
@@ -120,7 +123,8 @@ class BoardLines:
 
     @property
     def pins(self) -> frozenset[int]:
-        return frozenset({*self.fixture_roles.values(), *self.aux_roles.values(), *self.motor_roles.values()})
+        return frozenset({*self.fixture_roles.values(),
+                          *(pin for lines in self.aux.values() for pin in (*lines.roles.values(), *lines.motor_roles.values()))})
 
 
 @dataclass(frozen=True)
@@ -129,7 +133,6 @@ class WiredHarness:
     name: str
     wired: bool
     boards: dict[str, BoardLines]
-    aux_boards: tuple[str, ...] = ()  # the aux boards that it holds, as `[boards.aux]` names them
     note: str | None = None
 
     @property
@@ -138,7 +141,7 @@ class WiredHarness:
 
     def holds(self) -> frozenset[str]:
         """Every board on it. The fixture isn't a board."""
-        return frozenset({*self.boards, *self.aux_boards})
+        return frozenset({*self.boards, *(aux for lines in self.boards.values() for aux in lines.aux)})
 
     def shares(self, boards: Iterable[str], fixture: bool) -> list[str]:
         """What it has in common with a harness of these boards: names, `the fixture` last."""
@@ -152,8 +155,7 @@ class Harness:
     roles: dict[str, int] = field(default_factory=dict)
     fixture_roles: dict[str, int] = field(default_factory=dict)
     stm32_unconnected: tuple[str, ...] = ()  # the H723: pin names (`unconnected` and `roles` hold codes)
-    aux_roles: dict[str, int] = field(default_factory=dict)
-    motor_roles: dict[str, int] = field(default_factory=dict)
+    aux: dict[str, AuxLines] = field(default_factory=dict)  # by the aux's entry
     name: str | None = None  # the wired harness that holds the board
     wired_pins: frozenset[int] = frozenset()  # every pin of the board on it
 
@@ -191,7 +193,7 @@ class Inventory:
     path: Path
     sha256: str
     main: MainBoard
-    aux: AuxBoard | None
+    auxes: dict[str, AuxBoard]  # every aux of the bench file, by its entry; `harness.aux` has the lines to the wired ones
     harness: Harness
     equipment: Equipment
     fixture: FixtureSpec | None = None
@@ -210,11 +212,13 @@ class Inventory:
             raise KeyError(f'harness role {role!r} is not declared in {self.path}')
         return self.harness.roles[role]
 
-    def aux_pin_for(self, role: str) -> int:
-        """An H723 pin of the wired aux harness (`[harness.<name>.<h723>] aux_roles`) as its `hwcaps` code."""
-        if role not in self.harness.aux_roles:
-            raise KeyError(f'no wired harness in {self.path} has the aux role {role!r}')
-        return self.harness.aux_roles[role]
+    def aux_of(self, kind: str) -> AuxBoard | None:
+        """The aux of this kind; the file names one at most."""
+        return next((aux for aux in self.auxes.values() if aux.kind == kind), None)
+
+    def wired_auxes(self) -> list[AuxBoard]:
+        """The auxes on the lines of the wired harness that holds this main."""
+        return [self.auxes[name] for name in self.harness.aux]
 
     def fixture_pin_for(self, role: str) -> int:
         if role not in self.harness.fixture_roles:
@@ -317,7 +321,7 @@ class BoardEntry:
     """One board that the inventory names, and where it is found."""
     name: str
     kind: str
-    port: PortSpec | None  # None: the board is another entry (an F411 aux)
+    port: PortSpec
     note: str | None = None  # what the board can't report itself: its wiring, and what a run left on it
     main: MainBoard | None = None
 
@@ -345,16 +349,12 @@ def list_boards(path: Path | str) -> list[BoardEntry]:
 
     found = []
     for name, table in boards.items():
-        if name != 'aux':
-            main = bench.mains[name]
+        main = bench.mains.get(name)
+        if main is None:
+            found.append(BoardEntry(name, bench.auxes[name].kind, bench.auxes[name].console, note(table, name)))
+        else:
             bench.inventory(name)  # refuses an entry with bad pins or equipment
             found.append(BoardEntry(name, main.kind, main.protocol, note(table, name), main))
-        elif bench.aux.board is not None:
-            found.append(BoardEntry(name, bench.aux.board, None, note(table, name)))
-            if bench.aux.peer_console is not None:
-                found.append(BoardEntry(AUX_PEER, 's3-aux', bench.aux.peer_console))
-        else:
-            found.append(BoardEntry(name, 's3-aux', bench.aux.console, note(table, name)))
     if bench.fixture is not None:
         port = PortSpec('fixture', bench.fixture.usb_serial, bench.fixture.port)
         found.append(BoardEntry('fixture', 'fixture', port, note(bench.data['fixture'], 'fixture')))
@@ -362,7 +362,7 @@ def list_boards(path: Path | str) -> list[BoardEntry]:
 
 
 def read_bench(path: Path | str | None = None) -> BenchFile:
-    """Load the bench file (`inventory_path` when `path` is None) and check its boards, aux, fixture and harnesses."""
+    """Load the bench file (`inventory_path` when `path` is None) and check its boards, fixture and harnesses."""
     inv_path = inventory_path(path)
     raw_bytes = inv_path.read_bytes()
     try:
@@ -373,9 +373,9 @@ def read_bench(path: Path | str | None = None) -> BenchFile:
     _require_table(data, 'boards', str(inv_path))
     mains = _parse_mains(data)
     _refuse_old_layout(data, mains, inv_path)
-    aux = _parse_aux(data, mains)
+    auxes = _parse_auxes(data, mains)
     fixture = _parse_fixture(data, inv_path) if 'fixture' in data else None
-    return BenchFile(name, inv_path.resolve(), data, mains, aux, fixture, _parse_harnesses(data, mains, aux, fixture))
+    return BenchFile(name, inv_path.resolve(), data, mains, auxes, fixture, _parse_harnesses(data, mains, auxes, fixture))
 
 
 @dataclass(frozen=True)
@@ -385,7 +385,7 @@ class BenchFile:
     path: Path
     data: dict  # as TOML gave it
     mains: dict[str, MainBoard]  # the F411 included
-    aux: AuxBoard | None
+    auxes: dict[str, AuxBoard]  # the F411 too
     fixture: FixtureSpec | None  # its identity, without the lines of a harness
     harnesses: dict[str, WiredHarness]
 
@@ -406,18 +406,15 @@ class BenchFile:
             harness = replace(
                 harness, name=held.name, wired_pins=lines.pins, unconnected=loose,
                 stm32_unconnected=tuple(pin for pin in harness.stm32_unconnected if h723_pins.code(pin) in loose),
-                fixture_roles=lines.fixture_roles, aux_roles=lines.aux_roles, motor_roles=lines.motor_roles)
+                fixture_roles=lines.fixture_roles, aux=lines.aux)
         equipment = _parse_equipment(self.data['boards'][main.name], main)
-        tags = [*equipment.tags, *(['fixture'] if lines.uses_fixture else []), *(['aux-pair'] if lines.aux_roles else [])]
+        tags = [*equipment.tags, *(['fixture'] if lines.uses_fixture else []), *(['aux-pair'] if lines.aux else [])]
         fixture = None
         if self.fixture is not None and (main.kind == 'esp32s3' or lines.uses_fixture):
             targets = {} if lines.reset_target is None else {RESET_BOARDS[main.kind]: lines.reset_target}
             fixture = replace(self.fixture, reset_targets=targets, led_pin=lines.led)
-        # An F411 aux is wired only to the H723's aux harness (aux_controller/D-12); the S3 main keeps the S3 aux.
-        aux = self.aux if lines.aux_roles or (
-            main.kind == 'esp32s3' and self.aux is not None and self.aux.kind == 'esp32s3') else None
-        return Inventory(name=self.name, path=self.path, sha256=self._run_digest(main, held), main=main, aux=aux,
-                         harness=harness, equipment=replace(equipment, tags=tuple(tags)), fixture=fixture)
+        return Inventory(name=self.name, path=self.path, sha256=self._run_digest(main, held), main=main,
+                         auxes=self.auxes, harness=harness, equipment=replace(equipment, tags=tuple(tags)), fixture=fixture)
 
     def _run_digest(self, main: MainBoard, held: WiredHarness | None) -> str:
         """SHA-256 of what a run of this board depends on, so an edit elsewhere leaves it unchanged: `[bench]`, the
@@ -427,9 +424,7 @@ class BenchFile:
         tables, names = {'bench': self.data['bench']}, {main.name}
         if held:
             tables['harness'] = {held.name: self.data['harness'][held.name]}
-            names |= {name for name in held.holds() if name in self.data['boards']}
-            if held.aux_boards:
-                names.add('aux')  # it names them
+            names |= held.holds()
             if held.uses_fixture:
                 tables['fixture'] = self.data['fixture']
         return digest(dict(tables, boards={name: self.data['boards'][name] for name in names}))
@@ -447,12 +442,14 @@ def digest(tables: dict) -> str:
 def _parse_mains(data: dict) -> dict[str, MainBoard]:
     boards_tbl = data['boards']
     main_boards: dict[str, MainBoard] = {}
-    for key in boards_tbl.keys() - {'aux'}:
+    for key in boards_tbl.keys() - {'aux'}:  # the old table, which `_refuse_old_layout` names
         ctx = f'boards.{key}'
         table = _require_table(boards_tbl, key, 'boards')
+        if table.get('kind') == S3_AUX:
+            continue
         kind = _require_nonempty_str(table.get('kind', 'esp32s3' if key == 'main' else None), f'{ctx}.kind')
         if kind not in FLASH_METHODS:
-            raise ValueError(f'{ctx}.kind: expected {", ".join(FLASH_METHODS)}')
+            raise ValueError(f'{ctx}.kind: expected {", ".join((*FLASH_METHODS, S3_AUX))}')
         flash = _require_nonempty_str(table.get('flash', FLASH_METHODS[kind]), f'{ctx}.flash')
         if flash != FLASH_METHODS[kind]:
             raise ValueError(f'{ctx}.flash: {kind} requires {FLASH_METHODS[kind]}')
@@ -486,7 +483,7 @@ def _parse_mains(data: dict) -> dict[str, MainBoard]:
 
 
 def _refuse_old_layout(data: dict, mains: dict[str, MainBoard], path: Path) -> None:
-    """The layout before hw_tests/D-87: name the new place of each table that moved."""
+    """The layouts before hw_tests/D-87 and hw_tests/D-96: name the new place of each table that moved."""
     s3 = next((name for name, main in mains.items() if main.kind == 'esp32s3'), 'main')
     boards, harness = data['boards'], data.get('harness')
     moved = []
@@ -503,61 +500,49 @@ def _refuse_old_layout(data: dict, mains: dict[str, MainBoard], path: Path) -> N
         if not isinstance(table, dict):
             continue
         if name == 'aux':
-            if 'motor_roles' in table:
-                moved.append(('[boards.aux.motor_roles]', '[harness.<name>.<main>] motor_roles'))
+            moved.append(('[boards.aux]', f'[boards.{S3_AUX}], and for an F411 its own entry'))
             continue
         if 'fixture' in table:
             moved.append((f'[boards.{name}.fixture]', f'[harness.<name>.{name}] reset_target and led'))
         own = table.get('harness')
-        moved += [(f'[boards.{name}.harness] {key}', f'[harness.<name>.{name}] {key}')
-                  for key in ('fixture_roles', 'aux_roles') if isinstance(own, dict) and key in own]
+        moved += [(f'[boards.{name}.harness] {key}', f'[harness.<name>.{name}{new}')
+                  for key, new in (('fixture_roles', '] fixture_roles'), ('aux_roles', '.aux.<aux>] roles'))
+                  if isinstance(own, dict) and key in own]
+    for name, table in harness.items() if isinstance(harness, dict) else ():
+        for board, lines in table.items() if isinstance(table, dict) else ():
+            moved += [(f'[harness.{name}.{board}] {key}', f'[harness.{name}.{board}.aux.<aux>] {new}')
+                      for key, new in (('aux_roles', 'roles'), ('motor_roles', 'motor_roles'))
+                      if isinstance(lines, dict) and key in lines]
     if moved:
         raise ValueError(f'{path}: the old layout of the bench file. Its tables moved (docs/bench.example.toml): '
                          + '; '.join(f'{old} -> {new}' for old, new in moved))
 
 
-def _parse_aux(data: dict, mains: dict[str, MainBoard]) -> AuxBoard | None:
-    if 'aux' not in data['boards']:
-        return None
-    aux_tbl = _require_table(data['boards'], 'aux', 'boards')
-    images_raw = aux_tbl.get('images', [])
-    if not isinstance(images_raw, list) or not all(isinstance(i, str) and i.strip() for i in images_raw):
-        raise ValueError('boards.aux.images: expected list of non-empty strings')
-    images = tuple(i.strip() for i in images_raw)
-    if 'board' in aux_tbl:
-        return _parse_f411_aux(aux_tbl, mains, images)
-    if aux_tbl.keys() & PEER_KEYS:
-        raise ValueError('boards.aux: peer_console and peer_node go with an F411 aux (board)')
-    return AuxBoard(console=_parse_port_spec(aux_tbl.get('console'), 'aux-console', 'boards.aux.console'), images=images)
-
-
-def _parse_f411_aux(aux_tbl: dict, main_boards: dict[str, MainBoard], images: tuple[str, ...]) -> AuxBoard:
-    """`[boards.aux] board = "<name>"` (aux_controller 9c): the aux is that F411 entry, and its console is the
-    entry's CDC port (found from its UID serial, so it is found again after the aux resets)."""
-    name = _require_nonempty_str(aux_tbl['board'], 'boards.aux.board')
-    entry = main_boards.get(name)
-    if entry is None or entry.kind != 'f411':
-        raise ValueError(f'boards.aux.board: {name!r} is not an F411 entry of this inventory')
-    if 'console' in aux_tbl:
-        raise ValueError('boards.aux: an F411 aux (board) uses its entry\'s CDC port; remove console')
-    peer_console, peer_node = _parse_aux_peer(aux_tbl)
-    return AuxBoard(console=replace(entry.protocol, role='aux-console'), images=images, kind='f411', board=name,
-                    peer_console=peer_console, peer_node=peer_node)
-
-
-def _parse_aux_peer(aux_tbl: dict) -> tuple[PortSpec | None, int | None]:
-    """`peer_console` and `peer_node` (aux_controller 9d, aux_controller/D-22): the S3 aux on the F411's I2C bus, both or
-    neither, at one of the S3's own addresses."""
-    present = aux_tbl.keys() & PEER_KEYS
-    if not present:
-        return None, None
-    if present != PEER_KEYS:
-        raise ValueError('boards.aux: peer_console and peer_node go together')
-    console = _parse_port_spec(aux_tbl['peer_console'], 'aux-peer-console', 'boards.aux.peer_console')
-    node = aux_tbl['peer_node']
-    if type(node) is not int or node not in S3_I2C_NODES:
-        raise ValueError('boards.aux.peer_node: expected the S3 aux\'s I2C address, 0x28 or 0x29')
-    return console, node
+def _parse_auxes(data: dict, mains: dict[str, MainBoard]) -> dict[str, AuxBoard]:
+    """Every board that can be an aux, by its entry: the F411's (aux_controller 9c), and the S3 aux's
+    `[boards.<name>] kind = "s3-aux"`."""
+    found = {}
+    for name, table in data['boards'].items():
+        if name in mains:
+            board = mains[name]
+            if board.kind == 'f411':
+                found[name] = AuxBoard(name, board.kind, board.protocol, board.device_id)
+            continue
+        ctx = f'boards.{name}'
+        unknown = sorted(set(table) - _S3_AUX_KEYS)
+        if unknown:
+            raise ValueError(f'{ctx}: unknown {", ".join(unknown)}; expected {", ".join(sorted(_S3_AUX_KEYS))}')
+        if any(aux.kind == S3_AUX for aux in found.values()):
+            raise ValueError(f'{ctx}: multiple {S3_AUX} boards share one bench resource')
+        device_id = table.get('device_id')
+        if device_id is not None and not (isinstance(device_id, str) and _DEVICE_ID_RE.fullmatch(device_id)):
+            raise ValueError(f'{ctx}.device_id: expected 12 hex characters')
+        node = table.get('node')
+        if type(node) is not int or node not in S3_I2C_NODES:
+            raise ValueError(f'{ctx}.node: expected the S3 aux\'s I2C address, 0x28 or 0x29')
+        found[name] = AuxBoard(name, S3_AUX, _parse_port_spec(table.get('console'), name, f'{ctx}.console'),
+                               device_id and device_id.lower(), node)
+    return found
 
 
 def _parse_fixture(data: dict, path: Path) -> FixtureSpec:
@@ -666,12 +651,12 @@ def _parse_equipment(table: dict, main: MainBoard) -> Equipment:
     return found
 
 
-def _parse_harnesses(data: dict, mains: dict[str, MainBoard], aux: AuxBoard | None,
+def _parse_harnesses(data: dict, mains: dict[str, MainBoard], auxes: dict[str, AuxBoard],
                      fixture: FixtureSpec | None) -> dict[str, WiredHarness]:
     """Every `[harness.<name>]`. The lines of an unwired one are checked too, and then ignored."""
     if 'harness' not in data:
         return {}
-    for name in set(mains) & _HARNESS_KEYS:
+    for name in {*mains, *auxes} & _HARNESS_KEYS:
         raise ValueError(f'boards.{name}: no board can have this name, a key of [harness.<name>]')
     found: dict[str, WiredHarness] = {}
     for name, table in _require_table(data, 'harness', 'bench file').items():
@@ -682,12 +667,11 @@ def _parse_harnesses(data: dict, mains: dict[str, MainBoard], aux: AuxBoard | No
             raise ValueError(f'{ctx}: expected a table [{ctx}]')
         wired = _require_bool(table.get('wired'), f'{ctx}.wired')
         note = _require_nonempty_str(table['note'], f'{ctx}.note') if 'note' in table else None
-        lines = {board: _parse_lines(raw, f'{ctx}.{board}', board, mains, aux, fixture)
+        lines = {board: _parse_lines(raw, f'{ctx}.{board}', board, mains, auxes, fixture)
                  for board, raw in table.items() if board not in _HARNESS_KEYS}
         if not lines:
             raise ValueError(f'{ctx}: names no board')
-        aux_boards = _aux_boards(aux) if aux and any(board.aux_roles for board in lines.values()) else ()
-        found[name] = WiredHarness(name, wired, lines, aux_boards, note)
+        found[name] = WiredHarness(name, wired, lines, note)
     wired = [harness for harness in found.values() if harness.wired]
     for index, first in enumerate(wired):
         for second in wired[index + 1:]:
@@ -698,23 +682,19 @@ def _parse_harnesses(data: dict, mains: dict[str, MainBoard], aux: AuxBoard | No
     return found
 
 
-def _aux_boards(aux: AuxBoard) -> tuple[str, ...]:
-    return (aux.board or 'aux', *((AUX_PEER,) if aux.peer_console else ()))
-
-
-def _parse_lines(raw: object, ctx: str, board: str, mains: dict[str, MainBoard], aux: AuxBoard | None,
+def _parse_lines(raw: object, ctx: str, board: str, mains: dict[str, MainBoard], auxes: dict[str, AuxBoard],
                  fixture: FixtureSpec | None) -> BoardLines:
+    if board in auxes:
+        raise ValueError(f'{ctx}: {board} is on a harness as an aux, in the table `aux` of a main')
     if board not in mains:
         raise ValueError(f'{ctx}: the file has no main board {board!r}')
     kind = mains[board].kind
-    if kind == 'f411':
-        raise ValueError(f'{ctx}: an F411 is on a harness as the aux, through the aux_roles of a main')
     if not isinstance(raw, dict) or not raw:
         raise ValueError(f'{ctx}: expected a table with lines')
     unknown = sorted(set(raw) - set(_LINE_KEYS))
     if unknown:
         raise ValueError(f'{ctx}: unknown {", ".join(unknown)}; expected {", ".join(_LINE_KEYS)}')
-    if kind == 'esp32s3' and raw.keys() & {'aux_roles', 'motor_roles'}:
+    if kind == 'esp32s3' and 'aux' in raw:
         raise ValueError(f'{ctx}: an aux on the S3 main comes with hw_tests T12')
     parse_pin = _parse_stm32_pin if kind == 'h723' else _require_gpio
     signals = raw.get('fixture_roles')
@@ -725,35 +705,60 @@ def _parse_lines(raw: object, ctx: str, board: str, mains: dict[str, MainBoard],
         if key in raw and (type(raw[key]) is not int or raw[key] != wiring):
             raise ValueError(f'{ctx}.{key}: the {kind} ' + (f'has {key} = {wiring}' if wiring is not None else f'has no {key}'))
     found = BoardLines(_parse_roles(signals or {}, f'{ctx}.fixture_roles', parse_pin), raw.get('reset_target'),
-                       raw.get('led'), _parse_aux_roles(raw, f'{ctx}.aux_roles'),
-                       _parse_motor_roles(raw, f'{ctx}.motor_roles'))
+                       raw.get('led'), _parse_aux_lines(raw.get('aux', {}), f'{ctx}.aux', auxes))
     if found.uses_fixture and (fixture is None or fixture.board_id is None):
         raise ValueError(f'{ctx}: lines to the fixture need the [fixture] Pico with a board_id or USB serial')
-    if found.aux_roles and aux is None:
-        raise ValueError(f'{ctx}.aux_roles requires a [boards.aux] table')
-    if found.motor_roles and not found.aux_roles:
-        raise ValueError(f'{ctx}.motor_roles: the aux\'s motor lines go with aux_roles')
-    pins = [*found.fixture_roles.values(), *found.aux_roles.values(), *found.motor_roles.values()]
+    # The auxes share the lines of one I2C bus, and nothing else.
+    shared = {(role, pin) for lines in found.aux.values() for role, pin in lines.roles.items() if role in h723_pins.AUX_I2C_ROLES}
+    pins = [*found.fixture_roles.values(), *(pin for _, pin in shared),
+            *(pin for lines in found.aux.values() for role, pin in (*lines.roles.items(), *lines.motor_roles.items())
+              if role not in h723_pins.AUX_I2C_ROLES)]
     twice = sorted({h723_pins.name(pin) for pin in pins if pins.count(pin) > 1})
     if twice:
         raise ValueError(f'{ctx}: {", ".join(twice)} is on more than one line')
     return found
 
 
-def _parse_aux_roles(raw: dict, ctx: str) -> dict[str, int]:
-    """The main's side of an aux harness (M11, multi_controller/D-166): none of the board's own pins, except the
+def _parse_aux_lines(raw: object, ctx: str, auxes: dict[str, AuxBoard]) -> dict[str, AuxLines]:
+    """`[harness.<name>.<main>.aux.<aux>]`: the main's side of the lines to each aux (hw_tests/D-96)."""
+    if not isinstance(raw, dict):
+        raise ValueError(f'{ctx}: expected a table for each aux')
+    found = {}
+    for name, table in raw.items():
+        where = f'{ctx}.{name}'
+        if name not in auxes:
+            raise ValueError(f'{where}: the file has no aux {name!r}: an F411 entry, or one of the kind {S3_AUX}')
+        if not isinstance(table, dict) or not {'roles'} <= set(table) <= {'roles', 'motor_roles'}:
+            raise ValueError(f'{where}: expected roles and, if they are wired, motor_roles')
+        found[name] = AuxLines(_parse_aux_roles(table['roles'], f'{where}.roles', auxes[name].kind),
+                               _parse_motor_roles(table, f'{where}.motor_roles'))
+    buses = {tuple(lines.roles[role] for role in h723_pins.AUX_I2C_ROLES) for lines in found.values()
+             if h723_pins.AUX_I2C_ROLES[0] in lines.roles}
+    if sum(bool(lines.motor_roles) for lines in found.values()) > 1:
+        raise ValueError(f'{ctx}: the motor lines go to one aux, so only one has motor_roles')
+    if len(buses) > 1:
+        raise ValueError(f'{ctx}: the auxes share one I2C bus, so their {" and ".join(h723_pins.AUX_I2C_ROLES)} are the same pins')
+    return found
+
+
+def _parse_aux_roles(raw: object, ctx: str, kind: str) -> dict[str, int]:
+    """The main's pins on the lines of one aux (M11, multi_controller/D-166): none of the board's own, except the
     camera header's PB8/PB9."""
-    roles = _parse_roles(raw.get('aux_roles', {}), ctx, _parse_stm32_pin)
-    known = h723_pins.AUX_ROLES + h723_pins.AUX_OPTIONAL_ROLES
+    roles = _parse_roles(raw, ctx, _parse_stm32_pin)
+    known = [role for role in h723_pins.AUX_ROLES if role != 'aux_boot0' or kind == 'f411']
     for role, pin in roles.items():
         if role not in known:
             raise ValueError(f'{ctx}.{role}: unknown role; expected one of {", ".join(known)}')
         if h723_pins.name(pin) in h723_pins.BOARD_PINS - h723_pins.CAMERA_I2C_PINS:
             raise ValueError(f'{ctx}.{role}: {h723_pins.name(pin)} is wired on the WeAct board')
-    missing = [role for role in h723_pins.AUX_ROLES if role not in roles]
-    if missing and 'aux_roles' in raw:
-        raise ValueError(f'{ctx}: missing {", ".join(missing)}; the harness needs every role but ' +
-                         ' and '.join(h723_pins.AUX_OPTIONAL_ROLES))
+    buses = [bus for bus in (h723_pins.AUX_SPI_ROLES, h723_pins.AUX_I2C_ROLES) if roles.keys() & set(bus)]
+    missing = [role for bus in buses for role in bus if role not in roles]
+    if missing or not buses:
+        raise ValueError(f'{ctx}: missing {", ".join(missing) or "a bus"}; the lines are those of whole buses, '
+                         f'{", ".join(h723_pins.AUX_SPI_ROLES)} or {", ".join(h723_pins.AUX_I2C_ROLES)}')
+    # Only an S3 aux on I2C alone goes without its reset line: it sits beside another aux (aux_controller/D-22).
+    if 'aux_nrst' not in roles and (kind != S3_AUX or h723_pins.AUX_SPI_ROLES in buses):
+        raise ValueError(f'{ctx}: missing aux_nrst, the reset line of this aux')
     return roles
 
 

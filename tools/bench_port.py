@@ -43,12 +43,12 @@ def ways(what):
 
 
 def board_names(path):
-    """The main boards an inventory names ([boards.*] but aux), or [] when it cannot be read."""
+    """The boards of an inventory with a protocol port ([boards.*] but the S3 aux), or [] when it cannot be read."""
     try:
         boards = tomllib.loads(Path(path).read_text(encoding='utf-8')).get('boards', {})
     except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
         return []
-    return sorted(name for name, table in boards.items() if name != 'aux' and isinstance(table, dict))
+    return sorted(name for name, table in boards.items() if isinstance(table, dict) and table.get('kind') != 's3-aux')
 
 
 def load(path, board=None):

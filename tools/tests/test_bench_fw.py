@@ -1574,6 +1574,28 @@ class F411BenchTest(unittest.TestCase):
         self.assertEqual(self.calls, [])
 
 
+class F411AppImageTest(unittest.TestCase):
+    def image(self, *, mcu=bench_fw.STM32F411, name=b'f411_spi', note=bench_fw.GNU_BUILD_ID + bytes(range(1, 21))):
+        sha = b'\xcd' * 32
+        desc = (bench_fw.MAGIC + bytes((bench_fw.FORMAT, mcu, 5, 0)) + bytes(4) + b'0.3.2+gabc'.ljust(32, b'\0')
+                + sha[:8] + sha + name.ljust(16, b'\0'))
+        path = Path(self.enterContext(tempfile.TemporaryDirectory())) / 'app.bin'
+        path.write_bytes(bytes(512) + note + desc + bytes(100))
+        return bench_fw.f411_app_image(path, 'spi')
+
+    def test_the_binary_says_what_the_console_will_report(self):
+        app, build_id = self.image()
+        self.assertEqual((app.elf_sha, app.version, build_id), ('cd' * 32, '0.3.2+gabc', '01020304'))
+
+    def test_another_image_is_refused(self):
+        for changes, message in ((dict(mcu=bench_fw.STM32H723), 'not of the F411 spi image'),
+                                 (dict(name=b'f411_i2c'), 'not of the F411 spi image'),
+                                 (dict(note=b''), 'expected one GNU build ID'),
+                                 (dict(note=2 * (bench_fw.GNU_BUILD_ID + bytes(20))), 'expected one GNU build ID')):
+            with self.subTest(changes), self.assertRaisesRegex(ValueError, message):
+                self.image(**changes)
+
+
 class FixtureFlashTest(unittest.TestCase):
     def setUp(self):
         self.root = temp_root(self)

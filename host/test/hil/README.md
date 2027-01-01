@@ -39,7 +39,7 @@ python -m pytest -c host/test/hil/pytest.ini host/test/hil --ignore=host/test/hi
 | `--probe-async PATH`, `--probe-link PATH` | Optional paths to `async_probe` and `link_probe` |
 | `--inventory PATH` | Inventory TOML (default `bench.local.toml`) |
 | `--board NAME` | Main-board inventory entry (defaults to the S3) |
-| `--image normal\|bench\|hil-app\|aux-spi\|aux-i2c` | Active image on the main board (default `normal`) |
+| `--image normal\|bench\|hil-app` | Active image on the main board (default `normal`) |
 | `--firmware NAME` | ESP32-S3 image the active firmware was built on, recorded in the evidence |
 | `--evidence DIR` | Directory for test evidence, `deferred.json` and `session.json` |
 | `--allow-powered` | Permit `driver_supply = true` or `motor = true` (interactive TTY only) |
@@ -47,14 +47,14 @@ python -m pytest -c host/test/hil/pytest.ini host/test/hil --ignore=host/test/hi
 | `--ota-baseline PATH`, `--ota-candidate PATH` | The running normal image and the second image of the OTA case, which defers without them. The runner builds and passes both |
 | `--h723-images DIR` | The H723 recovery images (`normal.bin`, one `.bin` for each of the adapter's `recovery_images`, and `memory_map.json`); the recovery cases defer without it |
 
-The runner's private options for its lock, image and wiring confirmation (`--confirmation`) require its live lock and
+The runner's private options for its lock, image, wiring confirmation (`--confirmation`) and aux (`--pair`) require its live lock and
 its private owner token. `--runner-events` and `--attended` are the runner's too: it follows the
 session and passes a person's answers through them. Without them, attended cases are deferred.
 
 ## Groups
 
 `tools/hil.py run TARGET GROUP...` starts the cases of a group. TARGET is `s3`, `h723`, a main of the
-inventory, or `all` for each connected main in turn. The [commands](../../../docs/development.md#automated-bench-runs)
+inventory, a [pair](../../../docs/bench.md#runs-of-a-main-with-an-aux), or `all` for each that is connected. The [commands](../../../docs/development.md#automated-bench-runs)
 and the rules for [wired runs](../../../docs/bench.md#wired-runs) are in the docs.
 
 | Group | Holds |
@@ -68,7 +68,7 @@ and the rules for [wired runs](../../../docs/bench.md#wired-runs) are in the doc
 | `update` | OTA with confirm and rollback |
 | `recovery` | Interrupted installs, holds, rollback and startup images, through the fixture |
 | `measured` | Outputs measured by the fixture |
-| `aux` | Main and aux controller together; no case yet |
+| `aux` | Main and aux controller together, on a pair: `hil.py run h723+f411:spi aux` |
 | `everything` | Every group with its [full-only cases](#markers-and-deferral), and the cases marked `generic` on the S3's generic image too |
 
 ### What exists and when it last ran
@@ -191,6 +191,8 @@ Every HIL test must carry `@pytest.mark.hil(...)`:
   [`bench.boards`](../bench/README.md#board-adapters)). Any other name fails
   the collection. A case names no board: without a capability it is shared and
   runs on every main.
+- **`auxes`.** The auxes that a case of the group `aux` runs with, such as `('f411',)`. It runs on each pair with one of
+  them and never on a main alone. The fixture `aux` reads the aux's boot line and resets it.
 - **`checklist`.** What the case proves. Every case names at least one ID, and
   the [ledger](#coverage-ledger) lists them all.
 - **`pool`.** Pool-only cases declare `pool=(required_count, pool_name)`, with a
@@ -229,7 +231,7 @@ lacks.
 
 | Table | Holds |
 |---|---|
-| `[cases]` | For each ID the number of cases on `vdev` and on each main |
+| `[cases]` | For each ID the number of cases on `vdev`, on each main and on each pair |
 | `[gaps.<board>]` | Shared IDs the board does not run yet, with the phase that adds them. **A gap also keeps the cases from being selected there**, so every ID of such a case needs one |
 | `[retired]` | IDs, or single targets (`"ID@target"`), that are gone, each with its reason |
 

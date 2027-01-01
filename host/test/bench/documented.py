@@ -40,6 +40,6 @@ def documented_inventory(kind) -> Inventory:
     pools = list(board.pools.values())
     common = [pin for pin in pools[0] if all(pin in pool for pool in pools) and pin not in board.vdev_uart_pins]
     free = dict.fromkeys([*inventory.harness.roles.values(), *common])
-    return replace(inventory, path=EXAMPLE, aux=None, fixture=None, equipment=Equipment(tags=('bare',)),
-                   harness=replace(inventory.harness, unconnected=tuple(free), fixture_roles={}, aux_roles={},
-                                   motor_roles={}, name=None, wired_pins=frozenset()))
+    return replace(inventory, path=EXAMPLE, auxes={}, fixture=None, equipment=Equipment(tags=('bare',)),
+                   harness=replace(inventory.harness, unconnected=tuple(free), fixture_roles={}, aux={},
+                                   name=None, wired_pins=frozenset()))

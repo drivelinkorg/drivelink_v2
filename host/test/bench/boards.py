@@ -20,7 +20,7 @@ from .cli import CdcDevice, Device
 from .endpoints import as_endpoint
 from .evidence import read_json, write_json
 from .fixture import Capability as FixtureCapability
-from .inventory import RESERVED_GPIOS, PortUnavailable
+from .inventory import RESERVED_GPIOS, S3_AUX, PortUnavailable
 from .lock import board_lock_path
 from .swd_dump import loader_copying, read_boot_record, summarize, take_dump
 
@@ -426,6 +426,38 @@ def adapter(kind=DEFAULT_KIND) -> Board:
         return ADAPTERS[kind]
     except KeyError:
         raise ValueError(f'no main board adapter for {kind!r}; bench.boards has {", ".join(ADAPTERS)}') from None
+
+
+@dataclass(frozen=True)
+class Pair:
+    """A main with an aux on one bus, as the runner takes them into one run (hw_tests/D-19)."""
+    main: str  # the kind of each board
+    aux: str
+    bus: str
+
+    @property
+    def name(self):
+        return f'{adapter(self.main).target}+{self.aux}:{self.bus}'
+
+    @property
+    def title(self):
+        return f'{adapter(self.main).title} with the {self.aux} aux on {self.bus.upper()}'
+
+
+PAIRS = {pair.name: pair for pair in (Pair('h723', 'f411', 'spi'), Pair('h723', 'f411', 'i2c'), Pair('h723', S3_AUX, 'i2c'))}
+
+# What a run can be of: the kind of a main, or the name of a pair. Cases, kept runs and the ledger go by it.
+TARGETS = (*ADAPTERS, *PAIRS)
+
+
+def main_kind(target):
+    """The kind of the main in a target."""
+    return PAIRS[target].main if target in PAIRS else target
+
+
+def target_name(target):
+    """The name that a person gives a target: `s3`, `h723` or `h723+f411:spi`."""
+    return target if target in PAIRS else adapter(target).target
 
 
 def exclusion(board, case, ledger):
