@@ -8,11 +8,9 @@
 #include <condition_variable>
 #include <cstdint>
 #include <deque>
-#include <filesystem>
 #include <functional>
 #include <mutex>
 #include <string>
-#include <vector>
 
 #include "core/core.hpp"
 #include "core_os/native_file.hpp"
