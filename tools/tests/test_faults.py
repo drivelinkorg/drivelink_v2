@@ -1,7 +1,9 @@
 """The fault catalog's tool, tools/faults.py, without a compiler."""
 import contextlib
 import copy
+import ctypes
 import io
+import itertools
 import json
 import os
 from pathlib import Path
@@ -647,7 +649,7 @@ class ProcessTest(unittest.TestCase):
     # A child that starts another process, which writes the time to a file until it is ended.
     CHILD = """
         import subprocess, sys, time
-        beat = 'import time\\nwhile True:\\n open("beat", "w").write(str(time.time()))\\n time.sleep(0.02)'
+        beat = 'import os, time\\nopen("pid", "w").write(str(os.getpid()))\\nwhile True:\\n open("beat", "w").write(str(time.time()))\\n time.sleep(0.02)'
         subprocess.Popen([sys.executable, '-c', beat], stdout=sys.stdout, {options})
         while not __import__('os').path.exists('beat'):
             time.sleep(0.02)
@@ -655,12 +657,33 @@ class ProcessTest(unittest.TestCase):
         {end}
         """
 
+    def left_process(self):
+        """What is left of the process that writes the beat, or None if it is gone."""
+        number = int((self.folder / 'pid').read_text(encoding='utf-8'))
+        if faults.WINDOWS:
+            kernel = ctypes.WinDLL('kernel32')
+            kernel.OpenProcess.restype = ctypes.c_void_p
+            handle = ctypes.c_void_p(kernel.OpenProcess(0x100000, False, number))   # SYNCHRONIZE
+            if not handle:
+                return None
+            ended = kernel.WaitForSingleObject(handle, 0) == 0
+            kernel.CloseHandle(handle)
+            return None if ended else f'process {number}'
+        try:
+            stat = Path(f'/proc/{number}/stat').read_text(encoding='utf-8')
+        except OSError:
+            return None
+        state, parent, group, session = stat.rpartition(')')[2].split()[:4]
+        return None if state == 'Z' else f'process {number}: {state=} {parent=} {group=} {session=}'
+
     def assert_no_beat(self):
+        # Looked at before any wait: a process that ends late and one that escaped must both fail, and differ.
+        left = self.left_process()
         path = self.folder / 'beat'
-        self.assertTrue(path.exists())
         before = path.stat().st_mtime_ns
         time.sleep(0.3)
-        self.assertEqual(path.stat().st_mtime_ns, before)
+        after = path.stat().st_mtime_ns
+        self.assertEqual((left, after), (None, before), f'0.3 s later: {self.left_process() or "gone"}')
 
     def test_the_output_and_the_exit_code(self):
         done = self.run_python("""
@@ -687,6 +710,17 @@ class ProcessTest(unittest.TestCase):
         done = self.run_python(self.CHILD.format(options=options, end=''))
         self.assertEqual(done.code, 0)
         self.assert_no_beat()
+
+    def test_a_session_waits_until_its_killed_processes_are_gone(self):
+        session = faults.Session(unittest.mock.Mock(**{'poll.return_value': 0}))
+        for left, grace in (([[5, 6], [6], []], 60), (itertools.repeat([5]), 0.1)):   # the second never ends
+            with self.subTest(grace=grace), unittest.mock.patch.object(faults, 'GRACE', grace), \
+                    unittest.mock.patch.object(faults.signal, 'SIGKILL', 9, create=True), \
+                    unittest.mock.patch.object(faults.os, 'kill', side_effect=ProcessLookupError) as kill, \
+                    unittest.mock.patch.object(session, 'members', side_effect=left) as members:
+                session.end()
+                self.assertEqual(kill.call_args_list[0], unittest.mock.call(5, 9))
+                self.assertGreater(members.call_count, 2)
 
     def test_the_files_of_an_ended_process_are_free(self):
         # Windows refuses to delete a file that a process still holds, and a linker to replace a program.

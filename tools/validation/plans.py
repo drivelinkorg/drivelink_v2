@@ -762,7 +762,8 @@ def plan_guide(jobs):
     toolchains.need_guide_chromium()  # renders Mermaid (handbook/D-37)
     py = config.python()
     return [
-        config.Step('guide unit tests', [py, '-m', 'unittest', 'discover', '-s', 'guide/tests'], kind='test'),
+        config.Step('guide unit tests', [py, '-m', 'unittest', 'discover', '-s', 'guide/tests'], env=unit_test_env(),
+                    kind='test'),
         config.Step('build Astro guide and search', [py, 'tools/guide.py', 'build'], warning_free=True, kind='build'),
         config.Step('check the built guide', [py, 'tools/guide.py', 'check'], kind='test'),
     ]
