@@ -9,7 +9,6 @@ import subprocess
 from validation import state
 
 from . import areas
-from .history import target_of
 
 LOG = 'plans/hardware-log.md'
 MAIN = 'origin/main'
@@ -105,7 +104,8 @@ def main_commits(main=MAIN):
 def refusals(reports, main_commits):
     """Why these two reports of the runner are no full bench run, or nothing."""
     found = []
-    if sorted(target_of(report['run']) for report in reports) != sorted(areas.BUILDS):
+    # A run with an aux is one of the pair, not of its main.
+    if sorted(report['run']['board_kind'] for report in reports if 'aux' not in report['boards']) != sorted(areas.BUILDS):
         found.append(f'it needs one run of each main: {", ".join(areas.BUILDS)}')
     commits = {report['run']['git']['sha'] for report in reports}
     if len(commits) != 1:
