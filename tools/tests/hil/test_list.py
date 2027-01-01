@@ -99,7 +99,7 @@ class ListTests(FolderTest):
     def test_without_a_target_every_main_and_what_stays_outside(self):
         lines = self.lines()
         self.assertEqual([line for line in lines if line.startswith(('s3 (', 'h723 ('))], ['s3 (ESP32-S3)', 'h723 (H723)'])
-        self.assertIn('Main with a wired aux controller (moves here in T9b, T11, T12)', lines)
+        self.assertIn('Main with a wired aux controller (moves here in T9b2, T11, T12)', lines)
         self.assertNotIn('Outside this runner', self.lines('h723'))
 
     def test_the_list_says_whether_a_full_bench_run_is_due(self):

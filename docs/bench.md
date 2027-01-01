@@ -268,7 +268,7 @@ that this table doesn't name:
 | UART link | `h723_uart_bench.py` | `--confirm-pins` of the script |
 
 **The three scripts keep their own questions and flags** until their cases move to the runner (hw_tests
-T9b, T11 and T13a). A stored confirmation doesn't answer them: an agent asks the user before each
+T9b2, T11 and T13a). A stored confirmation doesn't answer them: an agent asks the user before each
 of those runs, and passes a flag only after the yes. A new harness needs its own qualification first.
 
 <a id="wiring-confirmation"></a>

@@ -7,7 +7,7 @@ name = "Main with a wired aux controller"
 path = "host/test/aux_hil_bench.py"
 command = "python host/test/aux_hil_bench.py --main s3|h723 --transport spi|i2c --case NAME"
 needs = "A main wired to an S3 or F411 aux, a person for most cases"
-moves = "T9b, T11, T12"
+moves = "T9b2, T11, T12"
 
 [[check]]
 name = "Pin drive registers, live and after a reboot"
