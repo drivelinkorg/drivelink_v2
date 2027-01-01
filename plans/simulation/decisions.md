@@ -112,6 +112,7 @@ row and marks the old one "superseded by D-n".
 | D-105 | 2026-12-31 | Scope | **SIM14 also runs the interrupted rollback (H7-R4) and the hold after three failed starts (H7-R6).** They need no further image or model. BX-09 is judged from what ran. Chosen over running BX-09's five images too, and over the roadmap's five scenarios alone. |
 | D-106 | 2026-12-31 | Tools | **SIM14 stops at 1,200 lines of own models.** If a scenario still fails there for a reason of the emulator, or needs a changed firmware file, the session writes its table and asks. Chosen over no limit, and over a stop after the first boot. |
 | D-107 | 2027-01-01 | Tools | **The Renode models stay.** SIM14 found seven of eight planted faults, with no false alarm in 14 clean runs ([result](renode-result.md)). The check runs each night, isn't required, and keeps one issue while it fails on `main`. Chosen over taking the models, the runner and the workflow off the branch. |
+| D-108 | 2027-01-01 | Tools | **Tarun owns the Renode models, and whoever changes the H723's loader or its drivers updates them in the same PR.** More than 1,200 lines (D-106) already needs the user's word. Chosen over another owner. |
 
 ## What these replace
 

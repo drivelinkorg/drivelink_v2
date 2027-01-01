@@ -5,8 +5,9 @@ CLI over the UART link. It shows the parts of an update that no host test reache
 the hand-off through resets, the rollback, and the hold after three failed starts. It replaces no bench run:
 [what a pass doesn't show](#what-a-pass-doesnt-show) is at the end.
 
-Phase SIM14 measured what it finds ([result](../plans/simulation/renode-result.md)), and the user keeps it (simulation/D-107). Who looks after the
-models and what that takes is in the [design](../plans/simulation/design.md#upkeep-of-the-renode-models).
+Phase SIM14 measured what it finds ([result](../plans/simulation/renode-result.md)), and the user keeps it (simulation/D-107). The models
+belong to Tarun, and a PR that changes the loader or its drivers updates them too where they need it (simulation/D-108). The
+rest of the upkeep is in the [design](../plans/simulation/design.md#upkeep-of-the-renode-models).
 
 | Scenario | Passes when |
 |---|---|

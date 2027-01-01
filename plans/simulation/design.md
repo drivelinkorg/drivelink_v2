@@ -280,7 +280,8 @@ SIM7. vdev registers the list of `module_catalog` plus `bus.sim`, so a type miss
 
 #### Upkeep of the Renode models
 
-- **Owner:** open, the user names it before SIM14 merges.
+- **Owner:** Tarun (D-108).
+- **Same PR:** whoever changes the H723's loader or the drivers it uses updates the models in that PR, where they need it.
 - **Where a failure shows:** the check runs each night and isn't required. While its latest run on `main` fails, one issue labelled `nightly-renode` is open.
 - **Firmware that uses more of the hardware,** such as another register bit or NOR command, gets "no verdict". The model then gets the behavior from the manual, with one rule that keeps it and one that breaks it.
   No model, rule or scenario is loosened to get a green run.
