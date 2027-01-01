@@ -604,9 +604,10 @@ def plan_deb(jobs):
         env = toolchains.wsl_cache_env(env, home, basedir=wt_cache, ccache=wsl_ccache)
         sys.path.insert(0, str(config.ROOT / 'tools'))
         import version
-        env = dict(env, DRIVELINK_VERSION_FULL=version.full(),
+        env = dict(env, DRIVELINK_VERSION_FULL=version.full(), DRIVELINK_COMMIT=version.commit(),
                    DRIVELINK_SOURCE_DIR=f'{wt_cache}/src',
-                   WSLENV=':'.join(filter(None, [env.get('WSLENV'), 'DRIVELINK_VERSION_FULL', 'DRIVELINK_SOURCE_DIR'])))
+                   WSLENV=':'.join(filter(None, [env.get('WSLENV'), 'DRIVELINK_VERSION_FULL', 'DRIVELINK_COMMIT',
+                                               'DRIVELINK_SOURCE_DIR'])))
         build = f'{wt_cache}/linux-release'
         base = [*wsl, '--cd', str(config.ROOT), '--exec', 'python3', 'tools/package_linux.py', '--build-dir', build]
     return [

@@ -97,6 +97,15 @@ def main_version(root=ROOT, git=_git):
     return found
 
 
+def commit(root=ROOT, git=_git, environ=os.environ):
+    """The full hash of the checked-out commit. A DRIVELINK_COMMIT environment variable wins, for the
+    builds that also get DRIVELINK_VERSION_FULL because their git can't read the checkout."""
+    found = environ.get('DRIVELINK_COMMIT') or git(root, 'rev-parse', 'HEAD')
+    if not found or not re.fullmatch(r'[0-9a-f]{40}', found):
+        raise ValueError(f'no commit for this checkout (found {found!r})')
+    return found
+
+
 def full(root=ROOT, git=_git, environ=os.environ):
     """The base, or base+g<sha7>[.dirty] away from a clean v<base> tag."""
     version = base(root)
