@@ -222,8 +222,8 @@ class ArmToolchainTest(unittest.TestCase):
         self.assertEqual([step.title for step in steps],
                          ['configure', 'build', 'configure (hang)', 'build (hang)',
                           'configure (i2c)', 'build (i2c)', 'configure (i2c_100khz)', 'build (i2c_100khz)',
-                          'configure (hang, i2c)', 'build (hang, i2c)'])
-        self.assertTrue(all(step.warning_free and step.env is env for step in steps))
+                          'configure (hang, i2c)', 'build (hang, i2c)', 'packages'])
+        self.assertTrue(all(step.warning_free and step.env is env for step in steps[:-1]))
         self.assertEqual(steps[0].argv[1:5], ['-S', config.AUX_F411, '-B', f'{config.AUX_F411}/build'])
         self.assertIn('-DDRIVELINK_F411_BENCH_STARTUP=off', steps[0].argv)
         self.assertIn('-DDRIVELINK_F411_LINK=spi', steps[0].argv)

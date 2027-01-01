@@ -289,6 +289,8 @@ target_include_directories(package_record_tests PRIVATE ${PACKAGE_RECORD_DIR} ${
 target_include_directories(package_record_tests SYSTEM PRIVATE third_party/doctest)
 target_compile_definitions(package_record_tests PRIVATE DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN)
 drivelink_warnings(package_record_tests)
+# os_base's native backend counts the allocations.
+target_link_options(package_record_tests PRIVATE -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc)
 add_test(NAME package_record_tests COMMAND package_record_tests)
 
 # Exercise the H723 delivery code with a model of TIM5 and FreeRTOS calls.

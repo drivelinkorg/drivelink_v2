@@ -112,6 +112,7 @@
                   "stm32_h7_rules_tests",
                   "stm32_f4_tim_driver_tests",
                   "stm32_f4_rules_tests",
+                  "package_record_tests",
                   "stm32_f411_tim_units_tests",
                   "stm32_f4_spi_slave_tests",
                   "stm32_f4_i2c_slave_tests",

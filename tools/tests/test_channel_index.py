@@ -57,6 +57,7 @@ class Ed25519Test(unittest.TestCase):
         secret = channel_index.SECRETS['main']
         with tempfile.TemporaryDirectory() as folder:
             key, message = Path(folder) / 'key.der', Path(folder) / 'message'
+            # codeql[py/clear-text-storage-sensitive-data] a published test key of RFC 8032
             key.write_bytes(bytes.fromhex('302e020100300506032b657004220420') + secret)
             message.write_bytes('the payload, with a µ'.encode('utf-8'))
             done = subprocess.run(['openssl', 'pkeyutl', '-sign', '-rawin', '-inkey', str(key), '-keyform', 'DER',
