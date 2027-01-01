@@ -111,6 +111,7 @@ row and marks the old one "superseded by D-n".
 | D-104 | 2026-12-31 | Evidence | **SIM14 plants eight faults, fixed in its plan before any model exists, and a go needs six of them found.** None is replaced later, so the models can't be fitted to them. Raises the bar of the roadmap, four of six. Chosen over six faults, and over a choice by the session that writes the models. |
 | D-105 | 2026-12-31 | Scope | **SIM14 also runs the interrupted rollback (H7-R4) and the hold after three failed starts (H7-R6).** They need no further image or model. BX-09 is judged from what ran. Chosen over running BX-09's five images too, and over the roadmap's five scenarios alone. |
 | D-106 | 2026-12-31 | Tools | **SIM14 stops at 1,200 lines of own models.** If a scenario still fails there for a reason of the emulator, or needs a changed firmware file, the session writes its table and asks. Chosen over no limit, and over a stop after the first boot. |
+| D-107 | 2027-01-01 | Tools | **The Renode models stay.** SIM14 found seven of eight planted faults, with no false alarm in 14 clean runs ([result](renode-result.md)). The check runs each night, isn't required, and keeps one issue while it fails on `main`. Chosen over taking the models, the runner and the workflow off the branch. |
 
 ## What these replace
 

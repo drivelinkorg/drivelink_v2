@@ -4,9 +4,8 @@ import subprocess
 import unittest
 from unittest import mock
 
-import yaml
-
 from ._helpers import files_without_effect, loaded_files, missing_inputs
+from ._nightly import NightlyWorkflowTests
 import renode_h723
 from validation import checks, ci_affected, ci_images, config, containers, pathspecs, plans, state, toolchains
 
@@ -81,26 +80,22 @@ class SelectionTest(unittest.TestCase):
         self.assertEqual(missing_inputs(checks.RENODE_H723_INPUTS), [])
 
 
-class WorkflowTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.workflow = yaml.safe_load((config.ROOT / OWN_FILES[0]).read_text(encoding='utf-8'))
-        cls.on, cls.jobs = cls.workflow[True], cls.workflow['jobs']    # YAML 1.1 reads the key `on` as true
+class WorkflowTest(NightlyWorkflowTests, unittest.TestCase):
+    FILES = OWN_FILES
 
     def step(self, job, text):
         return next(step for step in self.jobs[job]['steps'] if text in f'{step.get("uses", "")} {step.get("run", "")}')
 
-    def test_it_runs_each_night_by_hand_and_for_its_own_files(self):
+    def test_it_runs_each_night_and_keeps_an_issue_of_its_own(self):
         self.assertEqual(set(self.on), {'schedule', 'workflow_dispatch', 'pull_request'})
+        self.assertIn('--label nightly-renode ', self.jobs['issue']['steps'][-1]['run'])
+
+    def test_a_pull_request_runs_it_only_for_its_own_files(self):   # its paths name two folders, not each file
         paths = self.on['pull_request']['paths']
         for file in OWN_FILES:
             self.assertTrue(any(file == path or (path.endswith('/**') and file.startswith(path[:-2])) for path in paths), file)
         for path in paths:
             self.assertTrue((config.ROOT / path.removesuffix('/**')).exists(), path)
-
-    def test_nothing_in_it_can_write(self):
-        for scopes in (self.workflow['permissions'], *(job.get('permissions', {}) for job in self.jobs.values())):
-            self.assertEqual({access for access in scopes.values()}, {'read'} if scopes else set())
 
     def test_each_job_has_the_image_of_its_toolchain(self):
         self.assertEqual(self.jobs['firmware']['container'], '${{ needs.images.outputs.image-arm }}')

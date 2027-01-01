@@ -170,7 +170,7 @@ The audit left these points to SIM2. All are settled, or named with the phase th
 | The full bench run on `main` | [§12](#12-full-bench-run-on-main), D-40, D-41; SIM10 |
 | The phase that closes the checks deferred under D-4 | SIM10 and every later full bench run. The plan needs no firmware edit ([§9](#9-architecture)) |
 | How vdev gets the device's link without an edit to `core_link.cpp` | [§9](#the-devices-own-link-and-reporter), D-34; SIM4a |
-| When Renode's phase comes, and what decides go or no-go | SIM14, D-37 |
+| When Renode's phase comes, and what decides go or no-go | SIM14, D-37. It is a go: D-107 |
 
 ## 9. Architecture
 
@@ -185,7 +185,7 @@ in an emulator.
 |---|---|---|
 | Native tests | Production sources, stepped by hand | Logic, exact order and timing on a simulated clock |
 | vdev | Core, link, reporter and modules over models, through the real host software | Whole behavior over the wire, for both board profiles |
-| QEMU (S3), perhaps Renode (H723) | The unmodified image | Boot, storage, OTA and crash paths of the real platform code |
+| QEMU (S3), Renode (H723) | The unmodified image | Boot, storage, OTA and crash paths of the real platform code |
 | Bench | The board | Pins, wires, clocks, flash, stacks |
 
 ```mermaid
@@ -276,7 +276,16 @@ SIM7. vdev registers the list of `module_catalog` plus `bus.sim`, so a type miss
 
 - **QEMU** (D-28, SIM8): a CI job boots the S3 images that the firmware job has built and runs four existing smoke tests.
   It never judges timing, outputs, buses or the task watchdog.
-- **Renode** (SIM14): one use, the H723's loader and update. The user decides on its result.
+- **Renode** (SIM14): one use, the H723's loader and update. It found seven of eight planted faults ([result](renode-result.md)), and the user keeps it (D-107).
+
+#### Upkeep of the Renode models
+
+- **Owner:** open, the user names it before SIM14 merges.
+- **Where a failure shows:** the check runs each night and isn't required. While its latest run on `main` fails, one issue labelled `nightly-renode` is open.
+- **Firmware that uses more of the hardware,** such as another register bit or NOR command, gets "no verdict". The model then gets the behavior from the manual, with one rule that keeps it and one that breaks it.
+  No model, rule or scenario is loosened to get a green run.
+- **Size:** at most 1,200 lines (D-106), of which 1,197 are used. More needs the user's word, or a smaller model elsewhere.
+- **A new Renode release** is taken on purpose, by [moving the pin](../../docs/renode.md#move-the-pin). Nothing updates it by itself.
 
 ### What this costs at a new controller (D-12)
 

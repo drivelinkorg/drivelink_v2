@@ -1,7 +1,7 @@
 # Renode for the H723's loader: the result
 
 SIM14, step 10 of the [plan](phase-sim14.md). The unmodified loader and app of the H723 ran in Renode 1.17.1, driven by the real CLI over the UART
-link. This page holds what came out. **Whether the models stay is the user's decision, and it is open.**
+link. This page holds what came out. **The user keeps the models** (D-107).
 
 ## In short
 
@@ -97,5 +97,9 @@ Boot, update and safety cases never become Replace ([design §6](design.md#6-aud
 
 ## What follows
 
-- **Yes:** the nightly workflow stays, not required, and gets the tracking issue that `faults.yml` has. Design §9 names the owner and the upkeep. Then Part 2 runs on the user's PC: the check in WSL, twice.
-- **No:** the models, the runner, the check, the workflow, the guide and the shared module leave the branch. This page, the decision and the plan merge.
+The user decided on 2027-01-01 to keep the models (D-107).
+
+- The nightly workflow stays, not required. While its latest run on `main` fails, it keeps one issue, as `faults.yml` does.
+- [Design §9](design.md#upkeep-of-the-renode-models) has the upkeep.
+- Part 2 runs on the user's PC: the check in WSL, twice.
+- The classes in the audit are unchanged. Whether the cases above change is a decision of its own.

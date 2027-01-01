@@ -5,7 +5,8 @@ CLI over the UART link. It shows the parts of an update that no host test reache
 the hand-off through resets, the rollback, and the hold after three failed starts. It replaces no bench run:
 [what a pass doesn't show](#what-a-pass-doesnt-show) is at the end.
 
-Whether it stays is decided at the end of phase SIM14 (simulation/D-103 to simulation/D-106).
+Phase SIM14 measured what it finds ([result](../plans/simulation/renode-result.md)), and the user keeps it (simulation/D-107). Who looks after the
+models and what that takes is in the [design](../plans/simulation/design.md#upkeep-of-the-renode-models).
 
 | Scenario | Passes when |
 |---|---|
@@ -28,7 +29,8 @@ python tools/validate.py --only renode-h723 --force     # run again on the image
 
 On Windows the images build in Windows and the scenarios run in WSL, as for [QEMU](qemu.md). `affected`, `full` and `ci.yml` never
 select the check. `.github/workflows/renode.yml` runs it each night at 05:29 UTC, by hand, and on a pull request that
-changes the runner, the models, the seed or the workflow itself. A failed night opens no issue.
+changes the runner, the models, the seed or the workflow itself. While its latest run on `main` fails, one issue labelled
+`nightly-renode` is open, as for the [nightly fault catalog](development.md#planted-faults-toolsfaultspy). A pull request posts nothing.
 
 The runner alone takes a CLI and a seed program that are already built:
 
