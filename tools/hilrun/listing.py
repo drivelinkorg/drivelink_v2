@@ -4,6 +4,7 @@ from __future__ import annotations
 import subprocess
 import tomllib
 
+from bench.auxes import aux_adapter
 from bench.boards import PAIRS, adapter, main_kind, target_name
 from bench.groups import EVERYTHING, GROUPS
 from validation import config
@@ -43,6 +44,8 @@ def expected(target, pairs, kept):
     known = {key: seconds for key, seconds in times.items() if seconds is not None}
     total = (sum(known.values()) + len(known) * board.case_overhead_s
              + len({image for _, image in known}) * board.image_overhead_s)
+    if known and target in PAIRS:
+        total += aux_adapter(PAIRS[target].aux).image_overhead_s
     return round(total), len(times) - len(known)
 
 

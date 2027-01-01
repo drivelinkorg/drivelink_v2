@@ -328,14 +328,15 @@ class F411AuxTest(F411Inventory):
             return report['aux_boot']
 
         self.assertEqual(check(line.format(clock=' i2c_hz=100000')), dict(
-            board='blackpill-f411', transport='i2c', node_id=0x30, straps=0, i2c_hz=100_000))
+            board='blackpill-f411', transport='i2c', node_id=0x30, straps=0, i2c_hz=100_000, session=0x1234,
+            version='0.9.4', build_id='0badc0de', link='ok'))
         for text, changes, message in ((line.format(clock=' i2c_hz=400000'), {}, 'i2c_100khz'),
                                        (line.format(clock='').replace('=i2c', '=spi'), {}, 'flash the F411 I2C'),
                                        (line.format(clock=' i2c_hz=400000'), dict(i2c_hz=400_000, node=0x31),
                                         'check its straps')):
             with self.subTest(text=text), self.assertRaisesRegex(RuntimeError, message):
                 check(text, **changes)
-        with self.assertRaisesRegex(bench.Pending, 'lacks the aux boot line'):
+        with self.assertRaisesRegex(bench.NoBootLine, 'lacks the aux boot line'):
             check('aux link: cyc_good=1\n')
 
     def test_i2c_steady_gates_the_target_counters(self):
@@ -506,9 +507,9 @@ class F411BootloaderTest(F411Inventory):
             with self.subTest(event=event, message=message), self.assertRaisesRegex(RuntimeError, message):
                 bench.check_handoff(event, handoff)
         self.assertIsNone(bench.parse_handoff(self.LINE.format(handoff=' bootloader=none')))
-        with self.assertRaisesRegex(bench.Pending, 'lacks the bootloader handoff'):
+        with self.assertRaisesRegex(bench.NoBootLine, 'lacks the bootloader handoff'):
             bench.parse_handoff(self.LINE.format(handoff=''))
-        with self.assertRaisesRegex(bench.Pending, 'lacks the aux boot line'):
+        with self.assertRaisesRegex(bench.NoBootLine, 'lacks the aux boot line'):
             bench.parse_handoff('aux link: cyc_good=1\n')
 
     def test_boot_reads_the_handoff_after_a_power_up_and_an_nrst_pulse(self):

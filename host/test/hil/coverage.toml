@@ -12,6 +12,7 @@ C2B-REVERSAL = { esp32s3 = 1 }
 C2B-WATCHDOG = { esp32s3 = 1 }
 HIL-AFFINITY = { vdev = 1 }
 HIL-AUX-BARE = { vdev = 1, esp32s3 = 1, h723 = 1 }
+HIL-AUX-BOOT = { "h723+f411:i2c" = 1, "h723+f411:spi" = 1 }
 HIL-AUX-LOOP-VDEV = { vdev = 1 }
 HIL-AUX-SPI-VDEV = { vdev = 1 }
 HIL-AUX-UPDATE-VDEV = { vdev = 1 }

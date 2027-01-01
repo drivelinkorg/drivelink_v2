@@ -23,11 +23,12 @@ from aux_update_smoke import (AUX_UPDATE_ACTIVE, AUX_UPDATE_IMAGE, HELD_IN_RESET
                               resume_update)
 from bench import (Device, capture, h723_pins, is_vdev, main_board_lock, read_json, run_json,
                    stacks, wait_until, write_json)
+from bench.aux_boot import NoBootLine, parse_boot_line, parse_handoff
 from bench.boards import adapter
 from bench.inventory import AUX_KINDS, F411_I2C_NODES, S3_AUX, S3_I2C_NODES, PortUnavailable
 from bench.cli import CdcDevice
 from bench.layout import RECOVERY_SCRIPT, Snapshot, preflight, preserve_layout, recovery_instruction, restore
-from bench.lock import BenchLock, board_lock_path, resource_lock_path
+from bench.lock import BenchLock, board_lock_path, require_recovered, resource_lock_path
 from bench.wiring import F411_I2C_WIRING, F411_MOTOR_WIRING, F411_WIRING, H723_MOTOR_WIRING, H723_WIRING
 
 
@@ -72,13 +73,6 @@ F411_I2C_CLEAN_COUNTERS = ('partial', 'rx_overflow', 'rx_overrun', 'bus_release'
 # The S3 aux's I2C driver counters that stay put while it shares a clean bus with the F411 (9d pair, aux_controller/D-22).
 S3_I2C_CLEAN_COUNTERS = ('start_fallback', 'timeout_reloads', 'busy_timeouts', 'leftover', 'tx_empty',
                          'rx_overflow')
-# The `aux boot` line's fields (the F411's console, aux_controller 9d: the I2C images add i2c_hz).
-BOOT_LINE = re.compile(r'aux boot board=(\S+) transport=(\w+) node_id=0x([0-9a-f]+) straps=0x([0-9a-f]+)'
-                       r'(?: i2c_hz=(\d+))? ')
-# The bootloader's handoff on the F411 app's boot line (10a, aux_controller/D-29): the raw RCC_CSR of the boot that checked the app,
-# how it came (the reset window, a hold, an install), the SHA-256 check's time and size, and the bootloader's version.
-HANDOFF = re.compile(r' boot_csr=0x([0-9a-f]{8}) window=([01]) requested=([01]) installed=([01]) sha_us=(\d+) '
-                     r'image_bytes=(\d+) bootloader=(\d+\.\d+\.\d+)')
 # RCC_CSR's reset flags (RM0383 §6.3.18): BORRSTF 25 .. LPWRRSTF 31.
 RCC_PINRSTF, RCC_PORRSTF, RCC_RESET_FLAGS = 1 << 26, 1 << 27, 0x7F << 25
 # link.aux AuxInBootloader (latched) and BootloaderHold (record, arg0 the hold reason; 3 is no record).
@@ -222,6 +216,7 @@ def bench_locks(args):
             locks.enter_context(BenchLock(resource_lock_path('aux-peer')))
             if aux_kind(args) == 'f411':
                 args.f411_lock = locks.enter_context(BenchLock(board_lock_path('f411')))
+                require_recovered(args.f411_lock.path, 'f411')
         yield
 
 
@@ -305,31 +300,6 @@ def console_sample(args, path):
 def peer_sample(args, path):
     """The S3 aux's console beside the F411 (pair): its stats lines over the same span."""
     return parse_console(capture(args.peer_spec.resolve(), seconds=12, path=path))
-
-
-def parse_boot_line(raw):
-    """The last `aux boot` line's fields: board, transport, node id, straps and (I2C images) i2c_hz."""
-    found = [match for row in raw.splitlines() if (match := BOOT_LINE.match(row))]
-    if not found:
-        raise Pending('the aux console capture lacks the aux boot line')
-    board, transport, node, straps, clock = found[-1].groups()
-    return dict(board=board, transport=transport, node_id=int(node, 16), straps=int(straps, 16),
-                i2c_hz=int(clock) if clock else None)
-
-
-def parse_handoff(raw):
-    """The bootloader's handoff on the last `aux boot` line, or None when it reports bootloader=none."""
-    rows = [row for row in raw.splitlines() if BOOT_LINE.match(row)]
-    if not rows:
-        raise Pending('the aux console capture lacks the aux boot line')
-    match = HANDOFF.search(rows[-1])
-    if match is None:
-        if ' bootloader=none' in rows[-1]:
-            return None
-        raise Pending('the aux boot line lacks the bootloader handoff')
-    csr, window, requested, installed, sha_us, size, version = match.groups()
-    return dict(rcc_csr=int(csr, 16), window=window == '1', requested=requested == '1', installed=installed == '1',
-                sha_us=int(sha_us), image_bytes=int(size), bootloader=version)
 
 
 def check_handoff(event, handoff):
@@ -1725,7 +1695,7 @@ def main(argv=None):
         args.skip_malformed = report.get('skip_malformed', False)
         try:
             measure_waveform(args, report)
-        except Pending as exc:
+        except (Pending, NoBootLine) as exc:
             print(f'PENDING {args.case}: {exc}')
             return 2
         except Exception as exc:
@@ -1765,7 +1735,7 @@ def main(argv=None):
     try:
         with bench_locks(args):
             run(args, report)
-    except (Pending, KeyboardInterrupt) as exc:
+    except (Pending, NoBootLine, KeyboardInterrupt) as exc:
         report['detail'] = str(exc) or 'interrupted'
         if report.get('restored') is False:
             report['verdict'] = 'fail'

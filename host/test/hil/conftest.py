@@ -32,12 +32,13 @@ from bench import (
     write_json,
 )
 
-from bench.boards import ADAPTERS, CAPABILITIES, DEFAULT_KIND, PAIRS, Board, adapter, exclusion
+from bench.auxes import AuxImage, aux_adapter
+from bench.boards import ADAPTERS, CAPABILITIES, DEFAULT_KIND, PAIRS, Board, Pair, adapter, exclusion
 from bench.confirm import Confirmation, check_copy, held_by, not_confirmed
 from bench.documented import documented_inventory
 from bench.fixture import Capability, ClockReading, FixtureClient, FixtureHello
 from bench.groups import GROUPS
-from bench.inventory import HARNESS_TAGS, KNOWN_TAGS
+from bench.inventory import HARNESS_TAGS, KNOWN_TAGS, AuxBoard
 from bench.ledger import load_ledger
 from bench.lock import (
     BenchLockError as _FixtureLockError,
@@ -90,6 +91,30 @@ class BenchContext:
     def pool(self, name: str) -> tuple[int, ...]:
         """The pins of a pool of the board that the inventory declares unconnected."""
         return self.inventory.pool_pins(self.board.pools[name])
+
+
+@dataclass(frozen=True)
+class AuxContext:
+    """The aux of the run's pair, with the image that the runner put on it."""
+    pair: Pair
+    board: AuxBoard
+    image: AuxImage
+    inventory: Path
+    log: Path
+
+    @property
+    def adapter(self):
+        return aux_adapter(self.board.kind)
+
+    def boot(self) -> dict:
+        """What the aux says of its last boot, which must be one of the run's image."""
+        found = self.adapter.read_boot(self.board.console)
+        self.adapter.check_boot(self.image, found)
+        return found
+
+    def reset(self) -> None:
+        """Reset it by software, without a line of the harness."""
+        self.adapter.reset(self.inventory, self.log)
 
 
 @dataclass
@@ -192,6 +217,8 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     group.addoption('--probe-link', default=None, help='Optional path to link_probe binary')
     group.addoption('--inventory', default=None, help='Path to bench.local.toml (bench target)')
     group.addoption('--board', default=None, help='Main-board inventory entry (bench target)')
+    group.addoption('--pair', choices=tuple(PAIRS), default=None,
+                    help='From hil.py: the main of this bench with its aux, whose cases run')
     group.addoption('--hil-collect', default=None, help='Export collected HIL metadata to JSON')
     group.addoption('--inventory-sha', default=None, help='Inventory SHA-256 verified by the runner')
     group.addoption('--image-sha', default=None, help='Expected full running ELF SHA for runner-managed tests')
@@ -237,11 +264,14 @@ def pytest_configure(config: pytest.Config) -> None:
     config._hil_guard_errors = {}
     config._hil_owner = None
     config._hil_link = None
+    config._hil_aux = None  # the AuxContext of a pair
 
     if config.getoption('--allow-powered') and not sys.stdin.isatty():
         raise pytest.UsageError('--allow-powered requires an interactive terminal')
     if config.getoption('--confirmation') and not config.getoption('--lock-held'):
         raise pytest.UsageError('--confirmation is an option of tools/hil.py; confirm the harness with it instead')
+    if config.getoption('--pair') and not config.getoption('--lock-held'):
+        raise pytest.UsageError(f'tools/hil.py runs a pair: python tools/hil.py run {config.getoption("--pair")} aux')
 
     if config.getoption('--target') == 'bench':
         inv_opt = config.getoption('--inventory')
@@ -285,6 +315,8 @@ def pytest_configure(config: pytest.Config) -> None:
                         or record['device_id'] != inventory.main.device_id
                         or Path(record['run']) / 'snapshot.json' != Path(config.getoption('--run-snapshot'))):
                     raise ValueError('runner recovery record does not match this session')
+                if config.getoption('--pair'):
+                    config._hil_aux = runner_aux(PAIRS[config.getoption('--pair')], inventory, record['run'])
                 if config.getoption('--confirmation'):
                     confirmation = Confirmation.from_dict(read_json(config.getoption('--confirmation')))
                     check_copy(confirmation, inventory)
@@ -296,6 +328,17 @@ def pytest_configure(config: pytest.Config) -> None:
 
     if config.getoption('--runner-events'):
         config._hil_link = RunnerLink(config.getoption('--runner-events')).start()
+
+
+def runner_aux(pair, inventory, run):
+    """The aux that the runner put into this run, as its recovery record names it."""
+    path = board_lock_path(pair.aux)
+    delegated_owner(path)
+    record, board = read_json(recovery_path(path, pair.aux)), inventory.aux_of(pair.aux)
+    if (pair.main != inventory.main.kind or board is None or record['run'] != run
+            or (record['board'], record['device_id']) != (board.name, board.device_id)):
+        raise ValueError(f'the recovery record of the {pair.aux} does not match this session')
+    return AuxContext(pair, board, AuxImage.from_record(record['image']), inventory.path, Path(run) / 'aux-reset.log')
 
 
 def pytest_sessionstart(session: pytest.Session) -> None:
@@ -440,6 +483,8 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
         if target == 'bench' and inventory is not None:
             board = adapter(inventory.main.kind)
             excluded = exclusion(board, metadata, ledger)
+            if auxes and config.getoption('--pair') not in metadata['boards']:
+                excluded = f'runs on a pair: python tools/hil.py run {"|".join(metadata["boards"])} aux'
             if excluded:
                 item.add_marker(pytest.mark.skip(reason=excluded))
                 continue
@@ -739,6 +784,14 @@ def device(request: pytest.FixtureRequest, bench: BenchContext) -> Device:
     if status['arm_state'] != 0:
         raise RuntimeError(f"preflight refused armed/faulted board arm_state={status['arm_state']}")
     return dev
+
+
+@pytest.fixture
+def aux(request: pytest.FixtureRequest) -> AuxContext:
+    """The aux of a case that names `auxes`."""
+    found = request.config._hil_aux
+    assert found is not None, 'only a case with auxes has one'
+    return found
 
 
 @pytest.fixture

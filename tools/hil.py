@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 from dataclasses import dataclass, replace
 import datetime
 import functools
@@ -32,6 +32,7 @@ HARDWARE_LOG = ROOT / 'plans' / 'hardware-log.md'
 sys.path.insert(0, str(HOST_TEST))
 
 from bench import Snapshot, load_inventory, read_json, restore, save_recovery, wait_until, write_json
+from bench.auxes import AUXES
 from bench.boards import ADAPTERS, DEFAULT_KIND, PAIRS, TARGETS, adapter, file_sha, main_kind, target_name
 from bench.confirm import still_confirmed
 from bench.console import capture
@@ -46,7 +47,7 @@ from bench.runner import wait_for_child
 from bench.safety import check_identity, checked_board, snapshot_board, verify_snapshot
 from bench.swd_dump import summarize
 from bench.uart_hil import open_ready
-from hilrun import child, full_bench, history, listing, wiring
+from hilrun import child, full_bench, history, listing, pair as pairs, wiring
 from hilrun.changed import select_changed
 from hilrun.child import GRACE_S
 from hilrun.events import LONG_RUN, Events, Stopped, event_stream
@@ -341,6 +342,7 @@ class Run:
         self.confirmation = None  # of the harness, as this run began with it
         self.wired = frozenset()  # the wired cases that it starts
         self.selection, self.cases = selection, cases
+        self.aux = None  # the AuxSide of a pair
         self.inventory = self.device = self.lock = self.fixture_lock = self.snapshot = self.flash = None
         self.images = {}
         self.ota_pairs = {}  # image -> OtaPair, for each image that the OTA case runs on
@@ -415,6 +417,14 @@ class Run:
             self.report['run']['note'] = self.board.missing_port_note
         if not any(row['verdict'] == 'pending' for row in rows):
             return
+        if self.target in PAIRS:
+            self.aux = pairs.AuxSide(self)
+        with self.aux.taken(lock, inventory, ports['aux']) if self.aux else nullcontext():
+            self.start(inventory, ports, cases)
+
+    def start(self, inventory, ports, cases):
+        """Check and build under the locks of the boards, then run the sessions and restore."""
+        args, lock, board, rows = self.args, self.lock, inventory.main, self.report['tests']
         pending_fixture = [
             case for (case, _), row in zip(cases, rows, strict=True)
             if is_wired(case) and row['verdict'] == 'pending'
@@ -447,6 +457,8 @@ class Run:
         shutil.copyfile(baseline, self.stack_file)
 
         flash, artifacts = self.prepare_flash(ports['main'], rows)
+        if self.aux:
+            self.aux.build(self.begin_build)
         self.events.check()
         snapshot_file = self.directory / 'snapshot.json'
         save_recovery(snapshot_file, self.snapshot)
@@ -472,9 +484,13 @@ class Run:
             # Only now: a busy fixture ends the run before anything changed the board, so it leaves no record.
             write_json(self.guard, self.recovery)
             try:
+                if self.aux:
+                    self.aux.flash()
                 self.run_sessions(rows)
             finally:
                 self.restore()
+                if self.aux:
+                    self.aux.check()
                 self.fixture_lock = None
 
     def run_sessions(self, rows):
@@ -595,6 +611,8 @@ class Run:
             argv += ['--h723-images', str(self.directory)]
         if wired:
             argv += ['--confirmation', str(self.directory / CONFIRMATION)]
+        if self.aux:
+            argv += ['--pair', self.target]
         if self.args.attended:
             argv.append('--attended')
         if self.args.long:
@@ -609,6 +627,8 @@ class Run:
                'DRIVELINK_HIL_CLI_LOG': str(batch / 'cli.jsonl'),
                'DRIVELINK_HIL_LAYOUT_RECOVERY': str(batch / 'layout-recovery.json'),
                'DRIVELINK_HIL_STACK_BASELINE': str(self.stack_file)}
+        if self.aux:
+            env[self.aux.adapter.lock_env] = str(self.aux.lock.path)
         if self.fixture_lock is not None:
             env[FIXTURE_LOCK_ENV] = str(self.fixture_lock.path)
             env[FIXTURE_OWNER_ENV] = self.fixture_lock.info.token
@@ -1163,10 +1183,11 @@ def run_with_report(args, asked, selection, cases, lock, events, held, *, lock_e
 
 
 def restored(restore):
-    """Whether the board is back as preflight found it, or None if the run never touched it."""
+    """Whether the main is back as preflight found it and the aux runs the image of the run, or None if the run never
+    touched them."""
     if not restore['attempted']:
         return None
-    return bool(restore['bench_refused'] or restore.get('unchanged_verified'))
+    return bool((restore['bench_refused'] or restore.get('unchanged_verified')) and restore.get('aux_verified', True))
 
 
 def retain_cli(cli, directory):
@@ -1194,17 +1215,23 @@ def run_directory(arg, lock_path=None):
 
 
 def recover(args):
-    """Restore each board whose last run left a recovery record, or only TARGET. One that fails keeps its record."""
-    kinds = list(ADAPTERS) if args.target in (None, ALL) else [selected_kind(args)]
-    pending = [kind for kind in kinds if recovery_path(board_lock_path(kind, args.lock_path), kind).exists()]
+    """Restore each board whose last run left a recovery record, or only TARGET. One that fails keeps its record.
+
+    The mains come first: the aux of a run isn't written while its main is still pending.
+    """
+    every = args.target in (None, ALL)
+    names = [*ADAPTERS, *AUXES] if every else [args.target if args.target in AUXES else selected_kind(args)]
+    pending = [kind for kind in names if recovery_path(board_lock_path(kind, args.lock_path), kind).exists()]
+    names = {kind: kind if kind in AUXES else adapter(kind).target for kind in names}
     if not pending:
-        print(f"{', '.join(adapter(kind).target for kind in kinds)}: no recovery is pending")
+        print(f"{', '.join(names.values())}: no recovery is pending")
     code = 0
     for kind in pending:
         try:
-            print(f'{adapter(kind).target}: {recover_board(kind, args.lock_path)}')
+            done = pairs.recover(kind, args.lock_path) if kind in AUXES else recover_board(kind, args.lock_path)
+            print(f'{names[kind]}: {done}')
         except ERRORS as exc:
-            print(f'ERROR {adapter(kind).target}: {exc}', file=sys.stderr)
+            print(f'ERROR {names[kind]}: {exc}', file=sys.stderr)
             code = 3
     return code
 
@@ -1286,6 +1313,8 @@ def read_report(directory):
                                                         'disarmed', 'bench_refused'))
             or restore.get('image') != 'normal'):
         raise ValueError('passing report lacks verified normal restoration')
+    if report['verdict'] in ('pass', 'pass-after-rerun') and 'aux' in report['boards'] and restore.get('aux_verified') is not True:
+        raise ValueError('passing report lacks the verified image of the aux')
     return report
 
 
@@ -1318,6 +1347,9 @@ def draft_log(report, directory, note=''):
     counts = Counter(row['verdict'] for row in report['tests'])
     imgs = ', '.join(f"{row['mode']} {row['elf_sha'][:16]}" for row in board.get('images', []))
     steps = ', '.join(f'{number} {name}' for name, number in sorted(counts.items()))
+    aux = report['boards'].get('aux')
+    if aux:
+        imgs += ''.join(f", {aux['kind']} {row['mode']} {row['elf_sha'][:16]}" for row in aux['images'])
     lowest = [free for tasks in report['stacks'].get('main', {}).values() for free in tasks.values()]
     result = f"{report['verdict']} ({steps or 'no cases'})."
     if run.get('stopped'):
@@ -1407,6 +1439,7 @@ def describe_entry(entry, port, args):
             locks.enter_context(BenchLock(lock_path))
             if entry.kind == 'f411':
                 locks.enter_context(BenchLock(resource_lock_path('aux-peer')))  # aux_hil_bench.py reads its console
+                require_recovered(lock_path, entry.kind)
                 return describe_f411(port)
             require_recovered(lock_path, entry.kind)
             cli, _ = cli_defaults(args)
@@ -1515,8 +1548,8 @@ def main(argv=None):
             command.add_argument('groups', nargs='*', metavar='GROUP', help='list the cases of these groups')
             command.add_argument('--json', action='store_true')
         elif name == 'recover':
-            command.add_argument('target', nargs='?', metavar='TARGET', help='s3, h723 or a main of the inventory (default: '
-                                                                             'every board with a pending recovery)')
+            command.add_argument('target', nargs='?', metavar='TARGET', help=f's3, h723, a main of the inventory or {", ".join(AUXES)} '
+                                                                             '(default: every board with a pending recovery)')
         elif name in ('status', 'lock', 'unlock', 'reruns'):
             command.add_argument('target', nargs='?', metavar='TARGET', help='s3 (default), h723 or a main of the inventory')
         elif name == 'confirm':

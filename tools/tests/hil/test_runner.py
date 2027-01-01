@@ -1232,7 +1232,7 @@ class HilTest(unittest.TestCase):
     def test_recover_finds_the_boards_with_a_pending_record(self):
         s3, h723 = (recovery_path(self.run / 'bench.lock', kind) for kind in ('esp32s3', 'h723'))
         with BenchLock(self.run / 'bench.lock'):  # a run without a record is left alone
-            self.assertEqual(self.recover(), (0, 's3, h723: no recovery is pending\n'))
+            self.assertEqual(self.recover(), (0, 's3, h723, f411: no recovery is pending\n'))
         for records, target, restored in (([h723], (), ['h723']), ([s3], ('h723',), []),
                                           ([s3, h723], (), ['esp32s3', 'h723']), ([s3, h723], ('all',), ['esp32s3', 'h723']),
                                           ([s3, h723], ('s3',), ['esp32s3'])):

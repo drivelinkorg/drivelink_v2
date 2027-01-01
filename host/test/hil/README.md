@@ -68,7 +68,7 @@ and the rules for [wired runs](../../../docs/bench.md#wired-runs) are in the doc
 | `update` | OTA with confirm and rollback |
 | `recovery` | Interrupted installs, holds, rollback and startup images, through the fixture |
 | `measured` | Outputs measured by the fixture |
-| `aux` | Main and aux controller together; no case yet |
+| `aux` | Main and aux controller together, on a pair: `hil.py run h723+f411:spi aux` |
 | `everything` | Every group with its [full-only cases](#markers-and-deferral), and the cases marked `generic` on the S3's generic image too |
 
 ### What exists and when it last ran

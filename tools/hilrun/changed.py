@@ -94,6 +94,7 @@ class _Rules:
         self.cases = [case for case in cases if images_of(case, found.kind)]
         self.checks = [check['path'] for check in other_checks()]
         self.ids = set()
+        self.on_pairs = {name for case in cases if case['auxes'] for name in case['checklist']}
 
     def _take(self, name, path, cases):
         """Select these cases for a path. Returns whether there were any."""
@@ -131,7 +132,7 @@ class _Rules:
     def _area(self, path, area):
         kind, builds = self.found.kind, areas.mains_that_build(path)
         built = kind in builds and not area.every_main
-        if not area.cases:
+        if set(area.cases) <= self.on_pairs:  # none, or only on a main with an aux, which this doesn't select
             self._by_hand(area.by_hand)
             if built and not area.by_hand:
                 self.found.uncovered.append(path)
