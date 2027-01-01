@@ -23,6 +23,7 @@ namespace fs = std::filesystem;
 namespace
 {
 std::atomic<bool> g_durable{true};
+std::atomic<const FileWriteObserver *> g_observer{nullptr};
 bool valid(const std::string &s)
 {
     return !s.empty() && s.size() <= kKvNameMax &&
@@ -49,12 +50,33 @@ Err syncDirectory(const fs::path &path)
     return result == 0 ? kOk : -1;
 #endif
 }
+Err replaceFile(const fs::path &path, std::span<const uint8_t> bytes);
 } // namespace
+void setFileWriteObserver(const FileWriteObserver *observer)
+{
+    g_observer.store(observer);
+}
 void setDurableWrites(bool durable)
 {
     g_durable.store(durable, std::memory_order_relaxed);
 }
 Err writeFile(const fs::path &path, std::span<const uint8_t> bytes)
+{
+    const auto *observer = g_observer.load();
+    if (observer == nullptr)
+    {
+        return replaceFile(path, bytes);
+    }
+    const auto started = std::chrono::steady_clock::now();
+    observer->begin(observer->ctx, path);
+    const Err result = replaceFile(path, bytes);
+    const auto took = std::chrono::steady_clock::now() - started;
+    observer->end(observer->ctx, path, result, std::chrono::duration_cast<std::chrono::microseconds>(took));
+    return result;
+}
+namespace
+{
+Err replaceFile(const fs::path &path, std::span<const uint8_t> bytes)
 {
     const auto temporary = fs::path(path.native() + fs::path(".tmp").native());
 #ifdef _WIN32
@@ -106,6 +128,7 @@ Err writeFile(const fs::path &path, std::span<const uint8_t> bytes)
 #endif
     return syncDirectory(path.parent_path());
 }
+} // namespace
 Err eraseFile(const fs::path &path)
 {
     std::error_code ec;

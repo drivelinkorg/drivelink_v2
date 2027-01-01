@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <iostream>
 #include <sstream>
+#include <thread>
 #include <utility>
 
 #ifdef _WIN32
@@ -35,6 +36,14 @@ int64_t microseconds(std::chrono::steady_clock::duration time)
 // A pass takes its command first, so one that has run this long takes none any more.
 constexpr std::chrono::milliseconds kPassTakesCommand{50};
 
+// Both are far above what a write or a SAVE takes, and the second is below the host's deadline of 1.5 s.
+constexpr std::chrono::milliseconds kSlowWrite{100};
+constexpr std::chrono::milliseconds kLateSave{1000};
+
+// Whether this thread is in Core::save(), and who traces that.
+thread_local bool t_in_save = false;
+std::atomic<ConfigTask *> s_save_tracer{nullptr};
+
 // The native backend runs every periodic task at a priority above all others on Windows. The command
 // task isn't a loop: on a board it runs below them, and here a SAVE writes files.
 void leaveLoopPriority()
@@ -46,9 +55,24 @@ void leaveLoopPriority()
 }
 } // namespace
 
-ConfigTask::ConfigTask(Job on_reboot, std::function<uint64_t()> saves_answered, bool trace)
-    : m_on_reboot(std::move(on_reboot)), m_saves_answered(std::move(saves_answered)), m_trace(trace)
+// The linker sends the command service's call of core::Core::save() to wrappedSave() (--wrap in CMakeLists.txt).
+core::Status realSave(core::Core &core) __asm__("__real__ZN4core4Core4saveEv");
+core::Status wrappedSave(core::Core &core) __asm__("__wrap__ZN4core4Core4saveEv");
+core::Status wrappedSave(core::Core &core)
 {
+    auto *tracer = s_save_tracer.load();
+    return tracer != nullptr ? tracer->save(core) : realSave(core);
+}
+
+ConfigTask::ConfigTask(Job on_reboot, std::function<uint64_t()> saves_answered, bool trace)
+    : m_on_reboot(std::move(on_reboot)), m_saves_answered(std::move(saves_answered)), m_trace(trace),
+      m_file_observer{[](void *ctx, const std::filesystem::path &) { static_cast<ConfigTask *>(ctx)->writeBegins(); },
+                      [](void *ctx, const std::filesystem::path &path, core_os::Err result, std::chrono::microseconds took)
+                      { static_cast<ConfigTask *>(ctx)->writeEnded(path, result, took); },
+                      this}
+{
+    core_os::native::setFileWriteObserver(&m_file_observer);
+    if (m_trace) { s_save_tracer = this; }
     core_os::native::setRebootHandler([](void *) { throw Rebooted{}; }, nullptr);
     core_os::native::wrapPeriodicTask(
         "core_cfg",
@@ -59,6 +83,8 @@ ConfigTask::ConfigTask(Job on_reboot, std::function<uint64_t()> saves_answered, 
 
 ConfigTask::~ConfigTask()
 {
+    s_save_tracer = nullptr;
+    core_os::native::setFileWriteObserver(nullptr);
     core_os::native::wrapPeriodicTask(nullptr, nullptr, nullptr);
     core_os::native::setRebootHandler(nullptr, nullptr);
 }
@@ -69,6 +95,7 @@ void ConfigTask::begin(core::Core &core)
     m_core = &core;
     m_ended = false;
     m_waiting.clear();
+    m_last_save.watched = false;
 }
 
 void ConfigTask::end()
@@ -116,6 +143,10 @@ void ConfigTask::arrived(unsigned commands, unsigned saves)
         const auto room = core::platform::kCommandQueueDepth - std::min(m_waiting.size(), core::platform::kCommandQueueDepth);
         m_waiting.insert(m_waiting.end(), std::min<size_t>(commands, room), Clock::now());
         m_saves += saves;
+        if (m_trace && saves != 0)
+        {
+            m_last_save = {true, Clock::now(), core_os::nowUs(), m_saves_answered(), 0};
+        }
     }
     m_changed.notify_all();
 }
@@ -125,6 +156,7 @@ void ConfigTask::forgetWaiting()
     {
         std::lock_guard lock(m_mutex);
         m_waiting.clear();
+        m_last_save.watched = false;
     }
     m_changed.notify_all();
 }
@@ -170,6 +202,7 @@ bool ConfigTask::waitForTurn()
         m_changed.wait_until(lock, due);
     }
     m_in_pass = !m_ended;
+    ++m_last_save.passes;
     return m_in_pass;
 }
 
@@ -231,7 +264,7 @@ void ConfigTask::traceAfter(Clock::time_point started)
     if (const auto ended = m_saves_answered(); ended != m_saves_ended)
     {
         m_saves_ended = ended;
-        report("SAVE end", m_longest_pass_us);
+        report("SAVE end", " dispatch_us=" + std::to_string(m_longest_pass_us));
     }
     const auto status = m_core->armStatus();
     if (status == m_traced_arm) { return; }
@@ -240,14 +273,63 @@ void ConfigTask::traceAfter(Clock::time_point started)
     else if (previous == core::ArmStatus::Armed) { report("disarm"); }
 }
 
+core::Status ConfigTask::save(core::Core &core)
+{
+    report("SAVE entered");
+    const auto entered = Clock::now();
+    t_in_save = true;
+    const auto status = realSave(core);
+    t_in_save = false;
+    report("SAVE left", " save_us=" + std::to_string(microseconds(Clock::now() - entered)) +
+                            " result=" + std::to_string(static_cast<unsigned>(status.result)) +
+                            " detail=" + std::to_string(static_cast<unsigned>(status.detail)));
+    return status;
+}
+
+// From the thread that writes: the command task, or the one that stores the crash counter.
+void ConfigTask::writeBegins()
+{
+    if (t_in_save) { m_write_since = Clock::now().time_since_epoch().count(); }
+    if (const auto ms = m_slow_write_ms.load(); ms != 0) { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); }
+}
+
+void ConfigTask::writeEnded(const std::filesystem::path &path, core_os::Err result, std::chrono::microseconds took)
+{
+    if (t_in_save) { m_write_since = 0; }
+    if (!m_trace || took < kSlowWrite) { return; }
+    std::ostringstream out;
+    out << "vdev file write slow t_us=" << core_os::nowUs() << " write_us=" << took.count() << " result=" << result
+        << " file=" << path.filename().string() << '\n';
+    std::cerr << out.str();
+}
+
+// A test that gives up kills vdev, so this tells before that how far the SAVE is.
+void ConfigTask::watch()
+{
+    LastSave save;
+    {
+        std::lock_guard lock(m_mutex);
+        if (!m_last_save.watched || Clock::now() - m_last_save.arrived < kLateSave) { return; }
+        m_last_save.watched = false;
+        save = m_last_save;
+    }
+    if (m_saves_answered() != save.answered_before) { return; }
+    const auto now = Clock::now();
+    const Clock::duration since{m_write_since.load()};
+    const auto write_us = since.count() == 0 ? 0 : microseconds(now.time_since_epoch() - since);
+    std::ostringstream out;
+    const auto device_us = core_os::nowUs();
+    out << "vdev SAVE late t_us=" << device_us << " wait_us=" << microseconds(now - save.arrived)
+        << " device_us=" << device_us - save.device_us << " passes=" << save.passes << " write_us=" << write_us << '\n';
+    std::cerr << out.str();
+}
+
 // One stderr line per event. `max_tick_gap_us` is the longest time since the last line that the command
 // task did not run a pass: a request can have waited that long before its dispatch.
-void ConfigTask::report(const char *event, int64_t dispatch_us)
+void ConfigTask::report(const char *event, const std::string &more)
 {
     std::ostringstream out;
-    out << "vdev " << event << " t_us=" << core_os::nowUs();
-    if (dispatch_us >= 0) { out << " dispatch_us=" << dispatch_us; }
-    out << " max_tick_gap_us=" << microseconds(std::exchange(m_longest_gap, {}))
+    out << "vdev " << event << " t_us=" << core_os::nowUs() << more << " max_tick_gap_us=" << microseconds(std::exchange(m_longest_gap, {}))
         << " arm_state=" << static_cast<unsigned>(m_core->armStatus())
         << " disarm_reason=" << static_cast<unsigned>(m_core->lastDisarmReason()) << " overruns";
     for (size_t i = 0; i < m_core->loopCapacity(); ++i)

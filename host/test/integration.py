@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from unittest import mock
 
 from bench import Device, Vdev, wait_watchdog
 from bench.scenario import ScenarioRefused, send
@@ -41,6 +42,7 @@ def check_scenarios(path):
                                    ('drop-set-reply', 'bad arguments'), ('drop-set-reply 33', 'bad arguments'),
                                    ('slow 1001', 'bad arguments'), ('slow 5x', 'bad arguments'),
                                    ('slow 100 200', 'bad arguments'), ('drop-set-reply 1.9', 'bad arguments'),
+                                   ('slow-writes', 'bad arguments'), ('slow-writes 3001', 'bad arguments'),
                                    ('fault now', 'bad arguments'), ('loop-stall 0 8s', 'bad arguments'),
                                    ('loop-stall 9 100', 'bad arguments'),
                                    ('wires 64 1', 'bad arguments'), ('imu-motion fast', 'bad arguments'),
@@ -92,6 +94,61 @@ def check_scenarios(path):
                 raise AssertionError('send() accepted an unknown scenario action')
             assert not control.exists(), 'send() left the scenario file'
     print('PASS refused scenario actions, the answer file, and a delayed ARM that a DISARM passed')
+
+
+def check_save_trace(cli_path, path):
+    """The test trace tells a slow file write, a SAVE that fails and one that is late from each other."""
+    core_command, core_response, system, save = 0x01, 0x41, 1, 5
+    with tempfile.TemporaryDirectory(prefix='drivelink-trace-') as directory, \
+            mock.patch.dict(os.environ, DRIVELINK_VDEV_TEST_TRACE='1'):
+        control = Path(directory) / 'scenario'
+        with Vdev(path, '--scenario-file', control) as vdev:
+            cli = Device(cli_path, vdev.endpoint)
+
+            def trace(until, seen):
+                """The trace lines after the first `seen`, up to one that starts with `until`: [(event, fields)]."""
+                deadline = time.monotonic() + 10
+                while True:
+                    lines = [line for line in vdev.stderr_tail.splitlines() if line.startswith('vdev ')][seen:]
+                    if any(line.startswith(f'vdev {until} ') for line in lines):
+                        break
+                    assert time.monotonic() < deadline, (until, lines)
+                    time.sleep(.02)
+                return [(line[5:line.index(' t_us=')], dict(field.split('=', 1) for field in line.split() if '=' in field))
+                        for line in lines]
+
+            cli('save')
+            plain = trace('SAVE end', 0)
+            assert [event for event, _ in plain if event.startswith('SAVE')] == \
+                ['SAVE start', 'SAVE entered', 'SAVE left', 'SAVE end'], plain
+            left = dict(plain)['SAVE left']
+            assert left['result'] == '0' and int(left['save_us']) > 0, plain
+
+            vdev.scenario(control, 1, 'slow-writes 120')
+            cli('save')
+            slow = trace('SAVE end', len(plain))
+            writes = [fields for event, fields in slow if event == 'file write slow']
+            assert writes and all(int(fields['write_us']) >= 120_000 and fields['result'] == '0' and
+                                  fields['file'].endswith('.blob') for fields in writes), slow
+            assert int(dict(slow)['SAVE left']['save_us']) >= 120_000 * len(writes), slow
+
+            # Past the host's deadline. The late line comes while the SAVE is in its first write.
+            vdev.scenario(control, 2, 'slow-writes 3000')
+            seen = len(plain) + len(slow)
+            with RawConnection(vdev.endpoint) as raw:
+                raw.send((core_command, bytes([CORE_PROTOCOL_VERSION, 1, system, save])))
+                late = trace('SAVE late', seen)
+                assert [event for event, _ in late] == ['SAVE start', 'SAVE entered', 'SAVE late'], late
+                fields = late[-1][1]
+                assert int(fields['wait_us']) >= 1_000_000 and int(fields['write_us']) > 0, late
+                vdev.scenario(control, 3, 'slow-writes 0')
+                assert raw.reply(core_response)[1:5] == bytes([1, system, save, 0])
+
+            cli.endpoint = vdev.restart('--fail-writes-after', '0')
+            cli('save', code=5)
+            failed = trace('SAVE end', 0)
+            assert dict(failed)['SAVE left']['result'] != '0', failed
+    print('PASS the trace of a SAVE: plain, slow file writes, late and failed')
 
 
 def main():
@@ -417,6 +474,7 @@ def main():
         assert cli('types') and len(cli('instances')) == 2
         print('PASS CLI discovery, typed params, actions, status, diag, persistence, failed SAVE, crash recovery, locking and transports')
     check_scenarios(args.vdev)
+    check_save_trace(args.cli, args.vdev)
     # GET_INFO reports the image name and the pin groups PSRAM keeps closed.
     for psram, image, closed in (('quad', 'esp32s3-r8-xip', 2), ('none', 'esp32s3-r2-xip', 0),
                                  ('not-found', 'esp32s3', 2)):

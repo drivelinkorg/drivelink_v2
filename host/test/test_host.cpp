@@ -453,6 +453,56 @@ TEST_CASE("blobs written without flushing still replace and reopen")
     CHECK_FALSE(std::filesystem::exists(dir / "test.p_a.blob.tmp"));
     std::filesystem::remove_all(dir);
 }
+TEST_CASE("a file write observer gets each write's file, time and result")
+{
+    const auto dir =
+        std::filesystem::temp_directory_path() /
+        std::filesystem::path("drivelink-host-observer-" +
+                              std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    struct Seen
+    {
+        int begun = 0, ended = 0;
+        std::string file;
+        core_os::Err result = core_os::kOk;
+        std::chrono::microseconds took{};
+    } seen;
+    const core_os::native::FileWriteObserver observer{
+        [](void *ctx, const std::filesystem::path &)
+        {
+            ++static_cast<Seen *>(ctx)->begun;
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        },
+        [](void *ctx, const std::filesystem::path &path, core_os::Err result, std::chrono::microseconds took)
+        {
+            auto &out = *static_cast<Seen *>(ctx);
+            ++out.ended;
+            out.file = path.filename().string();
+            out.result = result;
+            out.took = took;
+        },
+        &seen};
+    struct End
+    {
+        ~End() { core_os::native::setFileWriteObserver(nullptr); }
+    } end;
+    core_os::KvStore store;
+    REQUIRE(core_os::native::openFileStore(store, dir) == 0);
+    core_os::native::setFileWriteObserver(&observer);
+    const uint8_t value = 1;
+    CHECK(store.set("test", "p_a", &value, 1) == 0);
+    CHECK(seen.begun == 1);
+    CHECK(seen.ended == 1);
+    CHECK(seen.file == "test.p_a.blob");
+    CHECK(seen.result == core_os::kOk);
+    CHECK(seen.took >= std::chrono::milliseconds(20));
+    std::filesystem::remove_all(dir); // the next write finds no folder
+    CHECK(store.set("test", "p_a", &value, 1) != 0);
+    CHECK(seen.ended == 2);
+    CHECK(seen.result != core_os::kOk);
+    core_os::native::setFileWriteObserver(nullptr);
+    CHECK(store.set("test", "p_a", &value, 1) != 0);
+    CHECK(seen.begun == 2);
+}
 TEST_CASE("durable blobs survive reopening and an interrupted write")
 {
     const auto dir =

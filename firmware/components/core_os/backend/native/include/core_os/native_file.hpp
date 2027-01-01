@@ -1,6 +1,7 @@
 #pragma once
 #include "core_os/kv_store.hpp"
 #include "core_os/native_clock.hpp" // resetBootClock()
+#include <chrono>
 #include <filesystem>
 #include <span>
 namespace core_os::native
@@ -14,6 +15,15 @@ namespace core_os::native
 // survives a killed process (not an OS crash or power loss). For test runs,
 // where a flush can take tens of milliseconds on a CI disk.
 void setDurableWrites(bool durable);
+// Stands around every writeFile(), on the thread that writes. `took` is PC time and includes begin().
+struct FileWriteObserver
+{
+    void (*begin)(void *ctx, const std::filesystem::path &path);
+    void (*end)(void *ctx, const std::filesystem::path &path, Err result, std::chrono::microseconds took);
+    void *ctx;
+};
+// null ends it. Change it only while nothing writes; the observer must outlive its use.
+void setFileWriteObserver(const FileWriteObserver *observer);
 [[nodiscard]] Err writeFile(const std::filesystem::path &path, std::span<const uint8_t> bytes);
 [[nodiscard]] Err eraseFile(const std::filesystem::path &path);
 // An unclean process exit is a crash. Configure before starting the core.
