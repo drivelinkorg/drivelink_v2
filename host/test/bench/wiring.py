@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from . import h723_pins
-from .inventory import AUX_PEER, BenchFile, BoardLines, WiredHarness
+from .inventory import S3_AUX, BenchFile, BoardLines, WiredHarness
 
 # The Pico's end of the lines of a main, by its kind (fixture/src/board_pins.hpp; a test compares them).
 FIXTURE_ENDS = {
@@ -12,7 +12,7 @@ FIXTURE_ENDS = {
 _RESET_PINS = {'esp32s3': 'EN', 'h723': 'NRST'}
 _LED_PIN = 'PE3'  # of the WeAct H723
 
-# The aux's end of `aux_roles` and `motor_roles`. The S3 aux:
+# The aux's end of `roles` and `motor_roles`. The S3 aux:
 H723_WIRING = (('aux_cs0', 'GPIO10 CS'), ('aux_mosi', 'GPIO11 MOSI'), ('aux_sclk', 'GPIO12 SCLK'),
                ('aux_miso', 'GPIO13 MISO'), ('aux_sda', 'GPIO4 SDA'), ('aux_scl', 'GPIO5 SCL'), ('aux_nrst', 'EN'))
 # The aux's motor PWM and DIR and its encoder A/B (aux_controller/D-10, Phase 9b); the H723 never drives them.
@@ -28,19 +28,13 @@ F411_MOTOR_WIRING = (('motor_pwm', 'PA6 PWM'), ('motor_dir', 'PA5 DIR'),
                      ('encoder_a', 'PB6 encoder A'), ('encoder_b', 'PB7 encoder B'))
 
 
-def _aux_ends(bench: BenchFile) -> dict[str, str]:
-    """Role of the main's aux lines to the board and pin at the other end."""
-    aux = bench.aux
-    if aux is None or aux.board is None:
-        return {role: f'aux {end}' for role, end in H723_WIRING + H723_MOTOR_WIRING}
-    ends = {role: f'{aux.board} {end}' for role, end in F411_WIRING + F411_I2C_WIRING + F411_MOTOR_WIRING}
-    if aux.peer_console is not None:
-        ends |= {role: f'{ends[role]}, {AUX_PEER} {end}' for role, end in H723_WIRING if role in ('aux_sda', 'aux_scl')}
-        ends['aux_peer_nrst'] = f'{AUX_PEER} EN'
-    return ends
+# By the kind of aux. The F411's BOOT0 line ends at nothing yet (`h723_pins.AUX_ROLES`).
+AUX_ENDS = {S3_AUX: dict(H723_WIRING + H723_MOTOR_WIRING),
+            'f411': dict(F411_WIRING + F411_I2C_WIRING + F411_MOTOR_WIRING)}
 
 
-def _board_lines(board: str, kind: str, lines: BoardLines, aux_ends: dict[str, str]) -> list[dict]:
+def _board_lines(bench: BenchFile, board: str, lines: BoardLines) -> list[dict]:
+    kind = bench.mains[board].kind
     pin_name = h723_pins.name if kind == 'h723' else 'GPIO{}'.format
     ends = FIXTURE_ENDS[kind]
     found = [(pin_name(pin), role, f'fixture GP{ends[role]}') for role, pin in lines.fixture_roles.items()]
@@ -48,13 +42,13 @@ def _board_lines(board: str, kind: str, lines: BoardLines, aux_ends: dict[str, s
         found.append((_RESET_PINS[kind], 'reset', f'fixture GP{ends["reset"]}'))
     if lines.led is not None:
         found.append((_LED_PIN, 'led', f'fixture GP{lines.led}'))
-    found += [(pin_name(pin), role, aux_ends.get(role, 'nothing'))
-              for role, pin in (*lines.aux_roles.items(), *lines.motor_roles.items())]
+    for name, aux in lines.aux.items():
+        ends = AUX_ENDS[bench.auxes[name].kind]
+        found += [(pin_name(pin), role, f'{name} {ends[role]}' if role in ends else 'nothing')
+                  for role, pin in (*aux.roles.items(), *aux.motor_roles.items())]
     return [{'board': board, 'pin': pin, 'role': role, 'to': to} for pin, role, to in found]
 
 
 def harness_lines(bench: BenchFile, harness: WiredHarness) -> list[dict]:
     """Every line of a harness as `board`, `pin`, `role` and `to`, for the person who checks the wires."""
-    aux_ends = _aux_ends(bench)
-    return [line for board, lines in harness.boards.items()
-            for line in _board_lines(board, bench.mains[board].kind, lines, aux_ends)]
+    return [line for board, lines in harness.boards.items() for line in _board_lines(bench, board, lines)]

@@ -25,6 +25,7 @@ from aux_smoke import CYCLIC, LINK, LINK_DOWN, MOTOR as AUX_MOTOR, SERVO as AUX_
 from bench import (Device, as_endpoint, confirm, h723_pins, preflight, read_bench,
                    preserve_layout, wait_until, write_json)
 from bench.cli import CdcDevice
+from bench.inventory import S3_AUX
 from bench.lock import BenchLock, require_recovered, resource_lock_path
 from bench.swd import Probe, open_probe
 
@@ -516,16 +517,20 @@ def run_main_bare(args) -> dict:
 def h723_aux_setup(args, *, aux: str, clock_hz: int | None = None):
     inventory = bench_inventory(args, 'h723')
     b = inventory.main
-    aux_roles = inventory.harness.aux_roles
-    if not aux_roles:
-        raise SystemExit('declare the aux harness, with wired = true: no wired harness of the H723 has aux_roles')
+    board = inventory.aux_of('f411' if aux == 'f411' else S3_AUX)
+    if board is None or board.name not in inventory.harness.aux:
+        raise SystemExit(f'declare the aux harness, with wired = true: no wired harness of the H723 has lines to the {aux} aux')
+    aux_roles = inventory.harness.aux[board.name].roles
+    is_spi = args.transport == 'spi'
+    needed = (*(h723_pins.AUX_SPI_ROLES if is_spi else h723_pins.AUX_I2C_ROLES), 'aux_nrst')
+    if missing := [role for role in needed if role not in aux_roles]:
+        raise SystemExit(f'the lines to {board.name} on the wired harness lack {", ".join(missing)}')
     lock_path = resource_lock_path('h723')
     require_recovered(lock_path, 'h723')
     cli = CdcDevice(args.cli, b.protocol, inventory=inventory, transcript=args.out / 'cli.jsonl')
-    is_spi = args.transport == 'spi'
     bus_type = SPI if is_spi else I2C
     loop_id, loop_rate = (0, 1000) if is_spi else (1, 100)
-    node_id = 0 if is_spi else (0x30 if aux == 'f411' else 0x28)
+    node_id = 0 if is_spi else (0x30 if aux == 'f411' else board.node)
     nrst_code = pin_code(aux_roles['aux_nrst'])
     if is_spi:
         bus_cfg = dict(sclk=pin_code(aux_roles['aux_sclk']), mosi=pin_code(aux_roles['aux_mosi']),

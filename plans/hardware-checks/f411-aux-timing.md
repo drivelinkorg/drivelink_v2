@@ -12,7 +12,7 @@ simulation/D-5.
 
 ## Run
 
-`aux_hil_bench.py --main h723` with the [F411 on SPI](../../docs/bench.md#with-the-f411-aux-on-spi)
+`aux_hil_bench.py --main h723 --aux f411` with the [F411 on SPI](../../docs/bench.md#with-the-f411-aux-on-spi)
 and [on I2C](../../docs/bench.md#with-the-f411-aux-on-i2c) at 0x30, the image
 matching `--i2c-hz`, with the fixture capturing.
 

@@ -24,7 +24,6 @@ from bench import (
     Device,
     Inventory,
     Vdev,
-    capture as capture_console,
     load_inventory,
     preflight,
     preserve_layout,
@@ -76,7 +75,6 @@ class BenchContext:
     probe_link: str | None
     inventory: Inventory  # on vdev the documented harness, with nothing wired
     protocol_port: str | None
-    aux_console_port: str | None
     fixture_port: str | None
     image: str
     evidence_root: Path
@@ -168,19 +166,6 @@ class Person:
     def ask(self, text: str, choices: tuple[str, ...] = ('done',)) -> str:
         """Show `text` and return the choice. A stop of the run ends the case here."""
         return self._link.ask(self._nodeid, text, choices)
-
-
-class ConsoleHelper:
-    """Wrapper around bench.console.capture that binds evidence paths and checks port availability."""
-
-    def __init__(self, port: str, evidence: EvidenceRecorder, default_name: str):
-        self.port = port
-        self._evidence = evidence
-        self._default_name = default_name
-
-    def capture(self, *, seconds: float | None = None, stop=None, name: str | None = None) -> str:
-        log_path = self._evidence.path(name or self._default_name)
-        return capture_console(self.port, seconds=seconds, stop=stop, path=log_path)
 
 
 def _as_str_tuple(value: object, field_name: str, nodeid: str) -> tuple[str, ...]:
@@ -586,7 +571,6 @@ def bench(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFacto
             vdev_path=vdev_path,
             inventory=documented_inventory(config.getoption('--vdev-board')),
             protocol_port=None,
-            aux_console_port=None,
             fixture_port=None,
             **options,
         )
@@ -609,26 +593,18 @@ def bench(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFacto
                 pytest.exit(not_confirmed(inventory.harness.name), returncode=3)  # it ended while this waited to start
         protocol_port = inventory.main.protocol.resolve()
 
-        def optional_port(spec):
-            try:
-                return spec.resolve() if spec else None
-            except RuntimeError:
-                return None
-
         def optional_fixture_port(spec):
             try:
                 return spec.resolve_port() if spec else None
             except RuntimeError:
                 return None
 
-        aux_console_port = optional_port(inventory.aux.console) if inventory.aux and inventory.has_tag('aux-pair') else None
         fixture_port = optional_fixture_port(inventory.fixture) if inventory.has_tag('fixture') else None
         context = BenchContext(
             target='bench',
             vdev_path=None,
             inventory=inventory,
             protocol_port=protocol_port,
-            aux_console_port=aux_console_port,
             fixture_port=fixture_port,
             **options,
         )
@@ -777,14 +753,6 @@ def evidence(request: pytest.FixtureRequest, bench: BenchContext):
 @pytest.fixture
 def person(request: pytest.FixtureRequest) -> Person:
     return Person(request.config._hil_link, request.node.nodeid)
-
-
-@pytest.fixture
-def aux_console(bench: BenchContext, evidence: EvidenceRecorder) -> ConsoleHelper:
-    if bench.aux_console_port is None:
-        evidence.defer('missing aux console port in inventory')
-    assert bench.aux_console_port is not None
-    return ConsoleHelper(bench.aux_console_port, evidence, 'aux_console.log')
 
 
 @pytest.fixture(scope='session')

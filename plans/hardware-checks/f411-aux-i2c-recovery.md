@@ -8,7 +8,7 @@ The H723 I2C master now resets its unit when BUSY is set before a START; these c
 
 ## Run
 
-`aux_hil_bench.py --main h723 --transport i2c` at 400 kHz: `sda-held`,
+`aux_hil_bench.py --main h723 --aux f411 --transport i2c` at 400 kHz: `sda-held`,
 `sda-release`, `scl-held` and `i2c-abort`. Record `UnitResets` and `Timeouts`
 before and after.
 

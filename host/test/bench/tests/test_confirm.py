@@ -18,9 +18,9 @@ from bench.wiring import FIXTURE_ENDS, harness_lines
 ROOT = Path(__file__).resolve().parents[4]
 NOW = datetime(2027, 1, 4, 9, tzinfo=timezone.utc)
 S3_HARNESS = '\n[harness.s3]\nwired = false\n[harness.s3.main]\nreset_target = 0\n'
-AUX_HARNESS = '\n[harness.aux]\nwired = false\n[harness.aux.h723]\n' + re.search(
-    r'\[harness\.a\.h723\.aux_roles\]\n(?:aux_.*\n)+', EXAMPLE.read_text(encoding='utf-8')).group().replace(
-    'harness.a.', 'harness.aux.')
+S3_AUX_HARNESS = '\n[harness.aux]\nwired = false\n' + re.search(
+    r'\[harness\.b\.h723\.aux\.s3-aux\.roles\]\n(?:aux_.*\n)+', EXAMPLE.read_text(encoding='utf-8')).group().replace(
+    'harness.b.', 'harness.aux.')
 
 
 class ConfirmationTest(unittest.TestCase):
@@ -127,7 +127,7 @@ class ConfirmationTest(unittest.TestCase):
                 ('# note = "bare, no jumpers"', 'note = "on the left"'),
                 ('usb_serial = "5A7B000001"', 'port = "COM3"'),
                 ('name = "desk-1"', 'name = "desk-2"'),
-                ('aux_nrst = "PD10"', 'aux_nrst = "PD5"'),  # of a harness that isn't wired
+                ('aux_nrst = "PD10"       # open-drain -> NRST', 'aux_nrst = "PD5"'),  # of a harness that isn't wired
                 ('device_id = "0123456789ABCDEF89ABCDEF"\nprotocol = { usb_serial = "0123456789ABCDEF89ABCDEF"',
                  'device_id = "0123456789ABCDEF89ABCDEE"\nprotocol = { usb_serial = "0123456789ABCDEF89ABCDEE"'),
         ):
@@ -136,16 +136,22 @@ class ConfirmationTest(unittest.TestCase):
                 self.assertEqual(self.valid(), ['fixture'])
 
     def test_the_aux_boards_of_a_harness_count(self):
-        self.wire('a')
-        self.assertEqual(self.confirm('a').boards, ('aux', 'h723'))
-        self.change('console = { usb_serial = "5A7B000002"', 'console = { usb_serial = "5A7B000003"')
-        self.assertEqual(self.valid(), [])
+        for old, new in (('console = { usb_serial = "5A7B000002"', 'console = { usb_serial = "5A7B000003"'),
+                         ('node = 0x28', 'node = 0x29'),
+                         ('device_id = "0123456789ABCDEF89ABCDEF"\nprotocol = { usb_serial = "0123456789ABCDEF89ABCDEF"',
+                          'device_id = "0123456789ABCDEF89ABCDEE"\nprotocol = { usb_serial = "0123456789ABCDEF89ABCDEE"')):
+            with self.subTest(old):
+                self.wire('a')
+                self.assertEqual(self.confirm('a').boards, ('f411', 'h723', 'main', 's3-aux'))
+                self.assertEqual(self.valid(), ['a'])
+                self.change(old, new)
+                self.assertEqual(self.valid(), [])
 
     def test_confirming_withdraws_every_other_harness_that_shares_something(self):
-        extra = S3_HARNESS + AUX_HARNESS
+        extra = S3_HARNESS + S3_AUX_HARNESS
         for first, second, withdraws in (('fixture', 'a', True),   # the H723 and the fixture
                                          ('s3', 'fixture', True),  # the S3 and the fixture
-                                         ('s3', 'a', True),        # only the fixture
+                                         ('s3', 'a', True),        # the S3 and the fixture
                                          ('aux', 'a', True),       # the H723 and the aux
                                          ('s3', 'aux', False)):    # nothing
             with self.subTest(first=first, second=second):
@@ -166,8 +172,8 @@ class ConfirmationTest(unittest.TestCase):
         self.confirm()
         path = self.folder / 'confirm-old.json'
         path.write_text(json.dumps(dict(json.loads((self.folder / 'confirm-fixture.json').read_text(encoding='utf-8')),
-                                        harness='old', boards=['aux'], fixture=False)), encoding='utf-8')
-        self.wire('aux', extra=AUX_HARNESS)
+                                        harness='old', boards=['s3-aux'], fixture=False)), encoding='utf-8')
+        self.wire('aux', extra=S3_AUX_HARNESS)
         self.confirm('aux')
         self.assertEqual(self.files(), ['confirm-aux.json'])
 
@@ -200,7 +206,7 @@ class ConfirmationTest(unittest.TestCase):
     def test_a_harness_that_cannot_be_confirmed(self):
         for name, change, message in (
                 ('a', None, "harness 'a' is not wired: set wired = true"),
-                ('b', None, "no harness 'b' in .*; it has: a, fixture"),
+                ('c', None, "no harness 'c' in .*; it has: a, b, fixture"),
                 ('fixture', ('driver_supply = false', 'driver_supply = true'), 'main has a motor or a driver supply'),
                 ('fixture', ('motor = false\n\n# M14', 'motor = true\n\n# M14'), 'h723 has a motor or a driver supply')):
             with self.subTest(message):
@@ -307,22 +313,19 @@ class WiringTest(unittest.TestCase):
                      ('h723', 'NRST', 'reset', 'fixture GP22'), ('h723', 'PE3', 'led', 'fixture GP26')):
             self.assertIn(line, lines)
 
-    def test_the_lines_of_an_aux_harness_name_the_aux_in_use(self):
-        s3 = self.lines('a')
-        for line in (('h723', 'PB12', 'aux_cs0', 'aux GPIO10 CS'), ('h723', 'PD0', 'motor_pwm', 'aux GPIO1 PWM')):
-            self.assertIn(line, s3)
+    def test_the_lines_of_an_aux_harness_name_each_aux(self):
+        for line in (('h723', 'PB12', 'aux_cs0', 's3-aux GPIO10 CS'), ('h723', 'PD0', 'motor_pwm', 's3-aux GPIO1 PWM')):
+            self.assertIn(line, self.lines('b'))
         text = EXAMPLE.read_text(encoding='utf-8')
-        for old, new in (('console = { usb_serial = "5A7B000002", role = "aux-console" }\n# board = "f411"', 'board = "f411"'),
-                         ('# peer_console', 'peer_console'), ('# peer_node', 'peer_node'),
-                         ('# aux_boot0', 'aux_boot0'), ('# aux_peer_nrst', 'aux_peer_nrst')):
-            self.assertIn(old, text)
+        for old, new in (('# aux_boot0 = "PD5"', 'aux_boot0 = "PD5"'), ('# aux_nrst = "PE15"', 'aux_nrst = "PE15"')):
+            self.assertEqual(text.count(old), 1)
             text = text.replace(old, new)
-        f411 = self.lines('a', text)
-        for line in (('h723', 'PB12', 'aux_cs0', 'f411 PB12 NSS'),
-                     ('h723', 'PB9', 'aux_sda', 'f411 PB3 SDA, aux peer GPIO4 SDA'),
-                     ('h723', 'PE15', 'aux_peer_nrst', 'aux peer EN'), ('h723', 'PD5', 'aux_boot0', 'nothing')):
-            self.assertIn(line, f411)
-        self.assertNotIn('nothing', [line[3] for line in f411 if line[2] != 'aux_boot0'])
+        lines = self.lines('a', text)
+        for line in (('h723', 'PB12', 'aux_cs0', 'f411 PB12 NSS'), ('h723', 'PB9', 'aux_sda', 'f411 PB3 SDA'),
+                     ('h723', 'PB9', 'aux_sda', 's3-aux GPIO4 SDA'), ('h723', 'PE15', 'aux_nrst', 's3-aux EN'),
+                     ('h723', 'PD5', 'aux_boot0', 'nothing'), ('main', 'GPIO39', 'pwm', 'fixture GP6')):
+            self.assertIn(line, lines)
+        self.assertNotIn('nothing', [line[3] for line in lines if line[2] != 'aux_boot0'])
 
 
 if __name__ == '__main__':

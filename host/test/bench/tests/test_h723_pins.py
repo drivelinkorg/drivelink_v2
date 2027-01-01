@@ -84,7 +84,7 @@ class H723PinsTest(unittest.TestCase):
             self.assertEqual(tuple(sorted(functions)), vendor[pin], pin)
         # The harness pins: CS0 and NRST are GPIO, none of them the board's own but the camera pair.
         harness = set(h723_pins.AUX_HARNESS.values())
-        self.assertEqual(set(h723_pins.AUX_HARNESS), set(h723_pins.AUX_ROLES))
+        self.assertEqual(set(h723_pins.AUX_HARNESS), set(h723_pins.AUX_ROLES) - {'aux_boot0'})
         self.assertEqual(harness & h723_pins.BOARD_PINS, h723_pins.CAMERA_I2C_PINS)
         self.assertLessEqual(h723_pins.CAMERA_I2C_PINS, h723_pins.BOARD_PINS)
         self.assertLessEqual(h723_pins.TFT_SPI_PINS, h723_pins.BOARD_PINS)

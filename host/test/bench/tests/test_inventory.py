@@ -8,14 +8,13 @@ from unittest import mock
 
 from bench import h723_pins
 from bench.documented import with_bare_roles
-from bench.inventory import FIXTURE_ROLE_PINS, RESERVED_GPIOS, PortSpec, list_boards, load_inventory, read_bench
+from bench.inventory import FIXTURE_ROLE_PINS, RESERVED_GPIOS, S3_AUX, PortSpec, list_boards, load_inventory, read_bench
 from bench.tests.fakes import EXAMPLE, bench_text
 
 ROOT = Path(__file__).resolve().parents[4]
 
 
 ROLES = 'pwm = 6\ndir = 7\nservo = 47\n'  # of the S3 in the example
-S3_CONSOLE = 'console = { usb_serial = "5A7B000002", role = "aux-console" }\n# board = "f411"\n'
 
 
 def h723_pins_text(pins, roles='', text=None):
@@ -46,8 +45,8 @@ class InventoryTest(unittest.TestCase):
         self.assertEqual(inv.name, 'desk-1')
         self.assertEqual(inv.main.device_id, '02444c010203')
         self.assertEqual(inv.main.protocol.usb_serial, '5A7B000001')
-        self.assertEqual(inv.aux.console.role, 'aux-console')
-        self.assertEqual(inv.aux.images, ('aux-spi', 'aux-i2c'))
+        self.assertEqual(set(inv.auxes), {'f411', 's3-aux'})
+        self.assertEqual(inv.wired_auxes(), [])
         self.assertEqual(inv.harness.name, 'fixture')
         self.assertEqual((inv.pin_for('pwm'), inv.pin_for('servo'), inv.fixture_pin_for('servo')), (6, 47, 16))
         self.assertEqual(inv.fixture.board_id, '4bda4c051b115dbb')
@@ -60,33 +59,32 @@ class InventoryTest(unittest.TestCase):
         self.assertFalse(inv.is_powered())
         self.assertEqual(len(inv.sha256), 64)
         bench = read_bench(EXAMPLE)
-        self.assertEqual({name: harness.wired for name, harness in bench.harnesses.items()}, {'fixture': True, 'a': False})
-        self.assertEqual((bench.harnesses['a'].holds(), bench.harnesses['a'].uses_fixture), ({'h723', 'aux'}, True))
+        self.assertEqual({name: harness.wired for name, harness in bench.harnesses.items()}, {'fixture': True, 'a': False, 'b': False})
+        self.assertEqual([(harness.holds(), harness.uses_fixture) for harness in bench.harnesses.values()],
+                         [({'main', 'h723'}, True), ({'main', 'h723', 'f411', 's3-aux'}, True), ({'h723', 's3-aux'}, False)])
 
     def test_the_example_with_each_harness_wired(self):
-        for wired, s3, h723 in (((), None, None), (('fixture',), 'fixture', 'fixture'), (('a',), None, 'a')):
+        for wired, s3, h723 in (((), None, None), (('fixture',), 'fixture', 'fixture'), (('a',), 'a', 'a'), (('b',), None, 'b')):
             with self.subTest(wired):
                 path = self.write_toml(bench_text(*wired))
                 found = {board: load_inventory(path, board) for board in ('main', 'h723')}
                 self.assertEqual([inv.harness.name for inv in found.values()], [s3, h723])
-                self.assertEqual([inv.has_tag('fixture') for inv in found.values()], [bool(s3), bool(h723)])
-                self.assertEqual([inv.has_tag('aux-pair') for inv in found.values()], [False, h723 == 'a'])
+                self.assertEqual([inv.has_tag('fixture') for inv in found.values()], [bool(s3), h723 in ('fixture', 'a')])
+                self.assertEqual([inv.has_tag('aux-pair') for inv in found.values()], [False, h723 in ('a', 'b')])
                 self.assertEqual(found['main'].fixture.reset_targets, {'main': 0} if s3 else {})
-                self.assertEqual(found['h723'].fixture and found['h723'].fixture.reset_targets, {'h723': 2} if h723 else None)
-                self.assertEqual(bool(found['h723'].aux), h723 == 'a')
+                self.assertEqual(found['h723'].fixture and found['h723'].fixture.reset_targets, {'h723': 2} if h723 in ('fixture', 'a') else None)
+                self.assertEqual([aux.name for aux in found['h723'].wired_auxes()],
+                                 {'a': ['f411', 's3-aux'], 'b': ['s3-aux']}.get(h723, []))
 
     def test_the_digest_of_a_run_with_an_aux_covers_the_aux(self):
-        text = bench_text('a')
-        for old, new in ((S3_CONSOLE, 'board = "f411"\n'), ('# peer_console', 'peer_console'), ('# peer_node', 'peer_node')):
-            self.assertIn(old, text)
-            text = text.replace(old, new)
-        for old, new, changed in (('peer_node = 0x28', 'peer_node = 0x29', True),
-                                  ('"0123456789AB"', '"0123456789AC"', True),  # of the F411's own entry
-                                  ('images = ["aux-spi", "aux-i2c"]', 'images = ["aux-spi", "aux-i2c"]\nnote = "left"', False)):
-            with self.subTest(new):
-                self.assertIn(old, text)
-                self.assertEqual(self.load(text, 'h723').sha256 != self.load(text.replace(old, new), 'h723').sha256, changed)
-                self.assertEqual(self.load(text).sha256, self.load(text.replace(old, new)).sha256)  # the S3 isn't on it
+        for wired in ('a', 'b'):
+            text = bench_text(wired)
+            for old, new, changed in (('node = 0x28', 'node = 0x29', True),
+                                      ('"0123456789AB"', '"0123456789AC"', wired == 'a'),  # of the F411's own entry
+                                      ('kind = "s3-aux"', 'kind = "s3-aux"\nnote = "left"', False)):
+                with self.subTest(wired=wired, new=new):
+                    self.assertEqual(text.count(old), 1)
+                    self.assertEqual(self.load(text, 'h723').sha256 != self.load(text.replace(old, new), 'h723').sha256, changed)
 
     def test_the_pins_of_the_wired_harness_are_not_unconnected(self):
         """The list of loose pins stays; `wired` moves pins in and out of the roles and pools (hw_tests/D-87)."""
@@ -135,13 +133,13 @@ class InventoryTest(unittest.TestCase):
         self.assertEqual((h723.main.name, h723.main.kind, h723.main.flash), ('weact', 'h723', 'dfu'))
         self.assertEqual(h723.harness.stm32_unconnected, ('PA0',))
         self.assertIsNone(h723.fixture)
-        self.assertIsNone(h723.aux)
+        self.assertEqual(h723.wired_auxes(), [])
         self.assertEqual(h723.equipment.tags, ('bare',))
         self.assertEqual(self.load(bench_text('fixture', text=renamed), 'weact').fixture.reset_target_for('h723'), 2)
         with self.assertRaisesRegex(ValueError, 'choose from'):
             load_inventory(path, 'missing')
         text = EXAMPLE.read_text(encoding='utf-8')
-        alone = text[:text.index('[boards.h723]')] + text[text.index('[boards.aux]\n'):text.index('[harness.fixture]\n')]
+        alone = text[:text.index('[boards.h723]')] + text[text.index('[boards.s3-aux]\n'):text.index('[harness.fixture]\n')]
         self.assertEqual(self.load(alone).main, s3.main)
 
     def test_f411_entry(self):
@@ -152,7 +150,7 @@ class InventoryTest(unittest.TestCase):
         self.assertNotEqual(f411.main.protocol.usb_id, load_inventory(EXAMPLE, 'h723').main.protocol.usb_id)
         self.assertEqual((f411.equipment.tags, f411.is_powered()), (('bare',), False))
         self.assertIsNone(f411.fixture)
-        self.assertIsNone(f411.aux)
+        self.assertEqual(f411.wired_auxes(), [])
         # Its digest covers [bench] and its own entry only.
         edited = base.replace('dfu_serial = "0123456789AB"', 'dfu_serial = "0123456789AC"')
         self.assertNotEqual(load_inventory(self.write_toml(edited), 'f411').sha256, f411.sha256)
@@ -166,8 +164,8 @@ class InventoryTest(unittest.TestCase):
                     base.replace(f'protocol = {{ usb_serial = "{f411_uid}" }}',
                                  'protocol = { usb_serial = "0123456789ABCDEF01234567" }'),
                     base.replace('kind = "f411"\nflash = "dfu"', 'kind = "f411"\nflash = "esptool"'),
-                    base.replace('[boards.aux]', '[boards.f411.equipment]\ntags = ["bare", "motor"]\n'
-                                 'driver_supply = false\nmotor = true\n\n[boards.aux]'),
+                    base.replace('[boards.s3-aux]', '[boards.f411.equipment]\ntags = ["bare", "motor"]\n'
+                                 'driver_supply = false\nmotor = true\n\n[boards.s3-aux]'),
                     base.replace('[boards.h723.harness]', 'dfu_serial = "0123456789AB"\n\n[boards.h723.harness]')):
             with self.subTest(inventory=bad), self.assertRaises(ValueError):
                 load_inventory(self.write_toml(bad), 'f411')
@@ -210,95 +208,80 @@ class InventoryTest(unittest.TestCase):
                 moved = self.load(text.replace('"PC5"', '"PD10"', 2), 'h723')
                 self.assertEqual(moved.unattended_pin_reasons(('aux_nrst',)),
                                  ["wired-pin: PD10 of h723 on the wired harness 'a'"] if wired == ('a',) else [])
-        self.assertEqual(h723_pins.name(inv.aux_pin_for('aux_sclk')), 'PB13')
+        self.assertEqual(h723_pins.name(inv.harness.aux['f411'].roles['aux_sclk']), 'PB13')
 
-    def test_h723_aux_harness(self):
+    def test_the_lines_to_each_aux(self):
+        inv = self.load(bench_text('a'), 'h723')
+        f411, s3 = inv.harness.aux['f411'], inv.harness.aux['s3-aux']
+        self.assertEqual(f411.roles, dict(aux_sclk=0x1D, aux_mosi=0x1F, aux_miso=0x1E, aux_cs0=0x1C, aux_sda=0x19,
+                                          aux_scl=0x18, aux_nrst=0x3A))
+        self.assertEqual(f411.motor_roles, dict(motor_pwm=0x30, motor_dir=0x31, encoder_a=0x47, encoder_b=0x48))
+        self.assertEqual((s3.roles, s3.motor_roles), (dict(aux_sda=0x19, aux_scl=0x18), {}))
+        alone = self.load(bench_text('b'), 'h723').harness.aux
+        self.assertEqual((list(alone), alone['s3-aux'].roles), (['s3-aux'], f411.roles))
+        self.assertEqual(self.load(bench_text(), 'h723').harness.aux, {})
+
+    def test_the_lines_to_an_aux_are_checked_wired_or_not(self):
         text = bench_text('a')
-        inv = self.load(text, 'h723')
-        self.assertEqual(inv.aux_pin_for('aux_sclk'), 0x1D)
-        self.assertEqual(inv.aux_pin_for('aux_scl'), 0x18)
-        self.assertEqual(inv.aux_pin_for('aux_nrst'), 0x3A)
-        self.assertEqual(inv.harness.motor_roles, dict(motor_pwm=0x30, motor_dir=0x31, encoder_a=0x47, encoder_b=0x48))
-        self.assertEqual(inv.aux.console.role, 'aux-console')
-        with self.assertRaisesRegex(KeyError, 'pwm'):
-            inv.aux_pin_for('pwm')
-        plain = self.load(bench_text(), 'h723')
-        self.assertIsNone(plain.aux)
-        with self.assertRaisesRegex(KeyError, 'no wired harness'):
-            plain.aux_pin_for('aux_sclk')
-
-        # The lines are checked whether the harness is wired or not.
+        spi, i2c = ('aux_sclk = "PB13"       # SPI2', 'aux_sda = "PB9"         # I2C1 SDA <-> GPIO4')
+        motor = '[harness.a.h723.aux.f411.motor_roles]'
         for old, new, message in (
-                ('aux_sclk = "PB13"', 'aux_sclk = "PB15"', 'PB15 assigned to both'),
-                ('aux_sclk = "PB13"', 'aux_led = "PB13"', 'unknown role'),
-                ('aux_sclk = "PB13"', 'aux_sclk = "PZ1"', 'invalid STM32 pin'),
+                (spi, 'aux_sclk = "PB15"  # SPI2', 'PB15 assigned to both'),
+                (spi, 'aux_led = "PB13"  # SPI2', 'unknown role'),
+                (spi, 'aux_sclk = "PZ1"  # SPI2', 'invalid STM32 pin'),
+                (spi, '# SPI2', 'f411.roles: missing aux_sclk'),
                 # The board's own pins are refused, except the camera header's PB8/PB9.
-                ('aux_nrst = "PD10"', 'aux_nrst = "PE3"', 'wired on the WeAct board'),
-                ('aux_cs0 = "PB12"', 'aux_cs0 = "PD14"', 'PD14 is on more than one line'),
-                ('aux_nrst = "PD10" ', '', 'missing aux_nrst'),
-                ('motor_pwm = "PD0"', 'motor_pwm = "PB13"', 'PB13 is on more than one line'),
-                ('motor_pwm = "PD0"', 'motor_pwm = "PE10"', 'wired on the WeAct board'),
-                ('motor_pwm = "PD0"', 'motor_pwm = "P9"', 'invalid STM32 pin'),
-                ('encoder_b = "PE8" ', '', 'motor_roles needs motor_pwm'),
-                ('images = ["aux-spi", "aux-i2c"]', 'images = [1]', 'boards.aux.images')):
+                ('aux_nrst = "PD10"       # open-drain -> NRST', 'aux_nrst = "PE3"', 'wired on the WeAct board'),
+                ('aux_nrst = "PD10"       # open-drain -> NRST', '', 'f411.roles: missing aux_nrst'),
+                ('aux_cs0 = "PB12"        # GPIO', 'aux_cs0 = "PD14"  # GPIO', 'PD14 is on more than one line'),
+                ('motor_pwm = "PD0"       # <- PA6', 'motor_pwm = "PB13"  # <- PA6', 'PB13 is on more than one line'),
+                ('motor_pwm = "PD0"       # <- PA6', 'motor_pwm = "PE10"  # <- PA6', 'wired on the WeAct board'),
+                ('motor_pwm = "PD0"       # <- PA6', 'motor_pwm = "P9"  # <- PA6', 'invalid STM32 pin'),
+                ('encoder_b = "PE8"       # <- PB7', '# <- PB7', 'motor_roles needs motor_pwm'),
+                # The auxes share the I2C lines and nothing else.
+                (i2c, 'aux_sda = "PD5"', 'the auxes share one I2C bus'),
+                (i2c, '# no SDA', 's3-aux.roles: missing aux_sda'),
+                ('# aux_nrst = "PE15" ', 'aux_nrst = "PD10" ', 'PD10 is on more than one line'),
+                ('# aux_nrst = "PE15" ', 'aux_boot0 = "PE15" ', 'aux_boot0: unknown role'),
+                (motor, '[harness.a.h723.aux.f411.wires]', 'expected roles and'),
+                ('[harness.a.h723.aux.s3-aux.roles]', '[harness.a.h723.aux.s3.roles]', "the file has no aux 's3'"),
+                ('[harness.a.h723.aux.s3-aux.roles]', '[harness.a.h723.aux.s3-aux.motor_roles]\nmotor_pwm = "PE15"\n'
+                 'motor_dir = "PD5"\nencoder_a = "PC0"\nencoder_b = "PC1"\n[harness.a.h723.aux.s3-aux.roles]',
+                 'only one has motor_roles')):
             self.assertEqual(text.count(old), 1, old)
             for wired in ((), ('a',)):
                 self.refused(bench_text(*wired, text=text.replace(old, new)), message)
-        no_aux = text[:text.index('[boards.aux]\n')] + text[text.index('[fixture]\n'):]
-        self.refused(no_aux, r'aux_roles requires a \[boards.aux\] table')
-        roles = text.index('[harness.a.h723.aux_roles]'), text.index("# The aux's motor and encoder pins (aux_controller")
-        self.refused(text[:roles[0]] + text[roles[1]:], 'go with aux_roles')
+        no_bus = re.sub(r'(?m)^aux_(?!nrst).*\n', '', text)
+        self.refused(no_bus, 'missing a bus')
 
-    def test_f411_aux(self):
-        """`[boards.aux] board` names the F411 entry: the H723's aux, with its CDC port as the console (9c)."""
-        harnessed = bench_text('a')
-
-        def aux(table, text=harnessed):
-            return self.write_toml(text.replace(S3_CONSOLE, table))
-
-        inv = load_inventory(aux('board = "f411"\n'), 'h723')
-        self.assertEqual((inv.aux.kind, inv.aux.board, inv.aux.images), ('f411', 'f411', ('aux-spi', 'aux-i2c')))
-        self.assertEqual(inv.aux.console, PortSpec(role='aux-console', usb_serial='0123456789ABCDEF89ABCDEF',
-                                                   usb_id=(0x1209, 0x000F)))
-        # The S3 aux stays the default, and the S3 main keeps it: an F411 aux is the H723's only.
-        self.assertEqual(load_inventory(self.write_toml(harnessed), 'h723').aux.kind, 'esp32s3')
-        self.assertIsNone(load_inventory(aux('board = "f411"\n'), 'main').aux)
-        # The harness holds the F411's entry too, and the entry says so.
-        self.assertEqual(read_bench(aux('board = "f411"\n')).harnesses['a'].holds(), {'h723', 'f411'})
-        self.assertEqual(load_inventory(aux('board = "f411"\n'), 'f411').harness.name, 'a')
-        for table, message in (('board = "h723"\n', 'not an F411 entry'), ('board = "f412"\n', 'not an F411 entry'),
-                               ('board = ""\n', 'non-empty string'),
-                               (S3_CONSOLE.replace('# board', 'board'), 'remove console')):
-            with self.subTest(table=table), self.assertRaisesRegex(ValueError, message):
-                load_inventory(aux(table), 'h723')
-
-    def test_f411_aux_peer(self):
-        """`peer_console` and `peer_node`: the S3 aux beside the F411 on one I2C bus (aux_controller 9d, aux_controller/D-22)."""
-        peer = ('# peer_console = { usb_serial = "5A7B000002", role = "aux-peer-console" }\n'
-                '# peer_node = 0x28\n')
-        harnessed = bench_text('a')
-        self.assertIn(peer, harnessed)
-        declared_peer = peer.replace('# ', '')
-
-        def aux(table, keys=declared_peer):
-            return self.write_toml(harnessed.replace(S3_CONSOLE, table).replace(peer, keys))
-
-        inv = load_inventory(aux('board = "f411"\n'), 'h723')
-        self.assertEqual((inv.aux.peer_console, inv.aux.peer_node),
-                         (PortSpec(role='aux-peer-console', usb_serial='5A7B000002'), 0x28))
-        self.assertEqual(read_bench(aux('board = "f411"\n')).harnesses['a'].holds(), {'h723', 'f411', 'aux peer'})
-        self.assertEqual(load_inventory(aux('board = "f411"\n', peer), 'h723').aux.peer_node, None)
-        self.assertEqual(load_inventory(aux('board = "f411"\n', 'peer_console = { usb_serial = "X" }\n'
-                                                                  'peer_node = 0x29\n'), 'h723').aux.peer_node, 0x29)
-        for table, keys, message in (
-                (S3_CONSOLE, peer.replace('# ', ''), 'go with an F411 aux'),
-                ('board = "f411"\n', 'peer_node = 0x28\n', 'go together'),
-                ('board = "f411"\n', 'peer_console = { usb_serial = "X" }\n', 'go together'),
-                ('board = "f411"\n', 'peer_console = { usb_serial = "X" }\npeer_node = 0x30\n', '0x28 or 0x29'),
-                ('board = "f411"\n', 'peer_console = { usb_serial = "X" }\npeer_node = "0x28"\n', '0x28 or 0x29'),
-                ('board = "f411"\n', 'peer_console = "COM5"\npeer_node = 0x28\n', 'peer_console')):
-            with self.subTest(table=table, keys=keys), self.assertRaisesRegex(ValueError, message):
-                load_inventory(aux(table, keys), 'h723')
+    def test_an_aux_is_an_entry(self):
+        """The F411's entry, with its CDC port as the console (9c), and one of the kind `s3-aux` (hw_tests/D-96)."""
+        text = bench_text('a')
+        inv = self.load(text, 'h723')
+        f411, s3 = inv.aux_of('f411'), inv.aux_of(S3_AUX)
+        self.assertEqual((f411.name, f411.node, f411.console), ('f411', None, PortSpec(
+            role='f411', usb_serial='0123456789ABCDEF89ABCDEF', usb_id=(0x1209, 0x000F))))
+        self.assertEqual((s3.name, s3.node, s3.device_id, s3.console),
+                         ('s3-aux', 0x28, None, PortSpec(role='s3-aux', usb_serial='5A7B000002')))
+        declared = self.load(text.replace('# device_id = "02444c010204"', 'device_id = "02444C010204"'), 'h723')
+        self.assertEqual(declared.aux_of(S3_AUX).device_id, '02444c010204')
+        self.assertEqual(inv.wired_auxes(), [f411, s3])
+        # A harness holds the F411's entry too, and the entry says so.
+        self.assertEqual(self.load(text, 'f411').harness.name, 'a')
+        renamed = self.load(text.replace('s3-aux]', 'devkit]').replace('s3-aux.', 'devkit.'), 'h723')
+        self.assertEqual(renamed.aux_of(S3_AUX).name, 'devkit')
+        for old, new, message in (
+                ('node = 0x28', 'node = 0x30', '0x28 or 0x29'), ('node = 0x28', 'node = "0x28"', '0x28 or 0x29'),
+                ('node = 0x28', '', '0x28 or 0x29'),
+                ('node = 0x28', 'node = 0x28\nimages = []', 's3-aux: unknown images'),
+                ('# device_id = "02444c010204"', 'device_id = "no"', 's3-aux.device_id'),
+                ('console = { usb_serial = "5A7B000002" }', 'console = "COM5"', 's3-aux.console'),
+                ('console = { usb_serial = "5A7B000002" }', '', 's3-aux.console'),
+                ('kind = "s3-aux"', 'kind = "s3"', 's3-aux.kind: expected'),
+                ('[boards.s3-aux]', '[boards.other]\nkind = "s3-aux"\nnode = 0x29\nconsole = { port = "COM9" }\n[boards.s3-aux]',
+                 'multiple s3-aux boards')):
+            self.assertEqual(text.count(old), 1, old)
+            self.refused(text.replace(old, new), message)
 
     def digests(self, text):
         path = self.write_toml(text)
@@ -313,37 +296,32 @@ class InventoryTest(unittest.TestCase):
     def test_the_digest_covers_the_board_its_wired_harness_and_what_is_on_it(self):
         s3, h723, f411 = (('servo = 47', 'servo = 1'), ('unconnected = []', 'unconnected = ["PA0"]'),
                           ('"0123456789AB"', '"0123456789AC"'))
-        fixture, unwired = ('board_id = "4bda4c051b115dbb"', 'board_id = "4BDA4C051B115DBB"'), ('PD10"', 'PD9"')
+        fixture, unwired = ('board_id = "4bda4c051b115dbb"', 'board_id = "4BDA4C051B115DBB"'), ('"PD10"       # open-drain -> NRST', '"PD9"')
         aux = ('5A7B000002', '5A7B000003')  # the S3 aux's console
-        example = EXAMPLE.read_text(encoding='utf-8').replace('# peer_console = { usb_serial = "5A7B000002"', '# peer_console = {')
         shared = {'main', 'h723'}
         for wired, expected in (
                 ((), {s3: {'main'}, h723: {'h723'}, f411: {'f411'}, fixture: set(), unwired: set(), aux: set()}),
                 (('fixture',), {s3: shared, h723: shared, f411: {'f411'}, fixture: shared, unwired: set(), aux: set()}),
-                (('a',), {s3: {'main'}, h723: {'h723'}, f411: {'f411'}, fixture: {'h723'}, unwired: {'h723'}, aux: {'h723'}})):
-            text = bench_text(*wired, text=example)
+                (('a',), dict.fromkeys((s3, h723, f411, fixture, unwired, aux), {'main', 'h723', 'f411'}))):
+            text = bench_text(*wired)
             for edit, boards in expected.items():
                 with self.subTest(wired=wired, edit=edit):
                     self.assertEqual(self.changed(text, *edit), boards)
             self.assertEqual(self.changed(text, 'name = "desk-1"', 'name = "desk-2"'), {'main', 'h723', 'f411'})
             self.assertEqual(self.changed(text, 'kind = "h723"', 'kind  =  "h723"  # reviewed'), set())
-        # With the F411 as its aux, harness A holds that entry too.
-        text = bench_text('a', text=example.replace(S3_CONSOLE, 'board = "f411"\n'))
-        for edit in (f411, h723, unwired):
-            self.assertEqual(self.changed(text, *edit), {'h723', 'f411'})
-        for before, after in (((), ('fixture',)), (('fixture',), ('a',))):
+        for before, after, boards in (((), ('fixture',), shared), (('fixture',), ('a',), {*shared, 'f411'})):
             one, other = self.digests(bench_text(*before)), self.digests(bench_text(*after))
-            self.assertEqual({board for board in one if one[board] != other[board]}, shared)
+            self.assertEqual({board for board in one if one[board] != other[board]}, boards)
 
     def test_notes_describe_every_board_and_stay_out_of_the_digest(self):
         base = EXAMPLE.read_text(encoding='utf-8')
         noted = base
-        for table in ('[boards.main]', '[boards.h723]', '[boards.aux]', '[fixture]', '[harness.fixture]'):
+        for table in ('[boards.main]', '[boards.h723]', '[boards.s3-aux]', '[fixture]', '[harness.fixture]'):
             noted = noted.replace(f'\n{table}\n', f'\n{table}\nnote = "on {table[1:-1]}"\n')
         path = self.write_toml(noted)
         self.assertEqual({entry.name: (entry.kind, entry.note, entry.port.role) for entry in list_boards(path)}, {
             'main': ('esp32s3', 'on boards.main', 'main'), 'h723': ('h723', 'on boards.h723', 'h723'),
-            'f411': ('f411', None, 'f411'), 'aux': ('s3-aux', 'on boards.aux', 'aux-console'),
+            'f411': ('f411', None, 'f411'), 's3-aux': ('s3-aux', 'on boards.s3-aux', 's3-aux'),
             'fixture': ('fixture', 'on fixture', 'fixture')})
         self.assertEqual(read_bench(path).harnesses['fixture'].note, 'on harness.fixture')
         self.assertEqual(self.digests(noted), self.digests(base))
@@ -351,14 +329,6 @@ class InventoryTest(unittest.TestCase):
             list_boards(self.write_toml(noted.replace('"on boards.main"', '""')))
         with self.assertRaisesRegex(ValueError, 'expected .extra. table'):
             list_boards(self.write_toml(base.replace('[boards.main]', '[boards]\nextra = 1\n[boards.main]', 1)))
-
-    def test_an_f411_aux_is_its_own_entry_with_the_s3_aux_beside_it(self):
-        text = EXAMPLE.read_text(encoding='utf-8').replace(
-            S3_CONSOLE,
-            'board = "f411"\npeer_console = { usb_serial = "5A7B000002", role = "aux-peer-console" }\npeer_node = 0x28\n')
-        entries = {entry.name: entry for entry in list_boards(self.write_toml(text))}
-        self.assertEqual((entries['aux'].kind, entries['aux'].port), ('f411', None))
-        self.assertEqual(entries['aux peer'].port.usb_serial, '5A7B000002')
 
     def test_refuses_h723_mismatched_identity_and_flash(self):
         base = EXAMPLE.read_text(encoding='utf-8')
@@ -425,36 +395,33 @@ class InventoryTest(unittest.TestCase):
 
     def test_a_harness_names_its_boards_and_whether_it_is_wired(self):
         text = bench_text('fixture')
-        aux = 'aux_roles = { aux_sclk = 12 }'
+        aux = 'aux = { f411 = { roles = {} } }'
         for old, new, message in (
                 ('[harness.a]\nwired = false', '[harness.a]', 'harness.a.wired: expected boolean'),
                 ('[harness.a]\nwired = false', '[harness.a]\nwired = "no"', 'harness.a.wired: expected boolean'),
                 ('[harness.a]\nwired = false', '[harness.a]\nwired = false\nnote = ""', 'harness.a.note'),
                 ('[harness.a]\nwired = false', '[harness.a]\nwired = false\nc = 3', "no main board 'c'"),
-                ('[harness.a]\nwired = false', '[harness.a]\nwired = false\nf411 = { reset_target = 2 }', 'as the aux'),
-                ('[harness.a]\nwired = false', f'[harness.a]\nwired = false\nmain = {{ {aux} }}', 'hw_tests T12'),
-                ('[harness.a]\nwired = false', '[harness.a]\nwired = false\nmain = {}', 'expected a table with lines'),
-                ('[harness.a]\nwired = false', '[harness.a]\nwired = false\n[harness.b]\nwired = false', 'harness.b: names no board'),
+                ('[harness.a]\nwired = false', '[harness.a]\nwired = false\nf411 = { reset_target = 2 }', 'as an aux'),
+                ('[harness.a]\nwired = false', '[harness.a]\nwired = false\ns3-aux = { reset_target = 2 }', 'as an aux'),
+                ('[harness.a]\nwired = false', f'[harness.a]\nwired = false\n[harness.c]\nwired = false\nmain = {{ {aux} }}', 'hw_tests T12'),
+                ('[harness.a]\nwired = false', '[harness.a]\nwired = false\n[harness.c]\nwired = false\nmain = {}', 'expected a table with lines'),
+                ('[harness.a]\nwired = false', '[harness.a]\nwired = false\n[harness.c]\nwired = false', 'harness.c: names no board'),
                 ('[harness.a]\nwired = false', '[harness.B_1]\nwired = false\n[harness.a]\nwired = false', 'lower case letters'),
-                ('[harness.a]\nwired = false', '[harness]\nb = 3\n[harness.a]\nwired = false', 'harness.b: expected a table')):
+                ('[harness.a]\nwired = false', '[harness]\nc = 3\n[harness.a]\nwired = false', 'harness.c: expected a table')):
             self.assertEqual(text.count(old), 1, old)
             self.refused(text.replace(old, new), message)
-        for name in ('wired', 'note'):
-            self.refused(text.replace('[boards.f411]', f'[boards.{name}]'), 'no board can have this name')
+        for board, name in ((board, name) for board in ('f411', 's3-aux') for name in ('wired', 'note')):
+            self.refused(text.replace(f'[boards.{board}]', f'[boards.{name}]'), 'no board can have this name')
 
     def test_two_wired_harnesses_share_nothing(self):
         text = bench_text('fixture', 'a')
-        self.refused(text, 'harness.fixture and harness.a are both wired and share h723, the fixture')
-        without_h723 = text[:text.index('[harness.fixture.h723]')] + text[text.index('# Harness A'):]
-        self.refused(without_h723, 'share the fixture')
-        lines = 'reset_target = 2\nled = 26\nfixture_roles = { pwm = "PD14"'
-        self.assertIn(lines, without_h723)
-        apart = without_h723.replace(lines, '# { pwm = "PD14"')  # A without the fixture
-        self.assertEqual({board: self.load(apart, board).harness.name for board in ('main', 'h723')},
-                         {'main': 'fixture', 'h723': 'a'})
-        # The same aux from another main, and the same H723.
-        only_aux = apart[apart.index('[harness.a.h723.aux_roles]'):].replace('harness.a.', 'harness.b.')
-        self.refused(apart + '\n[harness.b]\nwired = true\n' + only_aux, 'harness.a and harness.b .* share aux, h723')
+        self.refused(text, 'harness.fixture and harness.a are both wired and share h723, main, the fixture')
+        self.refused(bench_text('a', 'b'), 'harness.a and harness.b .* share h723, s3-aux')
+        self.refused(bench_text('fixture', 'b'), 'harness.fixture and harness.b .* share h723')
+        only_s3 = text[:text.index('[harness.fixture.h723]')] + text[text.index('# Harness A'):]
+        self.refused(re.sub(r'\[harness\.a\.main\]\n(.+\n)+', '', only_s3), 'share the fixture')
+        self.assertEqual({board: self.load(bench_text('fixture', 'b', text=only_s3), board).harness.name for board in ('main', 'h723')},
+                         {'main': 'fixture', 'h723': 'b'})
 
     def test_the_old_layout_is_refused_with_the_new_places(self):
         text = bench_text('fixture')
@@ -466,9 +433,11 @@ class InventoryTest(unittest.TestCase):
                 ('[equipment]\ntags = ["bare"]\n', r'\[boards.main.equipment\]'),
                 ('[fixture.reset_targets]\nmain = 0\n', r'\[harness.<name>.main\] reset_target'),
                 ('[boards.h723.fixture]\nled = 26\n', r'\[harness.<name>.h723\] reset_target and led'),
-                ('[boards.h723.harness.aux_roles]\naux_sclk = "PB13"\n', r'\[harness.<name>.h723\] aux_roles'),
+                ('[boards.h723.harness.aux_roles]\naux_sclk = "PB13"\n', r'\[harness.<name>.h723.aux.<aux>\] roles'),
                 ('[boards.h723.harness.fixture_roles]\npwm = "PD14"\n', r'\[harness.<name>.h723\] fixture_roles'),
-                ('[boards.aux.motor_roles]\nmotor_pwm = "PD0"\n', r'motor_roles')):
+                ('[boards.aux]\nboard = "f411"\n', r'\[boards.aux\] -> \[boards.s3-aux\], and for an F411'),
+                ('[harness.old.h723.aux_roles]\naux_sclk = "PB13"\n', r'\[harness.old.h723\] aux_roles -> \[harness.old.h723.aux.<aux>\] roles'),
+                ('[harness.old.h723.motor_roles]\nmotor_pwm = "PD0"\n', r'\[harness.old.h723.aux.<aux>\] motor_roles')):
             for board in ('main', 'h723', 'f411'):
                 self.refused(f'{text}\n{old}', f'the old layout of the bench file.*{message}', board)
         with self.assertRaisesRegex(ValueError, 'revision.*equipment'):  # all of them at once

@@ -140,7 +140,8 @@ Before a run that drives pins, follow the [approvals](../../../docs/bench.md#app
 ## Inventory and locks
 
 `load_inventory(path, board)` gives the bench as one main has it: its identity, flash method, port, pins and
-equipment. `read_bench(path)` is the whole file with every harness. See the
+equipment, and in `harness.aux` its lines to each aux of the wired harness. `auxes` has every aux of the file, an
+F411 or an S3 aux, by its entry. `read_bench(path)` is the whole file with every harness. See the
 [template](../../../docs/bench.example.toml). Without a path they read `inventory_path()`:
 the configured inventory, else `bench.local.toml` at the repository root.
 

@@ -196,7 +196,7 @@ def connected_port(resolve):
 
 def available_ports(inventory):
     return {'main': connected_port(inventory.main.protocol.resolve) if inventory.main.protocol else None,
-            'aux_console': connected_port(inventory.aux.console.resolve) if inventory.aux else None,
+            **{aux.name: connected_port(aux.console.resolve) for aux in inventory.wired_auxes()},
             'fixture': connected_port(inventory.fixture.resolve_port) if inventory.fixture else None}
 
 
@@ -1396,14 +1396,12 @@ def status_all(args):
     """One paragraph per inventory board: what it reports now, when its groups last passed, and its note."""
     for entry in list_boards(workspace.inventory_path(args.inventory)):
         port, lines = None, []
-        if entry.port is not None:
-            try:
-                port = connected_port(entry.port.resolve)
-                lines = describe_entry(entry, port, args) if port else []
-            except (OSError, ValueError, RuntimeError, AssertionError, KeyError, SystemExit) as exc:
-                port, lines = port or 'not found', [f'not read: {exc}']
-        state = f'the {entry.kind} entry' if entry.port is None else port or 'absent'
-        print(f'{entry.name}{"" if entry.port is None or entry.kind == entry.name else f" ({entry.kind})"}: {state}')
+        try:
+            port = connected_port(entry.port.resolve)
+            lines = describe_entry(entry, port, args) if port else []
+        except (OSError, ValueError, RuntimeError, AssertionError, KeyError, SystemExit) as exc:
+            port, lines = port or 'not found', [f'not read: {exc}']
+        print(f'{entry.name}{"" if entry.kind == entry.name else f" ({entry.kind})"}: {port or "absent"}')
         passes = last_passes(entry.kind) if entry.main and entry.kind in ADAPTERS else {}
         lines += [f'last passed, {name}: {text}' for name, text in passes.items()]
         for line in [*lines, *([f'note: {entry.note}'] if entry.note else [])]:

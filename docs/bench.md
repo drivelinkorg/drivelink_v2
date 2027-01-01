@@ -1168,7 +1168,8 @@ wired to the [aux harness](#h723-main-with-an-aux).
 - **Inventory:** a `[boards.<name>]` entry with `kind = "f411"` and
   `flash = "dfu"`, its UID as `device_id`, and optionally `dfu_serial` (12 hex
   characters). Selected as a board, its equipment tags are `["bare"]` only. As
-  the aux, `[boards.aux]` names it with `board`.
+  an aux, a harness names it in the lines of a main, and its CDC port is the aux
+  console.
 - **Entering ROM DFU:** hold `BOOT0`, press and release `NRST`, then release
   `BOOT0`. The board has no software DFU request. AN2606 lists 25 MHz among the
   crystals its USB DFU accepts, but the bootloader measures the crystal against
@@ -1279,7 +1280,7 @@ or the F411 Black Pill (aux_controller/D-12).
 ### Running a case
 
 ```powershell
-python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport <spi|i2c> --case <case> --out build/hil/<new directory>
+python host/test/aux_hil_bench.py --cli <cli> --main h723 --aux <f411|s3-aux> --transport <spi|i2c> --case <case> --out build/hil/<new directory>
 ```
 
 - The script takes the H723's port, device id, aux console, bus units and reset
@@ -1339,11 +1340,12 @@ python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport <spi|i2c> 
    | PD10 | EN | Aux reset, open-drain |
    | GND | GND | Reference |
 
-4. In `bench.local.toml`, set `wired = true` for the harness with these lines (`[harness.a]` in
-   [bench.example.toml](bench.example.toml), its `aux_roles`) and `wired = false` for every other one that holds the
-   H723 or the fixture. The scripts need that too, and it ends the [confirmation](#wiring-confirmation) of the harness that
-   you took off. `[boards.aux]` names COM5.
-5. Run the cases, starting with `steady` on each bus.
+4. In `bench.local.toml`, set `wired = true` for the harness with these lines (`[harness.b]` in
+   [bench.example.toml](bench.example.toml)) and `wired = false` for every other one that holds the
+   H723. The scripts need that too, and it ends the [confirmation](#wiring-confirmation) of the harness that
+   you took off. `[boards.s3-aux]` names the aux console and its I2C address, and
+   `[harness.b.h723.aux.s3-aux.roles]` the H723's pins.
+5. Run the cases with `--aux s3-aux`, starting with `steady` on each bus.
 
 ### Motor roles
 
@@ -1360,7 +1362,7 @@ drives them.
 
 - With the F411, fit a 10 kΩ pull-down to GND on each of the four lines: the
   Black Pill has none.
-- Declare the H723 pins as `motor_roles` of the harness (`[harness.a.h723.motor_roles]` in
+- Declare the H723 pins as `motor_roles` of the aux they go to (`[harness.a.h723.aux.f411.motor_roles]` in
   [bench.example.toml](bench.example.toml)), on pins of no other line. Both
   cases are refused until all four are declared, and the report records them as
   `motor_roles`.
@@ -1390,13 +1392,12 @@ the S3 aux keeps its I2C wires (PB8/PB9).
    | PD10 | NRST | Aux reset, open-drain |
    | GND | GND | Reference |
 
-4. Keep the harness's `aux_roles`. In `[boards.aux]` replace `console` with
-   `board = "f411"`, the F411 entry (the commented line in
-   [bench.example.toml](bench.example.toml)).
-5. Run `steady`, `hello`, `reset`, `watchdog`, `link-loss` and `closed-loop`
+4. In `bench.local.toml`, wire the harness that gives these lines to the F411: `[harness.a.h723.aux.f411.roles]`
+   in [bench.example.toml](bench.example.toml).
+5. With `--aux f411`, run `steady`, `hello`, `reset`, `watchdog`, `link-loss` and `closed-loop`
    (4096 B).
 
-With the F411 named, `aux_hil_bench.py --main h723`:
+With `--aux f411`, `aux_hil_bench.py --main h723`:
 
 - reads the aux console on the F411's CDC port, found from its UID serial, and
   finds it again after each aux reset;
@@ -1490,7 +1491,7 @@ and I2C sections above. On I2C the S3 aux must sit on the bus as for
 Flash the F411 with the bootloader and app of the run's bus first, then:
 
 ```powershell
-python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport spi --case update --image <spi app .bin> --refused-image <i2c app .bin> --out <new dir>
+python host/test/aux_hil_bench.py --cli <cli> --main h723 --aux f411 --transport spi --case update --image <spi app .bin> --refused-image <i2c app .bin> --out <new dir>
 ```
 
 - **It checks** that `--refused-image` (another bus or clock) is refused with the
@@ -1517,7 +1518,7 @@ Wiring and rules are those of the SPI and I2C sections above, plus:
   pin that stays unconnected and is checked with a meter. You hold the F411's
   BOOT0 button in its place (aux_controller/D-48).
 - **I2C:** the S3 aux sits on the bus as for [`pair`](#two-aux-on-one-i2c-bus),
-  with one more wire, from the role `aux_peer_nrst` to its EN. It is held in
+  with one more wire, from its own role `aux_nrst` to its EN. It is held in
   reset during a recovery. Without its `nrst` the main refuses one.
 - **The erase** over DFU is asked for before the test layout is set up: on an
   active aux bus the F411's ROM may answer there instead of on USB.
@@ -1529,13 +1530,13 @@ Wiring and rules are those of the SPI and I2C sections above, plus:
 
 | WeAct H723 | Goes to | Role |
 |---|---|---|
-| PD5 | nothing | `aux_boot0` |
-| PE15 | S3 aux EN | `aux_peer_nrst` |
+| PD5 | nothing | `aux_boot0` of the F411 |
+| PE15 | S3 aux EN | `aux_nrst` of the S3 aux |
 
-Declare both in the harness's `aux_roles` ([bench.example.toml](bench.example.toml)), and flash the F411 in full with the run's bus first. Then:
+Declare both in the `roles` of their aux ([bench.example.toml](bench.example.toml)), and flash the F411 in full with the run's bus first. Then:
 
 ```powershell
-python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport spi --case recover --boot-image <drivelink_f411_boot_spi.bin> --image <spi app .bin> --out <new dir>
+python host/test/aux_hil_bench.py --cli <cli> --main h723 --aux f411 --transport spi --case recover --boot-image <drivelink_f411_boot_spi.bin> --image <spi app .bin> --out <new dir>
 ```
 
 - **It checks**, in order: an update can't reach the erased F411; a recovery with
@@ -1556,17 +1557,11 @@ python host/test/aux_hil_bench.py --cli <cli> --main h723 --transport spi --case
 
 The `pair` case (aux_controller/D-22) runs the F411 and the S3 aux on the H723's
 one `bus.i2c` at 400 kHz on the 100 Hz loop: the F411 at its node with PD10 as
-its reset, the S3 at `peer_node` with none, each with a servo on its own unwired
+its reset, the S3 at the `node` of its entry with none, each with a servo on its own unwired
 pin (F411 PA8, S3 GPIO8). The wiring is the I2C table above, with the S3 on its
-I2C image at 0x28 and the F411 at 0x30. Name the S3 beside the F411 in
-`[boards.aux]`:
-
-```toml
-[boards.aux]
-board = "f411"
-peer_console = { usb_serial = "5A7B000002", role = "aux-peer-console" }
-peer_node = 0x28
-```
+I2C image at 0x28 and the F411 at 0x30. It is harness A of
+[bench.example.toml](bench.example.toml), which has a table of lines for each
+aux, and the case runs with `--aux f411`.
 
 In order, it checks:
 

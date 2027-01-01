@@ -113,7 +113,7 @@ motor = false
 # The console's first line prints its UID (device_id and the CDC USB serial) and its
 # ROM DFU serial. bench_fw.py f411 finds the board's ST-Link by device_id, and with --dfu
 # the DFU device by dfu_serial (as `STM32_Programmer_CLI -l usb` lists it), never another. Selected as a board it
-# drives no pin; as the aux it is named by the aux table's board key (9c).
+# drives no pin. A harness names it as an aux, and its CDC port is then the aux's console.
 [boards.f411]
 kind = "f411"
 flash = "dfu"
@@ -121,19 +121,13 @@ device_id = "0123456789ABCDEF89ABCDEF"
 protocol = { usb_serial = "0123456789ABCDEF89ABCDEF" }
 dfu_serial = "0123456789AB"
 
-# The aux. Today the S3 aux devkit, with its UART console. For the F411 aux on the
-# H723's SPI2 harness (aux_controller 9c, aux_controller/D-12; docs/bench.md "With the F411
-# aux on SPI"), replace console with board = "f411", the F411 entry above: its CDC
-# port is the console, and aux_hil_bench.py --main h723 then uses the F411's pins
-# and runs SPI cases only. The S3 main keeps the S3 aux.
-[boards.aux]
-console = { usb_serial = "5A7B000002", role = "aux-console" }
-# board = "f411"
-# With board = "f411": the S3 aux beside the F411 on the H723's I2C1 (aux_controller/D-22),
-# its console and I2C address, read only by aux_hil_bench.py --case pair.
-# peer_console = { usb_serial = "5A7B000002", role = "aux-peer-console" }
-# peer_node = 0x28
-images = ["aux-spi", "aux-i2c"]
+# The S3 aux devkit (aux_controller/targets/esp32s3): its UART console, its I2C address (its strap: 0x28 or 0x29)
+# and, once the runner flashes it (hw_tests T9b2), its MAC address as device_id.
+[boards.s3-aux]
+kind = "s3-aux"
+console = { usb_serial = "5A7B000002" }
+node = 0x28
+# device_id = "02444c010204"
 
 [fixture]
 usb_serial = "4BDA4C051B115DBB"
@@ -145,7 +139,9 @@ picoboot_serial = "4BDA4C051B115DBB"
 #   fixture_roles  signals to and from the Pico; only these two maps are known
 #   reset_target   the Pico's reset line to the board, led the Pico pin that reads the H723's
 #                  LED (PE3); the H723's recovery cases need both
-#   aux_roles, motor_roles  an aux on the H723
+#   aux.<board>    the lines from the H723 to an aux: roles has the H723's pins of a whole bus (SPI, I2C or
+#                  both) and aux_nrst, motor_roles the optional motor and encoder lines. Two auxes share
+#                  SDA and SCL, and nothing else
 
 # Both mains on the fixture (Fixture Protocol v4, 330 ohm in each line). GP22 drives the WeAct
 # NRST open-drain; NRST has a 4.7-10 kohm pull-up to the WeAct 3V3.
@@ -169,34 +165,60 @@ servo = "PA3"           # TIM15 CH2 (MOE) -> Pico GP11 (cap 6)
 enc_a = "PE9"           # TIM1 CH1 (16-bit) <- Pico GP14 (quad A)
 enc_b = "PA9"           # TIM1 CH2 (16-bit) <- Pico GP15 (quad B)
 
-# Harness A (hw_tests design §7): the aux that [boards.aux] names on the H723's SPI2 and I2C1
-# (multi_controller/D-166, docs/bench.md "H723 main with an aux"), and the fixture. PB8/PB9 are
-# the camera header (no camera fitted) with 2 kohm pull-ups to 3V3. The pins on the aux's side
-# are in docs/bench.md, "With the S3 aux" and "With the F411 aux on SPI".
+# Harness A (hw_tests design §7): the H723 with the F411 on SPI2 and I2C1, the S3 aux on the same I2C1, and the lines
+# of both mains to the fixture, so it takes the place of the harness above (hw_tests/D-101). PB8/PB9 are the camera
+# header (no camera fitted) with 2 kohm pull-ups to 3V3 (multi_controller/D-166, docs/bench.md "H723 main with an aux").
 [harness.a]
 wired = false
+
+[harness.a.main]
+reset_target = 0
+fixture_roles = { pwm = 39, dir = 40, servo = 16, enc_a = 17, enc_b = 18 }
 
 [harness.a.h723]
 reset_target = 2
 led = 26
 fixture_roles = { pwm = "PD14", dir = "PC2", pwm_b = "PD15", servo = "PA3", enc_a = "PE9", enc_b = "PA9" }
 
-[harness.a.h723.aux_roles]
-aux_sclk = "PB13"       # SPI2 SCK  -> aux GPIO12
-aux_mosi = "PB15"       # SPI2 MOSI -> aux GPIO11
-aux_miso = "PB14"       # SPI2 MISO <- aux GPIO13
-aux_cs0 = "PB12"        # GPIO CS0  -> aux GPIO10
-aux_sda = "PB9"         # I2C1 SDA <-> aux GPIO4
-aux_scl = "PB8"         # I2C1 SCL  -> aux GPIO5
-aux_nrst = "PD10"       # open-drain -> aux EN
-# Optional, only for the case recover of aux_hil_bench.py (docs/bench.md "F411 recovery case").
+[harness.a.h723.aux.f411.roles]
+aux_sclk = "PB13"       # SPI2 SCK  -> PB13
+aux_mosi = "PB15"       # SPI2 MOSI -> PB15
+aux_miso = "PB14"       # SPI2 MISO <- PB14
+aux_cs0 = "PB12"        # GPIO CS0  -> PB12
+aux_sda = "PB9"         # I2C1 SDA <-> PB3
+aux_scl = "PB8"         # I2C1 SCL  -> PB10
+aux_nrst = "PD10"       # open-drain -> NRST
+# Only for the case recover of aux_hil_bench.py (docs/bench.md "F411 recovery case").
 # aux_boot0 = "PD5"     # the buses' BOOT0 output, wired to nothing
-# aux_peer_nrst = "PE15" # open-drain -> S3 aux EN, with the F411 on PD10
 
-# The aux's motor and encoder pins (aux_controller/D-10, docs/bench.md "Motor roles"), so its
-# closed channels can be checked. The H723 never drives them. All four or none.
-[harness.a.h723.motor_roles]
-motor_pwm = "PD0"       # <- aux GPIO1 motor PWM
-motor_dir = "PD1"       # <- aux GPIO2 motor DIR
-encoder_a = "PE7"       # <- aux GPIO6 encoder A
-encoder_b = "PE8"       # <- aux GPIO7 encoder B
+# The aux's motor and encoder pins (aux_controller/D-10, docs/bench.md "Motor roles"), so its closed channels can be
+# checked. The H723 never drives them. All four or none, and to one aux.
+[harness.a.h723.aux.f411.motor_roles]
+motor_pwm = "PD0"       # <- PA6 motor PWM
+motor_dir = "PD1"       # <- PA5 motor DIR
+encoder_a = "PE7"       # <- PB6 encoder A
+encoder_b = "PE8"       # <- PB7 encoder B
+
+[harness.a.h723.aux.s3-aux.roles]
+aux_sda = "PB9"         # I2C1 SDA <-> GPIO4
+aux_scl = "PB8"         # I2C1 SCL  -> GPIO5
+# aux_nrst = "PE15"     # open-drain -> EN, for the case recover on I2C
+
+# Harness B: the S3 aux alone on the H723's SPI2 and I2C1, with its motor lines.
+[harness.b]
+wired = false
+
+[harness.b.h723.aux.s3-aux.roles]
+aux_sclk = "PB13"       # -> GPIO12
+aux_mosi = "PB15"       # -> GPIO11
+aux_miso = "PB14"       # <- GPIO13
+aux_cs0 = "PB12"        # -> GPIO10
+aux_sda = "PB9"         # <-> GPIO4
+aux_scl = "PB8"         # -> GPIO5
+aux_nrst = "PD10"       # open-drain -> EN
+
+[harness.b.h723.aux.s3-aux.motor_roles]
+motor_pwm = "PD0"       # <- GPIO1 motor PWM
+motor_dir = "PD1"       # <- GPIO2 motor DIR
+encoder_a = "PE7"       # <- GPIO6 encoder A
+encoder_b = "PE8"       # <- GPIO7 encoder B

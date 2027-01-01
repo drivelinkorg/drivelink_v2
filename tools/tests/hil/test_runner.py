@@ -1709,14 +1709,14 @@ class HilTest(unittest.TestCase):
 
     def test_status_all_reads_each_connected_board_and_prints_its_note(self):
         text = self.inventory.path.read_text(encoding='utf-8').replace(
-            '\n[boards.aux]\n', '\n[boards.aux]\nnote = "left on the 100 kHz image"\n')
+            '\n[boards.s3-aux]\n', '\n[boards.s3-aux]\nnote = "left on the 100 kHz image"\n')
         answers = {'status': {'arm_state': 0, 'flags': 8}, 'ota-status': {'running_slot': 1, 'pending_confirm': True},
                    'instances': [{'type': 5, 'instance': 0, 'label': 'control'}, {'type': 33, 'instance': 0, 'label': 'left'}]}
         board = Mock(side_effect=lambda op: answers[op])
         board.connect.return_value = dict(
             device_id='02444c010203', firmware_version='0.3.2', image='esp32s3-r8-xip', build_id='ab12', protocol_version=15,
             flags=5, loops=[{'name': 'control', 'rate_hz': 1000}])
-        ports = {'main': 'COM3', 'f411': 'COM13', 'aux-console': 'COM5'}
+        ports = {'main': 'COM3', 'f411': 'COM13', 's3-aux': 'COM5'}
         with patch.object(hil, 'device_for', return_value=board), patch.object(hil, 'require_recovered'):
             out = self.status_all(text, lambda resolve: ports.get(resolve.__self__.role), cli=('cli', {}),
                                   console='x\naux boot board=blackpill transport=i2c\n')
@@ -1724,7 +1724,7 @@ class HilTest(unittest.TestCase):
         for line in ('main (esp32s3): COM3', 'esp32s3-r8-xip 0.3.2, build ab12, protocol v15, slot 1',
                      'disarmed, pending reboot, unsaved settings, update waits for confirmation',
                      'loops: control 1000 Hz; modules: 33:0 left', 'last passed, core: never', 'h723: absent', 'f411: COM13',
-                     'board=blackpill transport=i2c', 'aux (s3-aux): COM5', 'note: left on the 100 kHz image', 'fixture: absent'):
+                     'board=blackpill transport=i2c', 's3-aux: COM5', 'note: left on the 100 kHz image', 'fixture: absent'):
             self.assertIn(line, out)
 
     def status_all(self, text, connected_port, *, cli=None, console=''):
@@ -1740,24 +1740,17 @@ class HilTest(unittest.TestCase):
             self.assertEqual(hil.main(['status', '--all', '--inventory', str(path)]), 0)
         return out.getvalue()
 
-    def test_status_all_with_an_f411_aux_or_the_h723_listed_first(self):
+    def test_status_all_with_the_h723_listed_first(self):
         example = self.inventory.path.read_text(encoding='utf-8')
-        console = 'console = { usb_serial = "5A7B000002", role = "aux-console" }\n# board = "f411"\n'
-        self.assertIn(console, example)
-        f411_aux = example.replace(console, 'board = "f411"\npeer_console = { usb_serial = "5A7B000002" }\npeer_node = 0x28\n')
         start, end = example.index('[boards.h723]'), example.index('[boards.f411]')
-        h723_first = example[:start] + example[end:]
-        h723_first = h723_first.replace('[boards.main]', example[start:end] + '[boards.main]', 1)
-        for text, lines in ((f411_aux, ('aux: the f411 entry', 'aux peer (s3-aux): COM9')),
-                            (h723_first, ('aux (s3-aux): COM9',))):
-            with self.subTest(lines):
-                out = self.status_all(text, lambda resolve: 'COM9' if 'aux' in resolve.__self__.role else None)
-                for line in (*lines, 'fixture: absent'):
-                    self.assertIn(line, out)
+        h723_first = (example[:start] + example[end:]).replace('[boards.main]', example[start:end] + '[boards.main]', 1)
+        out = self.status_all(h723_first, lambda resolve: 'COM9' if resolve.__self__.role == 's3-aux' else None)
+        for line in ('s3-aux: COM9', 'f411: absent', 'fixture: absent'):
+            self.assertIn(line, out)
 
     def test_status_all_reports_a_busy_or_unreadable_board_and_goes_on(self):
         def connected(resolve):
-            if resolve.__self__.role == 'aux-console':
+            if resolve.__self__.role == 's3-aux':
                 raise AssertionError('USB serial number matches multiple ports')
             return 'COM3'
 
