@@ -662,9 +662,15 @@ class Session:
                 time.sleep(0.02)
             if self.process.poll() is None:
                 self.process.kill()
-        for number in self.members():
-            with contextlib.suppress(ProcessLookupError):
-                os.kill(number, signal.SIGKILL)
+        # A killed process may still run for a moment, and write a file that the next build reads.
+        deadline = time.monotonic() + GRACE
+        while members := self.members():
+            for number in members:
+                with contextlib.suppress(ProcessLookupError):
+                    os.kill(number, signal.SIGKILL)
+            if time.monotonic() >= deadline:
+                break
+            time.sleep(0.02)
 
 
 class Job:
