@@ -12,9 +12,9 @@ workflow.
 
 | Phase | Scope | Depends on | D | I | State | PR |
 |---|---|---|---|---|---|---|
-| DU0 | Audit, decisions, design and roadmap |  | 6 | 10 | in progress | [#608](https://github.com/drivelinkorg/drivelink_v2/pull/608) |
+| DU0 | Audit, decisions, design and roadmap |  | 6 | 10 | merged | [#608](https://github.com/drivelinkorg/drivelink_v2/pull/608) |
 | DU1 | Trials: USB driver, QEMU download mode, v0.3.2 over OTA, downgrade, winget | DU0 | 5 | 8 | planned | |
-| DU2 | Main versions, package record, index format, packages for all controllers | DU0 | 6 | 9 | planned | |
+| DU2 | Main versions, package record, index format, packages for all controllers | DU0 | 6 | 9 | in progress | |
 | DU3 | Signed index, daily Main channel, apt suites | DU2 | 7 | 9 | planned | |
 | DU4a | Update library: find, download, check | DU2 | 7 | 10 | planned | |
 | DU4b | Plans, methods, backup and the CLI | DU4a | 6 | 10 | planned | |

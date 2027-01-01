@@ -54,6 +54,7 @@ update or safety code (D-25, with the exception D-31).
   equal code for the mains and the F411. The S3 aux differs only by its descriptor; that check is deferred to DU12 as a file in
   [hardware-checks](../hardware-checks/README.md) (D-31). The release job still passes with the new packages.
 - **Plan note:** the guide's flasher and download table read today's package layout. Keep them working.
+- **Plan:** [phase-du2.md](phase-du2.md)
 
 ## DU3 — Signed index and Main channel
 
@@ -167,6 +168,7 @@ update or safety code (D-25, with the exception D-31).
   Raspberry Pi. STM32 packages come from a test index as long as the public channels leave them out. Fixes go into the same PR. The deferred checks of earlier phases, and the
   [open checks](../hardware-checks/README.md) that the same runs prove.
 - **Depends on:** DU8, DU9b, DU10b.
+- **Plan note:** when the check of the S3 aux descriptor has passed, its packages become public (D-37).
 - **Gate:** every case passed and logged. What needs equipment that isn't there becomes a deferred check.
 
 ## DU13 — Bench tools on the new code

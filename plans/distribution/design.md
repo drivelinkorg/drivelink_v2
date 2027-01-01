@@ -53,6 +53,7 @@ by the library. An unknown major schema version is refused with "update DriveLin
 | Group | Fields |
 |---|---|
 | Identity | schema, kind (app, firmware), version, channel, commit, build time |
+| Publishing | whether the package may go in a public channel, and the reason if not (D-37) |
 | Target | role (main, aux), MCU, board IDs, image name, a description for users, needed PSRAM or bus |
 | Files | name, role (app, loader, bootloader, partition table, record …), address, size, SHA-256 |
 | Methods | which apply: `serial_rom`, `dfu`, `ota`, `aux_update`, `aux_recover` |
@@ -65,13 +66,13 @@ by the library. An unknown major schema version is refused with "update DriveLin
 - **All controllers get packages:** the three S3 images, H723 (loader, app), F411 (each bootloader and app, with the
   installed-image record, F-13) and the S3 aux images.
 - The S3 aux images get the DriveLink descriptor, so that a file shows its bus (F-30, D-31).
-- Symbols are a separate archive (D-29).
+- Symbols are a separate archive (D-29). The ROS packages have no record (D-38).
 - **The release gate for USB IDs** covers the F411 as it does the H723. Until DU14 both are built and tested, and left
   out of every public channel.
 
 ## 5. Channel index
 
-`channels/release.json` and `channels/main.json` on Pages, each with a detached Ed25519 signature.
+`channels/release.json` and `channels/main.json` on Pages. Each file holds the list as text and its Ed25519 signature (D-35).
 
 - **Content:** channel, a sequence number that only grows, the time, and for each version its records, download
   addresses, changelog and, where needed, a withdrawal with its reason.

@@ -273,6 +273,10 @@ Log: [plans/distribution/decisions.md](../../plans/distribution/decisions.md) (l
 | distribution/D-32 | 2027-01-02 | Ubuntu | **Going back works on Ubuntu too.** The helper also installs a chosen version, older ones included, and adds the DriveLink source. It takes only DriveLink's own signed packages. Refines D-8 and D-24. Chosen over Windows only. | active |  |
 | distribution/D-33 | 2027-01-02 | Configuration | **The backup of D-14 is a step of the shared library,** so the GUI, the CLI and AI agents all make it. The CLI has an option to skip it. Chosen over the GUI only. | active |  |
 | distribution/D-34 | 2027-01-02 | Phases | DU4 and DU10 are split for their size: DU4a and DU4b, DU10a (Windows) and DU10b (Ubuntu). The format of the index moves to DU2, because DU3 and DU4a both build on it. | active |  |
+| distribution/D-35 | 2027-01-02 | Index | **The index and its signature are one file.** Pages caches each address on its own, so with two files an app could get a new list with an old signature just after a publish. Changes design §5. Chosen over a detached signature with retries. | active |  |
+| distribution/D-36 | 2027-01-02 | Packages | One firmware package for each image, all named `drivelink-firmware-<version>-<image>`. Chosen over one package for each controller, whose record would have to describe alternatives. | active |  |
+| distribution/D-37 | 2027-01-02 | S3 aux | The S3 aux packages are built, checked and uploaded by CI, but stay out of every public channel until DU12 has checked their descriptor on a board. Chosen over attaching them from the next release. | active |  |
+| distribution/D-38 | 2027-01-02 | Packages | The ROS packages get no package record: apt installs and updates them, and no part of DriveLink does. Symbol archives are attached to releases, for decoding a crash. Accepted with the plan of DU2. | active |  |
 
 ## gui_file_picker
 
