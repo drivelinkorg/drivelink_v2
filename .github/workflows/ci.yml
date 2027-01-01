@@ -41,6 +41,7 @@ jobs:
     outputs:
       run: ${{ steps.select.outputs.run }}
       deps_key: ${{ steps.select.outputs.deps_key }}
+      version: ${{ steps.version.outputs.version }}
       image-base: ${{ steps.select.outputs.image-base }}
       image-host: ${{ steps.select.outputs.image-host }}
       image-agent-2604: ${{ steps.select.outputs.image-agent-2604 }}
@@ -60,6 +61,15 @@ jobs:
           fetch-depth: 0
       - name: Check tracked paths for Windows reserved device names
         run: python3 tools/agent_docs.py windows-paths
+      # Every job that builds takes the version of a Main build from here
+      # (distribution/D-21). Empty for anything else: each build then asks git.
+      - name: Version of a Main build
+        id: version
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          set -eu
+          version=$(python3 tools/version.py --main)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Affected checks, jobs, matrices and prebuilt CI images
         id: select
         env:
@@ -204,6 +214,7 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 55
     env:
+      DRIVELINK_VERSION_FULL: ${{ needs.changes.outputs.version }}
       CMAKE_PREFIX_PATH: C:/Qt/6.12.0/mingw_64
     defaults:
       run:
@@ -292,6 +303,7 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 45
     env:
+      DRIVELINK_VERSION_FULL: ${{ needs.changes.outputs.version }}
       CMAKE_PREFIX_PATH: C:/Qt/6.12.0/mingw_64
     defaults:
       run:
@@ -387,6 +399,8 @@ jobs:
     runs-on: ubuntu-latest
     container: ${{ needs.changes.outputs.image-host }}  # zizmor: ignore[unpinned-images] our own image or Ubuntu's; the changes job picks its tag
     timeout-minutes: 35
+    env:
+      DRIVELINK_VERSION_FULL: ${{ needs.changes.outputs.version }}
     steps:
       - name: Bootstrap git for the checkout
         if: ${{ !startsWith(needs.changes.outputs.image-host, 'ghcr.io/') }}
@@ -485,6 +499,8 @@ jobs:
     runs-on: ubuntu-latest
     container: ${{ needs.changes.outputs.image-agent-2604 }}  # zizmor: ignore[unpinned-images] our own image or Ubuntu's; the changes job picks its tag
     timeout-minutes: 15
+    env:
+      DRIVELINK_VERSION_FULL: ${{ needs.changes.outputs.version }}
     steps:
       - name: Bootstrap git for the checkout
         if: ${{ !startsWith(needs.changes.outputs.image-agent-2604, 'ghcr.io/') }}
@@ -569,6 +585,8 @@ jobs:
     runs-on: ubuntu-latest
     container: ${{ needs.changes.outputs[format('image-ros-{0}', matrix.distro)] }}  # zizmor: ignore[unpinned-images] our own image or Ubuntu's; the changes job picks its tag
     timeout-minutes: 20
+    env:
+      DRIVELINK_VERSION_FULL: ${{ needs.changes.outputs.version }}
     strategy:
       fail-fast: false
       matrix:
@@ -656,6 +674,8 @@ jobs:
     runs-on: ${{ matrix.runner }}
     container: ${{ needs.changes.outputs[matrix.image_key] }}  # zizmor: ignore[unpinned-images] our own image or Ubuntu's; the changes job picks its tag
     timeout-minutes: 15
+    env:
+      DRIVELINK_VERSION_FULL: ${{ needs.changes.outputs.version }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.changes.outputs.run).matrices['linux-package'] }}
@@ -785,6 +805,8 @@ jobs:
     runs-on: ${{ matrix.runner }}
     container: ${{ needs.changes.outputs[format('image-ros-deb-{0}', matrix.distro)] }}  # zizmor: ignore[unpinned-images] our own image or Ubuntu's; the changes job picks its tag
     timeout-minutes: 15
+    env:
+      DRIVELINK_VERSION_FULL: ${{ needs.changes.outputs.version }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.changes.outputs.run).matrices['ros-deb'] }}
@@ -957,6 +979,8 @@ jobs:
     runs-on: ubuntu-latest
     container: espressif/idf:v5.5.2
     timeout-minutes: 15
+    env:
+      DRIVELINK_VERSION_FULL: ${{ needs.changes.outputs.version }}
     strategy:
       fail-fast: false
       matrix:
@@ -1035,6 +1059,8 @@ jobs:
     runs-on: ubuntu-latest
     container: espressif/idf:v5.5.2
     timeout-minutes: 15
+    env:
+      DRIVELINK_VERSION_FULL: ${{ needs.changes.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1093,6 +1119,8 @@ jobs:
     container: espressif/idf:v5.5.2
     # Three builds one after another (generic, r8-xip, r2-xip).
     timeout-minutes: 30
+    env:
+      DRIVELINK_VERSION_FULL: ${{ needs.changes.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1157,6 +1185,8 @@ jobs:
     runs-on: ubuntu-latest
     container: espressif/idf:v5.5.2
     timeout-minutes: 20
+    env:
+      DRIVELINK_VERSION_FULL: ${{ needs.changes.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1244,6 +1274,8 @@ jobs:
     runs-on: ubuntu-latest
     container: ${{ needs.changes.outputs.image-arm }}  # zizmor: ignore[unpinned-images] our own image or Ubuntu's; the changes job picks its tag
     timeout-minutes: 15
+    env:
+      DRIVELINK_VERSION_FULL: ${{ needs.changes.outputs.version }}
     steps:
       - name: Bootstrap git for the checkout
         if: ${{ !startsWith(needs.changes.outputs.image-arm, 'ghcr.io/') }}
@@ -1307,6 +1339,8 @@ jobs:
     runs-on: ubuntu-latest
     container: ${{ needs.changes.outputs.image-arm }}  # zizmor: ignore[unpinned-images] our own image or Ubuntu's; the changes job picks its tag
     timeout-minutes: 15
+    env:
+      DRIVELINK_VERSION_FULL: ${{ needs.changes.outputs.version }}
     steps:
       - name: Bootstrap git for the checkout
         if: ${{ !startsWith(needs.changes.outputs.image-arm, 'ghcr.io/') }}
@@ -1993,6 +2027,8 @@ jobs:
     runs-on: ubuntu-latest
     container: ${{ needs.changes.outputs.image-base }}  # zizmor: ignore[unpinned-images] our own image or Ubuntu's; the changes job picks its tag
     timeout-minutes: 10
+    env:
+      DRIVELINK_VERSION_FULL: ${{ needs.changes.outputs.version }}
     steps:
       - name: Bootstrap git for the checkout
         if: ${{ !startsWith(needs.changes.outputs.image-base, 'ghcr.io/') }}

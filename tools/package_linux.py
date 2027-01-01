@@ -137,7 +137,10 @@ BY_NAME = {p.name: p for p in PACKAGES}
 # Pure helpers
 
 def debian_version(full):
-    """VERSION's full form, which Debian accepts as is."""
+    """VERSION's full form, which Debian accepts as is, except for a Main version: its `-` becomes `~`,
+    so that dpkg too sorts 0.3.3~main.2982+g1234567 before the release 0.3.3."""
+    if version.MAIN.fullmatch(full):
+        full = full.replace('-', '~')
     if not re.fullmatch(r'[0-9][A-Za-z0-9.+~]*', full):
         raise Failure(f'{full!r} is not a valid Debian version')
     return full

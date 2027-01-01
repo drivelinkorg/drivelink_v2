@@ -1474,7 +1474,13 @@ which take the version from `VERSION` when they run.
 - **The full version:** a build at a clean checkout of tag `v<VERSION>` uses it as
   is. Any other build appends `+g<sha7>`, and `.dirty` with modified tracked
   files (git is read at configure time).
-- **`DRIVELINK_VERSION_FULL`** (`<VERSION>[+suffix]`) in the environment wins in
+- **A Main build** is `<next patch>-main.<count>+g<sha7>`, such as
+  `0.3.3-main.2982+g1234567` after the release 0.3.2, with the number of commits
+  up to it (distribution/D-21). It sorts after the last release and before the next one; Debian
+  packages write it `0.3.3~main.2982+g1234567` for the same order.
+  The job `changes` computes it for a push to `main` (`tools/version.py --main`) and passes
+  it to every job that builds.
+- **`DRIVELINK_VERSION_FULL`** (`<VERSION>[+suffix]`, or a Main version) in the environment wins in
   both: `validate.py` passes the Windows checkout's version to the `deb` build in
   WSL, whose git cannot read a Windows worktree.
 

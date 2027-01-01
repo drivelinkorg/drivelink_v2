@@ -2,6 +2,7 @@
 import io
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -23,6 +24,17 @@ class VersionTest(unittest.TestCase):
     def test_full_versions_are_debian_versions(self):
         for full in ('0.1.0', '0.1.0+g1da9074', '0.1.0+g1da9074.dirty'):
             self.assertEqual(package_linux.debian_version(full), full)
+
+    def test_a_main_version_sorts_between_the_releases(self):
+        main = package_linux.package_version('0.3.3-main.2982+g1234567', 'ubuntu', '24.04')
+        self.assertEqual(main, '0.3.3~main.2982+g1234567~ubuntu24.04')
+        if not shutil.which('dpkg'):
+            self.skipTest('needs dpkg')
+        ordered = ['0.3.2~ubuntu26.04', '0.3.2+gfffffff~ubuntu26.04', '0.3.3~main.999+gfffffff~ubuntu26.04', main,
+                   '0.3.3~ubuntu24.04']
+        for older, newer in zip(ordered, ordered[1:]):
+            done = subprocess.run(['dpkg', '--compare-versions', older, 'lt', newer])
+            self.assertEqual(done.returncode, 0, f'{older} < {newer}')
 
     def test_bad_versions_are_refused(self):
         for bad in ('', 'v0.1.0', '0.1.0 beta', '0.1.0_1'):

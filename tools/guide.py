@@ -199,7 +199,8 @@ def firmware_info(folder, release, strict):
     info = json.loads(read(folder / 'flash_args.json'))
     settings = info['flash_settings']
     package_version = info['version']
-    if package_version != release and (strict or not package_version.startswith(release + '+g')):
+    between = package_version.startswith((release + '+g', version.next_patch(release) + '-main.'))
+    if package_version != release and (strict or not between):
         raise GuideError(f'firmware version {package_version} does not match {release}')
     if (info['chip'] != 'esp32s3' or info['merged'] != {'offset': '0x0', 'file': MERGED}
             or not (folder / MERGED).is_file() or (folder / MERGED).stat().st_size == 0):
