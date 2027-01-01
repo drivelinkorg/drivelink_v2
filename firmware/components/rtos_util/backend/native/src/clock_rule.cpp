@@ -70,7 +70,9 @@ int64_t ClockRule::waitUs(int64_t pc_us, int64_t deadline_us, bool &held)
     const int64_t left = deadline_us - free(pc_us);
     held = left <= 0;
     if (held) { lookAtBodies(pc_us); }
-    return held ? kLookAgainUs : left;
+    if (!held) { return left; }
+    const int64_t steady_left = deadline_us - steadyLimitUs(pc_us);
+    return steady_left > 0 ? std::min(steady_left, kLookAgainUs) : kLookAgainUs;
 }
 
 void ClockRule::lookAtBodies(int64_t pc_us)

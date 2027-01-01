@@ -75,9 +75,9 @@ public:
     void beginWait(ClockHolder &holder, int64_t pc_us, int64_t deadline_us);
     void endWait(ClockHolder &holder, int64_t pc_us);
 
-    /// From here to endSteady() device time runs no faster than the PC's: what it has to catch up waits, so
-    /// two readings in between are never further apart than on the PC. Ends by itself after kSteadyUs.
-    /// A second call starts anew.
+    /// Until endSteady(), no more device time goes by since this call than PC time does: the lag from before
+    /// waits. Time that a holder stops in between is still caught up in a jump, as far as that. Ends by
+    /// itself after kSteadyUs. A second call starts anew, and one endSteady() ends them all.
     void beginSteady(int64_t pc_us);
     void endSteady() { m_steady = false; }
     static constexpr int64_t kSteadyUs = 20'000;
