@@ -98,7 +98,7 @@ def check_scenarios(path):
 
 def check_save_trace(cli_path, path):
     """The test trace tells slow files, a SAVE that fails and SAVEs that are late from each other."""
-    core_command, core_response, system, save = 0x01, 0x41, 1, 5
+    core_command, system, save = 0x01, 1, 5
     with tempfile.TemporaryDirectory(prefix='drivelink-trace-') as directory, \
             mock.patch.dict(os.environ, DRIVELINK_VDEV_TEST_TRACE='1'):
         control = Path(directory) / 'scenario'

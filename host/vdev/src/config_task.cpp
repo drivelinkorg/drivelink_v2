@@ -5,7 +5,6 @@
 #include <sstream>
 #include <type_traits>
 #include <utility>
-#include <vector>
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -312,7 +311,7 @@ void ConfigTask::watch()
 void ConfigTask::traceLateSaves()
 {
     const auto now = Clock::now();
-    std::vector<WaitingSave> late;
+    std::deque<WaitingSave> late;
     uint64_t passes = 0;
     {
         std::lock_guard lock(m_mutex);
