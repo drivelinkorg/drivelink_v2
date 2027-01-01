@@ -93,6 +93,9 @@ update or safety code (D-25, with the exception D-31).
 - **Depends on:** DU1.
 - **Gate:** on vdev as v12 and in QEMU with the real v0.3.2 image: update, confirm, and a rollback. Everything outside update mode is
   refused, ARM first of all. A downgrade on vdev that drops the layout stays unconfirmed.
+- **Notes from earlier phases** (DU1): [T-3](trials.md#t-3-v032-over-ota) has the steps that work by hand with both CLIs, in QEMU with a 16 MB flash.
+  The table needs one entry, v12, for v0.2.0 to v0.3.2. No release has another layout format, so the downgrade test needs a
+  stand-in: [T-4](trials.md#t-4-a-dropped-layout) used two formats, chosen by the slot.
 
 ## DU6 — Cable flashing of the ESP32-S3
 
@@ -101,6 +104,9 @@ update or safety code (D-25, with the exception D-31).
 - **Depends on:** DU1, DU4b.
 - **Gate:** in QEMU: a blank flash, settings kept, a full erase, a cut during each part, a wrong chip. A new CI job or a part of
   `qemu-s3`, within the limit of design §15.
+- **Notes from earlier phases** (DU1, [T-2](trials.md#t-2-s3-by-cable-in-qemu)): QEMU in download mode needs the emulated eFuse file, or most starts crash. Our port
+  has to take TCP for QEMU. A whole image takes 21 s with the stub and 45 s with the ROM loader, so few cases should write a
+  whole one. QEMU can't show automatic reset. T-7 has the result on a real port, after Part 2.
 
 ## DU7 — Cable flashing of the STM32 boards
 
@@ -109,6 +115,8 @@ update or safety code (D-25, with the exception D-31).
 - **Depends on:** DU1, DU4b.
 - **Gate:** the fake ROM loader: blank board, update, wrong chip, a cut in each sector, write protection, a lost device. A test
   proves that no request can reach the option bytes. `ci:full`, because the packages change.
+- **Notes from earlier phases** (DU1): read [T-6](trials.md#t-6-the-usb-driver-open) before planning the WinUSB step. ST's driver package can't be shipped with
+  an open source app, and libwdi adds a root certificate to the user's PC.
 
 ## DU8 — Cable flashing through the agent
 
@@ -145,6 +153,8 @@ update or safety code (D-25, with the exception D-31).
 - **Gate:** CI on Windows builds an installer with an older version number, updates it to the PR's build and goes back. An interrupted
   install, settings kept. `ci:full`.
 - **Plan note:** v0.3.2 has no updater, so its users install the next release by hand once.
+- **Notes from earlier phases** (DU1, [T-5](trials.md#t-5-winget)): the installer leaves files of a newer version behind when an older one goes over it,
+  and it never compares versions. A Main user can get a newer release from `winget upgrade --all`.
 
 ### DU10b — Ubuntu
 
@@ -160,6 +170,9 @@ update or safety code (D-25, with the exception D-31).
 - **Depends on:** DU1, DU10a.
 - **Gate:** a local manifest installs, upgrades and removes in CI. The first manifest PR to `winget-pkgs` is public, so it is
   sent after the user's yes. Signing is switched on when SignPath has accepted; the phase doesn't wait for it.
+- **Notes from earlier phases** (DU1, [T-5](trials.md#t-5-winget)): with a local manifest, SmartScreen stops the unsigned installer and winget waits for a
+  click, so the CI check can hang there. Limit its time, and plan how it gets past that without a signature. winget never installed
+  the app completely in DU1. No rule asks for a signature.
 
 ## DU12 — Hardware acceptance
 

@@ -42,6 +42,7 @@ The GUI, the CLI and the agent hold no logic for versions, compatibility or flas
 - CI computes the version once for a push to `main` and hands it to every build through `DRIVELINK_VERSION_FULL`,
   which already wins over git. `version.py` and `DriveLinkVersion.cmake` learn the new form.
 - The full commit stands in the package record.
+- **Order:** dpkg and winget sort these forms as wanted, Inno Setup doesn't compare versions at all ([T-1](trials.md#t-1-order-of-versions)).
 - **Aux match.** The device compares MAJOR.MINOR.PATCH only (F-6), and that stays. The host goes further: it offers an
   aux image from the same build as the main's, and the record's aux link version decides what is refused.
 
@@ -155,12 +156,15 @@ The check looks at app, agent, main, auxes, loader and stored configuration, and
 - One table holds what differs for each version, from v12 on: the layouts of STATUS and GET_INFO, the operations it has, and its diag version (F-31).
 - **Identity.** v12 doesn't report MCU or board. Every release with it was for the ESP32-S3 main, so the table
   supplies that, and the check of MCU and board stays as strict as ever. v12 has no REBOOT_TO_LOADER.
-- DU1 finds out which versions the releases before v0.3.2 speak and whether they join.
+- v0.2.0 to v0.3.2 all speak v12, with the same update messages. v0.1.x speaks v10 and stays out (D-35).
+- **Tried** in QEMU ([T-3](trials.md#t-3-v032-over-ota)): v0.3.2 takes a current image and keeps its settings, and confirm and rollback work. After
+  the restart the device speaks the new version, so the host changes its codec in the middle of the update.
 - **The rule (D-1):** a PR that bumps the core version adds the old one to the table, with recorded frames as tests. It
   goes into `protocol/CLAUDE.md` and `docs/protocol/core.md`. Devices still refuse other versions.
 - A device **newer** than the app gets "update DriveLink first", with the version that fits.
 - **A dropped layout** (F-5) holds back the automatic confirm like an invalid one: the host compares
-  `config_loaded_from_nvs` before and after. This holds for every OTA, not only in update mode.
+  `config_loaded_from_nvs` before and after. Only a change from set to clear counts: a board that never saved has it
+  clear. This holds for every OTA, not only in update mode ([T-4](trials.md#t-4-a-dropped-layout)).
 - In update mode the configuration can't be read, so the backup of D-14 isn't possible. The user is told.
 - vdev gets an option to answer as an older version, for tests in the GUI and CLI.
 
@@ -178,6 +182,8 @@ a failure. The user picks the device and confirms. Nothing is flashed because it
 - It writes the separate parts, so settings stay (F-11). A full erase is a choice of its own, with its warning.
 - The generic image is the default. The app suggests a PSRAM image only if the chip reports which PSRAM it has.
 - The MD5 of each part is checked, then the app connects and compares the build ID.
+- It raises the serial rate before it writes: large blocks time out at 115200 ([T-2](trials.md#t-2-s3-by-cable-in-qemu)).
+- The library's eFuse sources stay out of our build, so that no code of ours can burn one.
 
 **STM32H723 and STM32F411** (`dfu`):
 
@@ -192,7 +198,8 @@ a failure. The user picks the device and confirms. Nothing is flashed because it
 - Verification reads back, starts the app and compares the build ID. The F411 is checked through its main, or by its
   USB console line.
 - **Permissions** (F-15): `drivelink-cli`, which the GUI package depends on, ships udev rules for the serial ports and DFU, in a file of its own. The
-  agent package adds DFU to its rules, for its own user. On Windows, D-18.
+  agent package adds DFU to its rules, for its own user. On Windows, D-18: the plan is to assign the WinUSB driver that Windows has, without
+  a package or certificate of ours. Part 2 of DU1 tries it, and whether an old ST driver is in the way ([T-6](trials.md#t-6-the-usb-driver-open)).
 
 **After an interruption** the ROM loaders remain. The app keeps the plan, recognises the board in its loader and offers to
 start that plan again.
@@ -259,7 +266,9 @@ what changes a device or the installation.
 - The same installer and `AppId` serve the website, winget and the app, so there is one installation and Windows always shows the right
   version. An all-users installation asks for administrator rights.
 - The installer removes files of the version before, so that an older version can be installed over a newer one.
-- **winget** gets releases only. A release opens the manifest PR; DU1 checks how winget treats an app that updated itself.
+- **winget** gets releases only, and a release opens the manifest PR. It copes with an app that updated itself
+  ([T-5](trials.md#t-5-winget)). `winget upgrade --all` moves a Main user to a newer release, but the app's channel setting stays Main.
+- **Before signing,** a setup downloaded in a browser is likely to meet the SmartScreen prompt. The website says so.
 - **Signing** (D-10) needs a code signing policy on the website and an approval for each release.
 
 **Ubuntu** (D-8, D-32): a small helper that runs through polkit, with fixed actions:
