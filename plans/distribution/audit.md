@@ -17,7 +17,7 @@ facts but wasn't tried. **Open** needs a trial or an answer.
 3. **The largest design problem is the exact version match.** App, agent and device refuse each other when the core
    version differs. The last release speaks core v12 and `main` speaks v15. An app update can therefore cut a user
    off from their own board, and today's OTA can't repair it, because it uses the same version. The update messages
-   themselves hardly changed, which opens a way out (F-31).
+   themselves changed little, which opens a way out (F-31).
 4. **Two of the four controllers can't be distributed today.** The H723 and the F411 use USB IDs that pid.codes
    reserves for private testing. No aux image is published either.
 5. **A Main channel needs little extra building.** Each push to `main` already builds and tests the installer, the
@@ -58,8 +58,8 @@ facts but wasn't tried. **Open** needs a trial or an answer.
 | F-2 | **The GUI ends at the mismatch.** Its card says to use matching firmware or another release, and offers no action. `reboot-to-loader` uses the same protocol, so it can't help either | [ConnectPage.qml](../../host/gui/app/ConnectPage.qml) |
 | F-3 | **An update that changes the core version can't confirm itself.** The new image runs unconfirmed until a host of its version confirms it, and the next reset rolls it back. App and board must therefore change in a set order, with both app versions at hand | [ota_update.cpp](../../host/libdrivelink/src/ota_update.cpp), ota.md "Host workflow" |
 | F-4 | **Boards on v0.3.2 can probably update over OTA,** if the host speaks their version (F-31). That firmware checks an upload only as an ESP32 image, has 4 MiB slots, and ota.md says that a current app runs from its older partition table. OTA keeps that table. Not tried (*inferred*) | `git show v0.3.2:docs/protocol/ota.md`, v0.3.2 `ota_idf.cpp`, ota.md "Partition table" |
-| F-31 | **The update messages hardly changed from core v12 to v15.** Framing, operation numbers and the bodies of BEGIN, WRITE, FINISH, ABORT and CONFIRM are the same. STATUS grew from 88 to 89 bytes, and GET_INFO keeps its beginning. A host could speak the older version for an update only, without any change to firmware | core.md, ota.md and framing.md at v0.3.2 and now |
-| F-5 | **A downgrade can drop the saved layout.** Firmware that meets an unknown layout format starts with the factory layout, without migration. OTA then holds back the automatic confirm only if the layout is *invalid*, which is another flag. Whether this case sets it is open | core.md "Stored formats", [config_blob.cpp](../../firmware/components/core/src/config_blob.cpp) |
+| F-31 | **The update messages changed little from core v12 to v15.** Framing, operation numbers and the bodies of BEGIN, WRITE, FINISH, ABORT and CONFIRM are the same. What differs in v12: STATUS lacks `error_category`, so the fields after it sit one byte earlier. GET_INFO has a fixed 6-byte device ID and ends before MCU, board and image name. REBOOT_TO_LOADER doesn't exist. Diag is v3, and a host recognises a reboot by a diag event. A host that knows these differences can update such a board without a change to its firmware | core.md, ota.md, framing.md and `registry.yaml` at v0.3.2 and now, [session.cpp](../../host/libdrivelink/src/session.cpp) |
+| F-5 | **A downgrade can drop the saved layout, and the host then confirms it automatically.** Firmware that can't read the layout's format starts with the factory layout and reports `ConfigLoadFailed`. It doesn't set `layout_invalid`, the only flag that holds back the confirm. The flag `config_loaded_from_nvs` does go from set to clear. Read in the code, not run | [persistence.cpp](../../firmware/components/core/src/persistence.cpp), [core.cpp](../../firmware/components/core/src/core.cpp), [ota_update.cpp](../../host/libdrivelink/src/ota_update.cpp) |
 | F-6 | **Aux and main match by MAJOR.MINOR.PATCH only.** Two `main` builds months apart both say 0.3.2 and count as equal. The aux link has its own version, which catches a changed link but not other differences | [aux_update.cpp](../../host/libdrivelink/src/aux_update.cpp), [aux-link.md](../../docs/protocol/aux-link.md) |
 | F-7 | **A remote GUI also depends on the agent's version,** and an agent upgrade doesn't restart the running agent (user decision of 2026-11-20). GUI, agent, main and aux form one set | [host/CLAUDE.md](../../host/CLAUDE.md) "Distribution" |
 | F-8 | **Nothing machine-readable states compatibility.** The versions exist as constants in the code, but no package lists its core version, loader ABI or formats | [package_fw.py](../../tools/package_fw.py) (`flash_args.json`) |
@@ -70,6 +70,7 @@ The versions a compatibility check has to cover:
 |---|---|---|
 | Core protocol | 15 | GUI, CLI, ROS, agent, main |
 | Agent protocol | 4 | GUI, CLI, ROS, agent |
+| Diagnostics | 4 | Host, main. The host sees a reboot by it |
 | Aux link | 4 | Main, aux app, aux bootloader |
 | App descriptor | 2 | Host, main, loaders |
 | H723 loader boot ABI | 1 | H723 loader and app. Not in GET_INFO, so a connected host can't read it |
@@ -84,7 +85,7 @@ The versions a compatibility check has to cover:
 | F-9 | **Wired flashing exists only as developer tools.** `bench_fw.py` takes esptool 4.x from ESP-IDF, `STM32_Programmer_CLI`, the bench inventory and its locks. It builds from source and isn't made for users | [bench_fw.py](../../tools/bench_fw.py) |
 | F-10 | **The browser flasher covers one case:** the generic S3 image of the last release, in a browser with Web Serial. An H723 version was a non-goal of `multi_controller` (D-61) | [guide.py](../../tools/guide.py) |
 | F-11 | **The S3 merged image erases the saved settings; the separate parts keep them.** The H723 keeps its settings and its update journal in external flash, so an internal erase leaves both | `package_fw.py`, [H723 README](../../firmware/targets/stm32h723/README.md) |
-| F-12 | **After a wired H723 flash, the old journal still applies.** An interrupted install can act on the new app, and the advice that the recovery tool prints is wrong in one such case ([#599](https://github.com/drivelinkorg/drivelink_v2/issues/599)) | [fw_update README](../../firmware/components/fw_update/README.md) |
+| F-12 | **After a wired H723 flash, the old journal still applies.** An interrupted install or a trial can act on the new app | [fw_update README](../../firmware/components/fw_update/README.md) |
 | F-13 | **The F411 needs more than its files.** An app written over DFU also needs the installed-image record in sector 2. `bench_fw.py` makes it; no package contains it | `bench_fw.py` (`f411_record`), aux_controller/D-25 |
 | F-14 | **The S3 aux has no update path through its main.** It has no aux bootloader, so it is flashed by wire only | [aux-update.md](../../docs/protocol/aux-update.md) (`Unsupported`) |
 | F-15 | **Linux desktop users get no device permissions.** The udev rules ship with the agent package, cover serial ports only and have no entry for STM32 DFU (`0483:df11`) | [70-drivelink.rules](../../host/agent/deploy/70-drivelink.rules) |

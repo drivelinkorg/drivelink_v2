@@ -18,7 +18,7 @@ Phases run with `/phase distribution [id]` under the rules in
 - [audit.md](audit.md): the findings that the design cites. It describes `3639b055`: check a fact before relying on it.
 - `trials.md`, once DU1 has merged.
 - DU5 to DU8: [ota.md](../../docs/protocol/ota.md), [aux-update.md](../../docs/protocol/aux-update.md).
-- DU9a to DU10: the [GUI rules](../../host/gui/CLAUDE.md) and [design rules](../../host/gui/design.md).
+- DU9a to DU10b: the [GUI rules](../../host/gui/CLAUDE.md) and [design rules](../../host/gui/design.md).
 
 ## Extra rules
 
@@ -39,8 +39,8 @@ Phases run with `/phase distribution [id]` under the rules in
 | Send the pid.codes request. A session drafts it, for two IDs | Now |
 | Apply to SignPath Foundation | Now |
 | A Windows 11 PC that never had ST software, or a yes to a fresh Windows on a spare disk | DU1 |
-| Create the keys: index for Release and Main with their spares, apt for Main. A session writes the script | DU3 |
-| Start the first Main publish | DU3 |
+| Create the keys: index for Release and Main with their spares, apt for Main. A session writes the script | DU3, before the merge |
+| Start the first Main publish | DU3, after the merge |
 | Yes to the first `winget-pkgs` PR | DU11 |
 
 ## Facts to check
@@ -51,14 +51,16 @@ Phases run with `/phase distribution [id]` under the rules in
 
 ## Gate
 
-- `ci:full` for DU2, DU3 and DU10, which change packages on every architecture. Otherwise the affected jobs.
+- `ci:full` for DU2, DU3, DU4a, DU7, DU8, DU10a and DU10b, which change packages on every architecture. Otherwise the affected
+  jobs.
 - Each phase that adds tests names in its PR what they add to the CI time, against design §15.
 
 ## Bench
 
 - **Deferred to DU12** (D-25): bare-board checks of new host code for flashing. Each becomes a file in
   [hardware-checks](../hardware-checks/README.md) with its pass criteria.
-- **Not deferred:** a change to boot, update or safety code in any firmware runs on the bench in its own PR.
+- **Not deferred:** a change to boot, update or safety code in any firmware runs on the bench in its own PR. The one exception is
+  the descriptor in the S3 aux images (D-31).
 - DU1 has a part on bare boards. DU12 to DU14 are bench phases. Flashing follows the
   [approvals](../../docs/bench.md#approvals).
 
@@ -70,4 +72,4 @@ Phases run with `/phase distribution [id]` under the rules in
   with no second version of device code in vdev.
 - [Static analysis](../static_analysis/workflow.md) and [code duplication](../code_duplication/workflow.md): new host code is under their
   gates from its first PR.
-- The guide: installation and firmware pages change after DU10 and DU12, through `/guide` on demand.
+- The guide: installation and firmware pages change after DU10b and DU12, through `/guide` on demand.

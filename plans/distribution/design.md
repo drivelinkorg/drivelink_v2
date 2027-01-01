@@ -35,7 +35,7 @@ The GUI, the CLI and the agent hold no logic for versions, compatibility or flas
 | Build | Version | Debian |
 |---|---|---|
 | Release | `0.3.3` | `0.3.3~ubuntu24.04` |
-| Main channel | `0.3.3-main.2442+g1234567` | `0.3.3~main.2442+g1234567~ubuntu24.04` |
+| Main channel | `0.3.3-main.2982+g1234567` | `0.3.3~main.2982+g1234567~ubuntu24.04` |
 | Any other | `0.3.2+g1234567[.dirty]`, as today | as today |
 
 - `<count>` is the number of commits reachable from the commit, which only grows along `main`.
@@ -64,7 +64,7 @@ by the library. An unknown major schema version is refused with "update DriveLin
   one, as `version.py` does.
 - **All controllers get packages:** the three S3 images, H723 (loader, app), F411 (each bootloader and app, with the
   installed-image record, F-13) and the S3 aux images.
-- The S3 aux images get the DriveLink descriptor, so that a file shows its bus (F-30).
+- The S3 aux images get the DriveLink descriptor, so that a file shows its bus (F-30, D-31).
 - Symbols are a separate archive (D-29).
 - **The release gate for USB IDs** covers the F411 as it does the H723. Until DU14 both are built and tested, and left
   out of every public channel.
@@ -76,11 +76,15 @@ by the library. An unknown major schema version is refused with "update DriveLin
 - **Content:** channel, a sequence number that only grows, the time, and for each version its records, download
   addresses, changelog and, where needed, a withdrawal with its reason.
 - **Downloads** come from the GitHub release. Pages holds only the index, because of its limits.
-- **Keys** (D-11): one for Release and one for Main, each with an offline spare. The app has the four public keys built in.
+- **Keys** (D-11): one for Release and one for Main, each with an offline spare. The four public keys
+  are in one file of the repo, which the library builds in. DU2 defines the file and DU3 fills it; a channel without a key isn't offered.
   An index signed with the spare key makes the app drop the first one. The user creates all keys. The private Release key is
   available only to `v*` tags, the Main key only to `main`.
 - **Against replay:** the library refuses an index with a lower sequence than the one it has. It shows the
   index's age, so that a stale copy is noticed. There is no expiry date.
+- **Which versions it lists.** The Release index starts with the first release that has package records and keeps all
+  later ones. v0.3.2 and older aren't in it. Current firmware refuses their images over OTA, because they have no descriptor, so going back to
+  them works only by cable with a local file. The Main index lists the 14 builds that are kept.
 - **What a signature doesn't show:** that the code is good. It shows that our CI built it from that commit.
 
 ## 6. Publishing
@@ -90,12 +94,15 @@ by the library. An unknown major schema version is refused with "update DriveLin
 1. Find the newest commit of `main` whose full CI run passed. Stop if it is published.
 2. Download that run's packages and check the version, records and hashes.
 3. Create a draft pre-release with the tag `main.<count>`, upload, publish. The tag must not match `v*`.
-4. Delete the pre-releases beyond the newest 14, with their tags.
-5. Write and sign the index, rebuild the Main apt suites with the newest build, deploy Pages.
+4. Write and sign the index with the newest 14, rebuild the Main apt suites with the newest build, deploy Pages.
+5. Only when the new index is live, delete the pre-releases that it no longer lists, with their tags. Running this step
+   again does no harm.
 
 - `ci.yml` uploads what is missing today: H723, F411 and S3 aux packages (F-18).
-- **Pages has three writers** then: release, docs and Main. All share one concurrency group, and each keeps the
-  parts of the others. `docs.yml` keeps only the apt tree today and learns `channels/`.
+- **Pages has three writers** then: release, docs and Main. Reading `gh-pages`, changing one part, pushing and deploying is one
+  unit, in one reusable workflow that all three call. Its concurrency group queues every run (`queue: max`) and cancels none: by default
+  GitHub drops an older waiting run, which could be a release. The release does this in two jobs today.
+- `docs.yml` and `guide.py combine` keep only the apt tree today and learn `channels/`.
 
 **Release.** The job collects every file, the docs zip included, in a draft and publishes last (F-22). Release notes name
 the last release as their start, so that a `main.` tag in between doesn't shorten them. `tools/release.py` drafts
@@ -118,7 +125,7 @@ their own. Each holds its newest version only. An older one is installed from it
 | Plans | The ordered steps of an operation, with what is erased and what the user has to do |
 | Methods | One interface for all five (§10) |
 
-- Ed25519 comes from a small vendored library, and so does reading zip files. DU4 picks both, checks their licences and adds the notices.
+- Ed25519 comes from a small vendored library, and so does reading zip files. DU4a picks both. Every new dependency gets its licence checked and its notice added; libusb (LGPL, to be confirmed) is linked dynamically, as Qt is.
 - A new controller needs its `hwcaps` entry, a package record and, only if it is flashed in a new way, a method. The GUI
   and CLI list what the records describe.
 
@@ -130,10 +137,12 @@ The check looks at app, agent, main, auxes, loader and stored configuration, and
 |---|---|---|
 | Fits | Same core version, right board | Install |
 | Fits, with a note | Older layout format, other image name | What changes, backup, yes |
-| Needs something first | App too old, aux needs the same build, loader too old | The steps in order, one yes for each flash |
+| Needs something first | App too old, aux needs the same build, loader too old, agent needs a restart | The steps in order, one yes for each flash |
 | Refused | Other MCU or board, core version the app can't operate (D-15) | Why, and what fits |
 
 - **Order.** App first, then the agent, the main, then its auxes. Updating the main alone would leave a device the app can't confirm (F-3).
+- **The agent** goes on running its old version after an upgrade, on purpose. The plan then names the command that restarts it
+  on the robot and says that the restart disarms every device. The app never restarts it.
 - **Main controller and auxes** are offered as one set, because a wrong aux version blocks ARM.
 - **The H723 loader** can't be read over the link. OTA tries the update, and the app holds and rolls back on an old
   loader, as today. The plan then offers DFU with loader and app. No wire change is planned for it.
@@ -142,12 +151,16 @@ The check looks at app, agent, main, auxes, loader and stored configuration, and
 ## 9. Older core versions
 
 - `libdrivelink` gets an **update mode** for a device that answers with another core version. It allows GET_INFO, OTA,
-  DISARM, REBOOT and REBOOT_TO_LOADER, and nothing else. ARM, parameters and layout stay refused.
-- One table holds what differs for each version, from v12 on: today the length of STATUS and the end of GET_INFO.
-  DU1 finds out which versions the releases before v0.3.2 speak and whether they join.
+  DISARM, REBOOT and, where the version has it, REBOOT_TO_LOADER, and nothing else. ARM, parameters and layout stay refused.
+- One table holds what differs for each version, from v12 on: the layouts of STATUS and GET_INFO, the operations it has, and its diag version (F-31).
+- **Identity.** v12 doesn't report MCU or board. Every release with it was for the ESP32-S3 main, so the table
+  supplies that, and the check of MCU and board stays as strict as ever. v12 has no REBOOT_TO_LOADER.
+- DU1 finds out which versions the releases before v0.3.2 speak and whether they join.
 - **The rule (D-1):** a PR that bumps the core version adds the old one to the table, with recorded frames as tests. It
   goes into `protocol/CLAUDE.md` and `docs/protocol/core.md`. Devices still refuse other versions.
 - A device **newer** than the app gets "update DriveLink first", with the version that fits.
+- **A dropped layout** (F-5) holds back the automatic confirm like an invalid one: the host compares
+  `config_loaded_from_nvs` before and after. This holds for every OTA, not only in update mode.
 - In update mode the configuration can't be read, so the backup of D-14 isn't possible. The user is told.
 - vdev gets an option to answer as an older version, for tests in the GUI and CLI.
 
@@ -170,33 +183,38 @@ a failure. The user picks the device and confirms. Nothing is flashed because it
 
 - DfuSe over libusb. ST's ROM loader says which chip it is, not which board, so the user confirms the board.
 - **Enter DFU:** `reboot-to-loader` when the H723 answers, otherwise the steps with K1, BOOT0 and NRST.
-- Only the sectors of the package are erased. The first words of the app are written last, so that an interrupted write
-  never looks bootable, as `bench_fw.py` does. Never a mass erase by default. **Never option bytes.**
+- Only the sectors of the package are erased. Never a mass erase by default. **Never option bytes.**
+- **Order,** so that an interrupted write never looks bootable, as `bench_fw.py` does it. H723: the app's first *sector*, with the vector
+  table, comes last. F411: the installed-image *record* comes last, and the bootloader checks the app against it. A cut while
+  the loader or bootloader is written leaves a board that only ROM DFU reaches: the plan says so and offers to start again.
 - The H723's update journal in the external flash survives (F-12). DU7 defines what the app does when it shows an
   unfinished install.
 - Verification reads back, starts the app and compares the build ID. The F411 is checked through its main, or by its
   USB console line.
-- **Permissions:** the `drivelink` and `drivelink-cli` packages get udev rules for the serial ports and DFU (F-15). On
-  Windows, D-18.
+- **Permissions** (F-15): `drivelink-cli`, which the GUI package depends on, ships udev rules for the serial ports and DFU, in a file of its own. The
+  agent package adds DFU to its rules, for its own user. On Windows, D-18.
 
 **After an interruption** the ROM loaders remain. The app keeps the plan, recognises the board in its loader and offers to
 start that plan again.
 
 ## 11. Through the agent
 
-- The agent runs the same library on the robot. The client sends the package, and the agent checks it again itself.
+- The agent runs the same library on the robot. The client sends the package and the signed index that
+  lists it, and the agent checks both itself, with the same rule on the sequence.
 - **The setting** (D-17) in `agent.json` is off by default. Turned on, it takes signed packages only. A second value
   also allows local files. DU8 settles the exact form with the user.
 - The agent closes the device's link for the flash, so the lease holder keeps the lease but the device shows as busy.
   Other clients see why. It goes back online afterwards, also after a failure.
-- A blank board never answered, so it has no device ID. It is addressed by its configured port or its DFU serial.
+- A blank board never answered, so it has no device ID, no lease and no arm state. It is addressed by its configured port or
+  its DFU serial. Exclusive use of that port takes the place of the lease, and a question whether the motor supply is off takes the
+  place of the disarmed check. DU8 settles this with the user.
 - If the client goes away, the agent finishes the step it is in. It never stops a write halfway.
 - This changes the **agent protocol** and its version. The user agreed to that with D-5; DU8 shows the messages before
   writing them. The agent also uses update mode (§9), and no longer takes a device of an older core version fully offline.
 
 ## 12. CLI
 
-Names are settled in DU4. Every command takes `--json`, never asks when `--json` is given, and needs `--yes` for
+Names are settled in DU4b. Every command takes `--json`, never asks when `--json` is given, and needs `--yes` for
 what changes a device or the installation.
 
 | Group | Does |
@@ -208,6 +226,7 @@ what changes a device or the installation.
 | `firmware install`, `firmware recover` | Runs the plan |
 | `app check`, `app update`, `app rollback` | App updates |
 
+- **Backup** (D-33): `firmware install` saves the configuration first, like the GUI. An option skips it.
 - Progress is NDJSON with `--json`. Each failure has a fixed code and the next step in words.
 - `ota-upload`, `aux-update` and `aux-recover` stay for a single file.
 
@@ -219,6 +238,7 @@ what changes a device or the installation.
 - **Install:** what happens, what is erased, the backup, one confirmation. Then the steps and progress in the shared
   update dialog, and at the end what was verified.
 - **Local file** through the embedded picker.
+- The Device and Aux pages keep their status cards, and a button there opens this page for that board (D-13).
 - The page follows the [GUI rules](../../host/gui/CLAUDE.md): DISARM stays reachable, no modal popups, images only while
   disarmed, an active update blocks ARM. Cable flashing has its own class without a device connection (F-28).
 - The mismatch card on Connect gets a button that opens this page in update mode (F-2).
@@ -229,7 +249,8 @@ what changes a device or the installation.
 
 **Windows** (D-7):
 
-1. Check, show a notice, download on a click, check the signature and hash.
+1. Check at start and once a day, show a quiet notice, download on a click, check the signature and hash. Settings offer
+   automatic download and no checks.
 2. Refuse while a device is armed or an update runs. Say that the app closes.
 3. Keep the installer of the running version (D-24), start the new one silently, and start the app again.
 4. At its first start the new app says that it was updated. If it doesn't get that far, a Start menu entry and the CLI
@@ -241,8 +262,14 @@ what changes a device or the installation.
 - **winget** gets releases only. A release opens the manifest PR; DU1 checks how winget treats an app that updated itself.
 - **Signing** (D-10) needs a code signing policy on the website and an approval for each release.
 
-**Ubuntu** (D-8): a small helper that runs through polkit, with fixed actions and no free arguments: upgrade
-DriveLink's packages, or change the channel. A package installed without our apt source gets the offer to add it.
+**Ubuntu** (D-8, D-32): a small helper that runs through polkit, with fixed actions:
+
+- upgrade DriveLink's packages, change the channel, or add the DriveLink source for a package installed without it;
+- install a version from the index, older ones included. Apt doesn't go back by itself, so this also serves the
+  change from Main to Release.
+
+Its only argument is a channel or a version. It checks signature and hashes itself, as administrator, and takes no path and no package name from the
+app.
 
 **Settings** keep their file. It gets a format number and a copy before the first start of another version.
 
@@ -261,7 +288,7 @@ connected boards wouldn't fit.
 | STM32 DFU | A fake ROM loader behind the USB layer, with the sectors and errors of both chips | PR |
 | Agent | vdev and the fake loaders, lease lost, client gone | PR |
 | GUI | Page and dialog tests on vdev and the fakes, screenshots | PR |
-| App update | CI installs the last release, updates, goes back; the same for the packages in containers | PR that touches it |
+| App update | CI builds an installer with an older version number, updates, goes back; the same for the packages in containers | PR that touches it |
 | Publishing | The workflow in dry-run with a throwaway key | PR that touches it |
 | Boards | DU12 | Bench |
 
@@ -278,5 +305,6 @@ connected boards wouldn't fit.
 | Wrong board chosen for a blank STM32 | Chip check, pictures and names, extra confirmation |
 | Windows driver step fails | The trial in DU1 comes before the code |
 | SignPath or pid.codes say no or take long | Nothing waits for them but signing and STM32 publishing |
-| Updater breaks itself | Every release is installable by hand, and CI updates from the last release |
+| Updater breaks itself | Every release is installable by hand, and CI updates from an older build |
+| The helper on Ubuntu runs as administrator | Fixed actions, its own check of every file, tests that it refuses the rest |
 | `hw_tests` changes the same files | DU13 comes last, see [workflow](workflow.md#related-initiatives) |
