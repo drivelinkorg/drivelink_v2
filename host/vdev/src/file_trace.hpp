@@ -42,11 +42,11 @@ private:
     struct Running
     {
         std::thread::id thread;
-        core_os::native::FileOp op;
+        core_os::native::FileOp op{};
         std::string name;
-        Clock::time_point since;
-        bool in_save;
-        bool traced;
+        Clock::time_point since{};
+        bool in_save = false;
+        bool traced = false;
     };
 
     void begins(core_os::native::FileOp op, const std::filesystem::path &path);

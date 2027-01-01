@@ -89,10 +89,10 @@ private:
     // task and the main thread.
     struct WaitingSave
     {
-        Clock::time_point arrived;
-        int64_t device_us;     ///< the device's time then
-        uint64_t passes;       ///< m_passes then
-        uint64_t answer;       ///< savesAnswered() once this one is answered
+        Clock::time_point arrived{};
+        int64_t device_us = 0; ///< the device's time then
+        uint64_t passes = 0;   ///< m_passes then
+        uint64_t answer = 0;   ///< savesAnswered() once this one is answered
     };
     std::deque<WaitingSave> m_waiting_saves; ///< oldest first; one that was traced as late is gone
     bool m_watch_ends = false;
