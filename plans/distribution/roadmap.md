@@ -1,0 +1,186 @@
+# Distribution — Roadmap
+
+[Design](design.md) · [Decisions](decisions.md) · [Status](status.md) · [Workflow](workflow.md).
+
+One PR for each phase, at most about 4000 changed lines. The sizes below are *estimates*; a phase's own planning sizes it again
+and splits it if needed. Boards are used in DU1's trials and in DU12 to DU14, unless a phase turns out to change boot,
+update or safety code (D-25, with the exception D-31).
+
+## Order
+
+| Wave | Phases | Where |
+|---|---|---|
+| 1 | DU1, DU2 | DU1 this PC, DU2 cloud or PC |
+| 2 | DU3, DU4a, DU5 | Cloud; the Windows download part of DU4a on this PC or in CI |
+| 3 | DU4b, DU10a | DU4b cloud, DU10a this PC |
+| 4 | DU6, DU7, DU9a, DU10b | DU6 and DU7 this PC, the others cloud or PC |
+| 5 | DU8, DU11 | DU8 cloud, DU11 this PC |
+| 6 | DU9b | This PC |
+| 7 | DU12 | Bench PC |
+| 8 | DU13 | Bench PC |
+| When the IDs are assigned | DU14 | Bench PC |
+
+- Phases of a wave can run at once, with no fixed limit (D-16). Each still waits for what it depends on.
+- **Shared files:** DU6 and DU7 both add a method to `host/update/`, behind the interface of DU4b. DU9a and DU10a both touch the
+  GUI's settings and shell.
+- **The first publish.** DU3 is merged before the user starts it. DU9a and DU10a check that both channels are
+  live before they finish.
+- **Outside work that should start now:** the pid.codes request and the SignPath application ([workflow](workflow.md#what-only-the-user-does)).
+- The user's request calls the audit Phase 1 and this plan Phase 2. Both are DU0 here.
+
+## DU1 — Trials
+
+- **Scope:** documents only; trial code is thrown away. Results go into `trials.md`, and into the design where they change it.
+  - Which driver a clean Windows 11 without ST software gives `0483:df11`, for the H723 and the F411, and whether libusb can
+    open it. What installing WinUSB from a program takes, signing included (D-18).
+  - An S3 flash with esp-serial-flasher into Espressif's QEMU in download mode, and the same flash on Windows over a real port.
+  - v0.3.2 taking a current image over OTA, in QEMU first (F-4), and which core versions the earlier releases speak.
+  - On vdev, that a downgrade across a layout format drops the layout and is confirmed automatically (F-5).
+  - winget with a local manifest: after the app's installer updated by itself, with a Main version installed, and what
+    its rules say about unsigned installers.
+  - How dpkg, Inno Setup and winget order the versions of design §3.
+- **Depends on:** DU0.
+- **Gate:** each question has an answer with its evidence, or the reason why it stays open and which phase handles that. The
+  driver trial and the real port use bare boards: no motor or driver supply, and the [approvals](../../docs/bench.md#approvals) apply.
+
+## DU2 — Versions, package record, index format, packages for all controllers
+
+- **Scope:** design §3 and §4. The Main version in `version.py`, CMake and the packaging tools. The record's
+  schema, its generator and checks. Packages for the H723, the F411 and the S3 aux, the descriptor in the S3 aux
+  images (D-31), symbols apart (D-29), the USB ID gate for the F411. CI uploads all of them. The format of the index, its signature and the
+  file of public keys (D-34), with test vectors that DU3 and DU4a both use. About 3000 lines.
+- **Depends on:** DU0.
+- **Gate:** `ci:full`. A test fails when a version constant in the code and the record differ. `tools/compare_code.py` shows
+  equal code for the mains and the F411. The S3 aux differs only by its descriptor; that check is deferred to DU12 as a file in
+  [hardware-checks](../hardware-checks/README.md) (D-31). The release job still passes with the new packages.
+- **Plan note:** the guide's flasher and download table read today's package layout. Keep them working.
+
+## DU3 — Signed index and Main channel
+
+- **Scope:** design §5 and §6. The tool that writes and signs the index, the Main workflow with its dry-run, retention, the apt
+  suites for Main, one reusable workflow for the three writers of Pages, the release as a draft first, the text for users in
+  `tools/release.py`, withdrawing a version. The script that creates the keys, and the public keys in their file. About 2500 lines.
+- **Depends on:** DU2.
+- **Gate:** a dry-run on the PR with a throwaway key: index, pre-release contents and apt tree are right, and the release and docs parts
+  of Pages survive. The user creates the keys before the merge, because the public ones are part of the PR. After the merge the
+  user starts the first publish by hand, and its result is added to the PR.
+
+## DU4 — Update library and CLI
+
+### DU4a — Find, download, check
+
+- **Scope:** the first part of design §7, and §8. The component `host/update/`, HTTP on both systems, signature, index, cache, zip, local
+  files, compatibility. About 3500 lines.
+- **Depends on:** DU2.
+- **Gate:** every row of design §15 for the record, download and compatibility, on Windows and Linux, from a local server.
+  `ci:full`, because the packages get new dependencies.
+
+### DU4b — Plans, methods, backup, CLI
+
+- **Scope:** the plans, the common interface of the methods with OTA and both aux methods behind it, the backup step (D-33), the
+  CLI of design §12. The plan step for an agent that still runs its old version. The interface that DU6 and DU7 fill.
+  About 3000 lines.
+- **Depends on:** DU4a.
+- **Gate:** the CLI finds, downloads, checks, backs up and installs over OTA on vdev from a test index, on Windows and Linux. No command
+  asks a question with `--json`.
+
+## DU5 — Updating devices of older versions
+
+- **Scope:** design §9. Update mode in `libdrivelink`, the table from v12 on, recorded frames, vdev as an older device,
+  the rule in `protocol/CLAUDE.md` and `docs/protocol/core.md`, the CLI's `ota-upload` on an older device. Holding back the
+  automatic confirm when the layout was dropped (F-5), for every OTA. About 2500 lines.
+- **Depends on:** DU1.
+- **Gate:** on vdev as v12 and in QEMU with the real v0.3.2 image: update, confirm, and a rollback. Everything outside update mode is
+  refused, ARM first of all. A downgrade on vdev that drops the layout stays unconfirmed.
+
+## DU6 — Cable flashing of the ESP32-S3
+
+- **Scope:** design §10 for `serial_rom`: esp-serial-flasher pinned, our port for Windows and Linux, identity, image choice,
+  parts, full erase, verification, continuing after a cut. The CLI's `firmware install` and `recover` for the S3 main and aux.
+- **Depends on:** DU1, DU4b.
+- **Gate:** in QEMU: a blank flash, settings kept, a full erase, a cut during each part, a wrong chip. A new CI job or a part of
+  `qemu-s3`, within the limit of design §15.
+
+## DU7 — Cable flashing of the STM32 boards
+
+- **Scope:** design §10 for `dfu`: libusb, DfuSe, both chips, entering DFU, sector order, the F411 record, the H723's unfinished
+  journal, the WinUSB step (D-18), udev rules in `drivelink-cli`.
+- **Depends on:** DU1, DU4b.
+- **Gate:** the fake ROM loader: blank board, update, wrong chip, a cut in each sector, write protection, a lost device. A test
+  proves that no request can reach the option bytes. `ci:full`, because the packages change.
+
+## DU8 — Cable flashing through the agent
+
+- **Scope:** design §11: the setting, the messages and the agent version, running the library in the agent, lease and
+  busy state, blank boards, update mode through the agent, DFU in the agent's own udev rules, the CLI over the agent.
+- **Depends on:** DU5, DU6, DU7.
+- **Gate:** the user has agreed to the messages, the setting, and what replaces lease and disarmed check for a blank board, before they are written. Agent tests with fake loaders: setting
+  off, lease lost, client gone, agent stopped during a write, two devices, a package without its signed index. `ci:full`.
+
+## DU9 — Firmware page
+
+### DU9a — Versions and updates
+
+- **Scope:** design §13: the page, boards, channel, versions, changelog, verdicts, downloads, local files, OTA and aux updates as a set, update mode
+  from the mismatch card, backup and restore (D-14), the buttons on the Device and Aux pages (D-13), the hint to restart an agent.
+- **Depends on:** DU3, DU4b, DU5.
+- **Gate:** GUI tests on vdev for both mains with auxes, and as an older device. Screenshots of every state, light and dark. The user has
+  seen the page's layout before it is built.
+
+### DU9b — New boards and recovery
+
+- **Scope:** setting up and recovering boards by cable, on this PC and through the agent: button steps for each
+  board, the driver step, erase warnings, continuing after a cut.
+- **Depends on:** DU6, DU7, DU8, DU9a.
+- **Gate:** GUI tests with the fake loaders for each controller and each failure of design §10.
+
+## DU10 — App updates
+
+### DU10a — Windows, and the shared parts
+
+- **Scope:** design §14: the check at start and once a day, the notice, the card in Settings with automatic download and no checks, the
+  settings file's format and copy, installing and going back on Windows. About 2500 lines.
+- **Depends on:** DU3, DU4a.
+- **Gate:** CI on Windows builds an installer with an older version number, updates it to the PR's build and goes back. An interrupted
+  install, settings kept. `ci:full`.
+- **Plan note:** v0.3.2 has no updater, so its users install the next release by hand once.
+
+### DU10b — Ubuntu
+
+- **Scope:** the polkit helper with its actions (D-8, D-32), channels, adding the source, going back. About 1500 lines.
+- **Depends on:** DU10a.
+- **Gate:** in containers of both Ubuntu releases: update, Main to Release, an older version, adding the source. The helper refuses every other
+  action, a changed file, and a package that isn't DriveLink's. `ci:full`.
+
+## DU11 — winget and code signing
+
+- **Scope:** the manifest and its PR in the release workflow, the SignPath step with its approval, the code signing policy,
+  checks of the signature in the packaging tools.
+- **Depends on:** DU1, DU10a.
+- **Gate:** a local manifest installs, upgrades and removes in CI. The first manifest PR to `winget-pkgs` is public, so it is
+  sent after the user's yes. Signing is switched on when SignPath has accepted; the phase doesn't wait for it.
+
+## DU12 — Hardware acceptance
+
+- **Scope:** a list of cases for the four controllers on Windows and Ubuntu, from the released GUI and CLI: blank board,
+  update, downgrade, recovery, cable pulled during a flash, settings kept, automatic reset and buttons, driver step, through the agent on a
+  Raspberry Pi. STM32 packages come from a test index as long as the public channels leave them out. Fixes go into the same PR. The deferred checks of earlier phases, and the
+  [open checks](../hardware-checks/README.md) that the same runs prove.
+- **Depends on:** DU8, DU9b, DU10b.
+- **Gate:** every case passed and logged. What needs equipment that isn't there becomes a deferred check.
+
+## DU13 — Bench tools on the new code
+
+- **Scope:** `bench_fw.py` and the HIL runner use the library's CLI for plain flashing (D-19). What only the bench does stays:
+  slots, startup tests, ST-Link, recovery records, locks.
+- **Depends on:** DU12.
+- **Gate:** the cases that `hil.py list --changed` selects, on both mains. Agreed with the open phases of `hw_tests` first.
+
+## DU14 — Assigned USB IDs
+
+- **Scope:** the IDs from pid.codes in the H723 and F411 firmware, udev rules, agent and tools. Hosts go on recognising the
+  development IDs. The gate for publishing opens, and STM32 packages join both channels.
+- **Depends on:** DU3, DU7, and the IDs.
+- **Gate:** the bare-board checks of both boards: they enumerate, connect, update and enter DFU, on Windows and Linux. After the merge, an
+  install of each from the public Main channel.
+- **Plan note:** it doesn't wait for DU13. If the IDs come before DU12, run it first, so that DU12 tests what users get.

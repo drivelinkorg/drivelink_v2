@@ -352,3 +352,5 @@ over all of them.
   frames, sanitizers, firmware layers, clang-tidy and lint.
 - [plans/simulation/](../plans/simulation/): vdev and simulation in place of
   bench runs; an audit first.
+- [plans/distribution/](../plans/distribution/): app updates, firmware
+  install and recovery, release channels; with the audit behind it.
