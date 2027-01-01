@@ -117,18 +117,32 @@ def diff(github, args):
     print(github.get(f'pulls/{args.number}', accept='application/vnd.github.diff').data or '', end='')
 
 
-def check_runs(github, sha):
-    page, runs = 1, []
+def listed(github, path, key, **params):
+    """Every item of a list that GitHub returns under a key, beside its total."""
+    page, items = 1, []
     while True:
-        data = github.get(f'commits/{sha}/check-runs', {'per_page': github_rest.PER_PAGE, 'page': page}).data
-        runs += data['check_runs']
-        if not data['check_runs'] or len(runs) >= data['total_count']:
-            return runs
+        data = github.get(path, {**params, 'per_page': github_rest.PER_PAGE, 'page': page}).data
+        items += data[key]
+        if not data[key] or len(items) >= data['total_count']:
+            return items
         page += 1
 
 
+def check_runs(github, sha):
+    """The commit's check runs, each with the name of its workflow: None if it has none."""
+    runs = listed(github, f'commits/{sha}/check-runs', 'check_runs')
+    workflows = {run['check_suite_id']: run['name']
+                 for run in listed(github, 'actions/runs', 'workflow_runs', head_sha=sha)}
+    return [{**run, 'workflow': workflows.get((run.get('check_suite') or {}).get('id'))} for run in runs]
+
+
+def job_name(run):
+    return f'{run["name"]} ({run["workflow"]})' if run['workflow'] else run['name']
+
+
 def latest(runs):
-    """One run per job name: the newest, as a draft's run and the ready run share a commit.
+    """One run per job of a workflow: the newest, as a draft's run and the ready run share a commit.
+    Two workflows can each have a job of the same name.
     The result jobs count as one job. A label that starts no CI skips every job and adds a
     result, and marking a PR ready cancels the draft's jobs, so those runs count only when
     there is no other."""
@@ -136,7 +150,7 @@ def latest(runs):
         return run['conclusion'] not in ('skipped', 'cancelled') and run['name'] != NO_CI, run['id']
     newest = {}
     for run in sorted(runs, key=order):
-        newest['result' if run['name'] in RESULTS else run['name']] = run
+        newest[run['workflow'], 'result' if run['name'] in RESULTS else run['name']] = run
     return list(newest.values())
 
 
@@ -152,10 +166,10 @@ def checks(github, args):
         if run['name'] in RESULTS:
             print(f'  {run["name"]}: {run["conclusion"] or run["status"]}')
     for run in failed:
-        print(f'  failed   {run["name"]}  {run["html_url"]}')
+        print(f'  failed   {job_name(run)}  {run["html_url"]}')
         print(f'           python tools/pr.py log {run["id"]}')
     for run in going:
-        print(f'  {run["status"]:<8} {run["name"]}')
+        print(f'  {run["status"]:<8} {job_name(run)}')
 
 
 def log(github, args):
