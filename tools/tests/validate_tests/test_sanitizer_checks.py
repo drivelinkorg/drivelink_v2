@@ -7,7 +7,7 @@ from validation import checks, ci_affected, ci_images, config, plans, state, too
 
 NIGHTLY = ['san-native', 'san-host', 'san-thread']
 BEFORE = ['codeql-cpp']    # weekly, in codeql.yml: test_codeql_checks.py
-AFTER = ['faults-all']     # in faults.yml: test_faults_checks.py
+AFTER = ['faults-all', 'renode-h723']     # in faults.yml and renode.yml: test_faults_checks.py, test_renode_h723_check.py
 FILES = ('.github/workflows/sanitizers.yml', 'cmake/DriveLinkSanitize.cmake', 'cmake/sanitizer_control.cpp',
          'cmake/thread_sanitizer.supp', 'tools/sanitizers.py')
 

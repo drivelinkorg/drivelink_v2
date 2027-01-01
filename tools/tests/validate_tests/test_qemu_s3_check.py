@@ -1,37 +1,19 @@
 """The checks fw-s3-bench and qemu-s3: plans, what selects them, the CI job. tools/tests/test_qemu_s3.py tests tools/qemu_s3.py."""
-import json
-import os
 from pathlib import Path
 import subprocess
-import sys
 import tempfile
 import unittest
 from unittest import mock
 
 import yaml
 
-from . import _helpers  # noqa: F401  (puts tools/ on sys.path)
+from ._helpers import files_without_effect, loaded_files, missing_inputs
 import bench_fw
 import qemu_s3
 from validation import checks, ci_affected, config, pathspecs, plans, state, toolchains
 
 BENCH, QEMU = (next(check for check in checks.CHECKS if check.name == name) for name in ('fw-s3-bench', 'qemu-s3'))
 FIRMWARE = 'firmware/platforms/esp_idf/core_os/src/kv_store_idf.cpp'
-
-# Runs a script up to its argument parser and prints the repo's files it has loaded. It doesn't see an import inside a
-# function: today those are only for a virtual device or for `--uid`, which the tests in QEMU don't use.
-LOADS = '''
-import json, os, runpy, sys, types
-sys.modules.setdefault('serial', types.ModuleType('serial'))
-sys.path.insert(0, os.path.dirname(sys.argv[1]))
-sys.argv = [sys.argv[1], '--help']
-try:
-    runpy.run_path(sys.argv[0], run_name='__main__')
-except SystemExit:
-    pass
-files = [getattr(module, '__file__', None) for module in list(sys.modules.values())]
-print('LOADED' + json.dumps([file for file in files if file]))
-'''
 
 
 class PlanTest(unittest.TestCase):
@@ -113,13 +95,9 @@ class PlanTest(unittest.TestCase):
             first = state.artifacts_digest(package)
             app.write_bytes(b'two')
             self.assertNotEqual(first, state.artifacts_digest(package))
-            for file in ('flasher_args.json', 'drivelink_v2.bin', 'ota_data_initial.bin', 'bootloader/bootloader.bin',
-                         'partition_table/partition-table.bin'):
-                before = state.artifacts_digest(BENCH)
-                path = Path(folder, BENCH.artifacts_dir, file)
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(b'one')
-                self.assertNotEqual(before, state.artifacts_digest(BENCH), file)
+        self.assertEqual(files_without_effect(BENCH, (
+            'flasher_args.json', 'drivelink_v2.bin', 'ota_data_initial.bin', 'bootloader/bootloader.bin',
+            'partition_table/partition-table.bin')), [])
 
 
 class SelectionTest(unittest.TestCase):
@@ -157,17 +135,11 @@ class SelectionTest(unittest.TestCase):
         spec = checks.check_pathspec(QEMU)
         for script in (*(test.script for test in qemu_s3.TESTS), 'tools/qemu_s3.py'):
             with self.subTest(script):
-                done = subprocess.run([sys.executable, '-c', LOADS, str(config.ROOT / script)], capture_output=True, text=True,
-                                      encoding='utf-8', cwd=config.ROOT, env=dict(os.environ, PYTHONDONTWRITEBYTECODE='1'))
-                self.assertIn('LOADED', done.stdout, done.stderr)
-                loaded = {Path(file).resolve() for file in json.loads(done.stdout.rpartition('LOADED')[2])}
-                files = {file.relative_to(config.ROOT).as_posix() for file in loaded if file.is_relative_to(config.ROOT)}
+                files = loaded_files(script)
                 self.assertEqual({file for file in files | {script} if not pathspecs.matches(file, spec)}, set())
 
     def test_the_named_inputs_exist(self):
-        for path in checks.QEMU_S3_INPUTS:
-            if not path.startswith(':'):
-                self.assertTrue((config.ROOT / path).exists(), path)
+        self.assertEqual(missing_inputs(checks.QEMU_S3_INPUTS), [])
 
 
 class JobTest(unittest.TestCase):

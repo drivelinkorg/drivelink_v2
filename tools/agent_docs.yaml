@@ -61,6 +61,7 @@ exempt:
   host/ros: holds the two ROS packages, each with its README
   host/superbuild: the CMake superbuild and presets, described in host/README.md
   tools/jtag: data of tools/jtag.py, described in docs/development.md
+  tools/renode_h723: models of tools/renode_h723.py, described in docs/renode.md
   tools/tests: the tests of the tools
 
 # Components without a README yet: each entry names the work that writes it and

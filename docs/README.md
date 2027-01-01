@@ -92,6 +92,8 @@ over all of them.
 - [bench.md](bench.md): bench setup, ports, wiring and recovery.
 - [qemu.md](qemu.md): the ESP32-S3 images in Espressif's QEMU: running the smoke
   tests, reading a failure, moving the pin, what a pass doesn't show.
+- [renode.md](renode.md): the STM32H723 loader and app in Renode: the update and
+  recovery scenarios, our models, reading a failure, what a pass doesn't show.
 - [pi-setup.md](pi-setup.md): links for setting up a Raspberry Pi.
 - [settings.md](settings.md): generated build, boot and runtime settings.
 - [platforms.md](platforms.md): generated platform capabilities, images and module catalog.

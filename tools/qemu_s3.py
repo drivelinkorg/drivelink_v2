@@ -23,9 +23,6 @@ What a pass doesn't show is in docs/qemu.md. Linux on x86-64 only; on Windows,
 
 Exit 0 when every test passed, 1 when one failed, 2 when something is missing.
 """
-import argparse
-from concurrent.futures import ThreadPoolExecutor, as_completed
-import contextlib
 import ctypes
 import dataclasses
 import json
@@ -33,17 +30,15 @@ import os
 from pathlib import Path
 import platform
 import re
-import shutil
-import signal
-import socket
 import subprocess
 import sys
 import tarfile
 import tempfile
-import threading
 import time
 
-from pinned_download import DownloadError, install
+import emulator_run
+from emulator_run import POLL_S, SIGNALS, Failed, Missing, last_line, reserved_port  # noqa: F401  (SIGNALS: its tests)
+from pinned_download import install
 import s3_images
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -59,19 +54,10 @@ FLASH_BYTES = 4 << 20       # the flash size of every image (tools/s3_images.py)
 JOBS = 2
 BOOT_LIMIT_S = 60           # until the device answers; it takes about 2 s
 PROBE_LIMIT_S = 10          # for one question to it
-STOP_LIMIT_S = 5            # until a program that was asked to end is killed
-POLL_S = 0.1
+STOP_LIMIT_S = emulator_run.STOP_LIMIT_S
 # The Ubuntu packages of the libraries that the program loads and a small system lacks.
 LIBRARIES = {'libgcrypt.so.20': 'libgcrypt20', 'libglib-2.0.so.0': 'libglib2.0-0', 'libpixman-1.so.0': 'libpixman-1-0',
              'libSDL2-2.0.so.0': 'libsdl2-2.0-0', 'libslirp.so.0': 'libslirp0', 'libz.so.1': 'zlib1g'}
-
-
-class Missing(Exception):
-    """Something the tests need isn't there, or isn't usable."""
-
-
-class Stopped(Exception):
-    """The run was interrupted."""
 
 
 # --- The images ----------------------------------------------------------------
@@ -216,66 +202,19 @@ def command_line(qemu, flash, serial):
             '-drive', f'file={flash},if=mtd,format=raw', '-serial', serial]
 
 
-def stop(process):
-    """End a program that `started` started, with every program that it started itself: those that outlive it too."""
-    for number in (signal.SIGTERM, signal.SIGKILL):
-        with contextlib.suppress(ProcessLookupError):   # the group is empty
-            os.killpg(process.pid, number)
-        with contextlib.suppress(subprocess.TimeoutExpired):
-            process.wait(STOP_LIMIT_S)
-
-
-@contextlib.contextmanager
 def started(argv, output, **options):
-    """A program in a process group of its own, which is gone at the end whatever happens. Its messages go to `output`."""
-    with open(output, 'wb') as stream:
-        process = subprocess.Popen([str(word) for word in argv], stdin=subprocess.DEVNULL, stdout=stream,
-                                   stderr=subprocess.STDOUT, start_new_session=True, **options)
-        try:
-            yield process
-        finally:
-            stop(process)
-
-
-@contextlib.contextmanager
-def reserved_port():
-    """A port of 127.0.0.1 that no other program gets. QEMU can still listen on it: it sets SO_REUSEADDR too."""
-    with socket.socket() as holder:
-        holder.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        holder.bind(('127.0.0.1', 0))
-        yield holder.getsockname()[1]
+    return emulator_run.started(argv, output, STOP_LIMIT_S, **options)
 
 
 # --- One test ------------------------------------------------------------------
 
-class Failed(Exception):
-    """The test failed; the message says why in one line."""
-
-
-@dataclasses.dataclass(frozen=True)
-class Run:
+class Run(emulator_run.Runs):
     """What the tests of one run share."""
-    qemu: Path
-    cli: Path
-    images: dict        # {name: Image}
-    out: Path
-    stopping: threading.Event = dataclasses.field(default_factory=threading.Event)
 
-    def wait(self, process, limit_s):
-        """The program's exit code, or None when it still runs at the limit."""
-        deadline = time.monotonic() + limit_s
-        while process.poll() is None:
-            if self.stopping.is_set():
-                raise Stopped
-            if time.monotonic() >= deadline:
-                return None
-            time.sleep(POLL_S)
-        return process.returncode
-
-
-def last_line(path):
-    lines = [line.strip() for line in path.read_text(encoding='utf-8', errors='replace').splitlines() if line.strip()]
-    return lines[-1] if lines else 'no output'
+    def __init__(self, qemu, cli, images, out):
+        super().__init__(out)
+        self.qemu, self.cli = qemu, cli
+        self.images = images        # {name: Image}
 
 
 def pty_of(run, qemu, messages):
@@ -336,77 +275,26 @@ def run_test(run, test, flash):
 
 # --- The run -------------------------------------------------------------------
 
-def report(test, seconds, reason, folder):
-    line = f'{"FAIL" if reason else "pass"}  {test.name:<10} {Path(test.script).name:<24} {seconds:6.1f} s'
-    print(line + (f'  {reason}' if reason else ''), flush=True)
-    if not reason:
-        return
-    for file in sorted(folder.iterdir()):
-        if file.name in ('output.txt', 'probe.txt'):
-            tail = file.read_text(encoding='utf-8', errors='replace').splitlines()[-25:]
-            print(*(f'      {text}' for text in tail), sep='\n', flush=True)
-    print(f'      Kept in {folder}: {", ".join(file.name for file in sorted(folder.iterdir()))}', flush=True)
-
-
 def run_all(run, tests, jobs):
     """Run every test, also after a failure. Returns the names of those that failed."""
     flash = {name: flash_image(run.images[name]) for name in {test.image for test in tests}}
-    for test in tests:
-        shutil.rmtree(run.out / test.name, ignore_errors=True)
-        (run.out / test.name).mkdir(parents=True)
-
-    def one(test):
-        began = time.monotonic()
-        try:
-            run_test(run, test, flash[test.image])
-            reason = None
-        except (Failed, OSError) as error:
-            reason = str(error) or type(error).__name__
-        return test, time.monotonic() - began, reason
-
-    failed = []
-    with ThreadPoolExecutor(jobs) as pool:
-        try:
-            for done in as_completed([pool.submit(one, test) for test in tests]):
-                test, seconds, reason = done.result()
-                report(test, seconds, reason, run.out / test.name)
-                if reason:
-                    failed.append(test.name)
-                else:
-                    shutil.rmtree(run.out / test.name)
-        except BaseException:       # Ctrl+C among them: the threads end their programs, then the pool ends
-            run.stopping.set()
-            pool.shutdown(wait=False, cancel_futures=True)
-            raise
-    return failed
-
-
-SIGNALS = (signal.SIGINT, signal.SIGTERM) + ((signal.SIGHUP,) if hasattr(signal, 'SIGHUP') else ())
-
-
-def interrupt(_number, _frame):
-    for number in SIGNALS:      # a second one would cut off the end of the programs
-        signal.signal(number, signal.SIG_IGN)
-    raise KeyboardInterrupt
+    return run.run_all(tests, jobs, lambda test: run_test(run, test, flash[test.image]),
+                       lambda test: f'{test.name:<10} {Path(test.script).name:<24}', ('output.txt', 'probe.txt'))
 
 
 def main(argv=None):
     names = [test.name for test in TESTS]
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--cli', type=Path, help='drivelink-cli')
-    parser.add_argument('--check', action='store_true', help='only check that this system can run the tests')
+    parser = emulator_run.arguments(__doc__, names, JOBS, OUT)
     parser.add_argument('--release', type=Path, help='a package or build of the generic image (default: the newest in build/firmware)')
     parser.add_argument('--bench', type=Path, default=BENCH_BUILD, help='the build of the generic bench image')
-    parser.add_argument('--only', nargs='+', choices=names, metavar='TEST', help=f'run just these: {", ".join(names)}')
-    parser.add_argument('--jobs', type=int, default=JOBS, help=f'tests at the same time (default: {JOBS})')
-    parser.add_argument('--out', type=Path, default=OUT, help='where the files of a failed test stay')
     args = parser.parse_args(argv)
     if args.jobs < 1:
         parser.error('--jobs must be at least 1')
     if not args.cli and not args.check:
         parser.error('--cli is required')
     tests = [test for test in TESTS if not args.only or test.name in args.only]
-    try:
+
+    def play():
         check_system()
         if args.check:
             return 0
@@ -417,18 +305,12 @@ def main(argv=None):
                   'bench': read_image('bench', args.bench.resolve())}
         qemu = program()
         check_program(qemu)
-        for number in SIGNALS:      # no QEMU may stay behind, whoever ends the run
-            signal.signal(number, interrupt)
+        emulator_run.end_on_signals()
         print(f'Testing {images["release"].folder.name} and {images["bench"].folder.name}, {args.jobs} at a time', flush=True)
         failed = run_all(Run(qemu, cli, images, args.out.resolve()), tests, args.jobs)
-    except (Missing, DownloadError) as error:
-        print(f'qemu_s3: {error}', file=sys.stderr)
-        return 2
-    except KeyboardInterrupt:
-        print('qemu_s3: interrupted', file=sys.stderr)
-        return 130
-    print(f'{len(tests) - len(failed)} of {len(tests)} tests passed' + (f'; failed: {", ".join(failed)}' if failed else ''))
-    return 1 if failed else 0
+        emulator_run.summary(tests, failed)
+        return 1 if failed else 0
+    return emulator_run.exit_code('qemu_s3', play)
 
 
 if __name__ == '__main__':

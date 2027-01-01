@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 import tempfile
 from unittest import mock
@@ -37,6 +38,51 @@ def windows_toolchains(**paths):
         path = found.get(key)
         return workspace.Found(workspace.ITEMS[key], path, 'detected' if path else '', (QT_ROOT,))
     return mock.patch.object(workspace, 'resolve', side_effect=resolve)
+
+# Runs a script up to its argument parser and prints the repo's files it has loaded. It doesn't see an import inside a
+# function: today those are only for a virtual device or for `--uid`, which the tests in QEMU don't use.
+LOADS = '''
+import json, os, runpy, sys, types
+sys.modules.setdefault('serial', types.ModuleType('serial'))
+sys.path.insert(0, os.path.dirname(sys.argv[1]))
+sys.argv = [sys.argv[1], '--help']
+try:
+    runpy.run_path(sys.argv[0], run_name='__main__')
+except SystemExit:
+    pass
+files = [getattr(module, '__file__', None) for module in list(sys.modules.values())]
+print('LOADED' + json.dumps([file for file in files if file]))
+'''
+
+
+def loaded_files(script):
+    """The repo's files that this script loads, as paths from the root."""
+    done = subprocess.run([sys.executable, '-c', LOADS, str(config.ROOT / script)], capture_output=True, text=True,
+                          encoding='utf-8', cwd=config.ROOT, env=dict(os.environ, PYTHONDONTWRITEBYTECODE='1'))
+    if 'LOADED' not in done.stdout:
+        raise AssertionError(done.stderr)
+    loaded = {Path(file).resolve() for file in json.loads(done.stdout.rpartition('LOADED')[2])}
+    return {file.relative_to(config.ROOT).as_posix() for file in loaded if file.is_relative_to(config.ROOT)}
+
+
+def files_without_effect(check, files):
+    """Those of `files`, below the check's folder of artifacts, that don't change the digest of its artifacts."""
+    ignored = []
+    with tempfile.TemporaryDirectory() as folder, mock.patch.object(config, 'ROOT', Path(folder)):
+        for file in files:
+            before = state.artifacts_digest(check)
+            path = Path(folder, check.artifacts_dir, file)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b'one')
+            if state.artifacts_digest(check) == before:
+                ignored.append(file)
+    return ignored
+
+
+def missing_inputs(inputs):
+    """The named inputs of a check that aren't there."""
+    return [path for path in inputs if not path.startswith(':') and not (config.ROOT / path).exists()]
+
 
 REAL_RUN_CHECK = runner.run_check
 REAL_RUN_STEP = runner.run_step

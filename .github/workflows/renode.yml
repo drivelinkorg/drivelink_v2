@@ -1,0 +1,183 @@
+name: Nightly H723 in Renode
+
+# The real STM32H723 loader and app in Renode, driven by the real CLI (simulation/D-103 to simulation/D-106): update,
+# rollback and recovery. One nightly check of tools/validate.py, which also runs on a PC. It isn't part of
+# ci.yml or of the release conditions. While the latest run of main fails, one issue labelled nightly-renode is
+# open. A pull request runs this only when it changes the files below, and posts nothing. Results are never retried.
+
+on:
+  schedule:
+    - cron: '29 5 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/renode.yml'
+      - 'firmware/test/native/h723_kv_seed/**'
+      - 'tools/emulator_run.py'
+      - 'tools/renode_h723.json'
+      - 'tools/renode_h723.py'
+      - 'tools/renode_h723/**'
+      - 'tools/renode_h723_rules.py'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: renode-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  images:
+    name: Find the CI images
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      image-arm: ${{ steps.find.outputs.image-arm }}
+      image-host: ${{ steps.find.outputs.image-host }}
+      deps_key: ${{ steps.find.outputs.deps_key }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Without this month's image it is Ubuntu's own, and the job installs the packages.
+      - name: Image refs and dependency cache key
+        id: find
+        env:
+          REPO_OWNER: ${{ github.repository_owner }}
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          images=$(python3 tools/validate.py --ci-images --owner "$REPO_OWNER" --check-ghcr \
+            --jobs-json '{"jobs": {"fw-h723": true, "faults": true}, "arches": ["amd64"]}')
+          deps_key=$(python3 tools/validate.py --deps-key)
+          echo "deps_key=$deps_key" >> "$GITHUB_OUTPUT"
+          IMAGE_JSON="$images" python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          images = json.loads(os.environ['IMAGE_JSON'])['images']
+          for name in ('image-arm', 'image-host'):
+              print(f'{name}={images[name]}')
+          PY
+
+  firmware:
+    name: STM32H723 images
+    needs: images
+    runs-on: ubuntu-latest
+    container: ${{ needs.images.outputs.image-arm }}  # zizmor: ignore[unpinned-images] our own image or Ubuntu's; the images job picks its tag
+    timeout-minutes: 15
+    steps:
+      - name: Bootstrap git for the checkout
+        run: command -v git >/dev/null || (apt-get update && apt-get install -y --no-install-recommends git ca-certificates)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify or install Arm GNU Toolchain
+        run: sh tools/setup_linux.sh --check arm || sh tools/setup_linux.sh arm
+      - name: Compiler cache
+        uses: ./.github/actions/ccache
+        with:
+          job: fw-h723
+          os: ubuntu-26.04
+          arch: amd64
+          toolchain: arm-14.3.rel1
+          toolchain-file: tools/setup_linux.sh
+          max-size: 300M
+      - name: Build the loader and the apps (zero warnings)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          python3 tools/validate.py --only fw-h723
+      # With what tools/bench_fw.py needs to tell the images apart.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: h723-images
+          path: |
+            firmware/targets/stm32h723/build/*.bin
+            firmware/targets/stm32h723/build/*.bin.mode
+            firmware/targets/stm32h723/build/CMakeCache.txt
+            firmware/targets/stm32h723/build/startup-*/*.bin
+            firmware/targets/stm32h723/build/startup-*/*.bin.mode
+            firmware/targets/stm32h723/build/startup-*/CMakeCache.txt
+          if-no-files-found: error
+          retention-days: 7
+
+  renode:
+    name: Update, rollback and recovery in Renode
+    needs: [images, firmware]
+    runs-on: ubuntu-latest
+    container: ${{ needs.images.outputs.image-host }}  # zizmor: ignore[unpinned-images] our own image or Ubuntu's; the images job picks its tag
+    timeout-minutes: 40
+    steps:
+      - name: Bootstrap git for the checkout
+        run: command -v git >/dev/null || (apt-get update && apt-get install -y --no-install-recommends git ca-certificates)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify or install the packages
+        run: sh tools/setup_linux.sh --check host || sh tools/setup_linux.sh host
+      - name: Compiler cache
+        uses: ./.github/actions/ccache
+        with:
+          job: native-tests
+          os: ubuntu-26.04
+          arch: amd64
+          toolchain: base-native
+          toolchain-file: tools/setup_linux.sh
+          max-size: 400M
+      - name: Restore FetchContent cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/drivelink-deps
+          key: deps-ubuntu-26.04-amd64-${{ needs.images.outputs.deps_key }}
+      - name: Download the images
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: h723-images
+          path: firmware/targets/stm32h723/build
+      # Below the job's limit, so that the files of a run that hangs are still uploaded.
+      - name: Build the CLI and the seed, test the models, run the scenarios
+        timeout-minutes: 32
+        shell: bash
+        env:
+          DRIVELINK_DEPS_CACHE: ${{ runner.temp }}/drivelink-deps
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          python3 tools/validate.py --only renode-h723
+      - name: Upload what the failed scenarios left
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: renode-h723-failures
+          path: |
+            build/renode-h723/
+            build/validate/
+          if-no-files-found: ignore
+      - name: Compiler cache stats
+        if: always()
+        run: ccache -s
+
+  issue:
+    name: Tracking issue
+    needs: [images, firmware, renode]
+    if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Open, edit or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEEDS: ${{ toJSON(needs) }}
+        run: >-
+          python3 tools/ci_result.py nightly-issue "$GITHUB_RUN_ID"
+          --label nightly-renode --name 'The nightly run of the H723 in Renode'

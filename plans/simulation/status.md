@@ -29,9 +29,9 @@ and importance ratings (1–10) of the agent workflow.
 | SIM8 | The S3 image in QEMU as a CI job | SIM2 | 5 | 6 | merged | [#552](https://github.com/drivelinkorg/drivelink_v2/pull/552) |
 | SIM9 | Proofs for core services, IMU, wire library and catalog | SIM4b, SIM5, SIM6 | 7 | 9 | merged | [#592](https://github.com/drivelinkorg/drivelink_v2/pull/592) |
 | SIM10 | New bench rule, reminder, first full bench run on `main` | SIM9, hw_tests:T10a | 6 | 10 | merged | [#594](https://github.com/drivelinkorg/drivelink_v2/pull/594) |
-| SIM11 | Proofs for the other portable code | SIM7, SIM10 | 6 | 8 | in progress | |
+| SIM11 | Proofs for the other portable code | SIM7, SIM10 | 6 | 8 | merged | [#596](https://github.com/drivelinkorg/drivelink_v2/pull/596) |
 | SIM12a | An aux layout in the agent and ROS tests | SIM2 | 4 | 6 | merged | [#567](https://github.com/drivelinkorg/drivelink_v2/pull/567) |
 | SIM12b | Late, malformed and cut frames, the aux's link task on the PC, proofs for the aux code | SIM11, hw_tests:T10b | 7 | 7 | planned | |
 | SIM13 | Hardware rules in the STM32 register models | SIM6 | 6 | 5 | merged | [#568](https://github.com/drivelinkorg/drivelink_v2/pull/568) |
-| SIM14 | Renode for the H723's loader, go or no-go | SIM13 | 8 | 5 | planned | |
+| SIM14 | Renode for the H723's loader, go or no-go | SIM13 | 8 | 5 | in progress | |
 | SIM15 | Count again after 30 firmware PRs | SIM11 | 4 | 7 | planned | |

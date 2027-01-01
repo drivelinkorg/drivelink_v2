@@ -7020,6 +7020,24 @@ groups:
     category: coincidental
     reason: "The import header of two packaging scripts run on their own (tools/ on sys.path, version and package_common); each imports what it uses."
   - kind: renamed
+    tokens: 50
+    files:
+      - tools/qemu_s3.py
+      - tools/renode_h723.py
+    keys:
+      - "d058321c5a77cc9c"
+    category: coincidental
+    reason: "The import header of two runners; each imports what it uses."
+  - kind: renamed
+    tokens: 50
+    files:
+      - tools/tests/emulator_case.py
+      - tools/tests/test_tidy.py
+    keys:
+      - "afe691bfb407b156"
+    category: test-arrange
+    reason: "The scratch folder of a test class, four lines of unittest's own calls."
+  - kind: renamed
     tokens: 52
     files:
       - tools/tests/hil/test_h723_recovery.py
@@ -7028,6 +7046,24 @@ groups:
       - "0be8e5b086d6c8ea"
     category: test-arrange
     reason: "The reset offsets of the install and of the rollback, each with its own checks."
+  - kind: renamed
+    tokens: 59
+    files:
+      - tools/tests/test_doctor.py
+      - tools/tests/test_qemu_s3.py
+    keys:
+      - "51610f7d5a0440ff"
+    category: coincidental
+    reason: "The import header of two test files; each imports what it uses."
+  - kind: renamed
+    tokens: 65
+    files:
+      - tools/tests/test_doctor.py
+      - tools/tests/test_renode_h723.py
+    keys:
+      - "40da35c3703c10da"
+    category: coincidental
+    reason: "The import header of two test files; each imports what it uses."
   - kind: renamed
     tokens: 52
     files:
@@ -7053,6 +7089,15 @@ groups:
       - tools/tests/test_sanitizers.py
     keys:
       - "008bcdbdbda8d60f"
+    category: coincidental
+    reason: "The import header of two test files; each imports what it uses."
+  - kind: renamed
+    tokens: 61
+    files:
+      - tools/tests/test_qemu_s3.py
+      - tools/tests/test_renode_h723.py
+    keys:
+      - "1f896b0c396ce049"
     category: coincidental
     reason: "The import header of two test files; each imports what it uses."
   - kind: renamed

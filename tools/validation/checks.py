@@ -48,7 +48,7 @@ FW_BENCH_BUILD = f'{config.FW_S3}/build_bench'  # bench_fw.py's folder of the ge
 # (simulation/D-47): a change to those alone has its own tests, and would run this job on every host PR.
 QEMU_S3_INPUTS = (
     *FW_APP_INPUTS, 'tools/package_fw.py', 'tools/package_common.py', 'tools/bench_fw.py',
-    'tools/qemu_s3.py', 'tools/qemu_s3.json', 'tools/pinned_download.py',
+    'tools/qemu_s3.py', 'tools/qemu_s3.json', 'tools/emulator_run.py', 'tools/pinned_download.py',
     'host/test/hardware_smoke.py', 'host/test/capture_smoke.py', 'host/test/motor_smoke.py',
     'host/test/ota_smoke.py', 'host/test/ota_fixture.py',
     *(f'host/test/bench/{module}.py' for module in (
@@ -71,6 +71,15 @@ H723_INPUTS = (
     'aux_controller/common', 'protocol', 'vendor', 'hwcaps', 'cmake',
     'VERSION', 'tools/stamp_h723_descriptor.py', 'tools/setup_linux.sh', *VALIDATE_INPUTS,
     'firmware/components/module_catalog', 'firmware/components/pin_drive', 'firmware/components/os_base',
+)
+# What of the H723 builds the scenarios in Renode take.
+H723_IMAGES = ('*.bin', '*.bin.mode', 'CMakeCache.txt',
+               'startup-*/*.bin', 'startup-*/*.bin.mode', 'startup-*/CMakeCache.txt')
+# What they read: the images, the seed with what it links, and the runner, which loads much of tools/ through bench_fw.py.
+# The host library and the CLI are left out as for qemu-s3.
+RENODE_H723_INPUTS = (
+    *H723_INPUTS, f':(exclude){config.FW_H723}/notices', 'firmware/test/native/h723_kv_seed',
+    'firmware/test/native/CMakeLists.txt', 'tools', 'host/test/bench',
 )
 # What the F411 aux build reads: the platform, the components it builds (link, rtos_util,
 # os_base, core_os's interface) and the module headers module_adapters compiles.
@@ -400,7 +409,8 @@ CHECKS = [
                  plans.plan_fw_h723,
                  build_dir=config.ROOT / config.FW_H723 / 'build',
                  inputs=(*H723_INPUTS, f':(exclude){config.FW_H723}/notices'),
-                 locks=(f'{config.FW_H723}/build',), toolchain=('qt.tools',)),
+                 locks=(f'{config.FW_H723}/build',), artifacts_dir=f'{config.FW_H723}/build',
+                 artifacts_glob=H723_IMAGES, toolchain=('qt.tools',)),
     config.Check('fw-h723-package', 'STM32H723 development package (loader, app, ELFs, notices)',
                  plans.plan_fw_h723_package,
                  inputs=(*H723_INPUTS, 'LICENSE', 'NOTICE', 'tools/package_h723.py',
@@ -439,6 +449,10 @@ CHECKS = [
                  inputs=('firmware', 'aux_controller', 'fixture', 'protocol', 'hwcaps', 'host', ':(exclude)host/ros',
                          'vendor', 'cmake', 'tools', 'VERSION', 'LICENSE', 'NOTICE'),
                  locks=('linux-deps',), toolchain=FAULTS_TOOLS),
+    # Nightly too (.github/workflows/renode.yml).
+    config.Check('renode-h723', 'update, rollback and recovery of the real STM32H723 loader and app in Renode, '
+                 'tools/renode_h723.py (through WSL on Windows)', plans.plan_renode_h723, nightly=True,
+                 inputs=RENODE_H723_INPUTS, after=('fw-h723',), locks=('linux-deps', f'{config.FW_H723}/build')),
 ]
 
 

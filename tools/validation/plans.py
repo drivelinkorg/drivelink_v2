@@ -491,22 +491,43 @@ def plan_agent(jobs):
     return [*steps, inside('test', 'ctest', '--test-dir', build, '--output-on-failure', '-L', 'agent', '--no-tests=error')]
 
 
-def plan_qemu_s3(jobs):
-    """The CLI, then the smoke tests in QEMU on the images of fw-s3-package and fw-s3-bench (tools/qemu_s3.py)."""
+def emulator_build(jobs, runner):
+    """What the runner of an emulator needs: (steps that build the CLI, its build folder, inside, python), on Windows in
+    WSL. Unavailable when the runner's --check says that the system can't run it."""
     if config.WINDOWS:
         probe, python = toolchains.linux_probe('agent'), 'python3'
         inside, env = [*probe[0], '--cd', str(config.ROOT), '--exec'], probe[1]
     else:
-        # Not linux_probe: CI runs this in ESP-IDF's container, which brings its own CMake.
+        # Not linux_probe: CI runs qemu-s3 in ESP-IDF's container, which brings its own CMake.
         toolchains.need('cmake', 'ninja', 'g++')
         probe, python = None, config.python()
         inside, env = [], None
-    system = subprocess.run([*inside, python, 'tools/qemu_s3.py', '--check'], cwd=config.ROOT, env=env,
+    system = subprocess.run([*inside, python, runner, '--check'], cwd=config.ROOT, env=env,
                             capture_output=True, text=True, errors='replace')
     if system.returncode:
         raise config.Unavailable(('in WSL: ' if config.WINDOWS else '') + (system.stderr or system.stdout).strip())
-    steps, build, inside = no_gui_build(jobs, probe, 'drivelink-cli')
+    return *no_gui_build(jobs, probe, 'drivelink-cli'), python
+
+
+def plan_qemu_s3(jobs):
+    """The CLI, then the smoke tests in QEMU on the images of fw-s3-package and fw-s3-bench (tools/qemu_s3.py)."""
+    steps, build, inside, python = emulator_build(jobs, 'tools/qemu_s3.py')
     return [*steps, inside('smoke tests in QEMU', python, 'tools/qemu_s3.py', '--cli', f'{build}/cli/drivelink-cli')]
+
+
+def plan_renode_h723(jobs):
+    """The CLI and the program that writes the NOR's settings, then the rules of our models and the scenarios on the
+    images of fw-h723 (tools/renode_h723.py)."""
+    steps, build, inside, python = emulator_build(jobs, 'tools/renode_h723.py')
+    seed = f'{build}/h723-kv-seed'
+    return [
+        *steps,
+        inside('seed: configure', 'cmake', '-S', 'firmware/test/native', '-B', seed, '-G', 'Ninja', kind='build'),
+        inside('seed: build', 'cmake', '--build', seed, '--parallel', jobs, '--target', 'h723_kv_seed', kind='build'),
+        inside('rules of the models', python, 'tools/renode_h723.py', '--models'),
+        inside('scenarios in Renode', python, 'tools/renode_h723.py', '--cli', f'{build}/cli/drivelink-cli',
+               '--seed', f'{seed}/h723_kv_seed'),
+    ]
 
 
 def sanitizer_steps(jobs, profile, builds, programs=(), tests=''):
