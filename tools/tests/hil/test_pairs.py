@@ -5,11 +5,9 @@ app only when the record names it, and the console says which app that is.
 """
 from contextlib import redirect_stderr, redirect_stdout
 import functools
-import hashlib
 import io
 import json
 from pathlib import Path
-import struct
 import unittest
 from unittest.mock import Mock, patch
 

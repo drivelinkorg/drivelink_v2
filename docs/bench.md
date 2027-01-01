@@ -351,6 +351,7 @@ before another halt that is to show what the watchdog does.
 |---|---|
 | `bench_fw.py f411` | Flashes the F411 ([below](#stm32f411-aux-black-pill)) |
 | `hil.py recover RUN` | Rescues an H723 that nothing else reaches ([H723 recovery](#h723-recovery)) |
+| `hil.py run h723+f411:spi aux` | Finds and flashes the F411 of a [pair](#runs-of-a-main-with-an-aux), and resets it in a case. `hil.py recover f411` flashes it again |
 | `hil.py run --board h723` | Reads the registers of an H723 that stopped answering ([register dump](#run-folders-and-reports)) |
 | `pin_drive_bench.py` | Reads the live pin-drive registers of either board, without halting it |
 | `swd_bench.py` | Lists the probes with the board behind each (`probes`), and measures reads, flash cycles and halts |
@@ -378,7 +379,7 @@ before another halt that is to show what the watchdog does.
 | `bench.lock` | S3 runs: the runner, direct bench pytest, `wsl_serial.py run`, `bench_fw.py` while it flashes, `aux_hil_bench.py` and `aux_bus_bench.py` with the S3 as main |
 | `bench-h723.lock` (beside the S3 lock) | H723 runs, `bench_fw.py h723` and the two aux scripts with `--main h723`, so S3 runs are not blocked (multi_controller/D-53). Override with `DRIVELINK_H723_BENCH_LOCK`, the same absolute path for manual tools and the service |
 | `bench-h723.lock` and `bench-f411.lock` together | Every [ST-Link](#st-link) command while it looks for its probe |
-| `bench-f411.lock` | `bench_fw.py f411`, and `aux_hil_bench.py` with the F411 as aux, except while one of its prompts asks for a flash of the F411 (hw_tests/D-54) |
+| `bench-f411.lock` | `bench_fw.py f411`, and `aux_hil_bench.py` with the F411 as aux, except while one of its prompts asks for a flash of the F411 (hw_tests/D-54). A run of a [pair](#runs-of-a-main-with-an-aux), after the main's lock. Override with `DRIVELINK_F411_BENCH_LOCK` |
 | `bench-aux-peer.lock` | Wired cases of `aux_hil_bench.py`, for the shared aux |
 | `fixture.lock` (`DRIVELINK_FIXTURE_LOCK`) | Fixture runs and flashes, taken after the board's lock |
 
@@ -394,8 +395,8 @@ before another halt that is to show what the watchdog does.
 
 ### Groups and commands
 
-A run names a target (`s3`, `h723`, a main of the inventory, or `all` for each connected main in
-turn) and the [groups](../host/test/hil/README.md#groups) of cases to run:
+A run names a target (`s3`, `h723`, a main of the inventory, a [pair](#runs-of-a-main-with-an-aux), or `all` for each
+connected main and pair in turn) and the [groups](../host/test/hil/README.md#groups) of cases to run:
 
     python tools/hil.py list                    # the groups of both mains, and when each last passed
     python tools/hil.py list s3 safety          # its cases, their usual time and last result
@@ -524,6 +525,22 @@ A change to the shared fixture code selects `measured` on both mains, and `recov
 to the core, the safety and watchdog code, their smokes or the runner also selects the cases of the
 `bench` image, and one to the files that hold the startup images' code selects `recovery` (hw_tests/D-68).
 
+### Runs of a main with an aux
+
+A pair is a target too: `h723+f411:spi`, `h723+f411:i2c` and `h723+s3-aux:i2c`, each a main, an aux and the bus between them
+(hw_tests/D-19). It runs the cases of the group `aux`, and a main alone never does. The S3 aux has no case yet.
+
+    python tools/hil.py run h723+f411:spi aux
+
+- **Needs:** the aux's own entry in the inventory with its `device_id`, its console port, and an [ST-Link](#st-link) on the F411.
+- **Locks:** the main's, the aux's, then the fixture's. A busy aux, a pending recovery of either board, a probe that
+  doesn't reach the F411 or a declared supply ends the run before a build, with nothing changed.
+- **The aux image** of the bus is built and written in every run, with its bootloader and its record. The run goes on only when
+  the aux's boot line names that image and version. The report has it under `boards.aux`.
+- **Afterwards** the main gets its normal firmware and layout back. The aux keeps the image that was tested: it has no saved
+  layout (hw_tests/D-99). The run checks its boot line once more.
+- **`--changed`** selects cases of the mains only. Name the group for a pair.
+
 ### Run folders and reports
 
 - Run folders sit beside the lock, in the primary checkout's
@@ -570,8 +587,13 @@ notes whether any write or test could have changed the board. Before
 restoring, the runner sends DISARM; a latched fault does not block the
 normal-image flash, whose reboot clears it.
 
+The F411 of a [pair](#runs-of-a-main-with-an-aux) has a record of its own, `bench-f411-recovery.json`. It names the files of
+the image that the run wrote. `recover` takes the mains first, and refuses the aux while its main is still pending, so that no link
+drives the bus meanwhile. Then it checks the files' digests, writes all of them again over ST-Link and checks the boot line. `bench_fw.py
+f411` still works with a pending record, for a repair by hand, but doesn't clear it.
+
 If restoration fails, keep the board unloaded and run `python tools/hil.py recover`. It
-restores each board that has a pending record, or only the target you name. The printed command
+restores each board that has a pending record, or only the target you name (`s3`, `h723`, `f411`). The printed command
 also names the lock, for a run with an override. It:
 
 - waits up to two minutes for the pytest process of a killed runner, which ends by itself but

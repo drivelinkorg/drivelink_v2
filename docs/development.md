@@ -989,6 +989,7 @@ Verify the selected board's identity, ports and unloaded wiring before starting.
     python tools/hil.py list --changed              # what this branch's changes need
     python tools/hil.py run s3 core safety
     python tools/hil.py run h723 everything
+    python tools/hil.py run h723+f411:spi aux       # a main with its aux
     python tools/hil.py run all --changed           # each connected main in turn
     python tools/hil.py run s3 --failed             # what failed last
     python tools/hil.py status s3

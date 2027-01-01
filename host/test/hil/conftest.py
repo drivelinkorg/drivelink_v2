@@ -54,7 +54,7 @@ from bench.scenario import send
 from bench.safety import check_identity, checked_board, verify_snapshot
 from validation import workspace
 
-VALID_IMAGES = ('normal', 'bench', 'hil-app', 'aux-spi', 'aux-i2c')
+VALID_IMAGES = ('normal', 'bench', 'hil-app')
 VALID_TARGETS = ('vdev', 'bench')
 # The S3 images of tools/s3_images.py (IMAGES; a hil-unit test keeps them equal);
 # the HIL runner passes the one it built.
