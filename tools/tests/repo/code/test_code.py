@@ -15,13 +15,11 @@ from validation import checks, ci_affected, config, pathspecs
 
 class AgentDocsTest(unittest.TestCase):
     def test_the_repository_passes(self):
-        """The real tree, as `docs` checks it: a code change can break a decision ID or the
-        index, or add a component without a README, and doesn't select `docs`."""
+        """A code change can break a decision citation or add a component without a README."""
         self.assertEqual([str(p) for p in agent_docs.check()], [])
 
-    def test_every_file_scanned_for_citations_selects_a_check_of_the_index(self):
-        # A new or removed citation makes docs/decisions/README.md stale. docs checks the index, and
-        # so does gen, through the test above. SELECTS_ALL doesn't count: it widens only CI's
+    def test_every_file_scanned_for_citations_selects_a_citation_check(self):
+        # Both docs and gen check citations. SELECTS_ALL doesn't count: it widens only CI's
         # selection, and `quick` reuses a pass until an input changes (feedback 445).
         specs = [checks.check_pathspec(c) for c in checks.CHECKS if c.name in ('gen', 'docs')]
         repo, settings = agent_docs.Repo.load(config.ROOT), agent_docs.load_config(config.ROOT)

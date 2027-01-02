@@ -17,6 +17,7 @@
 *.log
 
 # Build artifacts and directories
+/docs/decisions/index.generated.md
 **/build/
 build/
 *.o

@@ -78,7 +78,9 @@ the guide's human content: the code and the
    section. Set the phase's status row to `in progress` (add sub-phase rows if
    split) and run
    `python tools/phases.py sync <initiative> --write`. Record new decisions
-   in `decisions.md`. Commit, push, and open a **draft PR** into `<base>`
+   in `decisions/<phase>.md` using IDs `D-<phase>-<n>`, starting at 1 for
+   that phase ([decision citations](../../../docs/agent-workflow.md#decision-citations)).
+   Commit, push, and open a **draft PR** into `<base>`
    with the description template, the steps unticked.
 
 ## 3. Build

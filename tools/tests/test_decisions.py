@@ -16,7 +16,7 @@ import agent_docs
 import decisions
 from test_agent_docs import Tree
 
-EXCLUDE = ['plans/**', 'vendor/*/**', 'docs/decisions/*.md']
+EXCLUDE = ['plans/**', 'vendor/*/**', 'docs/decisions/*.md', 'docs/decisions/*/*.md']
 
 
 def ident(number):
@@ -71,6 +71,14 @@ class RowTest(unittest.TestCase):
     def test_a_prose_log_and_other_tables_have_no_rows(self):
         self.assertEqual(self.parse('# Decisions\n\nWe chose the fixture.\n').rows, [])
         self.assertEqual(self.parse('| Phase | State |\n|---|---|\n| D | merged |\n').rows, [])
+
+    def test_duplicate_id_in_another_table_reports_both_rows(self):
+        first = log(f'| {ident(1)} | 2026-12-20 | Wire | First. |')
+        second = log(f'| {ident(1)} | 2026-12-21 | Gate | Second. |')
+        with self.assertRaises(decisions.DecisionLogError) as caught:
+            self.parse(first + '\n' + second)
+        self.assertEqual(str(caught.exception), 'plans/alpha/decisions.md:11: '
+                         f'duplicate decision ID {cite("alpha", 1)} (first defined on line 5)')
 
 
 class SupersessionTest(unittest.TestCase):
@@ -157,7 +165,7 @@ class IndexTest(unittest.TestCase):
 
     def run_main(self, *args):
         out = io.StringIO()
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
             code = decisions.main(['--root', str(self.tree.root), *args])
         return code, out.getvalue()
 
@@ -167,7 +175,8 @@ class IndexTest(unittest.TestCase):
     def test_logs_live_and_frozen_in_order(self):
         logs = decisions.load_logs(self.tree.root)
         self.assertEqual([(k, v.frozen, len(v.rows)) for k, v in logs.items()],
-                         [('alpha', False, 2), ('beta', False, 1), ('gamma', False, 0), ('omega', True, 1)])
+                         [(('alpha', ''), False, 2), (('beta', ''), False, 1),
+                          (('gamma', ''), False, 0), (('omega', ''), True, 1)])
 
     def test_the_index(self):
         self.assertEqual(self.run_main()[0], 0)
@@ -193,22 +202,80 @@ class IndexTest(unittest.TestCase):
         self.run_main()
         self.assertEqual(self.index(), first)
 
-    def test_check_fails_on_a_stale_index_and_writes_nothing(self):
+    def test_check_ignores_a_stale_index_and_writes_nothing(self):
         self.run_main()
         self.tree.write('src/new.py', f'# {cite("beta", 1)}\n')
         before = self.index()
         code, out = self.run_main('--check')
-        self.assertEqual((code, out), (1, 'stale: README.md\n'))
+        self.assertEqual((code, out), (0, ''))
         self.assertEqual(self.index(), before)
 
     def test_the_index_itself_is_not_a_log(self):
         self.run_main()
-        self.assertNotIn('README', decisions.load_logs(self.tree.root))
+        self.assertEqual(len(decisions.load_logs(self.tree.root)), 4)
+
+    def test_check_validates_citations_without_an_index(self):
+        self.assertEqual(self.run_main('--check'), (0, ''))
+        self.tree.write('src/new.py', f'# {cite("beta", 2)}\n')
+        self.assertEqual(self.run_main('--check'), (1, f'src/new.py:1: {cite("beta", 2)}: '
+                                                     f'no row {ident(2)} in plans/beta/decisions.md\n'))
+        self.assertFalse((self.tree.root / decisions.INDEX).exists())
+
+    def test_duplicate_id_fails_generation_and_check(self):
+        row = f'| {ident(1)} | 2026-12-20 | Wire | First. |'
+        self.tree.write('plans/beta/decisions.md', log(row, row))
+        expected = (1, f'plans/beta/decisions.md:6: duplicate decision ID {cite("beta", 1)} '
+                       '(first defined on line 5)\n')
+        self.assertEqual(self.run_main(), expected)
+        self.assertEqual(self.run_main('--check'), expected)
+        self.assertFalse((self.tree.root / decisions.INDEX).exists())
 
     def test_two_logs_of_one_initiative_fail(self):
         self.tree.write('docs/decisions/alpha.md', log())
         with self.assertRaisesRegex(ValueError, 'two decision logs for alpha'):
             decisions.load_logs(self.tree.root)
+
+    def test_phase_logs_coexist_with_legacy_logs_and_survive_archiving(self):
+        first, second = ident('DU4a-1'), ident('DU4b-1')
+        live = 'plans/alpha/decisions/DU4a.md'
+        frozen = 'docs/decisions/omega/DU4a.md'
+        self.tree.write(live, log(f'| {first} | 2026-12-21 | Gate | Partly supersedes {ident(3)}. '
+                                  'See [design](../design.md). |'))
+        self.tree.write('plans/alpha/decisions/DU4b.md', log(f'| {second} | 2026-12-21 | Build | Build. |'))
+        self.tree.write(frozen, log(f'| {first} | 2026-12-21 | Gate | Supersedes {ident(5)}. |'))
+        self.tree.write('src/phase.cpp', f'// alpha/{first} alpha/{second} omega/{first}\n')
+        self.assertEqual(self.run_main('--check'), (0, ''))
+        self.assertEqual(self.run_main()[0], 0)
+        self.assertIn(f'| alpha/{second} |', self.index())
+        self.assertIn(f'| omega/{first} |', self.index())
+        logs = decisions.load_logs(self.tree.root)
+        self.assertEqual(logs['alpha', ''].row(ident(3)).status, f'partly superseded by alpha/{first}')
+        self.assertEqual(logs['omega', ''].row(ident(5)).status, f'superseded by omega/{first}')
+        self.assertEqual(logs['alpha', 'DU4a'].path, live)
+        self.assertTrue(logs['omega', 'DU4a'].frozen)
+        site = decisions.site_decisions(self.tree.root)
+        self.assertEqual([row['id'] for row in site[0]['rows']],
+                         [cite('alpha', 2), cite('alpha', 3), f'alpha/{first}', f'alpha/{second}'])
+        self.assertIn('[design](design.md)', site[0]['rows'][2]['text'])
+
+    def test_a_phase_row_must_match_its_filename(self):
+        path = 'plans/alpha/decisions/DU4a.md'
+        self.tree.write(path, log(f'| {ident("DU4b-1")} | 2026-12-21 | Gate | Build. |'))
+        with self.assertRaisesRegex(decisions.DecisionLogError, f'{path}:5: .*belongs in a different log'):
+            decisions.load_logs(self.tree.root)
+
+    def test_single_letter_phase_uses_a_distinct_id_from_legacy(self):
+        phase = 'D'
+        first, missing = ident(f'{phase}-1'), ident(f'{phase}-2')
+        path = f'plans/beta/decisions/{phase}.md'
+        self.tree.write(path, log(f'| {first} | 2026-12-21 | Gate | Build. |'))
+        self.tree.write('src/phase.cpp', f'// beta/{first}\n')
+        self.assertEqual(self.run_main('--check'), (0, ''))
+        self.tree.write('src/phase.cpp', f'// {first} and beta/{missing}\n')
+        code, output = self.run_main('--check')
+        self.assertEqual(code, 1)
+        self.assertIn(f'bare decision ID {first} (in beta)', output)
+        self.assertIn(f'no row {missing} in {path}', output)
 
     def test_site_decisions(self):
         data = decisions.site_decisions(self.tree.root)

@@ -12,9 +12,9 @@ import phases
 class DecisionLogsTest(unittest.TestCase):
     def test_the_repository_logs_parse(self):
         logs = decisions.load_logs()
-        self.assertGreaterEqual(len(logs['multi_controller'].rows), 178)
-        self.assertTrue(logs['multi_controller'].frozen)
-        self.assertEqual(logs['hil_automation'].rows, [])
+        self.assertGreaterEqual(len(logs['multi_controller', ''].rows), 178)
+        self.assertTrue(logs['multi_controller', ''].frozen)
+        self.assertEqual(logs['hil_automation', ''].rows, [])
         self.assertTrue(all(row.date for log_ in logs.values() for row in log_.rows))
 
 
