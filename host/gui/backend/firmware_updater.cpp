@@ -255,6 +255,9 @@ void FirmwareUpdater::follow()
 
 void FirmwareUpdater::readDevice()
 {
+    if (!m_target) {
+        return;
+    }
     const auto from = *m_target;
     if (std::get<2>(from)) {
         // Only host/update can talk to it, so nothing else may open the port meanwhile.
@@ -461,7 +464,7 @@ up::RunOptions FirmwareUpdater::runOptions() const
 
 void FirmwareUpdater::install()
 {
-    if (m_job || !m_plan || !whyBlocked().isEmpty() || !m_connection.prepareHandOver()) {
+    if (m_job || !m_plan || !m_device || !whyBlocked().isEmpty() || !m_connection.prepareHandOver()) {
         return;
     }
     FirmwareJob job;

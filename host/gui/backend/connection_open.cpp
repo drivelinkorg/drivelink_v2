@@ -75,7 +75,7 @@ void LocalConnection::resetForOpen() {
     m_loading=true;m_linkLost=false;m_linkNotReachable=false;
     m_error.clear();m_mismatch.clear();m_blocked.clear();m_subsNote.clear();m_snapshot.reset();m_statusCounter.reset();
     m_auxDeclarations.clear();cancelHardwareAllocation();
-    m_setupAttempted=false;m_subsAttempted=false;m_recorded=false;m_diag.reset();m_loadStep=0;
+    m_setupAttempted=false;m_subsAttempted=false;m_recorded=false;m_changesChecked=false;m_diag.reset();m_loadStep=0;
     m_observingArmed=false;m_explicitDisarmAcknowledged=false;
     m_disarmWhenOpened=false;
     m_loops.reset({});m_faults.reset({});

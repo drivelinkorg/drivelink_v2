@@ -975,7 +975,7 @@ private:
     bool m_ackPending=false,m_linkLost=false,m_waitingDisarm=false;
     bool m_observingArmed=false,m_explicitDisarmAcknowledged=false;
     bool m_disarmWhenOpened=false,m_subsPending=false,m_subsAttempted=false;
-    bool m_reconnecting=false,m_expectReboot=false,m_afterLoss=false,m_recorded=false;
+    bool m_reconnecting=false,m_expectReboot=false,m_afterLoss=false,m_recorded=false,m_changesChecked=false;
     QString m_rebootCause;
     // What the previous connection knew, for the reboot notice after reconnect.
     struct Previous { QString id,name; bool dirty=false; std::optional<uint64_t> uptimeUs; };

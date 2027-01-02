@@ -284,6 +284,9 @@ void LocalConnection::refresh(const std::shared_ptr<Context> &c,bool metadataEve
     }
     followStatus();
     if(ready() && (!m_recorded || m_recordedName!=deviceName())) {recordDevice();}
+    // The first status of a connection, which can come after the metadata: without unsaved changes the device
+    // restarted while this window had no link, as for an installation, and the changes made here are gone.
+    if(ready() && m_snapshot->status && !std::exchange(m_changesChecked,true) && !unsaved()) {forgetChanges(deviceId());}
     if(ready() && m_snapshot) {followLinkTrial();}
     setUpDueGroups(*c);
     otaRefresh();auxRefresh();
@@ -352,8 +355,6 @@ void LocalConnection::recordDevice() {
     }
     emit recentDevicesChanged();
     if(first && (m_reconnecting || m_afterLoss)) {settleReconnect();}
-    // It restarted while this window had no link, as for an installation: the changes are gone.
-    if(first && m_snapshot->status && !(m_snapshot->status->flags&8)) {forgetChanges(deviceId());}
 }
 void LocalConnection::settleReconnect() {
     // A reconnect after a requested reboot, or a Retry that finds the

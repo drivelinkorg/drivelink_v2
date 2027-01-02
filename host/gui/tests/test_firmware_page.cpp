@@ -502,6 +502,7 @@ private slots:
         QVERIFY(waitFor([&] { return c.unsaved() && !c.configBusy() && c.armEnabled(); }));
         QCOMPARE(c.unsavedChanges().size(), 1);
         for (const bool restart : {false, true}) {
+            QVERIFY(waitFor([&] { return c.handOverBlocked().isEmpty(); })); // once the update status is read again
             QVERIFY(c.prepareHandOver() && c.handOver());
             QVERIFY(waitFor([&] { return free.size() == 1; }));
             free.clear();
