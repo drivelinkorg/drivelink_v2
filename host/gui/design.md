@@ -91,9 +91,7 @@ design system and the screens, and
 - **Rename.** A pencil button next to the device name opens a small Dialog with a
   TextField and the rules. The name applies at once and is saved with the rest
   of the config on SAVE (it sets Unsaved), like a persist param.
-- **Firmware update.** The dialog shows writing (steps, progress, retries),
-  waiting to confirm after the reboot, and rolled back with the reason. Refused
-  while armed is a disabled button with a tooltip.
+- **Firmware.** The card shows the version, the last update and a build that waits for Keep or Go back. Its button opens the Firmware page.
 - **Limits.** The device reports its limits as system params. The GUI shows
   counts against them and disables Add at the limit.
 
@@ -248,6 +246,10 @@ reference (user decisions 2026-11-13).
   without a device.
 - **Layout.** Left: the boards with their versions, then the versions of a channel. Right: the selected version with its verdict, what
   happens step by step, what is erased, the choices, Install and the changelog.
+- **Files** is the third tab (user decision 2027-01-02): a row per controller with its file, Choose, Change and Remove. The checkbox about the source
+  stands above Install.
+- **Configuration backup** is the last card on the left. Its dialog lists the differences, old → new, before anything else can be done. The backup
+  of another device shows a callout in the pending colour with its own checkbox.
 - **One confirmation** in the shared update dialog, which then shows the steps, the progress and what was verified.
 - A step that the user has to do first stands in the list of steps in the pending colour, and Install says why it is disabled.
 - A command for the robot has a copy button.
@@ -282,10 +284,11 @@ The states each area must cover.
 | Manual command | no command group, inputs held, sending (keepalive when idle), disabled with the reason (not armed by this window, another owner, setup failed), held at 0 while a param write is in flight, refused inputs listed with the reason |
 | Live plots | subscription groups used (n of the limit), link budget %, packet loss (counter gap), paused, signal from a stalled loop |
 | Tune session | new and unsaved, saved to a file; per run: visible or hidden, colour, params snapshot, differs from the current params; export to CSV |
-| OTA | choose image, refused while armed, writing (progress, retries), verifying (SHA-256), rebooting, reconnecting, waiting to confirm, confirmed, rolled back, aborted or failed |
-| Firmware page | no device, waiting until it is disarmed or its fault is acknowledged, reading, can't be read, an older device; list loading, none yet, failed, from before (offline); a version fits, fits with a note, needs a step first, doesn't fit, withdrawn, installed, downloaded; downloading, installing, installed, not confirmed (keep or go back), kept, cancelled, failed before or after a change |
+| OTA | waiting to confirm (keep or go back), rebooting, confirmed, rolled back, didn't come back, failed |
+| Firmware page | no device, waiting until it is disarmed, reading, can't be read, an older device; list loading, none yet, failed, from before (offline); a version fits, fits with a note, needs a step first, doesn't fit, withdrawn, installed, downloaded; downloading, installing, installed, a file: none chosen, reading, can't be used, chosen, source not trusted yet; not confirmed (keep or go back), kept, cancelled, failed before or after a change |
 | Aux controller | no aux in either layout (no page), staged (no status, no update), no link, connecting, configuring, running, held in reset, in its bootloader, updating, no fresh sample, a refusal in words; board not chosen, chosen, reported by the aux |
-| Aux update | choose image, wrong image, another version (needs the checkbox), refused while armed, reaching the bootloader, erasing, writing, verifying, starting, done, done with another version (ARM blocked), aborted or failed (before or after the erase), unfinished from another host (continue or abort), being aborted |
+| Aux update | none, unfinished (abort, or the way to the Firmware page), a recovery, being aborted, aborted, abort failed |
+| Configuration backup | no device, blocked with the reason, reading, unreadable, doesn't fit, no differences, differences, of another device, restoring, restored (restart or not), failed, unknown how much was restored |
 | Safe mode | banner on every screen; allowed: edit layout and params, factory reset, OTA, exit safe mode; ARM unavailable |
 | Agent (remote) | agent unreachable, agent version mismatch, connected but no device on the agent, client list |
 | Lease (remote) | nobody holds it, held by me, held by ROS (driving), held by another GUI, requesting, granted, revoked (and by whom), lost when I disconnect, param edit while another client drives (warning) |

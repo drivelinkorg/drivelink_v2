@@ -66,12 +66,9 @@ class Connection : public QObject {
     Q_PROPERTY(QStringList unsavedChanges READ unsavedChanges NOTIFY changed)
     Q_PROPERTY(QVariantMap rebootNotice READ rebootNotice NOTIFY changed)
     Q_PROPERTY(QVariantList recentDevices READ recentDevices NOTIFY recentDevicesChanged)
-    // The firmware update dialog (empty when closed) and the Firmware card.
-    Q_PROPERTY(QVariantMap ota READ ota NOTIFY changed)
+    // The Firmware card (firmwareView).
     Q_PROPERTY(QVariantMap firmware READ firmware NOTIFY changed)
-    // The aux controller update dialog (auxUpdateView; empty when closed; also
-    // retryBlocked) and the Aux page's card (auxCardView).
-    Q_PROPERTY(QVariantMap auxUpdate READ auxUpdate NOTIFY changed)
+    // The Aux page's list and its unfinished update (auxCardView).
     Q_PROPERTY(QVariantMap auxControllers READ auxControllers NOTIFY changed)
     // The Aux page's selected node, running or staged: {key, label, typeName,
     // loopName, staged, pending, wiring[], channels (auxChannels), hardware
@@ -183,9 +180,7 @@ public:
     virtual QStringList unsavedChanges() const=0;
     virtual QVariantMap rebootNotice() const=0;
     virtual QVariantList recentDevices() const=0;
-    virtual QVariantMap ota() const=0;
     virtual QVariantMap firmware() const=0;
-    virtual QVariantMap auxUpdate() const=0;
     virtual QVariantMap auxControllers() const=0;
     virtual QVariantMap auxNode() const=0;
     virtual QAbstractItemModel *auxParams()=0;
@@ -308,36 +303,11 @@ public:
     Q_INVOKABLE virtual void dismissRebootNotice()=0;
     Q_INVOKABLE virtual QVariantList serialPorts()=0;
     Q_INVOKABLE virtual void forgetRecent(const QString &id)=0;
-    // Firmware update (OTA). inspectImage takes a path or a file:// URL and
-    // returns {fileName, reading: true} while a job reads the file; then
-    // imageInspected() brings {ok: false, problem} or the image's description,
-    // and that image becomes the one startUpdate writes. A result with `ok` or
-    // `problem` is final and has no signal. The device, its arm state and the
-    // target are checked again when the file has been read
-    // (gui_file_picker/D-13). The update runs once: REBOOT is never repeated, and
-    // CONFIRM follows only the full identity check (never with confirm=false).
-    Q_INVOKABLE virtual QVariantMap inspectImage(const QString &fileOrUrl)=0;
-    Q_INVOKABLE virtual void startUpdate(bool confirm=true)=0;
-    Q_INVOKABLE virtual void abortUpdate()=0;
-    Q_INVOKABLE virtual void closeUpdate()=0;
-    // Explicit user actions on the running/prepared image (Firmware card and
-    // the dialog's unconfirmed state). Each request is sent once.
+    // Explicit user actions on the running or the prepared image (the Firmware
+    // card). Each request is sent once.
     Q_INVOKABLE virtual void confirmFirmware()=0;
     Q_INVOKABLE virtual void rollBackFirmware()=0;
     Q_INVOKABLE virtual void abortPreparedUpdate()=0;
-    // Aux controller update. inspectAuxImage takes the aux's row key as well and
-    // works the same: auxImageInspected() brings auxImageView, or {ok: false,
-    // problem}, and startAuxUpdate writes that image to that aux. An unfinished
-    // update on the device goes on only with its own image.
-    Q_INVOKABLE virtual QVariantMap inspectAuxImage(const QString &key,const QString &fileOrUrl)=0;
-    // Drops the image being read, of either kind: nothing more comes from it.
-    // One image is read at a time, so a new inspection does this too.
-    Q_INVOKABLE virtual void cancelInspection()=0;
-    Q_INVOKABLE virtual void startAuxUpdate(bool allowMismatch=false)=0;
-    Q_INVOKABLE virtual void abortAuxUpdate()=0;
-    Q_INVOKABLE virtual void closeAuxUpdate()=0;
-    // The ended update again, with the same image.
-    Q_INVOKABLE virtual void retryAuxUpdate()=0;
     // ABORTs the unfinished update another host left on the device.
     Q_INVOKABLE virtual void discardAuxUpdate()=0;
     Q_INVOKABLE void copyToClipboard(const QString &text) const;
@@ -357,8 +327,6 @@ signals:
     void changed();
     // {ok, text (of a read), path} or {ok: false, error, path}.
     void textFileFinished(int job,QVariantMap result);
-    void imageInspected(QVariantMap image);
-    void auxImageInspected(QVariantMap image);
     void systemDiagnosticsRead(QVariantList tasks, QString crash);
     void notification(QString text,int tone);
     void disconnected();
@@ -424,9 +392,7 @@ public:
     QStringList unsavedChanges() const override;
     QVariantMap rebootNotice() const override {return m_notice;}
     QVariantList recentDevices() const override {return m_recent.list();}
-    QVariantMap ota() const override;
     QVariantMap firmware() const override;
-    QVariantMap auxUpdate() const override;
     QVariantMap auxControllers() const override;
     QVariantMap auxNode() const override;
     QAbstractItemModel *auxParams() override {return &m_auxParams;}
@@ -546,26 +512,18 @@ public:
     void dismissRebootNotice() override;
     QVariantList serialPorts() override;
     void forgetRecent(const QString &id) override;
-    QVariantMap inspectImage(const QString &fileOrUrl) override;
-    void startUpdate(bool confirm=true) override;
-    void abortUpdate() override;
-    void closeUpdate() override;
     void confirmFirmware() override;
     void rollBackFirmware() override;
     void abortPreparedUpdate() override;
-    QVariantMap inspectAuxImage(const QString &key,const QString &fileOrUrl) override;
-    void cancelInspection() override;
-    FileJobs &imageFiles() {return m_imageFiles;}
-    void startAuxUpdate(bool allowMismatch=false) override;
-    void abortAuxUpdate() override;
-    void closeAuxUpdate() override;
-    void retryAuxUpdate() override;
     void discardAuxUpdate() override;
     std::optional<AuxUpdateStatus> auxUpdateStatus() const {return m_auxStatus;}
-    // Tests and screenshots: hold an aux update once it has written `percent`.
-    void setAuxUpdatePauseAt(int percent) {m_auxPause->store(percent);}
     // Why an update cannot start now (empty when it can).
     QString updateBlocked() const;
+    // A configuration backup of the Firmware page (ConfigRestore). Why none can be restored now; empty when one can.
+    QString restoreBlocked() const;
+    // Applies `config` to the device as `reviewed` shows it, and saves. False when it is blocked. `done` always runs, also when the link closes.
+    bool restoreConfiguration(std::shared_ptr<const DeviceSnapshot> reviewed,std::shared_ptr<const DeviceConfig> config,const ConfigOptions &options,
+                              const std::function<void(const ConfigApplyResult &)> &done);
     // This window's link for an installation of the Firmware page (connection_handover.cpp, distribution/D-DU9a-3).
     // It also serves the refused device of an older version (mismatch() with `updatable`), which has no connection.
     bool olderDevice() const;
@@ -585,17 +543,14 @@ public:
     // Another number for each connection.
     uint64_t connectionSerial() const {return m_connectionSerial;}
     std::optional<OtaStatus> otaStatus() const {return m_otaStatus;}
-    // Tests and screenshots: hold the upload once it reaches `percent`
-    // (-1 releases). Abort and close still end a held upload.
-    void setOtaPauseAt(int percent) {m_otaPause->store(percent);}
     // Tests and screenshots keep their recent devices apart from the user's.
     QString settingsPath() const {return m_recent.path();}
     void setSettingsPath(const QString &path) {
         m_recent=RecentDevices(path);m_recentAgents=RecentAgents(m_recent.path());
         m_command.setSettingsPath(m_recent.path());emit recentDevicesChanged();
     }
-    // The reconnect window after a requested reboot (default 30 s). The reboot of an
-    // update adds the device's otaInstallAllowance().
+    // The reconnect window after a requested reboot (default 30 s). A roll back
+    // adds the device's otaInstallAllowance().
     void setReconnectWindow(int ms) {m_reconnectWindowMs=ms;}
     // Test override for the link-trial reconnect window (0 = use expectation window).
     void setLinkWaitWindow(int ms) {m_linkWaitOverrideMs=ms;}
@@ -670,50 +625,28 @@ private:
     void rebuildHistory();
     enum class Op {Rename,Save,Revert,Reboot,SaveAndReboot,FactoryReset,ExitSafeMode};
     // Firmware update state (connection_ota.cpp).
-    std::optional<OtaJob> m_ota;
-    std::shared_ptr<const OtaImage> m_chosenImage;
-    QString m_chosenFile;
     std::optional<OtaStatus> m_otaStatus;
-    uint64_t m_otaStatusSerial=0,m_otaStatusGeneration=0,m_otaRun=0,m_connectionSerial=0;
-    uint64_t m_otaRebootSerial=0,m_otaRebootGeneration=0;
+    uint64_t m_otaStatusSerial=0,m_otaStatusGeneration=0,m_connectionSerial=0;
+    // A roll back that was asked for: what ran then, for the last update of the Firmware card.
+    struct RollBack {QString device,version;std::string build;uint64_t serial,generation;};
+    std::optional<RollBack> m_rollBack;
+    int m_rebootAllowanceMs=0; // how much longer than an ordinary reboot this one may take
     bool m_otaStatusPending=false,m_otaStatusFailed=false;
     bool m_imagePickerOpen=false;
-    // Reads an image in a job (connection_internal.hpp). On the GUI thread
-    // `blocked` then says why it can't be used now; otherwise `accept` describes
-    // it and keeps it when it is ok. `finished` brings the result.
-    template<class Image> QVariantMap readImage(const QString &fileOrUrl,Image (*load)(const std::string &),
-        std::function<QString()> blocked,std::function<QVariantMap(std::shared_ptr<const Image>,const QString &path)> accept,
-        void (Connection::*finished)(QVariantMap));
-    uint64_t m_inspection=0; // the read in flight; a result of another one is dropped
-    QString m_inspectionPath;
-    std::shared_ptr<std::atomic<bool>> m_otaCancel=std::make_shared<std::atomic<bool>>(false);
-    std::shared_ptr<std::atomic<int>> m_otaPause=std::make_shared<std::atomic<int>>(-1);
-    // Candidates this GUI uploaded, per device id, for confirmation with the
-    // identity check after the dialog was closed.
-    QHash<QString,OtaCandidate> m_candidates;
     void readOtaStatus();
-    void otaReboot();
     void otaRefresh();
-    void otaConfirm(bool explicitRequest);
-    void otaStop(OtaJob::Phase phase,const QString &message);
-    void otaInterrupted(const QString &why);
+    void runOtaAction(const QString &name,std::function<OtaStatus(Client &)> request,std::function<QString(const OtaStatus &)> said);
     QString firmwareActionBlocked() const;
     // Why an operation that needs the device for itself is refused now, given
     // the caller's common block (an update of either kind).
     QString soleUseBlocked(const QString &common) const;
     // Aux controller update (connection_aux_update.cpp).
-    std::optional<AuxUpdateJob> m_auxJob;
-    std::shared_ptr<const AuxImage> m_auxImage;
-    QString m_auxFile;
-    InstanceKey m_auxNode{};
     // The device's last update, per connection and boot; none until it is read.
     std::optional<AuxUpdateStatus> m_auxStatus;
-    uint64_t m_auxStatusSerial=0,m_auxStatusGeneration=0,m_auxRun=0;
+    uint64_t m_auxStatusSerial=0,m_auxStatusGeneration=0;
     bool m_auxStatusPending=false,m_auxStatusFailed=false;
     // An ABORT was sent: STATUS stays active until the loop lets go.
     QElapsedTimer m_auxAborting;
-    std::shared_ptr<std::atomic<bool>> m_auxCancel=std::make_shared<std::atomic<bool>>(false);
-    std::shared_ptr<std::atomic<int>> m_auxPause=std::make_shared<std::atomic<int>>(-1);
     // The running aux nodes; with `staged`, every one the Aux page lists.
     std::vector<InstanceKey> auxNodeKeys(bool staged=false) const;
     // The Aux page's selected node (connection_aux_page.cpp).
@@ -724,16 +657,10 @@ private:
     void readAuxStatus();
     void auxRefresh();
     void pollAuxStatus();
-    void auxInterrupted(const QString &why);
-    void runAuxUpdate(AuxUpdateJob job);
-    bool auxJobActive() const {return m_auxJob && m_auxJob->active();}
-    // An active update this window doesn't run.
     bool auxUnfinished() const;
-    // Why an active aux update, ours or not, blocks everything else.
+    // Why an unfinished aux update blocks everything else.
     QString auxHold() const;
     QString auxActionBlocked() const;
-    // Why an update of `node` with this image can't start; no image: with any.
-    QString auxUpdateBlocked(InstanceKey node,const AuxImage *image) const;
     // commonBlock() without the aux update.
     QString deviceBusy() const;
     // Confirm and Roll back: reports why not and returns false when no
@@ -1027,9 +954,7 @@ private:
     void giveUpReconnect();
     // How long the requested reboot under way may take.
     int rebootWindowMs() const;
-    void endUpdateForClose();
     bool current(const std::shared_ptr<Context> &) const;
     QString commonBlock() const;
-    FileJobs m_imageFiles; // last: its results use the members above
 };
 } // namespace drivelink::gui

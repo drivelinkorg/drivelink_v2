@@ -1,3 +1,4 @@
+#include "firmware_updater.hpp"
 #include "screenshots.hpp"
 #include <QCoreApplication>
 #include <QImage>
@@ -6,8 +7,8 @@
 #include <cstdio>
 
 namespace drivelink::gui {
-Screenshots::Screenshots(const Options &options,LocalConnection &connection,AppSettings &settings,QQuickWindow &window)
-    :m_options(options),m_connection(connection),m_settings(settings),m_window(window),m_directory(options.out) {}
+Screenshots::Screenshots(const Options &options,LocalConnection &connection,FirmwareUpdater &firmware,AppSettings &settings,QQuickWindow &window)
+    :m_options(options),m_connection(connection),m_firmware(firmware),m_settings(settings),m_window(window),m_directory(options.out) {}
 
 bool Screenshots::start() {
     if(!m_directory.mkpath(".")) {return false;}
@@ -19,12 +20,11 @@ bool Screenshots::start() {
     });
     m_timeout.start();
     addShellStage();
-    if(m_options.kind.update) {addFirmwareStages();}
-    if(m_options.kind.auxUpdate) {addAuxUpdateStages();}
+    if(m_options.kind.update || m_options.kind.auxUpdate) {addFirmwareStages();}
+    if(screen("restore")) {addRestoreStages();}
     if(screen("aux-controllers")) {addAuxPageStage();}
     if(screen("layout-auto-assign") || screen("layout-assign-all") || screen("layout-assign-all-review")) {addAssignStages();}
     addLeaseStages();
-    addUpdatePhaseStages();
     addOutcomeStages();
     if(m_options.kind.layout) {addLayoutStages();}
     if(m_options.kind.monitor && !m_options.commanded.empty()) {addCommandStages();}
@@ -51,6 +51,8 @@ void Screenshots::poll() {
     m_poll.stop();
     if(!capture()) {QCoreApplication::exit(2);return;}
     m_captured=true;
+    // quit() would ask the window, which stays open during an installation. The updater cancels it as it goes.
+    if(m_firmware.installing()) {QCoreApplication::exit(0);return;}
     if(m_connection.linked()) {m_connection.disconnectDevice();} else {QCoreApplication::quit();}
 }
 bool Screenshots::capture() {
@@ -113,7 +115,7 @@ void Screenshots::showAgentTab() {
 }
 void Screenshots::showScreen() {
     const auto &kind=m_options.kind;
-    m_window.setProperty("page",kind.layout?1:kind.monitor?3:kind.tune?2:kind.auxUpdate?4:std::max(0,int(pageNames().indexOf(m_options.screen))-1));
+    m_window.setProperty("page",kind.layout?1:kind.monitor?3:kind.tune?2:kind.update || kind.auxUpdate || screen("restore")?int(pageNames().indexOf("firmware"))-1:std::max(0,int(pageNames().indexOf(m_options.screen))-1));
     if(kind.monitor) {showMonitorPlots();}
     if(kind.layout && m_options.select) {m_connection.selectNode(*m_options.select);}
 }

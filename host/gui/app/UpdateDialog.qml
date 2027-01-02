@@ -1,7 +1,7 @@
 import QtQuick
 import DriveLink.Style
 
-// The dialog of an update (OtaDialog, AuxUpdateDialog): the chosen image
+// The dialog of an update (FirmwareDialog): what will be installed
 // before it starts, then its steps, progress and outcome. Like DLDialog it is
 // not a Qt modal: the shell's scrim blocks only the page, so DISARM stays
 // live. The buttons and texts are named `prefix` + "Install", "Abort", …
@@ -10,35 +10,27 @@ Rectangle {
 
     required property var backend
     required property string prefix
-    // The inspected image while choosing ({} otherwise): fileName, ok, problem,
-    // and reading while the file is still being read.
+    // What is asked about before it starts ({} otherwise): version.
     property var choice: ({})
     // The running or finished update ({} otherwise): title, headline, tone,
     // explanation, steps, progress, progressLabel, percent, note, details,
     // active, canAbort, canCopy.
     required property var update
-    readonly property bool choosing: choice.fileName !== undefined && update.visible !== true
+    readonly property bool choosing: choice.version !== undefined && update.visible !== true
     property string chooseTitle
     // [{label, value, mono}]; a row without a value is left out.
     property var rows: []
-    // Why the chosen image can't be installed now.
+    // Why it can't be installed now.
     property string installBlocked
-    readonly property bool reading: choosing && choice.reading === true
-    readonly property string installProblem: choice.ok !== true ? (choice.problem || "") : installBlocked
-    // Why no other image can be chosen now: the gate of the first choice.
-    property string chooseBlocked
     // The phase that has a percentage; the bar is indeterminate in the others.
     property string measuredPhase
     property bool closeIsPrimary: true
-    property bool canChooseAnother: true
     // Items under the rows while choosing, and buttons once it runs.
     default property alias chooseContent: chooseColumn.data
     property alias updateActions: updateRow.data
-    signal chooseAnother(launcher: Item)
     signal installRequested()
     signal abortRequested()
     signal closeRequested()
-    signal dismissed()
 
     visible: choosing || update.visible === true
     width: 560
@@ -48,7 +40,7 @@ Rectangle {
     border.width: Theme.borderWidth
     border.color: Theme.borderDefault
 
-    function cancel() { dialog.choice = ({}); dialog.dismissed() }
+    function cancel() { dialog.choice = ({}) }
 
     DLShadow { dialog: true; radius: parent.radius }
 
@@ -115,26 +107,19 @@ Rectangle {
                 }
             }
         }
-        Text {
-            objectName: dialog.prefix + "Reading"
-            width: parent.width; wrapMode: Text.Wrap
-            visible: dialog.reading
-            text: qsTr("Reading the image…")
-            font: Theme.fontBodyDefault; color: Theme.textSecondary
-        }
-        // Choosing: what is wrong with the image, then the dialog's own choices.
+        // Choosing: why it can't start, then the dialog's own texts.
         Text {
             objectName: dialog.prefix + "Problem"
             width: parent.width; wrapMode: Text.Wrap
             visible: dialog.choosing && text.length > 0
-            text: dialog.choosing ? dialog.installProblem : ""
+            text: dialog.choosing ? dialog.installBlocked : ""
             font: Theme.fontBodyDefault; color: Theme.stateFault
         }
         Column {
             id: chooseColumn
             width: parent.width
             spacing: Theme.space16
-            visible: dialog.choosing && dialog.choice.ok === true
+            visible: dialog.choosing
         }
         // The update: one row per step (G3 CheckItems).
         Column {
@@ -195,17 +180,6 @@ Rectangle {
                 anchors.right: parent.right
                 spacing: Theme.space8
                 // Choosing
-                DLReasonHover {
-                    visible: dialog.choosing && dialog.canChooseAnother
-                    reason: dialog.chooseBlocked
-                    DLButton {
-                        id: another
-                        objectName: dialog.prefix + "ChooseAnother"
-                        text: qsTr("Choose another…"); iconName: "folder-open"; kind: DLButton.Ghost
-                        enabled: dialog.chooseBlocked.length === 0
-                        onClicked: dialog.chooseAnother(another)
-                    }
-                }
                 DLButton {
                     objectName: dialog.prefix + "Cancel"
                     visible: dialog.choosing
@@ -214,11 +188,11 @@ Rectangle {
                 }
                 DLReasonHover {
                     visible: dialog.choosing
-                    reason: dialog.installProblem
+                    reason: dialog.installBlocked
                     DLButton {
                         objectName: dialog.prefix + "Install"
                         text: qsTr("Install"); iconName: "upload"; kind: DLButton.Primary
-                        enabled: dialog.choice.ok === true && dialog.installBlocked.length === 0
+                        enabled: dialog.installBlocked.length === 0
                         onClicked: { dialog.installRequested(); dialog.choice = ({}) }
                     }
                 }
@@ -245,7 +219,7 @@ Rectangle {
                     visible: !dialog.choosing && !dialog.update.active
                     text: qsTr("Close")
                     kind: dialog.closeIsPrimary ? DLButton.Primary : DLButton.Secondary
-                    onClicked: { dialog.closeRequested(); dialog.dismissed() }
+                    onClicked: dialog.closeRequested()
                 }
             }
         }

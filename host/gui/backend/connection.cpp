@@ -147,10 +147,7 @@ LocalConnection::LocalConnection(QObject *parent):Connection(parent),
         const int waitLimit=rebootWindowMs();
         if(m_expectReboot && !m_reconnecting && m_rebootElapsed.isValid() && m_rebootElapsed.elapsed()>waitLimit) {
             clearRebootExpectation();m_linkExpectation.reset();
-            if(m_ota && (m_ota->phase==OtaJob::Phase::Rebooting || m_ota->phase==OtaJob::Phase::Reconnecting)) {
-                otaStop(OtaJob::Phase::Failed,m_ota->rollback?tr("The device did not reboot; the reboot was not repeated and the build stays unconfirmed.")
-                    :tr("The device did not reboot; the reboot was not repeated. The prepared image is still waiting: abort it in the Firmware card."));
-            }
+            m_rollBack.reset();
             emit notification(tr("The device did not reboot; it was not asked again"),2);emit changed();
         }
         // While a requested reboot is under way on a link that stays open,
@@ -213,7 +210,7 @@ QString LocalConnection::reason() const {
 }
 bool LocalConnection::armEnabled() const {
     return ready() && (!m_agent || m_lease.mine()) && m_groupsReady && !m_setupPending && !m_arming && !m_armPending && !m_disarmPending && !m_waitingDisarm && !m_expectReboot &&
-        !(m_ota && m_ota->active()) && auxHold().isEmpty() && !linkTrialActive() && !m_imagePickerOpen && !handingOver() &&
+        m_configAction!=QLatin1String("restore") && auxHold().isEmpty() && !linkTrialActive() && !m_imagePickerOpen && !handingOver() &&
         (!m_observingArmed || m_explicitDisarmAcknowledged) &&
         !safeMode() && m_snapshot->status && armState()==0 && !(m_snapshot->status->flags&2) &&
         !(m_snapshot->status->flags&4);
@@ -230,9 +227,9 @@ QString LocalConnection::armBlockedReason() const {
     if(safeMode()) {return tr("Device is in safe mode");}
     if(linkTrialActive()) {return tr("Serial link is on trial: confirm it or wait for it to revert");}
     if(m_expectReboot) {return tr("The device is rebooting");}
-    if(m_ota && m_ota->active()) {return tr("A firmware update is in progress");}
+    if(m_configAction==QLatin1String("restore")) {return tr("A configuration is being restored");}
     if(const auto why=auxHold();!why.isEmpty()) {return why;}
-    if(m_imagePickerOpen) {return tr("Choose an image or close the file picker first");}
+    if(m_imagePickerOpen) {return tr("Choose a file or close the file picker first");}
     if(handingOver()) {return tr("Firmware is being installed");}
     if(m_observingArmed && !m_explicitDisarmAcknowledged) {return tr("Press DISARM before taking command ownership");}
     if(m_arming || m_armPending || m_disarmPending || m_waitingDisarm) {return tr("Waiting for arm/disarm confirmation");}
@@ -424,6 +421,7 @@ void LocalConnection::showRebootNotice(std::optional<uint8_t> reason,bool dirty,
 }
 void LocalConnection::clearRebootExpectation() {
     m_expectReboot=false;m_rebootCause.clear();m_savedBeforeReboot=false;m_rebootElapsed.invalidate();
+    m_rebootAllowanceMs=0;
 }
 void LocalConnection::dismissRebootNotice() {m_notice.clear();emit changed();}
 bool LocalConnection::runOnDevice(std::function<void(Client &)> operation,std::function<void(QString)> done) {
@@ -648,7 +646,7 @@ void LocalConnection::disarm() {
             if(self->m_disarmAgain) {self->m_disarmAgain=false;self->disarm();return;}
             if(!result) {if(self->m_closing) {self->finishClose();}return;}
             if(self->m_closing) {
-                if(c->ownsAny() || self->auxJobActive() || self->m_setupPending || self->m_armPending || self->m_subsPending || self->m_livePending || self->m_monitorPending) {self->clearAndClose();}
+                if(c->ownsAny() || self->m_setupPending || self->m_armPending || self->m_subsPending || self->m_livePending || self->m_monitorPending) {self->clearAndClose();}
                 else {self->finishClose();}
             }
             else {self->refresh(c);}
@@ -816,7 +814,7 @@ QVariantList LocalConnection::armChecks() const {
     }
     if(const auto why=auxHold();!why.isEmpty()) {checks<<check(tr("No aux controller update active"),"fail",why);}
     if(handingOver()) {checks<<check(tr("No firmware is being installed"),"fail",tr("Wait for the installation, or cancel it"));}
-    if(m_imagePickerOpen) {checks<<check(tr("No image file picker open"),"fail",tr("Choose an image or close the file picker"));}
+    if(m_imagePickerOpen) {checks<<check(tr("No file picker open"),"fail",tr("Choose a file or close the file picker"));}
     if(m_agent) {
         checks<<check(tr("This window holds the control lease"),m_lease.mine()?"pass":"fail",
                       m_lease.mine()?QString():tr("Take the lease on the Device page (Clients and lease)"));
@@ -828,7 +826,6 @@ QVariantList LocalConnection::armChecks() const {
 }
 QString LocalConnection::deviceBusy() const {
     if(!ready()) {return tr("Wait for the device to finish loading");}
-    if(m_ota && m_ota->active()) {return tr("A firmware update is in progress");}
     if(!m_configAction.isEmpty()) {return tr("Wait for the current configuration action to finish");}
     if(handingOver()) {return tr("Firmware is being installed");}
     return {};
@@ -858,8 +855,7 @@ QVariantMap LocalConnection::actionBlocked() const {
     return {{"rename",pick({})},{"save",pick(armed.isEmpty()?nothing:armed)},{"revert",pick(armed.isEmpty()?nothing:armed)},
         {"reboot",pick(rebooting)},{"saveAndReboot",pick(rebooting)},
         {"factoryReset",pick(m_expectReboot?tr("The device is rebooting"):armed)},
-        {"exitSafeMode",pick(!safeMode()?tr("The device is not in safe mode"):m_expectReboot?tr("The device is rebooting"):armed)},
-        {"update",updateBlocked()}};
+        {"exitSafeMode",pick(!safeMode()?tr("The device is not in safe mode"):m_expectReboot?tr("The device is rebooting"):armed)}};
 }
 void LocalConnection::rename(const QString &name) {
     if(const auto problem=nameProblem(name);!problem.isEmpty()) {report(Error(ErrorKind::Usage,problem.toStdString()));return;}

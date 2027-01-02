@@ -120,6 +120,6 @@ int main(int argc,char **argv) {
         if(!appUpdater.restartProgram().isEmpty()) {QProcess::startDetached(appUpdater.restartProgram(),app.arguments().mid(1));}
         return result;
     }
-    drivelink::gui::Screenshots screenshots(*options,connection,appSettings,*window);
+    drivelink::gui::Screenshots screenshots(*options,connection,firmwareUpdater,appSettings,*window);
     return screenshots.start()?app.exec():2;
 }

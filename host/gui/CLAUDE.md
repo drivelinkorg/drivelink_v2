@@ -20,12 +20,11 @@ and [design.md](design.md) for the design rules.
   picker, through a `FileRequest` ([README](README.md#embedded-file-picker)). Esc
   with the focus in the picker cancels it; elsewhere Esc is DISARM as always
   (gui_file_picker/D-2). DISARM stays clickable.
-- Firmware and aux images are offered only while disarmed, also from an open
-  review, and nothing arms from the request until the picker closes
+- Firmware files and backups are offered only while disarmed, and nothing arms from the request until the picker closes
   (`setImagePickerOpen`, gui_file_picker/D-12). Tune's and a custom panel's
   requests are allowed while armed (user decision 2026-11-18).
-- Choosing an image installs nothing. When it has been read, check the device,
-  its arm state and the aux target again before keeping it (gui_file_picker/D-13).
+- Choosing a file installs or restores nothing. When it has been read, keep it only for the device it was
+  chosen for (gui_file_picker/D-13).
 - Read and write a chosen file in a `FileJobs` job, never on the GUI thread, and
   check on completion that the session or instance is still the one it was for.
 - Action forms are inline, never modal.
@@ -129,21 +128,21 @@ For changes to Tune, follow the README's contracts for [runs](README.md#tune),
 
 ## OTA
 
-- The GUI uses the library workflow (`drivelink/ota.hpp`) and the reboot
-  expectation every reboot uses: REBOOT once, never repeated.
-- CONFIRM only after `classifyOtaBoot` matches the candidate this GUI
-  uploaded, at most once automatically, never after a rollback or cancel.
-  Without a known candidate only the user's explicit Confirm sends CONFIRM.
+- The Device page only keeps or leaves a build that waits for its confirmation. Only the user's Keep sends CONFIRM.
+- A roll back uses the reboot expectation every reboot uses: sent once, never repeated.
 - An active update blocks ARM and configuration actions; an unknown or Ready
   OTA state blocks reboots.
 
 ## Firmware page
 
-- `host/update` decides what fits and installs it. The GUI adds no rule about versions and has no second way to install a package.
+- `host/update` decides what fits and installs it. The GUI adds no rule about versions and has no second way to install firmware.
 - It gets this window's link only through `prepareHandOver()` and `handOver()`: disarmed, and no other client holds the lease (user decision
   2027-01-02, distribution/D-DU9a-3). This is the one time without DISARM while a device is in use; the device refuses ARM meanwhile.
   Every end of an installation calls `takeBack()`.
 - Nothing else opens a link while it is given away.
+- A file of the user installs only after the yes to its source. A latched fault doesn't refuse an installation, being armed does
+  (distribution/D-DU9c-1).
+- Nothing of a backup is written before its differences were shown, and only those. The library compares and applies; the GUI adds no rule of its own.
 - A build whose confirmation was held back is kept or left only by the user.
 - Texts of the list are plain text, never markup.
 
@@ -156,14 +155,10 @@ For changes to Tune, follow the README's contracts for [runs](README.md#tune),
 
 ## Aux updates
 
-- The library runs the update (`drivelink/aux_update.hpp`). The GUI never
-  continues or aborts an update it didn't start without the user, and continues
-  one only with its own image (size and SHA-256). A ROM recovery is never
-  continued, only aborted.
+- Only the Firmware page installs on an aux. The Aux page never continues an update, and aborts one only when the user asks
+  (distribution/D-DU9c-4).
 - An active update, whoever runs it, blocks ARM, configuration actions, reboots
   and OTA.
-- Esc never aborts a running update. Disconnect and quit warn, then abort it
-  before the link closes.
 - Aux nodes are the types with a bus attachment in the planning catalogue,
   never a type name.
 - The Aux page's settings and board go through Layout's operations and locks. A

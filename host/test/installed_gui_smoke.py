@@ -36,14 +36,14 @@ import tempfile
 import threading
 import time
 
-from ota_fixture import aux_image, ota_fixture
+from sim_package import aux_package, main_package
 
 RATE_REFS = ['5:0:1', '5:1:1']
 I2C_BUS, IMU_I2C, FUSION_MOCK = 0x41, 48, 115  # bus.i2c, imu.i2c, fusion.mock
 BUS_SIM, LINK_AUX = 66, 72
 CALIBRATION = 'layout-calibration'  # needs an IMU: vdev only
-# The file picker with an image selected, then that image's review.
-IMAGES = ('update-picker', 'update', 'aux-update-picker', 'aux-update')
+# The file picker with a file selected, then what the Firmware page says about it.
+IMAGES = ('update-picker', 'update', 'aux-update')
 # (screen, extra GUI options, name): every screen a physical device allows, and those only vdev does.
 SCREENS = [
     ('connect', []),
@@ -182,10 +182,10 @@ def start_vdev(path, work):
 
 
 def write_images(work, info):
-    """A main and an aux image for vdev to choose; it installs neither."""
-    images = {'image': work / 'drivelink_fw.bin', 'aux_image': work / 'aux_fw.bin'}
-    images['image'].write_bytes(ota_fixture(77, '2.1.0', 1 << 16, board_id=info['board_id'], hwcaps_hash=info['hwcaps_hash']))
-    images['aux_image'].write_bytes(aux_image(6000, info['firmware_version'].split('-')[0].split('+')[0]))
+    """Firmware for vdev's main and aux to choose; neither is installed."""
+    images = {'image': work / 'drivelink_fw.zip', 'aux_image': work / 'aux_fw.zip'}
+    images['image'].write_bytes(main_package('2.1.0', info, 1 << 16)[1])
+    images['aux_image'].write_bytes(aux_package(info['firmware_version'].split('-')[0].split('+')[0], 6000)[1])
     return images
 
 

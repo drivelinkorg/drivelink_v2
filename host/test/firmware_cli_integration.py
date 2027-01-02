@@ -5,7 +5,6 @@ Nothing here leaves this PC.
 """
 import argparse
 import contextlib
-import io
 import json
 import os
 from pathlib import Path
@@ -14,13 +13,13 @@ import signal
 import subprocess
 import sys
 import unittest
-import zipfile
 
 from aux_smoke import BUS_SIM, LINK, wiring
 from bench import Device, Vdev, wait_until
 from bench.cases import run_cases
-from ota_fixture import SIM_I2C_BOARD, SIM_SPI_BOARD, aux_image, ota_fixture
-from update_integration import Server, channel_index, ed25519, package_record, sha
+from ota_fixture import SIM_I2C_BOARD, SIM_SPI_BOARD, aux_image
+import sim_package
+from update_integration import Server, channel_index, ed25519, sha
 
 ROOT = Path(__file__).resolve().parents[2]
 NOW = (ROOT / 'VERSION').read_text(encoding='utf-8').strip()
@@ -40,41 +39,20 @@ class Site:
         self.env = {**os.environ, 'DRIVELINK_TEST_INDEX': self.server.base + '/file', 'DRIVELINK_TEST_PLAIN_HTTP': '1',
                     'DRIVELINK_TEST_KEYS': str(self.keys), 'DRIVELINK_TEST_FOLDER': str(self.folder / 'user')}
 
-    def package(self, version, name, content, record):
-        """The index's entry of a package, whose zip is on the server. `record` makes the record from the files."""
-        folder = self.folder / version / name
-        folder.mkdir(parents=True, exist_ok=True)
-        files = []
-        for at, (role, data) in enumerate(content.items()):
-            (folder / f'{role}.bin').write_bytes(data)
-            files.append(package_record.file_entry(folder / f'{role}.bin', role, 0x10000 * (at + 1)))
-        made = record(version, files)
-        archive = io.BytesIO()
-        with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED) as out:
-            out.writestr('package.json', json.dumps(made))
-            for role in content:
-                out.write(folder / f'{role}.bin', f'{role}.bin')
-        data, path = archive.getvalue(), f'/file/{version}/{name}.zip'
+    def package(self, version, name, made):
+        """The index's entry of a package, whose zip is on the server and in the folder. `made` is from sim_package."""
+        record, data = made
+        path = f'/file/{version}/{name}.zip'
         self.server.files[path] = data
         (self.folder / f'{name}-{version}.zip').write_bytes(data)
-        return {'record': made, 'downloads': [{'name': f'drivelink-firmware-{version}-{name}.zip', 'size': len(data), 'sha256': sha(data),
-                                               'url': 'https://test.invalid' + path.removeprefix('/file')}]}
+        return {'record': record, 'downloads': [{'name': f'drivelink-firmware-{version}-{name}.zip', 'size': len(data), 'sha256': sha(data),
+                                                 'url': 'https://test.invalid' + path.removeprefix('/file')}]}
 
     def main(self, version, info, size=200_000):
-        image = ota_fixture(77, version, size, board_id=info['board_id'], hwcaps_hash=info['hwcaps_hash'])
-        return self.package(version, 'esp32s3', {'app': bytes(image)}, lambda full, files: package_record.firmware(
-            full, image='esp32s3', role='main', mcu_name='esp32s3', boards=['esp32s3_devkit'], methods=['serial_rom', 'ota'],
-            description='A test image', files=files))
+        return self.package(version, 'esp32s3', sim_package.main_package(version, info, size))
 
     def aux(self, version, size=30_000, bus=None):
-        def record(full, files):
-            made = package_record.firmware(full, image='sim_spi', role='aux', mcu_name='esp32s3', boards=['esp32s3_aux_devkit_spi'],
-                                           methods=['dfu', 'aux_update', 'aux_recover'], description='A test aux', files=files,
-                                           bus=bus or {'type': 'spi'})
-            made['target']['boards'] = [{'id': SIM_SPI_BOARD, 'name': 'sim_spi', 'title': "vdev's aux"}]
-            return made
-        return self.package(version, 'sim_spi', {'bootloader': aux_image(2500, '1.0.0', name='sim_boot_spi'),
-                                                 'app': aux_image(size, version)}, record)
+        return self.package(version, 'sim_spi', sim_package.aux_package(version, size, bus))
 
     def publish(self, versions, sequence=None, secret='release'):
         """`versions`: {version: packages, or (packages, why it is withdrawn)}, newest first."""
@@ -133,6 +111,7 @@ def kinds(plan):
 
 
 CHANNEL = ('--channel', 'release')
+FAULT = 2  # arm_state
 
 
 def untouched(cli, before):
@@ -419,6 +398,25 @@ def last_look(args, folder):
     return 'the last look before writing'
 
 
+def latched_fault(args, folder):
+    """A fault doesn't keep new firmware away, for the plan, the last look and the device (distribution/D-DU9c-1)."""
+    control = Path(folder) / 'scenario'
+    with setting(args, folder, '--scenario-file', control) as (vdev, site, cli):
+        before = cli('info')
+        site.main(NEXT, before)
+        cli('cmd-config', 0, 0)
+        cli('set', f'0:0:4={WATCHDOG_MS}')
+        cli('arm')
+        vdev.scenario(control, 1, 'fault')
+        wait_until(lambda: cli('status')['arm_state'] == FAULT, 'the fault')
+        found = cli.last('firmware', 'find')['device']
+        assert found['fault'] and not found['armed'], found
+        done = cli.last('firmware', 'install', '--file', site.folder / f'esp32s3-{NEXT}.zip', '--trust-file', '--yes')
+        assert any('fault is latched' in note for note in done['plan']['notes']), done['plan']
+        assert cli('info')['firmware_version'].startswith(NEXT)
+    return 'an install while a fault is latched'
+
+
 def old_list(args, folder):
     """A build that left the list while it was read: the list is read again, once."""
     with setting(args, folder) as (_, site, cli):
@@ -479,8 +477,8 @@ def main():
     parser.add_argument('--vdev', required=True)
     parser.add_argument('--probe', required=True)
     args = parser.parse_args()
-    cases = (whole_set, refusals, sets_that_block_arm, older_device, lost_configuration, connection_lost, auxes_out_of_reach, last_look, old_list,
-             cancelling, shipped_program)
+    cases = (whole_set, refusals, sets_that_block_arm, older_device, lost_configuration, connection_lost, auxes_out_of_reach, last_look,
+             latched_fault, old_list, cancelling, shipped_program)
     return run_cases(cases, args, 'firmware-cli-')
 
 

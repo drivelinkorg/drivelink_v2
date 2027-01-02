@@ -13,26 +13,26 @@ UpdateDialog {
     readonly property var plan: firmware.plan
     readonly property var job: firmware.job
     update: job
-    chooseTitle: qsTr("Install %1?").arg(choice.fileName || "")
+    chooseTitle: plan.files === true ? qsTr("Install these files?") : qsTr("Install %1?").arg(choice.version || "")
     installBlocked: firmware.blocked
-    canChooseAnother: false
     measuredPhase: "measured"
     closeIsPrimary: job.heldBack !== true && job.canComplete !== true
-    rows: choosing ? [
+    rows: choosing ? (plan.files === true ? plan.items.map(item => ({label: item.label, value: qsTr("%1 → %2").arg(item.from || "—").arg(item.to), mono: true})) : [
         {label: qsTr("Installed"), value: plan.from || "", mono: true},
-        {label: qsTr("New"), value: plan.version || "", mono: true},
+        {label: qsTr("New"), value: plan.version || "", mono: true}
+    ]).concat([
         {label: qsTr("Configuration"), value: plan.canBackUp !== true ? qsTr("Can't be saved first")
                                             : firmware.backup ? qsTr("Saved to a file first") : qsTr("Not saved")}
-    ] : []
+    ]) : []
     onInstallRequested: firmware.install()
     onAbortRequested: firmware.abort()
     onCloseRequested: firmware.closeJob()
 
-    function ask() { choice = {fileName: plan.version, ok: true} }
+    function ask() { choice = {version: plan.version} }
 
     // The question is about one version on one device.
     readonly property string planned: plan.version || ""
-    onPlannedChanged: if (choosing && planned !== choice.fileName) cancel()
+    onPlannedChanged: if (choosing && planned !== choice.version) cancel()
 
     Column {
         width: parent.width

@@ -4,7 +4,7 @@
 #include <filesystem>
 #include <string>
 
-// The configuration of a device, saved before its firmware changes (distribution/D-14, distribution/D-33). `config apply` restores it.
+// The configuration of a device, saved before its firmware changes (distribution/D-14, distribution/D-33). `config apply --reset-defaults` and the Firmware page restore it.
 namespace drivelink::update {
 // The configuration as YAML, with the device's ID. It is the one that SAVE would write, so changes that aren't saved
 // are in it. Throws UpdateError(Backup) when it can't be written down, and Error.

@@ -83,6 +83,6 @@ struct AuxClient {
     AuxClient() {c.setSettingsPath(dir.filePath("gui.ini"));}
 };
 inline bool settled(LocalConnection &c) {
-    return waitFor([&]{return c.armEnabled() && c.auxUpdateStatus() && c.auxControllers()["updateBlocked"].toString().isEmpty();},20000);
+    return waitFor([&]{return c.armEnabled() && c.auxUpdateStatus() && c.auxControllers()["actionBlocked"].toString().isEmpty();},20000);
 }
 } // namespace drivelink::gui::test

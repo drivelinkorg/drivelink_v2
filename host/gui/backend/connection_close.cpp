@@ -7,12 +7,12 @@ namespace drivelink::gui {
 void LocalConnection::disconnectDevice() {
     // Give plant identification time to stop the step and write back its mode.
     if(m_tune.identifying() || m_closing || m_handOver==HandOver::Gone) {return;}
+    // A restore that is cut off leaves the device half restored. A lost link ends it anyway.
+    if(linked() && m_configAction==QLatin1String("restore")) {return;}
     // Disconnect also ends a lost link's overlay and any reboot follow-up.
     m_reconnecting=false;m_afterLoss=false;clearRebootExpectation();clearLinkTrialState();
     if(!m_context) {
-        // Between reconnect attempts after an update's reboot: no link to
-        // close, but the update must not wait for one any more.
-        otaInterrupted(tr("Disconnected before the device came back."));
+        // Between reconnect attempts: no link to close.
         m_linkLost=false;m_previous.reset();m_snapshot.reset();
         m_instances.reset({});m_loops.reset({});m_faults.reset({});
         m_monitor.reset(); // a lost link kept it for the reconnect
@@ -22,15 +22,13 @@ void LocalConnection::disconnectDevice() {
         emit changed();emit disconnected();return;
     }
     m_closing=true;m_closeElapsed.start();
-    // A running aux update is aborted first: clearAndClose() waits behind it.
-    abortAuxUpdate();
     emit changed();
     // An observer may have explicitly requested DISARM while opening. Await
     // that admitted request; closing must not turn it into a silent cancel.
     if(m_disarmPending) {return;}
     if((!m_agent || m_lease.mine()) && (m_context->owns() || m_setupPending || m_armPending)) {disarm();}
     // Loop statistics are released without a DISARM: they command nothing.
-    else if(m_context->ownsAny() || auxJobActive() || m_subsPending || m_livePending || m_monitorPending) {clearAndClose();}
+    else if(m_context->ownsAny() || m_subsPending || m_livePending || m_monitorPending) {clearAndClose();}
     else {finishClose();}
 }
 void LocalConnection::retry() {
@@ -73,8 +71,9 @@ void LocalConnection::finishClose(bool lost) {
         m_snapshot.reset();m_instances.reset({});m_loops.reset({});m_faults.reset({});
         m_edits.clear();m_selected.clear();m_auxSelected.clear();rebuildLayout(true);
     }
-    if(c) {followClose(lost);endUpdateForClose();}
-    auxInterrupted(m_linkLost || m_reconnecting?tr("The link was lost."):tr("The connection closed."));
+    if(c) {followClose(lost);}
+    m_auxAborting.invalidate();
+    if(!m_reconnecting) {m_rollBack.reset();}
     m_otaStatusPending=false;m_auxStatusPending=false;
     if(unsentDisarm) {report(Error(ErrorKind::Cancelled,"DISARM could not be sent before the connection closed"));}
     if(unconfirmedDisarm) {
@@ -177,7 +176,6 @@ void LocalConnection::followClose(bool lost) {
         // The device came back with another core version: no retry can help,
         // and the Connect page shows both versions.
         m_reconnecting=false;clearRebootExpectation();m_linkExpectation.reset();
-        otaInterrupted(tr("The device came back with another core protocol version."));
     } else if(m_reconnecting) {
         // A reconnect attempt after a requested reboot failed: retry within
         // the window. Only the link is reopened; REBOOT is never repeated.
@@ -187,7 +185,6 @@ void LocalConnection::followClose(bool lost) {
         else {giveUpReconnect();}
     } else if(lost && m_expectReboot) {
         m_reconnecting=true;m_linkLost=false;m_reconnectElapsed.start();
-        if(m_ota && m_ota->phase==OtaJob::Phase::Rebooting) {m_ota->phase=OtaJob::Phase::Reconnecting;}
         QTimer::singleShot(300,this,[this] {reconnectAfterReboot();});
     } else if(!lost && m_afterLoss) {
         // Retry failed: keep the link-lost overlay with its error.
@@ -196,8 +193,7 @@ void LocalConnection::followClose(bool lost) {
 }
 int LocalConnection::rebootWindowMs() const {
     if(m_linkExpectation) {return m_linkWaitOverrideMs>0?m_linkWaitOverrideMs:m_linkWaitMs;}
-    if(!m_ota || !m_ota->active()) {return m_reconnectWindowMs;}
-    return m_reconnectWindowMs+int(otaInstallAllowance(m_ota->candidate.platform).count());
+    return m_reconnectWindowMs+m_rebootAllowanceMs;
 }
 void LocalConnection::giveUpReconnect() {
     const bool wasLink=m_linkExpectation.has_value();
@@ -210,12 +206,6 @@ void LocalConnection::giveUpReconnect() {
         m_linkExpectation.reset();
     }
     m_reconnecting=false;clearRebootExpectation();m_linkLost=true;
-    otaInterrupted(tr("The device did not reconnect after its reboot."));
     report(Error(ErrorKind::Connection,wasLink?linkOutcomeText(LinkOutcome::NotReachable):"The device did not reconnect after its reboot"));
-}
-// endSession() drained an update's completions without a current context.
-void LocalConnection::endUpdateForClose() {
-    if(m_reconnecting) {return;}
-    otaInterrupted(m_linkLost && !m_expectReboot?tr("The link was lost."):tr("The connection closed."));
 }
 } // namespace drivelink::gui

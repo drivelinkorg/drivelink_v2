@@ -22,31 +22,22 @@ Basic.ApplicationWindow {
     readonly property bool showConnectedPage: connection.ready || (connection.closing && connection.linked && !connection.loading)
     // The page under the status bar is blocked by a dialog, an overlay or the
     // file picker (modalOpen); DISARM in the status bar stays live above every one.
-    readonly property bool updateDialogOpen: otaDialog.visible || auxUpdateDialog.visible || firmwareDialog.visible
-    // An image review stays open under the picker while another image is chosen.
-    readonly property bool imageReviewOpen: otaDialog.choosing || auxUpdateDialog.choosing
+    readonly property bool updateDialogOpen: firmwareDialog.visible || restoreDialog.visible
     // Every dialog and overlay that ends the picker.
     readonly property bool otherDialogOpen: dialog.visible || renameDialog.visible || resetDialog.visible || linkRebootDialog.visible || disconnectDialog.visible || layoutDialogs.anyOpen || layoutPage.panelDialogOpen || leaseDialogs.anyOpen
-                                            || linkLostOverlay.visible || reconnectOverlay.visible || noticeOverlay.visible || appUpdateStarting || (updateDialogOpen && !imageReviewOpen)
-    readonly property bool modalOpen: otherDialogOpen || imageReviewOpen || filePicker.active
+                                            || linkLostOverlay.visible || reconnectOverlay.visible || noticeOverlay.visible || appUpdateStarting || updateDialogOpen
+    readonly property bool modalOpen: otherDialogOpen || filePicker.active
     readonly property bool pickerInterrupted: connection.linkLost || connection.reconnecting || connection.closing
                                               || (connection.linked && !connection.ready)
                                               || connection.rebootNotice.visible === true
     onPickerInterruptedChanged: {
-        if (!pickerInterrupted) return
-        filePicker.cancel()
-        // The image being read was chosen for the device that is gone.
-        if (otaDialog.reading) otaDialog.cancel()
-        if (auxUpdateDialog.reading) auxUpdateDialog.cancel()
+        if (pickerInterrupted) filePicker.cancel()
     }
     onOtherDialogOpenChanged: if (otherDialogOpen) filePicker.cancel()
     readonly property FilePicker fileSelection: filePicker
 
     function openFilePicker(options: filePickerOptions, owner: QtObject, launcher: Item): int {
         if (otherDialogOpen || pickerInterrupted) return 0
-        // Under a review only another image for it can be chosen.
-        if (otaDialog.choosing && owner !== firmwareRequest) return 0
-        if (auxUpdateDialog.choosing && owner !== auxImageRequest) return 0
         return filePicker.begin(options, owner, launcher)
     }
     // Updates of DriveLink itself: null in tests without them.
@@ -55,10 +46,9 @@ Basic.ApplicationWindow {
     // For apt's channel the device stays connected, but the prompt covers DISARM: nothing may be armed under it.
     readonly property bool passwordPrompt: updater !== null && updater.phase === "source"
     readonly property string appUpdateBlocked: underControl ? qsTr("Disarm the device first.")
-        : connection.ota.active === true ? qsTr("Wait for the firmware update.")
-        : connection.auxUpdate.active === true ? qsTr("Wait for the aux controller update.")
         : connection.tune.identifying ? qsTr("Wait for Tune to restore the previous mode.")
         : firmwareInstalling ? qsTr("Wait for the installation of the device's firmware.")
+        : restoreDialog.restoring ? qsTr("Wait until the configuration is restored.")
         : connection.closing || connection.loading ? qsTr("Wait for the connection.") : ""
     // The Firmware page: null in tests without it.
     readonly property var firmware: typeof firmwareUpdater === "undefined" ? null : firmwareUpdater
@@ -145,49 +135,40 @@ Basic.ApplicationWindow {
         connection.setPage(pageNames[page])
     }
     property alias toastCount: toasts.count
-    property alias otaDialog: otaDialog
-    property alias auxUpdateDialog: auxUpdateDialog
-    // Nothing arms while an image is chosen, from the request until the picker
-    // has closed: `requestingImage` covers the moment before the request is active.
-    property bool requestingImage: false
-    readonly property bool imagePickerOpen: requestingImage || firmwareRequest.active || auxImageRequest.active
+    // Nothing arms while a file is chosen, from the request until the picker
+    // has closed: `requestingFile` covers the moment before the request is active.
+    property bool requestingFile: false
+    readonly property bool imagePickerOpen: requestingFile || firmwareRequest.active || backupRequest.active
     onImagePickerOpenChanged: connection.setImagePickerOpen(imagePickerOpen)
-    function requestImage(request, title, applicationLabel, settingsKey, launcher) {
-        requestingImage = true
-        request.open({
-            mode: FilePicker.OpenFile, title: title, actionLabel: qsTr("Choose"), settingsKey: settingsKey,
-            filters: [{label: applicationLabel, patterns: ["*.bin"]}, {label: qsTr("All files"), patterns: ["*"]}]
+    function requestFile(request, options, launcher, payload) {
+        requestingFile = true
+        request.open(Object.assign({mode: FilePicker.OpenFile, actionLabel: qsTr("Choose")}, options), launcher, payload)
+        requestingFile = false
+    }
+    // Both are offered only while disarmed, and choosing installs or restores nothing.
+    function chooseFirmwareFile(controller, launcher) {
+        requestFile(firmwareRequest, {
+            title: qsTr("Choose a firmware file"), settingsKey: "firmware-image",
+            filters: [{label: qsTr("DriveLink firmware"), patterns: ["*.zip", "*.bin"]}, {label: qsTr("All files"), patterns: ["*"]}]
+        }, launcher, controller)
+    }
+    function chooseBackup(launcher) {
+        requestFile(backupRequest, {
+            title: qsTr("Choose a configuration backup"), settingsKey: "configuration-backup", initialFolder: firmware.restore.folder,
+            filters: [{label: qsTr("Configuration"), patterns: ["*.yaml", "*.yml"]}, {label: qsTr("All files"), patterns: ["*"]}]
         }, launcher)
-        requestingImage = false
     }
-    // Both choosers are offered only while disarmed, also from an open review.
-    // Opens the firmware image picker (G3 "Choose image…").
-    function chooseFirmware(launcher) {
-        if (otaDialog.chooseBlocked !== "") return
-        requestImage(firmwareRequest, qsTr("Choose a firmware image"), qsTr("DriveLink application"), "firmware-image", launcher)
-    }
-    // The same for the aux controller with this row key: a new update, or the unfinished one.
-    function chooseAuxImage(node, launcher) {
-        if (auxImageRequest.active) return
-        auxUpdateDialog.node = node
-        if (auxUpdateDialog.chooseBlocked !== "") return
-        requestImage(auxImageRequest, qsTr("Choose an aux controller image"), qsTr("Aux controller application"), "aux-image", launcher)
-    }
-    // Choosing an image installs nothing: it is read in the background and
-    // reviewed, and only the review's Install starts the update.
     FileRequest {
         id: firmwareRequest
-        readonly property string device: connection.deviceId
         host: shell
-        context: device
-        onChosen: function(file) { otaDialog.choice = connection.inspectImage(file.toString()) }
+        context: connection.deviceId
+        onChosen: function(file, controller) { shell.firmware.chooseFile(controller, file.toString()) }
     }
     FileRequest {
-        id: auxImageRequest
-        readonly property string target: connection.deviceId + " " + auxUpdateDialog.node
+        id: backupRequest
         host: shell
-        context: target
-        onChosen: function(file) { auxUpdateDialog.choice = connection.inspectAuxImage(auxUpdateDialog.node, file.toString()) }
+        context: connection.deviceId
+        onChosen: function(file) { shell.firmware.restore.choose(file.toString()) }
     }
 
     function requestReboot(saveFirst) {
@@ -204,9 +185,8 @@ Basic.ApplicationWindow {
         drawerOpen = false; armPopoverOpen = false; reviewOpen = false
         dialog.reject(); renameDialog.reject(); resetDialog.reject(); linkRebootDialog.reject(); disconnectDialog.reject(); layoutDialogs.cancel(); leaseDialogs.closeAll()
         // Esc closes the image choice; a running update is never aborted by Esc.
-        if (otaDialog.choosing) otaDialog.cancel()
-        if (auxUpdateDialog.choosing) auxUpdateDialog.cancel()
         if (firmwareDialog.choosing) firmwareDialog.cancel()
+        restoreDialog.restore.close()
     }
     function notify(message, tone) {
         if (toasts.count >= 4) toasts.remove(0)
@@ -218,11 +198,16 @@ Basic.ApplicationWindow {
             if (quitting) shell.notify(qsTr("Wait for Tune to restore the previous mode, then close DriveLink again."), DLToast.Info)
             return
         }
+        if (restoreDialog.restoring) { // cut off, it would leave the device half restored
+            shell.notify(quitting ? qsTr("Wait until the configuration is restored, then close DriveLink again.")
+                                  : qsTr("Wait until the configuration is restored."), DLToast.Info)
+            return
+        }
         if (connection.closing) {
             if (quitting) shell.quitWhenDisconnected = true
             return
         }
-        if (!confirmed && connection.linked && (connection.controllingMotion || connection.unsaved || connection.auxUpdate.active === true)) {
+        if (!confirmed && connection.linked && (connection.controllingMotion || connection.unsaved)) {
             disconnectDialog.quitting = quitting
             disconnectDialog.open()
             return
@@ -242,7 +227,7 @@ Basic.ApplicationWindow {
             event.accepted = false
             return
         }
-        if (connection.linked || connection.loading || connection.closing) {
+        if (connection.linked || connection.loading || connection.closing || restoreDialog.restoring) {
             event.accepted = false
             shell.requestDisconnect(true, false)
         }
@@ -267,8 +252,6 @@ Basic.ApplicationWindow {
             }
         }
         function onArmRefused(reason) { shell.armRefusal = reason; shell.armPopoverOpen = true }
-        function onImageInspected(image) { if (otaDialog.reading) otaDialog.choice = image }
-        function onAuxImageInspected(image) { if (auxUpdateDialog.reading) auxUpdateDialog.choice = image }
     }
     Connections {
         target: safetyKeys
@@ -326,12 +309,10 @@ Basic.ApplicationWindow {
         // G6: "Lease: ROS" for ROS; another GUI by its name.
         leaseHolderName: shell.lease.chip === DLLeaseChip.Other ? (shell.lease.holderName || "") : ""
         onLeaseClicked: shell.showClients()
-        // While an update runs the centre names its step (G3 frames); remote
+        // While firmware is installed the centre says so; remote
         // observers see who drives, or that ARM needs the lease (G6).
         reason: shell.firmwareInstalling ? qsTr("Installing firmware")
               : shell.backend.closing ? qsTr("Disconnecting…")
-              : shell.backend.ota.active === true ? qsTr("Firmware update · %1").arg(shell.backend.ota.phase)
-              : shell.backend.auxUpdate.active === true ? qsTr("Aux controller update · %1").arg(shell.backend.auxUpdate.stage)
               : shell.remote && !shell.lease.mine && shell.lease.holderId && shell.backend.armState === 1
                 ? qsTr("driven by %1").arg(shell.lease.holderName)
               : shell.remote && !shell.lease.mine && shell.backend.armState === 0 && shell.backend.ready
@@ -485,6 +466,8 @@ Basic.ApplicationWindow {
                     firmware: shell.firmware
                     backend: shell.backend
                     onInstallRequested: firmwareDialog.ask()
+                    onFileRequested: function(controller, launcher) { shell.chooseFirmwareFile(controller, launcher) }
+                    onBackupRequested: function(launcher) { shell.chooseBackup(launcher) }
                     onSettingsRequested: shell.openFooterPage(shell.settingsPage)
                     onAssignAllRequested: shell.completeLayout()
                     onCloseRequested: shell.toggleFooterPage(shell.firmwarePage)
@@ -505,7 +488,6 @@ Basic.ApplicationWindow {
                     onFaultsRequested: shell.drawerOpen = true
                     // A loop is an instance of the built-in loop type (0x05).
                     onLoopRequested: function(loopId) { shell.layoutLoop = loopId; shell.openInLayout("5:" + loopId) }
-                    onUpdateRequested: function(launcher) { shell.chooseFirmware(launcher) }
                     onFirmwareRequested: shell.openFooterPage(shell.firmwarePage)
                     onTakeLeaseRequested: leaseDialogs.requestTake()
                     onReleaseLeaseRequested: leaseDialogs.requestRelease()
@@ -535,7 +517,6 @@ Basic.ApplicationWindow {
                     anchors.fill: parent
                     visible: shell.page === shell.auxPage
                     backend: shell.backend
-                    onUpdateRequested: function(node, launcher) { shell.chooseAuxImage(node, launcher) }
                     onLayoutRequested: function(node) { shell.openInLayout(node) }
                     onFirmwareRequested: shell.openFooterPage(shell.firmwarePage)
                 }
@@ -627,29 +608,20 @@ Basic.ApplicationWindow {
             visible: shell.modalOpen
             MouseArea {anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: function(wheel) {wheel.accepted = true}}
         }
-        // Before the picker, which opens above a review to choose another image.
-        OtaDialog {
-            id: otaDialog
-            anchors.centerIn: parent
-            enabled: !filePicker.active
-            backend: shell.backend
-            onChooseAnother: function(launcher) { shell.chooseFirmware(launcher) }
-            onDismissed: connection.cancelInspection()
-        }
-        AuxUpdateDialog {
-            id: auxUpdateDialog
-            anchors.centerIn: parent
-            enabled: !filePicker.active
-            backend: shell.backend
-            onChooseAnother: function(launcher) { shell.chooseAuxImage(node, launcher) }
-            onDismissed: connection.cancelInspection()
-        }
         FirmwareDialog {
             id: firmwareDialog
             anchors.centerIn: parent
             firmware: shell.firmware ?? ({plan: {}, job: {}, blocked: "", backup: true})
             backend: shell.backend
             onAssignAllRequested: shell.completeLayout()
+        }
+        RestoreDialog {
+            id: restoreDialog
+            anchors.centerIn: parent
+            available: body.height
+            restore: shell.firmware ? shell.firmware.restore : ({view: {}, blocked: "", close: function() {}})
+            backend: shell.backend
+            onRestartRequested: shell.requestReboot(false)
         }
         FilePicker {
             id: filePicker
@@ -941,9 +913,7 @@ Basic.ApplicationWindow {
             title: quitting ? qsTr("Quit DriveLink?") : qsTr("Disconnect from %1?").arg(targetName)
             acceptText: quitting ? qsTr("Quit") : qsTr("Disconnect")
             destructive: connection.controllingMotion
-            readonly property string auxWarning: qsTr("The running aux controller update is aborted first. An aux whose firmware is already erased waits in its bootloader; the same image goes on from there later.")
             text: [destructive ? controlWarning : quitting ? qsTr("Quitting disconnects %1.").arg(targetName) : "",
-                   connection.auxUpdate.active === true ? auxWarning : "",
                    connection.unsaved ? unsavedWarning : ""].filter(t => t.length > 0).join("\n\n")
             onAccepted: {
                 // The status bar stays usable behind this dialog, so the device can be armed by now.

@@ -230,6 +230,7 @@ update or safety code (D-25, with the exception D-31).
 
 ### DU9c — Local files and restoring
 
+- **Plan:** [phase-du9c.md](phase-du9c.md).
 - **Scope:** firmware files of this PC on the Firmware page, for the main and the auxes, through the embedded picker; restoring a backup, which
   shows its differences first and is never automatic (D-14); the removal of the two old image dialogs on the Device and Aux pages.
 - **Depends on:** DU9a.

@@ -16,7 +16,8 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'test'))
 from aux_update_smoke import cut_update
 from bench import Device, Vdev
-from ota_fixture import SIM_I2C_BOARD, aux_image, ota_fixture
+from ota_fixture import aux_image
+from sim_package import aux_package, main_package
 
 # Layout scenarios: the G7b three-loop sample device on vdev, built with the
 # CLI through the real layout ops, then saved and rebooted. Type ids are the
@@ -88,16 +89,13 @@ AUX_LAYOUT = [
     ['set', '72:0:1=%d' % (66 << 8), '72:0:2=0', '72:0:4=500', '72:1:1=%d' % (66 << 8), '72:1:2=1',
      '38:0:14=%d' % (72 << 8), '38:0:1=5', '38:0:15=0', '38:0:16=0'],
 ]
-# Screen, bytes of the image and how another host leaves its update: held or
-# aborted (the aux then waits in its bootloader). The image is for the main's
-# own version; the failed one is for another board.
+# Screen, bytes of the firmware and how another host leaves its update: held or
+# aborted (the aux then waits in its bootloader). It has the main's own version.
 AUX_UPDATES = {
     'aux-controllers': ('aux-controllers', 0, None),
     'aux-bootloader': ('aux-controllers', 6000, 'aborted'),
-    'aux-update-picker': ('aux-update-picker', 6000, None),
     'aux-update': ('aux-update', 6000, None),
     'aux-update-writing': ('aux-update-writing', 6000, None),
-    'aux-update-failed': ('aux-update-failed', 6000, None),
     'aux-unfinished': ('aux-controllers', 6000, 'held'),
 }
 
@@ -192,15 +190,14 @@ def reboot(cli, endpoint):
 
 
 def aux_update_image(cli, endpoint, path, scenario):
-    """Set up the simulated aux and write the scenario's image; returns its screen."""
+    """Set up the simulated aux and write the scenario's file for it; returns its screen."""
     screen, size, left = AUX_UPDATES[scenario]
     for command in (*AUX_LAYOUT, ['save']):
         cli_run(cli, endpoint, command)
     reboot(cli, endpoint)
     if size:
         version = Device(cli, endpoint)('info')['firmware_version'].split('-')[0].split('+')[0]
-        other = {'board': SIM_I2C_BOARD} if scenario == 'aux-update-failed' else {}
-        path.write_bytes(aux_image(size, version, **other))
+        path.write_bytes(aux_image(size, version) if left else aux_package(version, size)[1])
     if left:
         cut_update([cli, '--endpoint', endpoint, '--json', 'aux-update', 'left_aux', str(path)], 40)
     if left == 'aborted':
@@ -256,13 +253,17 @@ def render(gui, vdev, destination, scenario, cli=None):
                 for command in ARMED:
                     cli_run(cli, endpoint, command)
                 screen = TUNE[scenario][0]
-            aux_path = Path(work) / 'left_aux_fw.bin'
+            aux_path = Path(work) / ('left_aux_fw.bin' if scenario == 'aux-bootloader' else 'left_aux_fw.zip')
             if scenario in AUX_UPDATES:
                 screen = aux_update_image(cli, endpoint, aux_path, scenario)
             if scenario == 'aux-staged':
                 screen = 'aux-controllers'
                 for command in AUX_LAYOUT:
                     cli_run(cli, endpoint, command)
+            backup = Path(work) / 'bench.yaml'
+            if scenario == 'restore':
+                cli_run(cli, endpoint, ['config', 'export', str(backup), '--include-device-id'])
+                provision(cli, endpoint, False)
             out = destination / scenario
             # Isolated recent devices; let loop run time arrive before capture.
             command = [gui, '--screen', screen, '--out', str(out),
@@ -292,11 +293,11 @@ def render(gui, vdev, destination, scenario, cli=None):
                 command += ['--action', ACTIONS[scenario]]
             if scenario.startswith('update'):
                 # Large enough that the writing screen holds mid-transfer.
-                info = Device(cli, endpoint)('info')
-                image = Path(work) / 'drivelink_fw_2.1.0.bin'
-                image.write_bytes(ota_fixture(77, '2.1.0', 1 << 20,
-                                              board_id=info['board_id'], hwcaps_hash=info['hwcaps_hash']))
-                command += ['--image', str(image)]
+                file = Path(work) / 'drivelink-firmware-2.1.0-esp32s3.zip'
+                file.write_bytes(main_package('2.1.0', Device(cli, endpoint)('info'), 1 << 20)[1])
+                command += ['--image', str(file)]
+            if scenario == 'restore':
+                command += ['--image', str(backup)]
             if screen.startswith('aux-update'):
                 command += ['--image', str(aux_path)]
             if scenario in ('safe', 'fault', 'lost'):
@@ -366,7 +367,7 @@ def main():
     for scenario in (['connect', 'device'] if args.smoke else
                      ['connect', 'settings-offline', 'device', 'device-settings', 'settings', *LAYOUT, 'layout-auto-assign', *ASSIGN_ALL, *TUNE, *MONITOR, 'drawer', 'dialog', 'safe', 'fault', 'lost',
                       'rename', 'reset', 'unsaved', 'notice',
-                      'update-picker', 'update', 'update-writing', 'update-confirmed', 'update-rolledback', *AUX_UPDATES, 'aux-staged']):
+                      'update-picker', 'update', 'update-writing', 'update-confirmed', 'restore', *AUX_UPDATES, 'aux-staged']):
         if not args.only or scenario in args.only:
             render(args.gui, args.vdev, destination, scenario, cli)
 

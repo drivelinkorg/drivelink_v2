@@ -234,7 +234,6 @@ private slots:
         c.setPage("auxControllers");QVERIFY(c.auxStatus()["note"].toString().contains("Save and reboot"));QVERIFY(!c.liveSubscription());
         // No update state is asked for, and none blocks a reboot.
         QVERIFY(!c.auxUpdateStatus());QVERIFY(c.actionBlocked()["reboot"].toString().isEmpty());
-        QVERIFY(!inspectedAux(c,"72:0",write(dir,"new.bin",imageBytes(3000,"1.0.0")))["ok"].toBool());
         const auto board=int(hwcaps::BoardId::Esp32s3AuxDevkitSpi);
         c.declareAuxBoard("72:0",board);QCOMPARE(c.auxNode()["hardware"].toMap()["declared"].toInt(),board);
         QVERIFY2(hardware()["blocked"].toString().isEmpty(),qPrintable(hardware()["blocked"].toString()));
@@ -265,7 +264,7 @@ private slots:
         QVERIFY(click([&]{return shownItem(window,"navAuxControllers");}));
         QVERIFY2(waitFor([&]{return text("auxState")=="Running";},15000),qPrintable(describe(c)));
         QCOMPARE(text("auxStatus_version","value"),QString::fromStdString(fixture.version));QCOMPARE(text("auxStatus_refusal","value"),QString("None"));
-        QVERIFY(aux("auxUpdateButton") && !aux("auxUseReported"));
+        QVERIFY(aux("auxOpenFirmware") && !aux("auxUseReported"));
         QVERIFY(click([&]{return aux("auxItem1");}));QVERIFY(waitFor([&]{return text("auxLabel")=="right_aux" && text("auxState")=="Running";},15000));
         QVERIFY(!aux("auxChannel0"));
         QVERIFY(click([&]{return aux("auxItem0");}));QVERIFY(waitFor([&]{return text("auxLabel")=="left_aux";}));
@@ -307,7 +306,7 @@ private slots:
         c.addInstance(kLinkAux,"new_aux",0);
         QVERIFY(waitFor([&]{return shownItem(window,"navAuxControllers")!=nullptr;}));window->setProperty("page",4);
         QVERIFY(waitFor([&]{auto *note=shownItem(window,"auxStatusNote");return note && note->property("text").toString().contains("Save and reboot");}));
-        QVERIFY(shownItem(window,"auxSettings") && !shownItem(window,"auxUpdateButton") && !shownItem(window,"auxBoard"));
+        QVERIFY(shownItem(window,"auxSettings") && !shownItem(window,"auxBoard"));
         // Discarding it takes the page away.
         c.discardPending();QVERIFY(waitFor([&]{return !shownItem(window,"navAuxControllers") && window->property("page").toInt()==0;}));
         c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing();}));

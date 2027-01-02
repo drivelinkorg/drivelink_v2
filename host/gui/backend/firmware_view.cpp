@@ -41,16 +41,22 @@ bool offersLeavingAuxes(const up::Plan &plan)
     return std::ranges::any_of(plan.steps, [](const up::Step &step) { return step.byUser() && step.aux; });
 }
 
+// Files of the user alone, without a version of a list.
+bool ofFiles(const up::Plan &plan) { return plan.version.empty(); }
+
 QString headlineOf(const up::Plan &plan)
 {
     if (plan.refused()) {
-        return tr("This version can't be installed on this device.");
+        return ofFiles(plan) ? tr("These files can't be installed on this device.") : tr("This version can't be installed on this device.");
     }
     if (plan.upToDate()) {
         return tr("The device has this version.");
     }
     if (plan.usersStep()) {
         return tr("Something has to be done first.");
+    }
+    if (ofFiles(plan)) {
+        return plan.assessment.verdict == up::Verdict::FitsWithNote ? tr("The files fit. Read the notes first.") : tr("The files fit this device.");
     }
     return plan.assessment.verdict == up::Verdict::FitsWithNote ? tr("This version fits. Read the notes first.")
                                                                 : tr("This version fits this device.");
@@ -100,7 +106,7 @@ struct Outcome {
 };
 Outcome outcomeOf(const FirmwareJob &job)
 {
-    const auto version = text(job.plan.version);
+    const auto version = planVersion(job.plan);
     switch (job.state) {
     case State::Downloading:
     case State::Leaving:
@@ -187,6 +193,26 @@ QVariantMap versionRow(const up::IndexVersion &entry, const up::Device *device, 
             {"withdrawn", entry.withdrawn.has_value()}, {"installed", installed}, {"label", label}, {"tone", tone}};
 }
 
+QString planVersion(const up::Plan &plan)
+{
+    return text(plan.version.empty() && !plan.items.empty() ? plan.items.front().firmware.record.version : plan.version);
+}
+
+QVariantMap fileRow(const up::Device &device, int controller, const ChosenFile *file)
+{
+    const auto *const node = controller == kMainFile ? nullptr : device.aux(uint8_t(controller));
+    const auto installed = node ? node->installed.version : device.info.firmware_version;
+    QVariantMap row{{"controller", controller}, {"title", node ? text(node->label) : tr("Main controller")},
+                    {"installed", text(installed)}, {"state", QString()}};
+    if (file) {
+        row["name"] = file->name;
+        row["state"] = file->reading ? QStringLiteral("reading") : file->package ? QStringLiteral("ready") : QStringLiteral("failed");
+        row["error"] = QString(sentence(file->failure.text) + QLatin1Char('\n') + file->failure.next).trimmed();
+        row["version"] = file->package ? text(file->package->record.version) : QString();
+    }
+    return row;
+}
+
 QVariantMap planView(const up::Plan &plan, const up::Device &device)
 {
     QVariantList findings;
@@ -207,12 +233,17 @@ QVariantMap planView(const up::Plan &plan, const up::Device &device)
                                  {"byUser", step.byUser()}, {"kind", QString::fromLatin1(up::stepName(step.kind))}});
     }
     qulonglong size = 0;
+    QVariantList items;
     for (const auto &item : plan.items) {
         size += item.download ? item.download->size : 0;
+        const auto *const node = item.aux ? device.aux(*item.aux) : nullptr;
+        items.append(QVariantMap{{"label", item.aux ? text(item.label) : tr("Main controller")},
+                                 {"from", text(node ? node->installed.version : device.info.firmware_version)},
+                                 {"to", text(item.firmware.record.version)}});
     }
     const auto *const first = plan.usersStep();
     const auto [badge, badge_tone] = badgeOf(plan);
-    return {{"version", text(plan.version)}, {"verdict", QString::fromLatin1(up::verdictName(plan.assessment.verdict))},
+    return {{"version", planVersion(plan)}, {"files", ofFiles(plan)}, {"needsTrust", plan.usesFiles()}, {"items", items}, {"verdict", QString::fromLatin1(up::verdictName(plan.assessment.verdict))},
             {"badge", badge}, {"badgeTone", badge_tone}, {"headline", headlineOf(plan)}, {"tone", toneOf(plan)}, {"findings", findings}, {"steps", steps}, {"size", size},
             {"from", text(device.info.firmware_version)}, {"canBackUp", !device.info.update_only},
             {"canLeaveAuxes", offersLeavingAuxes(plan)}, {"needsApp", first && first->kind == up::StepKind::UpdateApp}};

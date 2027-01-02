@@ -27,8 +27,6 @@ bool LocalConnection::olderDevice() const {
 }
 QString LocalConnection::handOverBlocked() const {
     if(olderDevice() && m_handOver==HandOver::None) {return {};}
-    // host/update installs only on a disarmed device, and a fault isn't that.
-    if(ready() && armState()==2) {return tr("A fault is latched: acknowledge it first");}
     return updateBlocked();
 }
 bool LocalConnection::prepareHandOver() {
@@ -44,7 +42,6 @@ bool LocalConnection::handOver() {
     if(!handOverBlocked().isEmpty()) {emit changed();return false;}
     m_handOverAgent=m_agent;
     if(olderDevice()) {m_handOver=HandOver::Gone;linkIsFree();return true;}
-    m_candidates.remove(deviceId()); // an image of before says nothing about the build that comes
     m_handOver=HandOver::Leaving;
     disconnectDevice(); // finishClose() goes on
     return true;
@@ -81,7 +78,7 @@ void LocalConnection::takeBack(bool connect) {
 bool LocalConnection::readForUpdate(std::function<void(DeviceRead)> done) {
     auto c=m_context;const auto session=c?c->getSession():nullptr;
     // The service executor runs one job at a time, so this never meets a group mutation of this window.
-    if(!ready() || !session || armState()!=0 || m_arming || m_handOver!=HandOver::None) {return false;}
+    if(!ready() || !session || armState()==1 || m_arming || m_handOver!=HandOver::None) {return false;}
     const QPointer<LocalConnection> self(this);
     try {
         Client(*session).async([](Client &client) {return gui::readForUpdate(client);},

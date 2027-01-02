@@ -3,7 +3,9 @@
 #include <algorithm>
 #include <array>
 
+#include "drivelink/client.hpp"
 #include "drivelink/protocol/aux_update_codec.hpp"
+#include "drivelink/protocol/ota_image.hpp"
 #include "drivelink/update/error.hpp"
 #include "drivelink/update/method.hpp"
 #include "record_json.hpp"
@@ -41,9 +43,26 @@ Item itemOf(const IndexVersion &entry, const IndexPackage &package)
     // The index's own rule: a firmware package has one download.
     return {std::nullopt, {}, Candidate{*package.record, false, entry.withdrawn}, package.downloads.at(0), nullptr};
 }
-Item itemOf(const std::shared_ptr<const FirmwarePackage> &file)
+// The user can choose any file for any controller.
+Item itemOf(const std::shared_ptr<const FirmwarePackage> &file, bool aux)
 {
+    const auto &record = file->record;
+    if (record.kind != Kind::Firmware) {
+        throw UpdateError(Code::Refused, "this file isn't firmware of a controller, but " + record.name + " " + record.version);
+    }
+    if (record.target.aux != aux) {
+        throw UpdateError(Code::Refused, std::string(aux ? "the file for an aux controller has the firmware of a main controller: "
+                                                         : "the file for the main controller has the firmware of an aux controller: ") + record.name);
+    }
     return {std::nullopt, {}, Candidate{file->record, true, std::nullopt}, std::nullopt, file};
+}
+
+// The build ID of a main's image, as GET_INFO reports it. Empty for a file without one.
+std::string buildOf(const FirmwarePackage &file)
+{
+    const auto *const app = file.file("app");
+    protocol::AppDescriptor about;
+    return app && protocol::otaImageDescriptor(*app, about) ? hex(about.elf_sha256).substr(0, 16) : std::string();
 }
 
 void addDownload(Plan &plan)
@@ -67,7 +86,7 @@ class Planner
 
     Plan make()
     {
-        if (m_request.main_file || (m_request.recover && m_request.aux_files.contains(*m_request.recover))) {
+        if (m_request.files_only || m_request.main_file || (m_request.recover && m_request.aux_files.contains(*m_request.recover))) {
             return finish(nullptr); // files alone
         }
         if (!m_index) {
@@ -180,7 +199,7 @@ class Planner
     {
         std::vector<Item> items;
         if (m_request.main_file) {
-            items.push_back(itemOf(m_request.main_file));
+            items.push_back(itemOf(m_request.main_file, false));
         } else if (entry && !m_request.recover && (m_request.reinstall || entry->version != m_device.info.firmware_version)) {
             items.push_back(itemOf(*entry, *mainPackage(*entry)));
         }
@@ -201,7 +220,7 @@ class Planner
             return std::nullopt;
         }
         if (const auto file = m_request.aux_files.find(instance); file != m_request.aux_files.end()) {
-            return itemOf(file->second);
+            return itemOf(file->second, true);
         }
         const auto *const package = entry && !m_request.main_only && !m_request.main_file ? auxPackage(*entry, node) : nullptr;
         if (!package) {
@@ -335,6 +354,14 @@ class Planner
             plan.notes.push_back(otaOlderWarning(m_device.info));
             plan.notes.emplace_back("Auxes can't be seen before the main controller is updated. Look for their updates afterwards.");
         }
+        if (m_device.fault && !plan.items.empty()) {
+            plan.notes.emplace_back("A fault is latched on the device. The firmware can be installed all the same, but what caused the fault may still be there afterwards.");
+        }
+        for (const auto &item : plan.items) {
+            if (!item.aux && item.file && !m_device.info.build_id.empty() && buildOf(*item.file) == m_device.info.build_id) {
+                plan.notes.emplace_back("The main controller runs this build already.");
+            }
+        }
         const bool restarts = std::ranges::any_of(plan.items, [](const Item &item) { return !item.aux; });
         if (restarts && m_device.unsaved) {
             plan.notes.push_back("The device has changes that aren't saved. Its restart drops them" +
@@ -376,7 +403,7 @@ class BoardPlanner
     Plan make()
     {
         if (m_request.main_file) {
-            return finish(itemOf(m_request.main_file), "");
+            return finish(itemOf(m_request.main_file, m_request.main_file->record.target.aux), "");
         }
         if (m_kept && m_kept->from_file) {
             throw UpdateError(Code::NoVersion, "an installation of a file with " + m_kept->image + " " + m_kept->version +

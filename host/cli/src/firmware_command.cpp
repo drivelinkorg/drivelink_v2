@@ -582,7 +582,7 @@ class Firmware
         auto auxes = Json::array();
         const auto &info = m_device.info;
         say(m_link.endpoint + "  " + (info.name.empty() ? hex(info.device_id) : info.name) + "  " + info.image + " " +
-            info.firmware_version + (m_device.armed ? "  armed" : "") + "\n");
+            info.firmware_version + (m_device.armed ? "  armed" : m_device.fault ? "  fault" : "") + "\n");
         for (const auto &node : m_device.auxes)
         {
             auxes.push_back(toJson(node));
@@ -591,7 +591,7 @@ class Firmware
         }
         m_data["device"] = {{"device_id", hex(info.device_id)}, {"name", info.name}, {"image", info.image},
                             {"firmware_version", info.firmware_version}, {"update_only", info.update_only},
-                            {"armed", m_device.armed}, {"unsaved", m_device.unsaved}, {"auxes", auxes}};
+                            {"armed", m_device.armed}, {"fault", m_device.fault}, {"unsaved", m_device.unsaved}, {"auxes", auxes}};
     }
 
     void download()
@@ -780,7 +780,7 @@ class Firmware
         }
         if (!result.backup.empty())
         {
-            failure.next += " The configuration from before is in " + shownPath(result.backup) + ": config apply restores it.";
+            failure.next += " The configuration from before is in " + shownPath(result.backup) + ": config apply FILE --reset-defaults restores it.";
         }
         throw Stop{failure};
     }

@@ -19,8 +19,9 @@ static void addOptions(QCommandLineParser &parser) {
     parser.addOption({"settings","Keep recent devices in this INI file instead of the user's.","file"});
     parser.addOption({"out","Render the shell in both sizes and themes, then disconnect.","directory"});
     parser.addOption({"screen","connect, settings (both also without --endpoint), device, layout, tune, monitor, drawer, dialog, rename, reset, unsaved, notice, "
-                      "update-picker, update (both only choose --image), update-writing, update-confirmed, update-rolledback (unsaved, notice and these three change a tcp:// vdev), "
-                      "aux-controllers, aux-update-picker, aux-update, aux-update-writing or aux-update-failed (the first aux controller; the last two update it, on a tcp:// vdev), "
+                      "update-picker, update, aux-update (these only choose --image on the Firmware page), update-writing, update-confirmed, aux-update-writing (the first aux controller; "
+                      "unsaved, notice and these three change a tcp:// vdev), restore (the backup --image before it is restored), "
+                      "aux-controllers, "
                       "device-settings (Device, scrolled to the Device settings card; this window changes status.rate_hz live), "
                       "layout-review, layout-add-instance, layout-add-loop, layout-auto-assign, layout-assign-all, layout-assign-all-review, monitor-paused, monitor-budget, tune-running, tune-disarm, tune-ab or tune-identify (a vdev; --identify does the same on tune). "
                       "Remote screens (through --agent): agent-connect (the Agent tab's listing; --agent/--token optional, no --device), agent-failure (the failed connect), "
@@ -42,7 +43,7 @@ static void addOptions(QCommandLineParser &parser) {
     parser.addOption({"identify","Tune screens: arm, show Plant identification, confirm, run the step and wait for the fit (a vdev only; the tune-identify screen implies it)."});
     parser.addOption({"identify-response","Plant identification screens: show the response whose name starts with this text.","text"});
     parser.addOption({"select","Layout screens: select this node (type:instance, e.g. 5:0).","key"});
-    parser.addOption({"image","Image that the update and aux-update screens choose in the file picker (vdev fixtures).","file"});
+    parser.addOption({"image","File that the update, aux-update and restore screens choose in the file picker.","file"});
     parser.addOption({"expect-state","Capture when ready, fault, safe or lost.","state","ready"});
     parser.addOption({"settle","Wait this long (ms) after the screen is ready before capturing.","ms","0"});
     parser.addOption({"action","Layout screens: run this action of the selected instance once (an item key, no arguments).","key"});
@@ -57,8 +58,8 @@ const QStringList &pageNames() {
 }
 namespace {
 bool knownScreen(const QString &screen) {
-    static const QStringList states={"device-settings","drawer","dialog","rename","reset","unsaved","notice","update-picker","update","update-writing","update-confirmed","update-rolledback",
-                              "aux-update-picker","aux-update","aux-update-writing","aux-update-failed",
+    static const QStringList states={"device-settings","drawer","dialog","rename","reset","unsaved","notice","update-picker","update","update-writing","update-confirmed",
+                              "aux-update","aux-update-writing","restore",
                               "layout-review","layout-add-instance","layout-add-loop","layout-auto-assign","layout-assign-all","layout-assign-all-review","monitor-paused","monitor-budget",
                               "tune-running","tune-disarm","tune-ab","tune-identify",
                               "agent-connect","agent-failure","lease-take","lease-release","live-edit","revoked"};
@@ -77,8 +78,8 @@ ScreenKind screenKind(const QString &screen,bool onTune) {
     k.tune=screen.startsWith("tune") || ((k.liveEdit || leaseDialog) && onTune);
     k.update=screen.startsWith("update");
     k.auxUpdate=screen.startsWith("aux-update");
-    // Choosing an image changes nothing; its other screens start the update.
-    k.picker=screen=="update-picker" || screen=="aux-update-picker";
+    // Choosing a file changes nothing; the other screens install it.
+    k.picker=screen=="update-picker";
     k.installs=(k.update || k.auxUpdate) && !k.picker && screen!="update" && screen!="aux-update";
     k.standalone=screen=="connect" || screen=="firmware" || screen=="settings" || k.lobby;
     return k;
@@ -88,7 +89,7 @@ using Refusal=std::optional<QString>;
 Refusal refuseScreen(const QCommandLineParser &parser,const Options &o) {
     if(!QStringList{"ready","fault","safe","lost"}.contains(o.expected)) {return QString();}
     const auto needs=[&](const char *option) {return QStringLiteral("--screen %1 needs %2").arg(o.screen,QLatin1String(option));};
-    if((o.kind.update || o.kind.auxUpdate) && !parser.isSet("image")) {return needs("--image");}
+    if((o.kind.update || o.kind.auxUpdate || o.screen=="restore") && !parser.isSet("image")) {return needs("--image");}
     if(o.kind.remote && !o.kind.lobby && !o.agentLink) {return needs("--agent");}
     if((o.screen=="lease-release" || o.screen=="revoked") && !o.takeLease) {return needs("--take-lease");}
     if(o.kind.liveEdit && !o.liveEdit.contains(QLatin1Char('='))) {return needs("--live-edit KEY=VALUE");}

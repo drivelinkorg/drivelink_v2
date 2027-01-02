@@ -38,6 +38,7 @@ struct Request
     // Files of the user in place of packages of the index. With a file for the main, the auxes need theirs too.
     std::shared_ptr<const FirmwarePackage> main_file{};
     std::map<uint8_t, std::shared_ptr<const FirmwarePackage>> aux_files{}; // by instance
+    bool files_only = false;          // these files and nothing of the index, also without one for the main
     bool main_only = false;           // leaves the auxes, also when that blocks ARM (distribution/D-DU4b-2)
     bool reinstall = false;           // also what has the version already
     bool allow_core_mismatch = false; // distribution/D-15

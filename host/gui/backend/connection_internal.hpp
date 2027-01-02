@@ -37,12 +37,6 @@ inline void post(const std::shared_ptr<GuiDispatch> &queue,Task task) {
         ++queue->running;task();
     },Qt::QueuedConnection);
 }
-// An update's progress callback: whether to go on. Tests and screenshots hold
-// it once `percent` reaches `pause` (-1: never), until it is released or stopped.
-template<class Stopped> bool updateGoesOn(const std::atomic<int> &pause,int percent,Stopped stopped) {
-    while(pause.load()>=0 && percent>=pause.load() && !stopped()) {std::this_thread::sleep_for(std::chrono::milliseconds(20));}
-    return !stopped();
-}
 struct Owned {
     CommandPlan plan;uint8_t epoch;uint64_t generation;
     std::shared_ptr<CommandGroup> keeper;
@@ -255,36 +249,4 @@ struct LocalConnection::Context {
         std::lock_guard lock(mutex);subs.clear();
     }
 };
-
-template<class Image> QVariantMap LocalConnection::readImage(const QString &fileOrUrl,Image (*load)(const std::string &),
-    std::function<QString()> blocked,std::function<QVariantMap(std::shared_ptr<const Image>,const QString &path)> accept,
-    void (Connection::*finished)(QVariantMap)) {
-    using Read=std::expected<std::shared_ptr<const Image>,QString>;
-    cancelInspection();
-    const auto path=chosenPath(fileOrUrl);
-    const auto fileName=path.isEmpty()?fileOrUrl:QFileInfo(path).fileName();
-    const auto refused=[path,fileName](const QString &problem) -> QVariantMap {
-        return {{"ok",false},{"problem",problem},{"fileName",fileName},{"path",path}};
-    };
-    if(path.isEmpty()) {return refused(tr("Only local files can be read"));}
-    if(const auto why=m_imageFiles.blocked(path);!why.isEmpty()) {return refused(tr("Cannot read this file: %1").arg(why));}
-    const auto inspection=m_inspection;const auto serial=m_connectionSerial;
-    const auto generation=m_snapshot?m_snapshot->generation:0;
-    m_inspectionPath=path;
-    m_imageFiles.start(FileJobs::Read,path,[path,load](const picker::Stopped &) -> Read {
-        try {return std::make_shared<const Image>(load(path.toUtf8().toStdString()));}
-        catch(const Error &e) {return std::unexpected(errorText(e));}
-        catch(const std::exception &e) {return std::unexpected(QString::fromUtf8(e.what()));}
-    },[this,refused,path,inspection,serial,generation,blocked=std::move(blocked),accept=std::move(accept),finished](Read image) {
-        if(m_inspection!=inspection) {return;} // cancelled, or another image was chosen
-        m_inspectionPath.clear();
-        const auto dropped=[&refused](const QString &why) {return refused(tr("%1. The image was not kept; choose it again.").arg(why));};
-        const bool sameDevice=m_connectionSerial==serial && (m_snapshot?m_snapshot->generation:0)==generation;
-        if(!image) {emit (this->*finished)(refused(image.error()));return;}
-        if(!sameDevice) {emit (this->*finished)(dropped(tr("The device reconnected or rebooted while the image was read")));return;}
-        if(const auto why=blocked();!why.isEmpty()) {emit (this->*finished)(dropped(why));return;}
-        emit (this->*finished)(accept(std::move(*image),path));
-    });
-    return {{"reading",true},{"ok",false},{"fileName",fileName},{"path",path}};
-}
 } // namespace drivelink::gui

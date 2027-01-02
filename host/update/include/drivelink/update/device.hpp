@@ -21,6 +21,7 @@ struct Device
     std::vector<AuxNode> auxes;          // none for an older device (DeviceInfo::update_only), which can't list them
     std::optional<InstalledAgent> agent; // when it is behind one
     bool armed = false;
+    bool fault = false;   // latched; the firmware takes updates then (distribution/D-DU9c-1)
     bool unsaved = false; // changes that a restart drops
     // The aux with this label or TYPE:INSTANCE, or nullptr.
     const AuxNode *aux(std::string_view name) const;

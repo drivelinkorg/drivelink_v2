@@ -3,7 +3,7 @@ include(${CMAKE_CURRENT_LIST_DIR}/../../../cmake/DriveLinkWarnings.cmake)
 qt_add_library(drivelink_gui_shell STATIC)
 qt_add_qml_module(drivelink_gui_shell URI DriveLink.Shell VERSION 1.0 NO_PLUGIN
   OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/DriveLink/Shell
-  QML_FILES Shell.qml Card.qml InfoRow.qml ConnectPage.qml DevicePage.qml FaultsDrawer.qml UpdateDialog.qml OtaDialog.qml AuxUpdateDialog.qml AuxControllersPage.qml
+  QML_FILES Shell.qml Card.qml InfoRow.qml ConnectPage.qml DevicePage.qml FaultsDrawer.qml UpdateDialog.qml RestoreDialog.qml AuxControllersPage.qml
   LayoutPage.qml LayoutDialogs.qml LayoutHardwareDialog.qml TargetRow.qml ParamRow.qml PendingChangeText.qml DeviceSettingsCard.qml ActionRow.qml SettingsPage.qml UpdateCard.qml FirmwarePage.qml FirmwareDialog.qml VersionRow.qml CommandLine.qml MonitorPage.qml TunePage.qml IdentifyCards.qml PlotArea.qml PlotLegend.qml PlotTimeAxis.qml Popover.qml Callout.qml PlotCutMarkers.qml
    AgentTab.qml RemoteCards.qml LeaseDialogs.qml WindowEdges.qml FilePickerSurface.qml FileRequest.qml
   # PlotItem draws Monitor's and Tune's plots (registered by qml_register_types_DriveLink_Shell).
