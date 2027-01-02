@@ -53,21 +53,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -eu
-          before=$(python3 tools/channel_write.py newest --channel "$CHANNEL" --current "build/gh-pages/channels/$CHANNEL.json")
-          after=$(python3 tools/channel_write.py newest --channel "$CHANNEL" --current "build/part/channels/$CHANNEL.json")
-          change=false
-          if [ "$before" = "$after" ]; then
-            echo "apt stays at ${after:-what it has}: another version was withdrawn" | tee -a "$GITHUB_STEP_SUMMARY"
-          elif [ -z "$after" ]; then
-            echo "::warning::No older version is left in the index, so apt still has $before"
-          else
-            change=true
-            python3 tools/channel_github.py debs --channel "$CHANNEL" --index "build/part/channels/$CHANNEL.json" \
-              --version "$after" --out build/debs
-            echo "apt goes back from $before to $after" | tee -a "$GITHUB_STEP_SUMMARY"
-          fi
-          echo "change=$change" >> "$GITHUB_OUTPUT"
+          python3 tools/channel_github.py apt-back --channel "$CHANNEL" --before "build/gh-pages/channels/$CHANNEL.json" \
+            --index "build/part/channels/$CHANNEL.json" --out build/debs
       # Dated now: apt keeps the list it has when a new one is older.
       - name: Sign the apt suites
         if: steps.apt.outputs.change == 'true'

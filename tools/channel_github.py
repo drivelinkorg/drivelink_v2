@@ -4,7 +4,7 @@
     python tools/channel_github.py find --index FILE [--event E]      # the build of main to publish next
     python tools/channel_github.py changelog --index FILE --commit SHA --out FILE
     python tools/channel_github.py publish --build DIR [--dry-run]   # the release, and the entry's addresses
-    python tools/channel_github.py debs --version V --index FILE --channel C --out DIR
+    python tools/channel_github.py apt-back --channel C --before FILE --index FILE --out DIR
     python tools/channel_github.py clean --index FILE [--dry-run]
 
 --index is the channel's index on the branch gh-pages. It may be missing before the first publish. --build is
@@ -17,7 +17,9 @@ what `channel_write.py collect` wrote.
              always gets a build for its dry run.
   publish    makes a draft, uploads, compares each file's SHA-256 with what GitHub has, and publishes last. A release
              that is there already is used if its files are equal; a draft left by a cut run is replaced.
-  debs       the Debian packages of a published version, under their own names, for a withdrawal.
+  apt-back   after a withdrawal: whether apt has to go back to an older version (distribution/D-44), and that version's
+             Debian packages under their own names. --before is the index without the withdrawal. Writes change to
+             $GITHUB_OUTPUT.
   clean      waits until the website has this index, then deletes the Main releases and tags that are older than
              its newest version and not in it.
 
@@ -216,6 +218,17 @@ def likely_addresses(entry, folder):
         digest: base + urllib.parse.quote(name.replace('~', '.')) for name, digest in _hashes(folder).items()})
 
 
+def apt_back(before, after):
+    """(version that apt has to go back to or None, what to tell the user) after a withdrawal."""
+    old, new = channel_write.newest(before), channel_write.newest(after)
+    if old == new:
+        return None, f'apt stays at {new}: a version that it does not have was withdrawn' if new else \
+            '::warning::Every version is withdrawn, and apt still has the newest one that was not'
+    if new is None:
+        return None, f'::warning::No older version is left in the index, so apt still has {old}'
+    return new, f'apt goes back from {old} to {new}'
+
+
 def debs(data, full, out, run=gh):
     """Download the Debian packages of a version and give them their names back: GitHub changes the `~`."""
     entry = next((item for item in data['versions'] if item['version'] == full), None)
@@ -305,8 +318,12 @@ def _run(args):
         _output(publish=str(args.event == 'pull_request' or not reason).lower(), run=run, commit=commit, version=full)
     elif args.command == 'changelog':
         args.out.write_text(changelog(data, args.commit), encoding='utf-8', newline='\n')
-    elif args.command == 'debs':
-        debs(data, args.version, args.out)
+    elif args.command == 'apt-back':
+        full, message = apt_back(channel_write.load(args.before, args.channel, keys), data)
+        print(message)
+        if full:
+            debs(data, full, args.out)
+        _output(change=str(bool(full)).lower())
     elif data is None:
         print('no index yet: nothing to clean')
     else:
@@ -331,8 +348,8 @@ def main(argv=None):
     made.add_argument('--commit', required=True)
     made.add_argument('--out', type=Path, required=True)
     command('publish', 'make the GitHub release', index=False, dry_run=True).add_argument('--build', type=Path, required=True)
-    made = command('debs', 'the Debian packages of a published version')
-    made.add_argument('--version', required=True)
+    made = command('apt-back', 'the packages that apt goes back to after a withdrawal')
+    made.add_argument('--before', type=Path, required=True)
     made.add_argument('--channel', required=True, choices=('release', 'main'))
     made.add_argument('--out', type=Path, required=True)
     command('clean', 'delete the Main builds that the index no longer lists', dry_run=True)

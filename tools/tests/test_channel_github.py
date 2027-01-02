@@ -219,6 +219,29 @@ class PublishTest(unittest.TestCase):
             channel_github.debs(data, '0.3.3-main.1+g0000001', self.base / 'none', download)
 
 
+class AptBackTest(unittest.TestCase):
+    def test_which_version_apt_has_after_a_withdrawal(self):
+        for channel in ('main', 'release'):
+            three, two, one = (entry(count, channel) for count in (12, 11, 10))
+            data = None
+            for item in (one, two, three):
+                data = channel_write.add(data, item, channel)
+
+            def without(before, *gone):
+                for item in gone:
+                    before = channel_write.withdraw(before, item['version'], 'Bad')
+                return before
+            cases = [((), three, two, 'goes back'), ((three,), two, one, 'goes back'), ((), one, None, 'stays at'),
+                     ((two,), three, one, 'goes back'), ((three, two), one, None, '::warning::No older version')]
+            for gone, now, expected, message in cases:
+                before = without(data, *gone)
+                full, text = channel_github.apt_back(before, without(before, now))
+                self.assertEqual(full, expected and expected['version'])
+                self.assertIn(message, text)
+            everything = without(data, one, two, three)
+            self.assertIn('Every version is withdrawn', channel_github.apt_back(everything, without(everything, one))[1])
+
+
 class CleanTest(unittest.TestCase):
     def test_only_older_builds_that_are_not_listed(self):
         github = FakeGitHub('v0.3.2', 'main.5', 'main.10', 'main.11', 'main.12', 'main.9x', 'main.20')
