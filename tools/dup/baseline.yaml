@@ -4398,6 +4398,15 @@ groups:
     category: coincidental
     reason: "Lists of member functions without arguments; each line declares another stage."
   - kind: renamed
+    tokens: 58
+    files:
+      - host/gui/backend/app_updater.hpp
+      - host/gui/backend/connection.hpp
+    keys:
+      - "c2509e989d68a6a5"
+    category: coincidental
+    reason: "Lists of Qt properties: each class declares its own."
+  - kind: renamed
     tokens: 51
     files:
       - host/gui/backend/aux_status_model.cpp
