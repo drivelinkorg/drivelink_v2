@@ -4,6 +4,7 @@ One row per hardware run, newest first, kept short: the date, the step, what ran
 
 | Date | Step | What was run | Result |
 |---|---|---|---|
+| 2027-01-03 | DU7b B1 repeat | F411 (bare) in ROM DFU, CLI with `15eedac7`: `recover --image` with a local package, SPI to I2C and back | pass (14.6 s and 14.9 s; a file of the other bus without its `--image` refused, exit 5). Back on `f411_spi`. Evidence: `C:/hil/state/du7b-20270102/` (`b1r-*`) |
 | 2027-01-02 | DU7b B2 | H723 (bare), CLI of `07df4bf5`: `install --cable` to `ff94171e`, then from that running firmware to `fb6d5e72`, with a saved device name | pass (26 s each, no prompt, exported configuration byte-identical). Evidence: `C:/hil/state/du7b-20270102/` (`b2s-*`) |
 | 2027-01-02 | DU7b B1 | H723 and F411 (bare) in ROM DFU, CLI of `07df4bf5`: `recover` with local packages | H723 pass (driver given by the step). F411 `f411_spi` pass; `f411_i2c` on the SPI board fail (refused "another board", exit 5, nothing written). Evidence: `C:/hil/state/du7b-20270102/` (`b1-*`) |
 | 2027-01-02 | DU7b B0 | The same, ST's DFU package removed: `find`, the CLI's driver step, a declined prompt, the package put back | pass (Windows' `winusb.inf` given; declined ends `driver`, exit 5, on the H723; ST's package back, both boards on it). Evidence: `C:/hil/state/du7b-20270102/` (`b0-*`, `restore-*`) |
