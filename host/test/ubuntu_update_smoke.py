@@ -294,7 +294,8 @@ def refusals(pc):
     expect(pc.result(done.stdout.decode()).get('code') == 'denied', 'the helper needs the administrator', out=done.stdout)
 
     # Ctrl+C reaches the helper too. It ends with its input and leaves nothing behind.
-    helper = subprocess.Popen([pc.helper, 'install', NEWEST], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    pc.test_helper()
+    helper = subprocess.Popen([HELPER, 'install', NEWEST], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     expect(b'ready' in helper.stdout.readline(), 'the helper is ready')
     helper.stdin.write(b'index %d\n' % len(data) + data[:10])
     helper.stdin.flush()
