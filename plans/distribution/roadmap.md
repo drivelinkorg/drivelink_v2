@@ -102,6 +102,7 @@ update or safety code (D-25, with the exception D-31).
   the steps in their order and the methods that can work. An aux's HELLO has only MAJOR.MINOR.PATCH, so the check can't always tell its build. A download
   that fails with `Code::Server` and `http_status` 404 means that the index is old (DU3): refresh it and choose again. A channel
   without an index answers 404 too.
+- **Plan:** [phase-du4b.md](phase-du4b.md)
 
 ## DU5 — Updating devices of older versions
 
@@ -134,6 +135,10 @@ update or safety code (D-25, with the exception D-31).
   reset worked and eleven whole flashes passed; the trial port for Windows is a start for ours.
 - **Notes from earlier phases** (DU2): the S3 aux images are built for 16 MB of flash, the main's for 4 MB: compare the chip's
   flash size with `needs.flash_mb`. `merged` in a record is for an erased board and covers the saved settings; the library writes the other files.
+- **Notes from earlier phases** (DU4b): a cable method implements `UpdateMethod` in
+  [host/update](../../host/update/README.md#use) and joins `methods()`. What `find()` returns is already in the CLI's `firmware find`.
+  `Link` has only a main's endpoint, so a board without one needs a port there, and `firmware recover` takes only an aux so far. Keeping a plan after an
+  interruption is still to build (D-DU4b-7). `test_update_method.cpp` runs one suite over every method.
 
 ## DU7 — Cable flashing of the STM32 boards
 
@@ -147,6 +152,8 @@ update or safety code (D-25, with the exception D-31).
   `dfu/winusb_assign.c` on the trial branch does it (`DiInstallDevice` takes Unicode data only). The F411 starts in DFU state
   `dfuERROR`, so clear the status first. A device can have ST's driver of 2012, which Memory integrity blocks: it then has a
   service and still can't be opened, so test by opening it, not by whether a driver is there.
+- **Notes from earlier phases** (DU4b): the note of DU6 about `UpdateMethod` holds here too. If DU6 is merged first, its changes to `Link` and the
+  kept plan are there already.
 
 ## DU8 — Cable flashing through the agent
 
@@ -172,6 +179,9 @@ update or safety code (D-25, with the exception D-31).
   update, such as the planner that assigns units. For the mismatch card,
   open the session with `update_mode`; `otaOlderWarning()` has the text for the user. `DeviceModel` needs the current core, so the page
   works from `Client::info()` and `otaStatus()`.
+- **Notes from earlier phases** (DU4b): `Updater` in [host/update](../../host/update/README.md#use) does the whole way, and the page shows `Plan::steps`, `StepResult::verified`
+  and `RunFailure::next`. `run()` opens the device itself, so the app has to close its session first. `readDevice()` borrows a free
+  subscription group for each aux: with all groups in use, take the aux versions that the app already has.
 - **Gate:** GUI tests on vdev for both mains with auxes, and as an older device. Screenshots of every state, light and dark. The user has
   seen the page's layout before it is built.
 
@@ -228,6 +238,9 @@ update or safety code (D-25, with the exception D-31).
   [open checks](../hardware-checks/README.md) that the same runs prove.
 - **Depends on:** DU8, DU9b, DU10b.
 - **Plan note:** when the check of the S3 aux descriptor has passed, its packages become public (D-37).
+- **Notes from earlier phases** (DU4b): a main can't update an aux that speaks another aux link version (`UpdateDriver` refuses it with
+  `LinkVersion`). So the first release that changes that version cuts off every aux once its main is updated. No release did so yet. Before one does,
+  the plan has to send those auxes to the cable, or the main has to speak the old version for updates.
 - **Gate:** every case passed and logged. What needs equipment that isn't there becomes a deferred check.
 
 ## DU13 — Bench tools on the new code

@@ -17,8 +17,8 @@ workflow.
 | DU2 | Main versions, package record, index format, packages for all controllers | DU0 | 6 | 9 | merged | [#611](https://github.com/drivelinkorg/drivelink_v2/pull/611) |
 | DU3 | Signed index, daily Main channel, apt suites | DU2 | 7 | 9 | merged | [#617](https://github.com/drivelinkorg/drivelink_v2/pull/617) |
 | DU4a | Update library: find, download, check | DU2 | 7 | 10 | merged | [#616](https://github.com/drivelinkorg/drivelink_v2/pull/616) |
-| DU4b | Plans, methods, backup and the CLI | DU4a | 6 | 10 | planned | |
-| DU5 | Updating devices of older core versions | DU1 | 7 | 9 | in progress | |
+| DU4b | Plans, methods, backup and the CLI | DU4a | 7 | 10 | in progress | |
+| DU5 | Updating devices of older core versions | DU1 | 7 | 9 | merged | [#615](https://github.com/drivelinkorg/drivelink_v2/pull/615) |
 | DU6 | Cable flashing of the ESP32-S3 | DU1, DU4b | 7 | 9 | planned | |
 | DU7 | Cable flashing of the STM32 boards | DU1, DU4b | 8 | 9 | planned | |
 | DU8 | Cable flashing through the agent | DU5, DU6, DU7 | 8 | 7 | planned | |

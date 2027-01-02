@@ -10,6 +10,7 @@ The Python package `bench`, shared by the smoke and bench scripts in
 |---|---|
 | `cli` | `Device` runs the shipped CLI ([CLI calls](#cli-calls)) |
 | `boards` | One adapter for each main board ([Board adapters](#board-adapters)) |
+| `cases` | `run_cases()`: runs a vdev test's cases at the same time, each with a folder of its own, and prints every verdict |
 | `groups` | The [groups](../hil/README.md#markers-and-deferral) of the cases, with one line each |
 | `ledger` | Reads, checks and updates the [coverage ledger](../hil/README.md#coverage-ledger) |
 | `endpoints` | Endpoint names, port lookup and vdev detection ([Endpoints](#endpoints)) |

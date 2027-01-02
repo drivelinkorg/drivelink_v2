@@ -1,5 +1,6 @@
 #pragma once
 #include "drivelink/update/index.hpp"
+#include <filesystem>
 #include <map>
 #include <optional>
 #include <span>
@@ -43,4 +44,7 @@ Speaks ownSpeaks(); // the protocol versions of this build
 // Throws UpdateError(Image) for a file without exactly one app descriptor, for a board that this DriveLink
 // doesn't know, and for an S3 image that is cut or damaged.
 FirmwareImage openImage(FileBytes bytes, const KnownBuilds &known);
+
+// A file of the user: a package's zip, or a single image as a package with that one file. Throws UpdateError.
+FirmwarePackage openFile(const std::filesystem::path &path, const KnownBuilds &known);
 } // namespace drivelink::update

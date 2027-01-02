@@ -1,8 +1,8 @@
 # Update library
 
-`drivelink_update` finds the versions of DriveLink, downloads them, checks them and says whether they fit a device. It is a
+`drivelink_update` finds the versions of DriveLink, downloads them, checks them, says whether they fit a device and installs them. It is a
 C++23 library without Qt on top of [libdrivelink](../libdrivelink/README.md), which doesn't know it: the ROS plugin gets none of its HTTP
-or signature code (distribution/D-27). The superbuild builds it. No shipped program uses it yet (distribution/D-50).
+or signature code (distribution/D-27). [drivelink-cli](../cli/README.md#versions-and-firmware) uses it.
 
 The formats it reads are in [packaging/channels](../../packaging/channels/README.md). The schemas and the public keys there are built
 into it.
@@ -21,24 +21,39 @@ The headers are in `include/drivelink/update/`, the namespace is `drivelink::upd
 | `cache.hpp` | `Cache`: `fetch()` downloads a file once, `read()` gives its checked bytes. `userFolders()` |
 | `package.hpp` | `openPackage()` for a firmware package's zip, `openImage()` for a single `.bin` |
 | `compatibility.hpp` | `assess()` and `assessApp()`: what is installed and what is wanted in, a verdict with its reasons out |
-| `error.hpp` | `UpdateError`, whose code has a fixed name |
+| `device.hpp` | `readDevice()`: the main, its auxes and the agent between, as they are now |
+| `plan.hpp` | `makePlan()`: the ordered steps from what is installed to what is wanted. Pure |
+| `method.hpp` | `UpdateMethod`: one way to get firmware onto a controller. `methods()` lists those of this build |
+| `backup.hpp` | The configuration of a device in a file, before its firmware changes |
+| `updater.hpp` | `Updater`: the whole way, `list()`, `plan()`, `load()` and `run()` |
+| `error.hpp` | `UpdateError`, whose code has a fixed name, and `nextStep()` for it in words |
 
 ```cpp
-const auto folders = userFolders();
-const ChannelStore channels(folders.state);
-const auto index = channels.refresh(Channel::Main);
-const auto &version = index.versions[0];
-const auto candidate = candidateOf(version, "esp32s3"); // with its withdrawal; none for a package that we can't read
-
-Installed installed{{DRIVELINK_VERSION, ownSpeaks(), {"windows", "", "amd64"}}, {}, installedMain(client.info()), {}};
-const auto answer = assess(installed, {candidate, {}}, {&index});
-if (candidate && answer.verdict != Verdict::Refused) {
-    const Cache cache(folders.cache);
-    const auto &download = version.package("esp32s3")->downloads[0];
-    cache.fetch(download);
-    const auto firmware = openPackage(cache.read(download), &candidate->record);
+const Updater updater(ownApp(DRIVELINK_VERSION));
+const auto listing = updater.list(Channel::Main); // listing.offline says why it is the kept list
+Device device;
+{
+    Session session(endpoint, options); // options.update_mode takes an older device too
+    Client client(session);
+    device = readDevice(client);
+}
+const auto plan = updater.plan(device, {}, &listing.index); // {}: the newest version that fits
+if (!plan.refused() && !plan.usersStep()) {                 // show plan.steps, and ask
+    const auto firmware = updater.load(plan, {});
+    const auto result = updater.run(plan, firmware, {endpoint, options}, {}); // opens the device itself
 }
 ```
+
+- **A plan** has the user's steps first (update the app, restart the agent, ...). With one of them it can't run. Then come the download, the
+  backup and one installation for each controller, the main before its auxes. `run()` reads the device again and stops when it
+  isn't the one of the plan or is armed.
+- **The newest version** is never older than the device's, unless that one was withdrawn.
+- **A failure** ends the run. The result has what was done before it, the backup and the next step for the user.
+- **Auxes.** An aux's version is a signal of its `link.aux` instance, so `readDevice()` borrows a free subscription group for each aux and
+  gives it back; without a free one it fails with `no_group`. The main keeps what an aux said after the aux is gone, so the time since
+  its last reply decides whether it answers. HELLO has only the numbers of a version, so a build of Main installs every aux again.
+- **A new method** implements `UpdateMethod` and joins `methods()`. The plan then uses it instead of sending the user to the cable, and the suite
+  in `test_update_method.cpp` covers it.
 
 - **Threads.** Every call blocks, so make it on a thread of its own. The classes keep no state between calls, and several
   programs can use the same folders at once. A `CancelCheck` is asked at least about once a second.
@@ -64,6 +79,7 @@ if (candidate && answer.verdict != Verdict::Refused) {
 |---|---|---|
 | Cache, at most 1 GiB | `%LOCALAPPDATA%\DriveLink\update\cache` | `$XDG_CACHE_HOME/drivelink/update`, or below `~/.cache` |
 | State | `%LOCALAPPDATA%\DriveLink\update\state` | `$XDG_STATE_HOME/drivelink/update`, or below `~/.local/state` |
+| Backups, never deleted | `%LOCALAPPDATA%\DriveLink\backups` | `$XDG_DATA_HOME/drivelink/backups`, or below `~/.local/share` |
 
 Above its limit the cache loses the files used longest ago, but none of the last hour.
 
@@ -91,11 +107,12 @@ sorted: refusals, then steps in the order to take them, then notes.
 | WinHTTP | Windows | HTTPS |
 | libcurl | Ubuntu's package: `libcurl4-openssl-dev` to build | HTTPS |
 
-Whoever links the library into a shipped program adds the notices of Monocypher and miniz to `host/notices` and
-`host/gui/notices`.
+The notices of Monocypher and miniz are in `host/notices` and `host/gui/notices`. The Debian package depends on libcurl and
+`ca-certificates`.
 
 ## Tests
 
-`host-update-unit` and `host-update`; see [host/test](../test/README.md). The second one runs `update_probe` against a server on this PC.
+`host-update-unit`, `host-update` and `host-firmware-cli`; see [host/test](../test/README.md). The second one runs `update_probe` against a server on this PC,
+the third one installs on vdev. `Source` gives a test its own keys, index address and plain HTTP, and no shipped program sets it.
 Over HTTPS it tests only that a certificate nobody trusts is refused: a download that succeeds needs a trusted one, so that was
 tried by hand.

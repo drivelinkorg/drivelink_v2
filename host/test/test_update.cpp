@@ -125,6 +125,11 @@ TEST_CASE("update: versions have the channels and the order of tools/version.py"
     CHECK(compareVersions(*parseVersion("0.3.2+gabcdef0"), *parseVersion("0.3.2")) == 0);
     CHECK(parseVersion("0.3.3-main.5+g0000000")->sameNumbers(*parseVersion("0.3.3")));
     CHECK_FALSE(parseVersion("0.3.2")->sameNumbers(*parseVersion("0.3.3")));
+    CHECK(sameNumbers("0.3.3", "0.3.3-main.5+g0000000"));
+    CHECK_FALSE(sameNumbers("0.3.3", ""));
+    CHECK(isOlder("0.3.3-main.5+g0000000", "0.3.3"));
+    CHECK_FALSE(isOlder("0.3.3", "0.3.3"));
+    CHECK_FALSE(isOlder("", "0.3.3"));
     CHECK_FALSE(parseVersion("3.2"));
 }
 

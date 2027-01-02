@@ -37,6 +37,8 @@ struct InstalledAux : InstalledController
 {
     uint8_t instance = 0;
     bool exact_version = false; // false: `version` is only MAJOR.MINOR.PATCH, which is all an aux's HELLO has
+    // How it is wired, which decides the image as much as the board does. Nothing for a bus that isn't known.
+    std::optional<AuxBus> bus{};
 };
 struct Installed
 {
@@ -46,6 +48,8 @@ struct Installed
     std::vector<InstalledAux> auxes;
 };
 InstalledMain installedMain(const DeviceInfo &info);
+// Firmware for `built` reaches an aux on `wired`.
+bool fitsBus(const AuxBus &wired, const AuxBus &built) noexcept;
 
 // Firmware that could be installed.
 struct Candidate
@@ -81,6 +85,7 @@ enum class Reason
     // Refused
     OtherMcu,
     OtherBoard,
+    OtherBus,
     OtherSystem,
     CoreNewer, // no app in the index can operate it
     CoreOlder,
@@ -137,6 +142,9 @@ struct AssessOptions
     const Index *index = nullptr;
     // Lifts the refusal for another core version, and no other one (distribution/D-15).
     bool allow_core_mismatch = false;
+    // The auxes that aren't part of it stay as they are, also when that blocks ARM: a note in place of a step
+    // (distribution/D-DU4b-2).
+    bool keep_auxes = false;
 };
 
 // Throws std::invalid_argument when a package is in the wrong place: an app, or an aux's as the main's.

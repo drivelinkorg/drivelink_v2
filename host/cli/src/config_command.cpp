@@ -206,11 +206,6 @@ Arguments parseArguments(const std::vector<std::string> &args)
     return parsed;
 }
 
-std::filesystem::path localPath(const std::string &utf8)
-{
-    return std::filesystem::path(std::u8string(utf8.begin(), utf8.end()));
-}
-
 std::string readFile(const std::string &path)
 {
     std::ifstream input(localPath(path), std::ios::binary);

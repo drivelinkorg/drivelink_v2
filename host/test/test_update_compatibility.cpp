@@ -1,86 +1,14 @@
 // The compatibility check of host/update (distribution/design.md, §8): one table of cases for all controllers.
 #include "doctest.h"
 
-#include "drivelink/hwcaps/registry.hpp"
-#include "drivelink/protocol/core_codec.hpp"
-#include "drivelink/update/compatibility.hpp"
 #include "drivelink/update/package.hpp"
+#include "update_fixture.hpp"
 #include <algorithm>
 #include <functional>
 #include <stdexcept>
 
 namespace {
-using namespace drivelink::update;
-using drivelink::hwcaps::BoardId;
-using drivelink::hwcaps::McuKind;
-
-constexpr uint8_t kCore = drivelink::protocol::core_wire::kVersion;
-constexpr uint8_t kOlderCore = 12; // v0.2.0 to v0.3.2, which update mode knows
-constexpr uint8_t kAuxLink = 4;
-const std::string kNow = "0.3.2", kNext = "0.3.3", kMain = "0.3.3-main.2982+g1234567";
-
-struct Controller
-{
-    const char *image;
-    bool aux;
-    McuKind mcu;
-    BoardId board;
-    std::vector<Method> methods;
-};
-const std::vector<Controller> kControllers{
-    {"esp32s3", false, McuKind::Esp32s3, BoardId::Esp32s3Devkit, {Method::SerialRom, Method::Ota}},
-    {"stm32h723", false, McuKind::Stm32h723, BoardId::WeactMiniStm32h723, {Method::Dfu, Method::Ota}},
-    {"f411_spi", true, McuKind::Stm32f411, BoardId::WeactBlackpillF411AuxSpi,
-     {Method::Dfu, Method::AuxUpdate, Method::AuxRecover}},
-    {"s3aux_spi", true, McuKind::Esp32s3, BoardId::Esp32s3AuxDevkitSpi, {Method::SerialRom}},
-};
-const Controller &kS3 = kControllers[0], &kH723 = kControllers[1], &kF411 = kControllers[2];
-
-PackageRecord firmware(const Controller &controller, const std::string &version, uint8_t core = kCore)
-{
-    PackageRecord record;
-    record.name = record.target.image = controller.image;
-    record.version = version;
-    record.channel = channelOf(version);
-    record.public_allowed = true;
-    record.target.aux = controller.aux;
-    record.target.mcu = {static_cast<uint16_t>(controller.mcu), "mcu", {}};
-    record.target.boards = {{static_cast<uint16_t>(controller.board), "board", "The board"}};
-    record.methods = controller.methods;
-    record.speaks.aux_link = kAuxLink;
-    if (!controller.aux) {
-        record.speaks.core = core;
-        record.stores = Stores{{3, {2, 3}}, {1, {1}}};
-    }
-    return record;
-}
-
-PackageRecord app(const std::string &version, uint8_t core)
-{
-    PackageRecord record;
-    record.kind = Kind::App;
-    record.system = {"windows", "", "amd64"};
-    record.name = record.system.name();
-    record.version = version;
-    record.speaks = {core, 4, kAuxLink, 4, 2};
-    return record;
-}
-
-// An index with an app and the firmware of every controller in each version.
-Index indexOf(const std::vector<std::pair<std::string, uint8_t>> &versions)
-{
-    Index index;
-    for (const auto &[version, core] : versions) {
-        IndexVersion entry;
-        entry.version = version;
-        entry.packages.push_back({"windows-amd64", app(version, core), {}});
-        for (const auto &controller : kControllers) {
-            entry.packages.push_back({controller.image, firmware(controller, version, core), {}});
-        }
-        index.versions.push_back(entry);
-    }
-    return index;
-}
+using namespace update_fixture;
 
 InstalledAux installedAux(uint8_t instance, const std::string &version)
 {
@@ -129,12 +57,10 @@ Wanted wantedOf(const Controller &controller, PackageRecord record)
 
 std::string reasons(const Assessment &assessment)
 {
-    std::string text;
-    for (const auto &finding : assessment.findings) {
+    return wordsOf(assessment.findings, [](const Finding &finding) {
         CHECK(finding.text.size() > 10);
-        text += (text.empty() ? "" : " ") + std::string(reasonName(finding.reason));
-    }
-    return text;
+        return std::string(reasonName(finding.reason));
+    });
 }
 
 // What is installed, what is wanted, and the options. A case changes one thing in them.
@@ -337,6 +263,10 @@ TEST_CASE("update: the main and its auxes are one set")
     const auto f411 = [](const std::string &version) { return WantedAux{5, {firmware(kF411, version)}}; };
     const std::vector<Case> cases{
         {"the main without its aux", [](Setup &s) { s.firmware().record.version = kNext; }, Verdict::NeedsFirst, "update_aux"},
+        {"the main without its aux, as the user wants it", [](Setup &s) {
+             s.firmware().record.version = kNext;
+             s.options.keep_auxes = true;
+         }, Verdict::FitsWithNote, "update_aux"},
         {"both", [&f411](Setup &s) { s.firmware().record.version = kNext; s.wanted.auxes = {f411(kNext)}; }, Verdict::Fits, ""},
         {"both, of different versions", [&f411](Setup &s) { s.firmware().record.version = kNext; s.wanted.auxes = {f411(kNow)}; },
          Verdict::NeedsFirst, "update_aux"},

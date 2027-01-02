@@ -67,6 +67,8 @@ debugbreak                                  bundled with rapidyaml 0.16.0  BSD-2
 mjansson/mdns                               1.4.3                          Unlicense
 STM32_open_pin_data                         STM32CubeMX-DB.6.0.190         BSD-3-Clause
 x-io Fusion                                 v1.3.4                         MIT
+Monocypher                                  4.0.3                          BSD-2-Clause
+miniz                                       3.1.2                          MIT
 
 
 Components
@@ -595,6 +597,25 @@ Components
    License text: [MIT] in the appendix
 
    IMU orientation filter (the AHRS part), compiled into drivelink-vdev.
+
+54. Monocypher 4.0.3
+   License: BSD-2-Clause
+   Copyright: Copyright (c) 2017-2023, Loup Vaillant; Copyright (c) 2017-2019,
+     Michael Savage; Copyright (c) 2017-2023, Fabio Scotoni
+   Source: https://github.com/LoupVaillant/Monocypher/tree/4.0.3
+   License text: [BSD-2-Clause] in the appendix
+
+   Checks the signature of the list of versions, compiled into drivelink-cli.
+   Dual-licensed BSD-2-Clause or CC0-1.0; DriveLink uses the first.
+
+55. miniz 3.1.2
+   License: MIT
+   Copyright: Copyright 2013-2014 RAD Game Tools and Valve Software; Copyright
+     2010-2014 Rich Geldreich and Tenacious Software LLC
+   Source: https://github.com/richgel999/miniz/tree/3.1.2
+   License text: [MIT] in the appendix
+
+   Reads the zips of firmware packages, compiled into drivelink-cli.
 
 
 Appendix: license texts

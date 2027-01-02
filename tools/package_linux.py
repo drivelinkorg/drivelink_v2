@@ -94,6 +94,7 @@ PACKAGES = [
                     ' motion controller) over serial, TCP or a drivelink-agent. drivelink-vdev is a\n'
                     ' virtual device for trying it without hardware.',
         notices=ROOT / 'host/notices/THIRD_PARTY_NOTICES.txt',
+        depends=['ca-certificates'],  # libcurl checks DriveLink's website with them; shlibdeps names libcurl itself
         # H2g's `drivelink` package held these programs. Its builds and the
         # split ones share VERSION (0.1.0+g<sha>), so no version bound can
         # tell them apart; the new `drivelink` ships none of these files.
