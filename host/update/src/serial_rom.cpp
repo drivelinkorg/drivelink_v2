@@ -142,7 +142,11 @@ class SerialRom final : public UpdateMethod
         connect(loader, port, progress);
         const Restart restart(loader);
         const auto chip = known(loader, port);
-        FoundBoard board{.method = id(), .port = port, .text = {}, .id = chip.id, .in_loader = !loader.automatic()};
+        FoundBoard board;
+        board.method = id();
+        board.port = port;
+        board.id = chip.id;
+        board.in_loader = !loader.automatic();
         auto &installed = board.installed;
         installed.mcu = static_cast<uint16_t>(hwcaps::McuKind::Esp32s3);
         installed.flash_mb = chip.flash_mb;
