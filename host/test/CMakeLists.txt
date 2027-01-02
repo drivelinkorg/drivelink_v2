@@ -104,7 +104,8 @@ if(WIN32)
   target_link_options(app_stand_in PRIVATE -static)
   add_test(NAME host-app-setup COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/app_update_smoke.py
     --probe $<TARGET_FILE:update_probe> --stand-in $<TARGET_FILE:app_stand_in>)
-  set_tests_properties(host-app-setup PROPERTIES TIMEOUT 240 COST 60)
+  # It runs four installations at a time. Beside them, a vdev in another test stalled for so long that its watchdog disarmed.
+  set_tests_properties(host-app-setup PROPERTIES TIMEOUT 240 COST 60 PROCESSORS 4)
 endif()
 add_executable(async_probe async_probe.cpp)
 drivelink_warnings(async_probe)
