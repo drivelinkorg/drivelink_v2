@@ -6035,6 +6035,15 @@ groups:
     category: test-arrange
     reason: "A switch plan compared field by field."
   - kind: renamed
+    tokens: 52
+    files:
+      - host/test/app_update_smoke.py
+      - host/test/update_integration.py
+    keys:
+      - "139579f8bb28ee57"
+    category: coincidental
+    reason: "The standard modules that two test scripts import."
+  - kind: renamed
     tokens: 60
     files:
       - host/test/bench/__init__.py
@@ -6269,14 +6278,14 @@ groups:
     category: coincidental
     reason: "One list of enumerators, the reasons of a compatibility verdict, matches itself one line further on."
   - kind: renamed
-    tokens: 52
+    tokens: 56
     files:
       - host/update/include/drivelink/update/compatibility.hpp
       - host/update/include/drivelink/update/error.hpp
     keys:
-      - "8e4a6ce044019eac"
+      - "1c538e43e0a91be0"
     category: coincidental
-    reason: "Lists of enumerators: the reasons of a compatibility verdict and the codes of an error name unrelated things."
+    reason: "Two enumerations, each beside the function that names its values."
   - kind: renamed
     tokens: 53
     files:

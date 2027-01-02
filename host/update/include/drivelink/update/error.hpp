@@ -27,6 +27,8 @@ enum class Code
     WrongFile, // the download isn't the file that the index names
     Storage,   // the disk is full, or a file can't be written
     Cancelled,
+    InUse, // DriveLink is open, or an update of it runs already
+    Setup, // the app's setup didn't start, or can't work for this copy
 };
 // The fixed name of a code: `envelope`, `newer`, `no_key`, ... as in the README and in JSON output.
 const char *codeName(Code code) noexcept;

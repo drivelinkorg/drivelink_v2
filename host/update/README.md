@@ -2,7 +2,7 @@
 
 `drivelink_update` finds the versions of DriveLink, downloads them, checks them and says whether they fit a device. It is a
 C++23 library without Qt on top of [libdrivelink](../libdrivelink/README.md), which doesn't know it: the ROS plugin gets none of its HTTP
-or signature code (distribution/D-27). The superbuild builds it. No shipped program uses it yet (distribution/D-50).
+or signature code (distribution/D-27). The GUI and the CLI update themselves with it.
 
 The formats it reads are in [packaging/channels](../../packaging/channels/README.md). The schemas and the public keys there are built
 into it.
@@ -21,6 +21,7 @@ The headers are in `include/drivelink/update/`, the namespace is `drivelink::upd
 | `cache.hpp` | `Cache`: `fetch()` downloads a file once, `read()` gives its checked bytes. `userFolders()` |
 | `package.hpp` | `openPackage()` for a firmware package's zip, `openImage()` for a single `.bin` |
 | `compatibility.hpp` | `assess()` and `assessApp()`: what is installed and what is wanted in, a verdict with its reasons out |
+| `app_update.hpp` | Updates of DriveLink itself: `newestApp()`, `AppCopy`, `AppInstaller` ([below](#updates-of-drivelink-itself)) |
 | `error.hpp` | `UpdateError`, whose code has a fixed name |
 
 ```cpp
@@ -57,6 +58,19 @@ if (candidate && answer.verdict != Verdict::Refused) {
   index would pass as new. A damaged state file counts as none, and one that can't be read is an error. The `cache` folder can be
   deleted at any time.
 - **No option lifts a check,** except `allow_core_mismatch` for another core version (distribution/D-15).
+
+## Updates of DriveLink itself
+
+On Windows the [setup](../gui/installer/README.md) does the work; its README has the handover. Elsewhere `appSystem()` is empty
+and nothing installs: on Ubuntu apt updates DriveLink until DU10b.
+
+- **`newestApp(index, installed)`** is the version to offer. It passes over withdrawn versions and packages that don't fit. An older version
+  comes up only from another channel than the installed version's, because the user chose that channel.
+- **`ownAppCopy()`** describes the installation that this program belongs to. It is empty for a build folder, which can't update itself.
+- **`AppInstaller`** starts the setup of an offer (`install()`) or the kept one of the version before (`goBack()`). When it returns, the setup
+  runs and the caller has a minute to end. When it throws, nothing has changed and the caller goes on. `takeResult()` tells the next start once
+  whether the update was done.
+- **`AppWindowMark`** is held by each window of the app. No setup replaces files while one exists.
 
 ## Folders
 
