@@ -46,13 +46,14 @@ class FakeBoard(socketserver.ThreadingTCPServer):
     cut         (address, bytes): the cable is out once so much of that part was written. Once only.
     wrong       {address: times}: that part has a wrong byte after so many writes of it.
     silent      Addresses: no answer once data for that part came, until the program goes away. Once for each.
+    missed      Which GET_SECURITY_INFO gets no answer, counted from 1.
     lost_at_md5 The cable is out when the first part is compared. Once only.
     """
     allow_reuse_address = False
     daemon_threads = True
 
     def __init__(self, flash=None, *, flash_mb=16, psram='', mac=MAC, chip=S3, security=0, encryption=0, firmware=None, running=False,
-                 ignored=0, cut=None, wrong=None, silent=(), lost_at_md5=False):
+                 ignored=0, cut=None, wrong=None, silent=(), missed=(), lost_at_md5=False):
         super().__init__(('127.0.0.1', 0), Connection)
         self.endpoint = f'tcp://127.0.0.1:{self.server_address[1]}'
         self.flash = bytearray(b'\xff' * (flash_mb << 20))
@@ -61,6 +62,7 @@ class FakeBoard(socketserver.ThreadingTCPServer):
         self.chip, self.security, self.encryption = chip, security, encryption
         self.firmware, self.running, self.ignored, self.cut, self.wrong = firmware, running, ignored, cut, dict(wrong or {})
         self.silent, self.lost_at_md5 = set(silent), lost_at_md5
+        self.missed, self.security_asked = missed, 0
         mac = bytes.fromhex(mac)
         self.registers = {EFUSE_BLOCK1: int.from_bytes(mac[2:], 'big'), EFUSE_BLOCK1 + 4: int.from_bytes(mac[:2], 'big'),
                           EFUSE_BLOCK1 + 16: PSRAM[psram] << 3, SPI_W0: (flash_mb << 20).bit_length() - 1 << 16 | 0x4020}
@@ -161,6 +163,9 @@ class Connection(socketserver.BaseRequestHandler):
             return None
         words = struct.unpack(f'<{len(body) // 4}I', body) if len(body) % 4 == 0 and command != FLASH_DATA else ()
         if command == SECURITY_INFO:
+            board.security_asked += 1
+            if board.security_asked in board.missed:
+                return None
             return self.answer(command, data=struct.pack('<IB7xII', board.security, board.encryption, board.chip, 0))
         if command == CHANGE_BAUD:
             board.rates.append(words)

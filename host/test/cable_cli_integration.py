@@ -236,6 +236,13 @@ def refused(args, folder):
                 failed = cli.last(*recover(board, *more), '--yes', code=exit_code)
                 assert failed['code'] == code, (name, failed)
                 assert not board.erased and not board.problems, (name, board.erased, board.problems)
+        # A missed answer makes no other chip of a board, and no open one of a secured one.
+        for missed in ((1,), (1, 2), (2,), (1, 3)):
+            with FakeBoard(missed=missed) as board:
+                found, = cli.last('firmware', 'find', '--port', board.endpoint)['boards_in_loader']
+                assert found['board'] == MAC and board.security_asked > max(missed), (missed, found)
+            with FakeBoard(missed=missed, security=SECURE_BOOT) as board:
+                assert cli.last(*recover(board), '--yes', code=5)['code'] == 'secured' and not board.erased, missed
         single = site.folder / 'app.bin'
         single.write_bytes(site.parts[NEXT, 'esp32s3'][APP])
         with FakeBoard() as board:

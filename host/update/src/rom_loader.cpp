@@ -23,6 +23,7 @@ constexpr auto kCancelPoll = 100ms; // how long a cancel can wait for an answer 
 constexpr int kResets = 3;
 constexpr uint32_t kSyncTime = 100; // for one try, in ms
 constexpr int32_t kSyncTries = 7;
+constexpr int kAsks = 3; // what the chip is: the library waits only 100 ms for that, and a missed answer must not refuse a board
 
 // The eFuse controller of the S3, of which this only reads. Block 1 says what PSRAM the chip has inside (esptool 5.1.0,
 // targets/esp32s3.py, get_psram_cap).
@@ -201,11 +202,14 @@ struct RomLoader::State
     }
     bool sync(bool reset, int32_t tries)
     {
-        reset_now = reset;
-        (void)esp_loader_init_serial(&loader, &base);
-        esp_loader_connect_args_t args{kSyncTime, tries};
-        const auto result = esp_loader_connect(&loader, &args);
-        rethrow();
+        auto result = ESP_LOADER_ERROR_INVALID_TARGET;
+        for (int i = 0; i < kAsks && result == ESP_LOADER_ERROR_INVALID_TARGET; ++i) {
+            reset_now = reset && i == 0;
+            (void)esp_loader_init_serial(&loader, &base);
+            esp_loader_connect_args_t args{kSyncTime, tries};
+            result = esp_loader_connect(&loader, &args);
+            rethrow();
+        }
         // It answers, and the library doesn't know it: chip() says so.
         return result == ESP_LOADER_SUCCESS || result == ESP_LOADER_ERROR_INVALID_TARGET;
     }
@@ -285,7 +289,12 @@ RomChip RomLoader::chip()
         return chip;
     }
     esp_loader_security_state_t state{};
-    m->need(esp_loader_get_security_state(&m->loader, &state), "reading the security state");
+    auto read_state = ESP_LOADER_ERROR_TIMEOUT;
+    for (int i = 0; i < kAsks && read_state == ESP_LOADER_ERROR_TIMEOUT; ++i) {
+        read_state = esp_loader_get_security_state(&m->loader, &state);
+        m->rethrow();
+    }
+    m->need(read_state, "reading the security state");
     chip.secured = state.flash_encryption || state.secure_boot_v1 || state.secure_boot_v2 || state.secure_download_mode;
     if (chip.secured) {
         return chip;
