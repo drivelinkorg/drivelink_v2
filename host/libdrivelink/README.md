@@ -73,6 +73,8 @@ auto types = client.types();
   `outcome_unknown`, unless a device of another core version refused it.
 - `Session::baud()` is the rate in use; keep it as the next `last_baud`.
 - Opening blocks for up to `detect_timeout`, so do it off a UI thread.
+- On Linux a session takes a shared lock on its serial port. A program that flashes the board takes the whole lock, so neither starts while
+  the other runs. Only a session with `detect_with_disarm` opens the port all the same.
 
 **Agent connections** ([contract](../../docs/protocol/agent.md))
 

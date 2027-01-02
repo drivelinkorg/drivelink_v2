@@ -21,6 +21,10 @@
 #include <map>
 #include <optional>
 #include <algorithm>
+#ifndef _WIN32
+#include <cerrno>
+#include <sys/file.h>
+#endif
 
 namespace drivelink
 {
@@ -420,6 +424,12 @@ struct Session::Impl
             if (!ec)
             {
                 (void)serial.set_option(asio::serial_port::flow_control(asio::serial_port::flow_control::none), ec);
+            }
+            // Linux lets any program open a port that another one has. This lock is shared, so that sessions don't exclude each
+            // other, and a program that flashes the board over its port asks for the whole one. DISARM never waits for it.
+            if (!ec && ::flock(serial.native_handle(), LOCK_SH | LOCK_NB) != 0 && errno == EWOULDBLOCK && !options.detect_with_disarm)
+            {
+                ec = asio::error_code(EBUSY, asio::error::get_system_category());
             }
 #else
             // Asio's Windows open() already disables flow control, DTR and

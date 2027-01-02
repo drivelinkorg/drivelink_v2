@@ -309,11 +309,12 @@ def buttons(args, folder):
 
 
 def pseudo_terminal(args, folder):
-    """A serial port of Linux, without lines: one that another program has, and one that goes away."""
+    """A serial port of Linux, without lines: one that another program or a session has, and one that goes away."""
     if sys.platform == 'win32':
         raise unittest.SkipTest('Windows has no pseudo-terminals for a serial port')
     import fcntl
     import pty
+    import termios
     import tty
     with setting(args, folder) as (site, cli), FakeBoard(ignored=12) as board:
         host, device = pty.openpty()
@@ -323,7 +324,20 @@ def pseudo_terminal(args, folder):
         fcntl.flock(other, fcntl.LOCK_EX)
         failed = cli.last('firmware', 'find', '--port', name, code=3)
         assert failed['code'] == 'port' and 'another program' in failed['error'], failed
+        refused = subprocess.run([args.cli, '--endpoint', f'serial://{name}', 'info'], capture_output=True, text=True, timeout=30)
+        assert refused.returncode == 3 and 'busy' in refused.stderr, refused
+        disarm = subprocess.run([args.cli, '--endpoint', f'serial://{name}', '--timeout-ms', '300', 'disarm'], capture_output=True, text=True, timeout=30)
+        assert 'busy' not in disarm.stderr, disarm
         os.close(other)
+        # A session of ours has the port, such as the agent's or the app's.
+        session = subprocess.Popen([args.cli, '--endpoint', f'serial://{name}', '--baud', '921600', '--timeout-ms', '20000', 'info'],
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        os.read(host, 1)    # it asked, and waits
+        failed = cli.last('firmware', 'find', '--port', name, code=3)
+        assert failed['code'] == 'port' and 'another program' in failed['error'], failed
+        session.kill()
+        session.wait()
+        termios.tcflush(host, termios.TCIOFLUSH)
         address, port = board.endpoint.removeprefix('tcp://').split(':')
         wire = socket.create_connection((address, int(port)))
 

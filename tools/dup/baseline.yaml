@@ -2958,9 +2958,7 @@ groups:
     files:
       - firmware/test/native/tests/test_core_safety.cpp
       - firmware/test/native/tests/test_core_safety.cpp
-      - host/vdev/src/main.cpp
     keys:
-      - "407adc59b1670fac"
       - "cc9db2ceb8e98a94"
     category: coincidental
     reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
@@ -2980,6 +2978,7 @@ groups:
       - host/ros/drivelink_hardware/test/harness.cpp
       - host/ros/drivelink_hardware/test/harness.cpp
       - host/ros/drivelink_hardware/test/test_integration.cpp
+      - host/vdev/src/main.cpp
     keys:
       - "33476ccf6c21e5b3"
       - "353cd2decabaafd2"
@@ -2988,6 +2987,7 @@ groups:
       - "50bb1a981b5194cd"
       - "54b5fbd9f2511747"
       - "72dc7fba8954c5ea"
+      - "8c73a6241adcad75"
       - "972a0bfc66e67777"
       - "b5164f0d9d79398a"
       - "c8ad375ab742d955"
@@ -3003,18 +3003,18 @@ groups:
       - host/gui/backend/connection.cpp
       - host/gui/tests/test_panels.cpp
       - host/gui/tests/test_tune.cpp
+      - host/libdrivelink/src/session.cpp
       - host/ros/drivelink_hardware/src/system.cpp
       - host/ros/drivelink_hardware/src/system.cpp
       - host/ros/drivelink_hardware/test/harness.cpp
       - host/ros/drivelink_hardware/test/harness.cpp
       - host/ros/drivelink_hardware/test/test_integration.cpp
       - host/ros/drivelink_hardware/test/test_mapping.cpp
-      - host/vdev/src/main.cpp
     keys:
       - "1619f8b596852855"
-      - "1f910a33cb300b44"
       - "46318be14efae0a3"
       - "6e5040953f8c14b5"
+      - "6e6f99301cb57e80"
       - "80c8cf0120ca5981"
       - "8d29692fd8070db8"
       - "9ef15a65040b4548"
@@ -3023,7 +3023,7 @@ groups:
       - "ac578f68707454f5"
       - "dc4b0d93a9f33f2d"
     category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
+    reason: "Include lists and the start of a namespace in unrelated sources."
   - kind: renamed
     tokens: 51
     files:
@@ -4039,12 +4039,14 @@ groups:
     category: coincidental
     reason: "An include list (or a header's opening comment and includes); the files include what each needs."
   - kind: renamed
-    tokens: 56
+    tokens: 54
     files:
       - host/agent/src/agent.cpp
       - host/libdrivelink/src/session.cpp
+      - host/ros/drivelink_hardware/test/harness.cpp
     keys:
-      - "0b952c933d019e69"
+      - "fdbfb310a3e1ad0c"
+      - "ff1cc1d052f8a13c"
     category: coincidental
     reason: "An include list (or a header's opening comment and includes); the files include what each needs."
   - kind: renamed
@@ -4056,15 +4058,6 @@ groups:
       - "caabf410edaa9a2b"
     category: coincidental
     reason: "Two clocks: wall-clock milliseconds for the agent's records and steady microseconds for timing; only the chrono boilerplate is alike."
-  - kind: renamed
-    tokens: 53
-    files:
-      - host/agent/src/agent.cpp
-      - host/ros/drivelink_hardware/test/harness.cpp
-    keys:
-      - "fdbfb310a3e1ad0c"
-    category: coincidental
-    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
   - kind: renamed
     tokens: 65
     files:
@@ -5880,14 +5873,23 @@ groups:
     category: disproportionate-cost
     reason: "Each feed loop copies socket bytes into its own Scanner, but each exits its own way (closing the connection, stopping on a closed flag, failing a probe with its own error); a shared loop would need a callback for every exit, in code under the threading rules."
   - kind: renamed
+    tokens: 63
+    files:
+      - host/libdrivelink/src/session.cpp
+      - host/vdev/src/main.cpp
+    keys:
+      - "5f0238edbb60b218"
+    category: coincidental
+    reason: "Include lists and the start of a namespace in unrelated sources."
+  - kind: renamed
     tokens: 51
     files:
       - host/libdrivelink/src/session.cpp
-      - host/ros/drivelink_hardware/src/system.cpp
+      - host/vdev/src/main.cpp
     keys:
-      - "6f2911cc02587007"
+      - "caa65554894de521"
     category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
+    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
   - kind: renamed
     tokens: 62
     files:
