@@ -91,7 +91,7 @@ update or safety code (D-25, with the exception D-31).
 ### DU4b — Plans, methods, backup, CLI
 
 - **Scope:** the plans, the common interface of the methods with OTA and both aux methods behind it, the backup step (D-33), the
-  CLI of design §12. The plan step for an agent that still runs its old version. The interface that DU6 and DU7 fill.
+  CLI of design §12 without its `app` commands, which DU10a adds (D-DU10a-1). The plan step for an agent that still runs its old version. The interface that DU6 and DU7 fill.
   About 3000 lines.
 - **Depends on:** DU4a.
 - **Gate:** the CLI finds, downloads, checks, backs up and installs over OTA on vdev from a test index, on Windows and Linux. No command
@@ -187,8 +187,9 @@ update or safety code (D-25, with the exception D-31).
 ### DU10a — Windows, and the shared parts
 
 - **Scope:** design §14: the check at start and once a day, the notice, the card in Settings with automatic download and no checks, the
-  settings file's format and copy, installing and going back on Windows. About 2500 lines.
+  settings file's format and copy, installing and going back on Windows, the CLI's `app` commands. About 3000 lines.
 - **Depends on:** DU3, DU4a.
+- **Plan:** [phase-du10a.md](phase-du10a.md)
 - **Gate:** CI on Windows builds an installer with an older version number, updates it to the PR's build and goes back. An interrupted
   install, settings kept. `ci:full`.
 - **Plan note:** v0.3.2 has no updater, so its users install the next release by hand once.
