@@ -13,6 +13,21 @@ target_include_directories(drivelink_unzip SYSTEM PUBLIC ${_vendor}/miniz ${CMAK
 target_compile_definitions(drivelink_unzip PUBLIC MINIZ_NO_STDIO MINIZ_NO_TIME MINIZ_NO_DEFLATE_APIS
   MINIZ_NO_ZLIB_APIS MINIZ_NO_ZLIB_COMPATIBLE_NAMES)
 
+# The ROM loader of an ESP32-S3 over its serial port. vendor/ has neither the flasher stubs nor the eFuse sources, and
+# host/test/no_efuse_writer.py keeps the latter out of our programs.
+set(_flasher ${_vendor}/esp_serial_flasher)
+add_library(drivelink_esp_serial_flasher STATIC ${_flasher}/src/esp_loader.c ${_flasher}/src/esp_loader_security.c
+  ${_flasher}/src/esp_targets.c ${_flasher}/src/md5_hash.c ${_flasher}/src/protocol_serial.c
+  ${_flasher}/src/protocol_uart.c ${_flasher}/src/slip.c esp_serial_flasher/serial_only.c)
+target_include_directories(drivelink_esp_serial_flasher SYSTEM PUBLIC ${_flasher}/include ${_flasher}/private_include)
+target_compile_definitions(drivelink_esp_serial_flasher PUBLIC SERIAL_FLASHER_LOG_LEVEL=0)
+
+# Apart from the rest, because Asio needs other settings of the Windows headers.
+add_library(drivelink_board_port STATIC src/board_port.cpp)
+target_include_directories(drivelink_board_port PRIVATE include src)
+drivelink_warnings(drivelink_board_port)
+target_link_libraries(drivelink_board_port PRIVATE drivelink_asio)
+
 # The schemas and the public keys are part of the program.
 set(_channels ${CMAKE_CURRENT_SOURCE_DIR}/../../packaging/channels)
 foreach(_name package.schema index.schema keys)
@@ -33,11 +48,12 @@ const char *const kKeys = R\"json(@_keys@)json\";
 add_library(drivelink_update STATIC src/error.cpp src/version.cpp src/json.cpp src/record.cpp src/index.cpp
   src/url.cpp src/http.cpp src/files.cpp src/cache.cpp src/channel.cpp src/package.cpp src/compatibility.cpp
   src/device.cpp src/plan.cpp src/method.cpp src/backup.cpp src/updater.cpp
+  src/rom_loader.cpp src/serial_rom.cpp src/kept_plan.cpp
   ${CMAKE_CURRENT_BINARY_DIR}/generated/built_in.cpp)
 target_include_directories(drivelink_update PUBLIC include PRIVATE src)
 drivelink_warnings(drivelink_update)
 target_link_libraries(drivelink_update PUBLIC drivelink::drivelink
-  PRIVATE drivelink_ed25519 drivelink_unzip drivelink_config_yaml nlohmann_json::nlohmann_json)
+  PRIVATE drivelink_ed25519 drivelink_unzip drivelink_esp_serial_flasher drivelink_board_port drivelink_config_yaml nlohmann_json::nlohmann_json)
 if(WIN32)
   target_sources(drivelink_update PRIVATE src/http_winhttp.cpp)
   target_compile_definitions(drivelink_update PRIVATE _WIN32_WINNT=0x0A00 NOMINMAX WIN32_LEAN_AND_MEAN)
