@@ -159,7 +159,7 @@ def update(args, folder):
         before, other = (board.folder / 'flash.bin').read_bytes(), site.folder / f'{F411_I2C}-{NEXT}.zip'
         for more in ((), ('--image', F411)):
             failed = cli.last(*recover('--file', other, '--trust-file', *more, '--yes'), code=5)
-            assert failed['code'] == 'refused' and (board.folder / 'flash.bin').read_bytes() == before, failed
+            assert failed['code'] == 'refused' and 'another version or file' in failed['next'] and (board.folder / 'flash.bin').read_bytes() == before, failed
         assert cli.last(*recover('--file', other, '--image', F411_I2C, '--yes'), code=2)['code'] == 'needs_trust'
         cli.last(*recover('--file', other, '--image', F411_I2C, '--trust-file', '--yes'))
         assert board.has(site.parts[F411_I2C, NEXT])
