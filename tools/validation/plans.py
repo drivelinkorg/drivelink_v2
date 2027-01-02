@@ -720,7 +720,9 @@ def plan_ros_deb_install(jobs):
                '-e', f'DRIVELINK_DEPS_CACHE={deps}', image,
                'python3', 'tools/package_linux.py', '--out', '/out/linux-jazzy',
                '--build-dir', f'/cache/{config.worktree_key()}/linux-release']
-    pkg_env = toolchains.version_env(None)
+    import version
+    # The container's git can't read a Windows worktree, and the package record names the commit.
+    pkg_env = dict(toolchains.version_env(None), DRIVELINK_COMMIT=version.commit())
     return [
         config.Step('Ubuntu 24.04 agent and CLI build and stage', [*pkg_cmd, '--jobs', jobs, '--stage-only'],
                     env=pkg_env, kind='build'),

@@ -347,6 +347,22 @@ class GuideToolchainTest(unittest.TestCase):
                 self.assertIsNone(toolchains.guide_chromium())
 
 
+class CommitTest(unittest.TestCase):
+    """The package record needs the commit, which git can't always tell."""
+
+    def test_only_the_packaging_plan_asks_for_the_commit(self):
+        # In the ROS jobs git doesn't read the checkout: their plan must not need it.
+        with mock.patch('version.commit', side_effect=ValueError('no commit')):
+            self.assertNotIn('DRIVELINK_COMMIT', toolchains.version_env({'PATH': ''}))
+        with mock.patch('version.commit', return_value=40 * 'a'), mock.patch.object(config, 'CI', False), \
+                mock.patch.object(toolchains, 'ros_deb_docker', return_value=['docker', 'run']):
+            packages = [step for step in plans.plan_ros_deb_install('4') if 'tools/package_linux.py' in step.argv]
+        self.assertEqual(len(packages), 3)
+        for step in packages:
+            self.assertEqual(step.env['DRIVELINK_COMMIT'], 40 * 'a')
+            self.assertIn('DRIVELINK_COMMIT', step.argv)
+
+
 class AptRepoPlanTest(unittest.TestCase):
     def test_plan_apt_repo_passes_complete_arches_only_in_ci(self):
         for ci, env_arches, expected_tail in (
