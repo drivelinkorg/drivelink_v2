@@ -161,8 +161,8 @@ update or safety code (D-25, with the exception D-31).
 - **Scope:** a board without a main's link in plans and in the CLI: choosing the board of a blank chip, entering DFU, `firmware install` and `recover`
   over DFU, keeping a plan after a cut (D-DU4b-7), the WinUSB step (D-18). About 1900 lines.
 - **Depends on:** DU7a.
-- **Gate:** the CLI on the fake ROM loader, on Windows and Linux: a blank board, an update, a cut and going on with the kept plan. The driver step on a
-  board is deferred to DU12.
+- **Gate:** the CLI on the fake ROM loader, on Windows and Linux: a blank board, an update, a cut and going on with the kept plan. A short run on both
+  bare boards at the end, with the driver step (D-DU7b-3).
 - **Notes from earlier phases** (DU1): read [T-6](trials.md#t-6-the-usb-driver) before planning the WinUSB step. ST's driver package can't be shipped with
   an open source app, and libwdi adds a root certificate to the user's PC. The WinUSB step works with Windows' own driver;
   `dfu/winusb_assign.c` on the trial branch does it (`DiInstallDevice` takes Unicode data only). A device can have ST's driver of 2012, which Memory
@@ -179,6 +179,7 @@ update or safety code (D-25, with the exception D-31).
   of one chip, by what `look()` found: ST's ROM loader doesn't say which board it is, so the image has to be asked for. `firmware recover --port` takes a serial
   port; a board in DFU needs another name. `Updater::run()` keeps a plan and words a failure by `Job::changes` and `Job::complete`, which `dfu` doesn't call yet,
   and `BoardPlanner` passes over `dfu`.
+- **Plan:** [phase-du7b.md](phase-du7b.md)
 
 ## DU8 — Cable flashing through the agent
 

@@ -19,11 +19,11 @@ workflow.
 | DU4a | Update library: find, download, check | DU2 | 7 | 10 | merged | [#616](https://github.com/drivelinkorg/drivelink_v2/pull/616) |
 | DU4b | Plans, methods, backup and the CLI | DU4a | 7 | 10 | merged | [#624](https://github.com/drivelinkorg/drivelink_v2/pull/624) |
 | DU5 | Updating devices of older core versions | DU1 | 7 | 9 | merged | [#615](https://github.com/drivelinkorg/drivelink_v2/pull/615) |
-| DU6 | Cable flashing of the ESP32-S3 | DU1, DU4b | 7 | 9 | in progress | |
-| DU7a | DFU in the update library: both STM32 chips, fake loader, libusb | DU1, DU4b | 7 | 9 | in progress | |
-| DU7b | Boards in DFU in plans and the CLI, kept plan, Windows driver step | DU7a | 6 | 8 | planned | |
+| DU6 | Cable flashing of the ESP32-S3 | DU1, DU4b | 7 | 9 | merged | [#629](https://github.com/drivelinkorg/drivelink_v2/pull/629) |
+| DU7a | DFU in the update library: both STM32 chips, fake loader, libusb | DU1, DU4b | 7 | 9 | merged | [#630](https://github.com/drivelinkorg/drivelink_v2/pull/630) |
+| DU7b | Boards in DFU in plans and the CLI, kept plan, Windows driver step | DU7a | 6 | 8 | in progress | |
 | DU8 | Cable flashing through the agent | DU5, DU6, DU7b | 8 | 7 | planned | |
-| DU9a | Firmware page: versions, updates, backup | DU3, DU4b, DU5 | 7 | 9 | in progress | |
+| DU9a | Firmware page: versions, updates, backup | DU3, DU4b, DU5 | 7 | 9 | merged | [#632](https://github.com/drivelinkorg/drivelink_v2/pull/632) |
 | DU9b | Firmware page: new boards and recovery | DU6, DU7b, DU8, DU9a | 6 | 8 | planned | |
 | DU9c | Firmware page: local files and restoring | DU9a | 5 | 7 | planned | |
 | DU10a | App updates on Windows, and the shared parts | DU3, DU4a | 7 | 9 | merged | [#625](https://github.com/drivelinkorg/drivelink_v2/pull/625) |
