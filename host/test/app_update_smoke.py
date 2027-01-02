@@ -68,6 +68,15 @@ class SmallInstallation(Installation):
     def update(self, setup, version, **options):
         return super().update(setup, version, COMMIT, **options)
 
+    def all(self):
+        return self.files(), self.kept(), self.copy()
+
+    def install_old(self):
+        """(the setup of the new version, what is there now)"""
+        old, new = self.setup(OLD, ['old.txt']), self.setup(NEW)
+        self.run(old)
+        return new, self.all()
+
     def version(self):
         return (self.app / 'version.txt').read_text()
 
@@ -162,28 +171,22 @@ class SmallSetupTest(unittest.TestCase):
         self.assertFalse(at.group().exists())
 
     def test_nothing_changes_while_drivelink_runs(self):
-        at = self.at
-        old, new = at.setup(OLD, ['old.txt']), at.setup(NEW)
-        at.run(old)
-        before = at.files(), at.kept(), at.copy()
+        at, new, before = self.at, *self.at.install_old()
         with program(at.app / 'drivelink-cli.exe', '--stay', env=at.env):
             self.assertIn('drivelink-cli.exe is running', at.run(new, code=STOPPED))
             at.uninstall(code=1)
-            self.assertEqual((at.files(), at.kept(), at.copy()), before)
+            self.assertEqual(at.all(), before)
         # The mark of an open window is the same for every DriveLink on this PC, so the other tests must not meet it.
         with WINDOW.held(), program(ARGS.probe, 'app-window'):
             self.assertIn('DriveLink is open', at.run(new, code=STOPPED))
             at.uninstall(code=1)
-        self.assertEqual((at.files(), at.kept(), at.copy()), before)
+        self.assertEqual(at.all(), before)
         at.run(new, '/HANDOFF=nobody', code=1)  # the app that started it is gone
-        self.assertEqual((at.files(), at.kept(), at.copy()), before)
+        self.assertEqual(at.all(), before)
         self.assertEqual(at.version(), OLD)
 
     def test_a_failure_before_the_first_file_changes_nothing(self):
-        at = self.at
-        old, new = at.setup(OLD, ['old.txt']), at.setup(NEW)
-        at.run(old)
-        before = at.files(), at.kept(), at.copy()
+        at, new, before = self.at, *self.at.install_old()
         blocked = at.app / f'setup/DriveLink-{NEW}-setup.exe.part'
         blocked.mkdir()  # as a full disk: the setup can't keep itself
         handoff = f'test-{uuid.uuid4()}'
@@ -196,7 +199,7 @@ class SmallSetupTest(unittest.TestCase):
         blocked.rmdir()
         wait_for('the version in place is opened again', at.started)
         self.assertEqual(at.started(), [OLD])
-        self.assertEqual((at.files(), at.kept(), at.copy()), before)
+        self.assertEqual(at.all(), before)
         self.assertNotIn('changing=1', (at.app / 'setup/kept.ini').read_text())
 
     def test_an_interrupted_update_has_a_way_back(self):

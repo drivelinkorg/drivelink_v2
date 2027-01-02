@@ -5145,6 +5145,15 @@ groups:
     category: test-arrange
     reason: "The screenshot scripts each start their own threads and vdev processes, with the waits their scenario needs; each script runs alone, so they share no module."
   - kind: renamed
+    tokens: 51
+    files:
+      - host/gui/tests/test_app_update.cpp
+      - host/gui/tests/test_remote.cpp
+    keys:
+      - "2d01ca438eba9f12"
+    category: coincidental
+    reason: "Waiting for the connection's state between two steps of a test."
+  - kind: renamed
     tokens: 55
     files:
       - host/gui/tests/test_aux_page.cpp
