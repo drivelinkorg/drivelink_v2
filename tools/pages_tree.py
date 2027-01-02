@@ -13,7 +13,8 @@ composes, checks, pushes and deploys.
 A part is a list of paths, below. `docs` is every path that no other part has. --new may hold only paths
 of the parts that are named.
   - `docs` is replaced as a whole. Without `release`, the guide was built with the web flasher image and the
-    screenshots of the last release, taken from gh-pages: they must still be the ones there.
+    screenshots of the last release, taken from gh-pages: they must still be the ones there. The flasher's files
+    belong to `release`, so that a withdrawal can change them. An empty image is none.
   - Of another part, what --new holds is replaced, and the rest stays: a withdrawal may change only the index.
   - An index must have a higher sequence than the one it replaces, or be the same file. Otherwise another run
     has published meanwhile, and replacing its index would lose a version.
@@ -37,15 +38,16 @@ from package_common import Failure
 ROOT = Path(__file__).resolve().parents[1]
 APT = ROOT / 'packaging/apt'
 MAIN_KEY = APT / apt_repo.MAIN_KEYRING
+FLASHER = 'flash/drivelink-merged.bin'
+FLASH = ('flash/manifest.json', FLASHER)
+SCREENSHOTS = 'images/screenshots/'
 # A part's paths. What belongs together is one group: all of it comes, or nothing.
 PARTS = {
     'release': ((*(f'dists/{suite}' for suite in apt_repo.SUITES.values()), f'pool/{apt_repo.COMPONENT}',
-                 apt_repo.KEYRING), ('channels/release.json',)),
+                 apt_repo.KEYRING), ('channels/release.json',), FLASH),
     'main': ((*(f'dists/{suite}{apt_repo.MAIN_SUFFIX}' for suite in apt_repo.SUITES.values()),
               f'pool/{apt_repo.MAIN_POOL}', apt_repo.MAIN_KEYRING), ('channels/main.json',)),
 }
-FLASHER = 'flash/drivelink-merged.bin'
-SCREENSHOTS = 'images/screenshots/'
 AUTHOR = ('github-actions[bot]', '41898282+github-actions[bot]@users.noreply.github.com')
 
 
@@ -79,10 +81,15 @@ def _sequence(path):
     return json.loads(json.loads(path.read_text(encoding='utf-8'))['payload'])['sequence']
 
 
+def _image(root):
+    path = root / FLASHER
+    return path.read_bytes() if path.is_file() else b''
+
+
 def _old_guide(site, new):
     """Whether a guide reuses files of a release that isn't the published one, or lost its flasher image."""
-    names = {name for name in files(site) if name == FLASHER or name.startswith(SCREENSHOTS) and (new / name).is_file()}
-    return any(not (new / name).is_file() or (new / name).read_bytes() != (site / name).read_bytes() for name in names)
+    shots = [name for name in files(site) if name.startswith(SCREENSHOTS) and (new / name).is_file()]
+    return _image(site) != _image(new) or any((site / name).read_bytes() != (new / name).read_bytes() for name in shots)
 
 
 def compose(site, new, parts, out):
@@ -90,7 +97,8 @@ def compose(site, new, parts, out):
     site, new, out = Path(site), Path(new), Path(out)
     if out.exists():
         raise Failure(f'{out} exists')
-    incoming = {name: _owner(name) for name in files(new)}
+    guide_only = 'docs' in parts and 'release' not in parts
+    incoming = {name: _owner(name) for name in files(new) if not (guide_only and name in FLASH)}
     foreign = sorted(name for name, (part, _) in incoming.items() if part not in parts)
     if foreign:
         raise Failure(f'not part of {", ".join(parts)}: {", ".join(foreign[:5])}')
@@ -98,7 +106,7 @@ def compose(site, new, parts, out):
         raise Failure(f'{new} is empty')
     if 'docs' in parts and not (new / 'index.html').is_file():
         raise Failure('the new guide has no index.html')
-    if 'docs' in parts and 'release' not in parts and _old_guide(site, new):
+    if guide_only and _old_guide(site, new):
         raise Failure('the guide was built without the flasher image or the screenshots of the published release. Build '
                       'it again: run docs.yml')
     replaced = {path for _, path in incoming.values()}

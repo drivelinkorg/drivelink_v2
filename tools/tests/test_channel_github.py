@@ -1,8 +1,10 @@
 """Publishing a version on GitHub, with a made-up GitHub."""
 import contextlib
 import io
+import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -15,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _channels import COMMIT, VERSION, build, entry
 import channel_github
 import channel_write
+import guide
 from channel_github import Failure
 
 
@@ -212,6 +215,15 @@ class PublishTest(unittest.TestCase):
                 (folder / path.name.replace('~', '.')).write_bytes(path.read_bytes() + b''.join(damage))
         channel_github.debs(data, VERSION, self.base / 'debs', download)
         self.assertEqual({path.name for path in (self.base / 'debs').iterdir()}, channel_write.deb_names(VERSION))
+        # This checkout knows a package that the older version didn't have.
+        with mock.patch.object(channel_write, 'deb_names', return_value={'new.deb'}):
+            channel_github.debs(data, VERSION, self.base / 'older', download)
+
+        def lose_one(*args):
+            download(*args)
+            next(Path(args[args.index('--dir') + 1]).glob('ros-*.deb')).unlink()
+        with self.assertRaisesRegex(Failure, 'lacks ros-'):
+            channel_github.debs(data, VERSION, self.base / 'fewer', lose_one)
         damage.append(b'x')
         with self.assertRaisesRegex(Failure, 'not in its SHA256SUMS'):
             channel_github.debs(data, VERSION, self.base / 'more', download)
@@ -219,27 +231,95 @@ class PublishTest(unittest.TestCase):
             channel_github.debs(data, '0.3.3-main.1+g0000001', self.base / 'none', download)
 
 
-class AptBackTest(unittest.TestCase):
-    def test_which_version_apt_has_after_a_withdrawal(self):
-        for channel in ('main', 'release'):
-            three, two, one = (entry(count, channel) for count in (12, 11, 10))
-            data = None
-            for item in (one, two, three):
-                data = channel_write.add(data, item, channel)
+class BackTest(unittest.TestCase):
+    """What apt and the web flasher have after a withdrawal."""
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.base = Path(folder.name)
 
-            def without(before, *gone):
-                for item in gone:
-                    before = channel_write.withdraw(before, item['version'], 'Bad')
-                return before
-            cases = [((), three, two, 'goes back'), ((three,), two, one, 'goes back'), ((), one, None, 'stays at'),
-                     ((two,), three, one, 'goes back'), ((three, two), one, None, '::warning::No older version')]
-            for gone, now, expected, message in cases:
-                before = without(data, *gone)
-                full, text = channel_github.apt_back(before, without(before, now))
-                self.assertEqual(full, expected and expected['version'])
+    def write(self, name, content):
+        path = self.base / 'site' / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content if isinstance(content, bytes) else content.encode())
+
+    def publish(self, channel, full):
+        for ubuntu, suite in (('24.04', 'noble'), ('26.04', 'resolute')):
+            deb = channel_github.package_linux.package_version(full, 'ubuntu', ubuntu)
+            self.write(f'dists/{suite}{"-main" if channel == "main" else ""}/main/binary-arm64/Packages',
+                       f'Package: a\nVersion: {deb}\n\nPackage: b\nVersion: {deb}\n')
+
+    def apt_back(self, channel, *gone):
+        """After builds 10, 11 and 12, with some of them withdrawn."""
+        data = None
+        for count in (10, 11, 12):
+            data = channel_write.add(data, entry(count, channel), channel)
+        for count in gone:
+            data = channel_write.withdraw(data, entry(count, channel)['version'], 'Bad')
+        return channel_github.apt_back(data, channel_github.apt_versions(self.base / 'site', channel))
+
+    def test_which_version_apt_gets(self):
+        for channel in ('main', 'release'):
+            self.publish(channel, entry(12, channel)['version'])
+            for gone, count, message in (((12,), 11, 'goes back'), ((12, 11), 10, 'goes back'), ((10,), None, 'stays at'),
+                                         ((10, 11, 12), None, '::warning::No older version')):
+                full, text = self.apt_back(channel, *gone)
+                self.assertEqual(full, count and entry(count, channel)['version'])
                 self.assertIn(message, text)
-            everything = without(data, one, two, three)
-            self.assertIn('Every version is withdrawn', channel_github.apt_back(everything, without(everything, one))[1])
+            # A withdrawal whose apt part failed is started again: it looks at what apt has.
+            self.publish(channel, entry(11, channel)['version'])
+            self.assertIsNone(self.apt_back(channel, 12)[0])
+
+    def test_the_web_flasher(self):
+        old, _ = channel_write.collect(build(self.base / 'dist', '0.3.10'), '0.3.10', COMMIT, '- One\n', self.base / 'out')
+        files = self.base / 'out/files'
+        data = channel_write.add(None, channel_github.likely_addresses(old, files), 'release')
+        data = channel_write.add(data, entry(11, 'release'), 'release')
+        damage = []
+
+        def download(*args):
+            name = args[args.index('--pattern') + 1]
+            self.assertEqual((name, args[2]), ('drivelink-firmware-0.3.10-esp32s3.zip', 'v0.3.10'))
+            (Path(args[args.index('--dir') + 1]) / name).write_bytes((files / name).read_bytes() + b''.join(damage))
+
+        def back(data, name):
+            out = self.base / name
+            text = channel_github.flasher_back(self.base / 'site', data, out, download)
+            if not out.exists():
+                return text, None
+            self.assertEqual({path.name for path in (out / 'flash').iterdir()}, {'manifest.json', 'drivelink-merged.bin'})
+            manifest = json.loads((out / 'flash/manifest.json').read_text(encoding='utf-8'))
+            return text, (manifest['version'], len(manifest['builds']), (out / 'flash/drivelink-merged.bin').read_bytes())
+        self.assertEqual(back(data, 'none'), ('the web flasher has no image', None))
+        self.write('flash/manifest.json', json.dumps(guide.flash_manifest('0.3.11')))
+        self.write('flash/drivelink-merged.bin', 'new')
+        self.assertEqual(back(channel_write.withdraw(data, '0.3.10', 'Bad'), 'kept'), ('the web flasher stays at 0.3.11', None))
+        data = channel_write.withdraw(data, '0.3.11', 'Bad')
+        text, found = back(data, 'older')
+        self.assertIn('goes back from 0.3.11 to 0.3.10', text)
+        self.assertEqual(found, ('0.3.10', 1, b'all of esp32s3'))
+        # The next guide takes what it finds on the website.
+        shutil.copytree(self.base / 'older/flash', self.base / 'site/flash', dirs_exist_ok=True)
+        self.assertEqual(guide.published_firmware_info(self.base / 'site')[1]['version'], '0.3.10')
+        data = channel_write.withdraw(data, '0.3.10', 'Bad')
+        text, found = back(data, 'empty')
+        self.assertIn('no longer installs 0.3.10', text)
+        self.assertEqual(found, ('0.3.10', 0, b''))
+        shutil.copytree(self.base / 'empty/flash', self.base / 'site/flash', dirs_exist_ok=True)
+        self.assertEqual(guide.published_firmware_info(self.base / 'site'), (None, None))
+        self.assertEqual(back(data, 'again'), ('the web flasher has no image', None))
+
+    def test_another_firmware_file_is_refused(self):
+        data = channel_write.withdraw(channel_write.add(channel_write.add(None, entry(10, 'release'), 'release'),
+                                                        entry(11, 'release'), 'release'), '0.3.11', 'Bad')
+        self.write('flash/manifest.json', json.dumps(guide.flash_manifest('0.3.11')))
+        self.write('flash/drivelink-merged.bin', 'new')
+
+        def download(*args):
+            (Path(args[args.index('--dir') + 1]) / args[args.index('--pattern') + 1]).write_bytes(b'x')
+        with self.assertRaisesRegex(Failure, 'not the file of the index'):
+            channel_github.flasher_back(self.base / 'site', data, self.base / 'out', download)
+        self.assertFalse((self.base / 'out').exists())
 
 
 class CleanTest(unittest.TestCase):

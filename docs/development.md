@@ -1813,7 +1813,8 @@ What they publish and how to use them is in
   `main` whose CI passed and builds nothing. **On a pull request** that touches the publishing tools it does the same with
   throwaway keys, runs apt against the result, compares the other parts of the website, and publishes nothing. Its job
   `dry-run` uploads the index as `main-channel-dry-run`.
-- **`withdraw.yml`** runs by hand, from `main` or from a `v*` tag.
+- **`withdraw.yml`** runs by hand, from `main` or from a `v*` tag. It publishes the index also when apt or the web flasher
+  can't go back, and its last job then fails.
 - **`pages.yml`** is the only workflow that changes the website and the branch `gh-pages`. `docs.yml`, `ci.yml` on a tag,
   `main-channel.yml` and `withdraw.yml` call it with an artifact and the name of their part
   (`tools/pages_tree.py`). One job reads the branch, replaces the part, checks both indexes and every apt suite, pushes

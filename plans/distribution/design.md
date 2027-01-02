@@ -109,7 +109,8 @@ by the library. An unknown major schema version is refused with "update DriveLin
 - An index with a sequence that isn't higher is refused, so a run that worked from an old copy can't undo another.
 
 **Withdrawal** (D-44): a workflow started by hand, from `main` for a Main build and from a `v*` tag for a release, because only these can read the keys.
-It marks the version in the index and puts apt back to the newest version that isn't withdrawn.
+It marks the version in the index and puts apt back to the newest version that isn't withdrawn. For a release the web flasher goes back
+too (D-46). The index is published even when one of them can't go back.
 
 **Release.** The job collects every file, the docs zip included, in a draft and publishes last (F-22). Release notes name
 the last release as their start, so that a `main.` tag in between doesn't shorten them. `tools/release.py` drafts

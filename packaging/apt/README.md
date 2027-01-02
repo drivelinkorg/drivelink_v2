@@ -43,7 +43,7 @@ Each suite holds its newest version only. The branch `gh-pages` has what is publ
 
 ## The signing keys
 
-- **Main's key** comes from [create_keys.sh](../channels/README.md#the-keys). The rest of this section is about the release key.
+- **Main's key** comes from [create_keys.sh](../channels/README.md#the-keys), which also says how to replace it. The rest of this section is about the release key.
 - Routine checks use disposable keys. The repository owner manages the sign-only Ed25519 release key and keeps an encrypted offline backup.
 - The `apt-repo` Actions environment holds `APT_SIGNING_KEY`, and the index key beside it, and admits only `v*` tags. Only the signing steps receive them.
 

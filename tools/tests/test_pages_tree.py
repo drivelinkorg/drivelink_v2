@@ -29,7 +29,11 @@ def apt(channel, text):
             f'pool/{pool}/d/drivelink/{text}.deb': text, key: text}
 
 
-GUIDE = {'index.html': 'guide', '.nojekyll': '', 'flash/manifest.json': '{}', '_astro/a.js': 'a'}
+GUIDE = {'index.html': 'guide', '.nojekyll': '', 'flash/index.html': 'flash', '_astro/a.js': 'a'}
+
+
+def flash(text):
+    return {'flash/manifest.json': f'the manifest of {text}', 'flash/drivelink-merged.bin': text}
 
 
 class TreeTest(unittest.TestCase):
@@ -71,20 +75,33 @@ class ComposeTest(TreeTest):
 
     def test_a_guide_keeps_what_the_release_published(self):
         shots = {f'images/screenshots/{name}.png': name for name in ('connect', 'device')}
-        site = {**self.site, **shots, 'flash/drivelink-merged.bin': 'v2'}
-        guide = {'index.html': 'new', 'flash/drivelink-merged.bin': 'v2', 'images/screenshots/connect.png': 'connect'}
+        site = {**self.site, **shots, **flash('v2')}
+        guide = {'index.html': 'new', **flash('v2'), 'images/screenshots/connect.png': 'connect'}
         self.assertNotIn('images/screenshots/device.png', self.compose(guide, 'docs', site=site))   # no longer used
         for change in ({'flash/drivelink-merged.bin': 'v1'}, {'images/screenshots/connect.png': 'old'}):
             with self.assertRaisesRegex(Failure, 'run docs.yml'):
                 self.compose({**guide, **change}, 'docs', site=site)
         with self.assertRaisesRegex(Failure, 'run docs.yml'):
             self.compose({'index.html': 'new'}, 'docs', site=site)
-        release = {**guide, **apt('release', 'r2'), 'flash/drivelink-merged.bin': 'v3'}
+        release = {**guide, **apt('release', 'r2'), **flash('v3')}
         self.assertEqual(self.compose(release, 'docs', 'release', site=site)['flash/drivelink-merged.bin'], 'v3')
 
     def test_a_withdrawal_may_change_the_index_only(self):
         new = {'channels/main.json': index('main', 10, 11)}
         self.assertEqual(self.compose(new, 'main'), {**self.site, **new})
+
+    def test_a_withdrawal_changes_the_web_flasher(self):
+        site = {**self.site, **flash('v2')}
+        for image in ('v1', ''):
+            new = {'channels/release.json': index('release', 3, 4), **flash(image)}
+            after = self.compose(new, 'release', site=site)
+            self.assertEqual(after, {**site, **new})
+            # A guide that was built before is refused, and the next one has that image, or none.
+            with self.assertRaisesRegex(Failure, 'run docs.yml'):
+                self.compose({**GUIDE, **flash('v2')}, 'docs', site=after)
+            self.assertEqual(self.compose({**GUIDE, **(flash(image) if image else {})}, 'docs', site=after), after)
+        with self.assertRaisesRegex(Failure, 'flash/manifest.json'):
+            self.compose({'flash/drivelink-merged.bin': 'v1'}, 'release', site=site)
 
     def test_the_first_publish_of_each(self):
         before = {**GUIDE, **apt('release', 'r1')}   # as v0.3.2 left it
@@ -105,7 +122,7 @@ class ComposeTest(TreeTest):
             'not part of docs: channels/main.json': ({**GUIDE, 'channels/main.json': '{}'}, 'docs'),
             'not part of main: dists/noble/Release': ({**apt('main', 'x'), 'dists/noble/Release': 'x'}, 'main'),
             'belongs to no part': ({'dists/jammy/Release': 'x'}, 'main'),
-            'no index.html': ({'flash/manifest.json': '{}'}, 'docs'),
+            'no index.html': ({'pc/index.html': 'pc'}, 'docs'),
             'is empty': ({}, 'main'),
             "pool/main-channel'\\] is missing": ({name: text for name, text in apt('main', 'x').items()
                                                   if not name.startswith('pool')}, 'main'),

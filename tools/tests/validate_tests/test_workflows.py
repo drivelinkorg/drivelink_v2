@@ -87,6 +87,17 @@ class PublishingTest(unittest.TestCase):
             ('ci.yml', 'apt-publish'): 'apt-repo', ('main-channel.yml', 'sign'): 'main-channel',
             ('withdraw.yml', 'sign'): "${{ github.ref_type == 'tag' && 'apt-repo' || 'main-channel' }}"})
 
+    def test_a_withdrawal_reaches_the_index_without_apt(self):
+        sign = self.jobs['withdraw.yml', 'sign']
+        steps = {step['id']: step for step in sign['steps'] if 'id' in step}
+        self.assertEqual(set(steps), {'apt', 'suites', 'flasher'})
+        self.assertEqual([str(step['continue-on-error']).lower() for step in steps.values()], 3 * ['true'])
+        self.assertNotIn('continue-on-error', next(step for step in sign['steps'] if step.get('name') == 'Sign the index'))
+        for name in steps:
+            self.assertIn(f"steps.{name}.outcome == 'failure'", ' '.join(sign['outputs'].values()))
+        for output in sign['outputs']:
+            self.assertIn(f"needs.sign.outputs.{output} == 'true'", self.jobs['withdraw.yml', 'complete']['if'])
+
     def test_a_pull_request_publishes_nothing(self):
         reached = {'prepare', 'dry-run'}
         for (name, job), spec in self.jobs.items():

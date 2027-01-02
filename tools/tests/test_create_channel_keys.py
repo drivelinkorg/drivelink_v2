@@ -1,4 +1,4 @@
-"""packaging/channels/create_keys.sh, with a made-up gh and a gpg that doesn't ask for the passphrase."""
+"""packaging/channels/create_keys.sh and packaging/apt/create_signing_key.sh, with a made-up gh and a gpg that doesn't ask for the passphrase."""
 import json
 import os
 from pathlib import Path
@@ -20,6 +20,7 @@ case "$*" in
 *"-X POST"*main-channel*) echo "branch main" > "$FAKE/rules-main-channel" ;;
 *environments/apt-repo/*) cat "$FAKE/rules-apt-repo" ;;
 *environments/main-channel/*) cat "$FAKE/rules-main-channel" 2>/dev/null || true ;;
+"secret set ${NO_SECRET:-none} "*) exit 1 ;;
 "secret set"*) cat > "$FAKE/$5-$3" ;;
 *) exit 1 ;;
 esac
@@ -28,6 +29,7 @@ GPG = '''#!/bin/sh
 case "$*" in
 *--symmetric*) exec "$REAL_GPG" --batch --passphrase secret "$@" ;;
 *--decrypt*) exec "$REAL_GPG" --batch --passphrase "${OPEN_WITH:-secret}" "$@" ;;
+*--export-secret-keys*) [ -z "${NO_EXPORT:-}" ] || exit 2 ;;
 esac
 exec "$REAL_GPG" "$@"
 '''
@@ -53,8 +55,8 @@ class CreateKeysTest(unittest.TestCase):
         self.env = {**os.environ, 'FAKE': str(self.fake), 'REAL_GPG': shutil.which('gpg'),
                     'PATH': f'{programs}{os.pathsep}{os.environ["PATH"]}'}
 
-    def run_script(self, **env):
-        return subprocess.run(['sh', ROOT / 'packaging/channels/create_keys.sh', self.base / 'backup'], cwd=self.root,
+    def run_script(self, *args, script='channels/create_keys.sh', **env):
+        return subprocess.run(['sh', ROOT / 'packaging' / script, self.base / 'backup', *args], cwd=self.root,
                               env={**self.env, **env}, capture_output=True, text=True)
 
     def stored(self):
@@ -88,6 +90,9 @@ class CreateKeysTest(unittest.TestCase):
 
     def test_nothing_is_stored_when_something_is_wrong(self):
         before = self.keys.read_text(encoding='utf-8')
+        done = self.run_script(NO_EXPORT='1')
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual((self.stored(), (self.base / 'backup').exists()), ([], False))
         cases = {"doesn't open": ({'OPEN_WITH': 'other'}, 'tag v*\n'),
                  'must admit v* tags only': ({}, 'tag v*\nbranch main\n')}
         for message, (env, rules) in cases.items():
@@ -98,6 +103,37 @@ class CreateKeysTest(unittest.TestCase):
             self.assertIn(message, done.stderr)
             self.assertEqual(self.stored(), [])
             self.assertEqual(self.keys.read_text(encoding='utf-8'), before)
+
+    def test_a_run_that_was_cut_can_be_repeated(self):
+        before = self.keys.read_text(encoding='utf-8')
+        done = self.run_script(NO_SECRET='APT_SIGNING_KEY')
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(len(self.stored()), 2)
+        self.assertIn(f'Then delete {self.base / "backup"}', done.stderr)
+        self.assertEqual(self.keys.read_text(encoding='utf-8'), before)
+        self.assertEqual(list((self.root / 'packaging/apt').iterdir()), [])
+        (self.base / 'backup').rename(self.base / 'first')
+        self.assertEqual(self.run_script().returncode, 0)
+        secret = (self.fake / 'main-channel-INDEX_SIGNING_KEY').read_bytes()
+        self.assertEqual(channel_write.Signer(secret).public.hex(),
+                         json.loads(self.keys.read_text(encoding='utf-8'))['main']['current'])
+
+    def test_a_new_apt_key(self):
+        apt = self.root / 'packaging/apt'
+        script = 'apt/create_signing_key.sh'
+        shutil.copy(ROOT / 'packaging' / script, apt)
+        for args, secret, public, fingerprint in (
+                ((), 'apt-repo-APT_SIGNING_KEY', 'drivelink-archive-keyring.asc', 'FINGERPRINT'),
+                (('main',), 'main-channel-APT_SIGNING_KEY', 'drivelink-main-archive-keyring.asc', 'FINGERPRINT-MAIN')):
+            (self.base / 'backup').unlink(missing_ok=True)
+            done = self.run_script(*args, script=script)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertIn(secret, self.stored())
+            shown = subprocess.run(['gpg', '--homedir', self.fake, '--show-keys', '--with-colons', apt / public],
+                                   capture_output=True, text=True).stdout
+            self.assertIn(f'fpr:::::::::{(apt / fingerprint).read_text("utf-8").strip()}:', shown)
+        self.assertEqual(self.stored(), ['apt-repo-APT_SIGNING_KEY', 'main-channel-APT_SIGNING_KEY'])
+        self.assertEqual(self.run_script('Main', script=script).returncode, 2)
 
 
 if __name__ == '__main__':

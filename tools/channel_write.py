@@ -182,7 +182,11 @@ def _next(data, channel, versions):
 
 def add(data, entry, channel):
     """The next list, with `entry` in its place. `data` is the list so far, or None. The same build
-    may come again, when a publish was cut before its index was live."""
+    may come again, when a publish was cut before its index was live: its text and time stay.
+    An older one is refused, because apt, the guide and the web flasher would go back to it."""
+    offered = newest(data)
+    if offered and channel_index.order(entry['version']) < channel_index.order(offered):
+        raise Failure(f'{offered} is published and newer than {entry["version"]}')
     versions = list(data['versions']) if data else []
     for old in versions:
         if old['version'] == entry['version']:
@@ -190,6 +194,7 @@ def add(data, entry, channel):
                 raise Failure(f'{old["version"]} was withdrawn: {old["withdrawn"]["reason"]}')
             if {**old, 'published': '', 'changelog': ''} != {**entry, 'published': '', 'changelog': ''}:
                 raise Failure(f'{old["version"]} is listed with other packages')
+            entry = old
     versions = [entry, *(old for old in versions if old['version'] != entry['version'])]
     versions.sort(key=lambda item: channel_index.order(item['version']), reverse=True)
     if channel == 'main':

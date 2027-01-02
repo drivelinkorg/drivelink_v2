@@ -155,7 +155,10 @@ them again:
    sequence isn't higher.
 5. For Main, `channel_github.py clean` waits until the website has the new index, then deletes the builds that it doesn't list.
 
-- **Every step can be repeated.** After a failure start the failed jobs again, or wait for the next day's run.
+- **Every step can be repeated.** After a failure start the failed jobs again, or wait for the next day's run. A build
+  that was listed before keeps its text.
+- **Only the newest version is published.** Once a newer one is listed, the older one is refused, because apt, the
+  guide and the web flasher would go back with it. Such a release is on GitHub only.
 - **Nothing is published** when the newest green build is listed, and never for the first time by the daily run: start
   that one by hand.
 - **Main waits** when a workflow file changed after the newest green commit. GitHub doesn't let a workflow's token tag such
@@ -173,7 +176,13 @@ Start [`withdraw.yml`](../../.github/workflows/withdraw.yml) with the version an
 - **`--ref` chooses the channel,** because only `main` can read Main's keys and only a `v*` tag those of Release. Take the newest tag.
 - The app stops offering the version. If it was the newest, apt goes back to the newest version that isn't withdrawn
   (distribution/D-44). A PC that has the withdrawn version keeps it until a newer one comes.
-- With no older version in the index, apt stays as it is, and the run warns.
+- **The web flasher** gets the image of that version too, when a release is withdrawn (distribution/D-46). Its page names the old version until
+  the guide is built again, so start that after the withdrawal: `gh workflow run docs.yml --ref main`.
+- With no older version in the index, apt stays as it is, and the run warns. The web flasher then installs nothing.
+- **The index comes first.** It is published also when apt or the web flasher can't go back. The run then fails at its end: start the
+  workflow again with the same version, not only its failed jobs.
+- **After a change of Main's keys** publish a new release before you withdraw one. The run uses the tools and public keys of the
+  tag, and they check Main's part of the website too.
 - The GitHub release stays. Edit its text by hand.
 - There is no way back: publish a new version instead.
 
@@ -195,6 +204,20 @@ Start [`withdraw.yml`](../../.github/workflows/withdraw.yml) with the version an
    the old key;
 3. makes a new key with `openssl genpkey -algorithm ed25519`, adds it to the backup, and changes `keys.json`: the spare becomes `current`, and the new public
    key, from `openssl pkey -pubout -outform DER | tail -c 32 | od -An -v -tx1`, becomes `spare`. Apps learn it with their next update.
+
+**When the apt key of Main is lost, stolen or about to expire,** the owner:
+
+1. makes a new one from the repository root, which replaces the secret in `main-channel`. It has no spare:
+
+       sh packaging/apt/create_signing_key.sh <new backup file outside the repository> main
+
+2. merges the changed `drivelink-main-archive-keyring.asc` and `FINGERPRINT-MAIN`;
+3. once the CI of that commit has passed, starts `gh workflow run main-channel.yml --ref main`. Until it has run, every other
+   change of the website fails, because Main's suites still have the old signature. Start those runs again afterwards;
+4. tells the users of the Main suites to fetch the new public key. apt refuses the suites until they do.
+
+To keep the key past its five years instead, extend it as described for the
+[release key](../apt/README.md#the-signing-keys). Clients need the new public key then too.
 
 ## Tests
 

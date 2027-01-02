@@ -1,8 +1,10 @@
 name: Withdraw a version
 
 # Marks a published version as withdrawn, so that the app no longer offers it, and puts the channel's apt suites back
-# to the newest version that isn't withdrawn (distribution/D-44). The channel is the one whose keys the run can read:
-# start it from the branch main for a Main build, and from the newest v* tag for a release.
+# to the newest version that isn't withdrawn (distribution/D-44), and for a release the web flasher too
+# (distribution/D-46). The channel is the one whose keys the run can read: start it from the branch main for a Main
+# build, and from the newest v* tag for a release. The index is published also when apt or the flasher can't go back.
+# The run then fails at its end, and can be started again with the same version.
 on:
   workflow_dispatch:
     inputs:
@@ -29,6 +31,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: ${{ github.ref_type == 'tag' && 'apt-repo' || 'main-channel' }}
+    outputs:
+      apt: ${{ steps.apt.outcome == 'failure' || steps.suites.outcome == 'failure' }}
+      flasher: ${{ steps.flasher.outcome == 'failure' }}
     env:
       CHANNEL: ${{ github.ref_type == 'tag' && 'release' || 'main' }}
     steps:
@@ -50,24 +55,35 @@ jobs:
             --version "$VERSION" --reason "$REASON" --out "build/part/channels/$CHANNEL.json" --key-env INDEX_SIGNING_KEY
       - name: Which version apt should have
         id: apt
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python3 tools/channel_github.py apt-back --channel "$CHANNEL" --before "build/gh-pages/channels/$CHANNEL.json" \
+          python3 tools/channel_github.py apt-back --channel "$CHANNEL" --site build/gh-pages \
             --index "build/part/channels/$CHANNEL.json" --out build/debs
-      # Dated now: apt keeps the list it has when a new one is older.
+      # Dated now: apt keeps the list it has when a new one is older. Without --complete: the older version may have
+      # other packages than this checkout, and apt-back compared them with that version's own list.
       - name: Sign the apt suites
+        id: suites
         if: steps.apt.outputs.change == 'true'
+        continue-on-error: true
         env:
           APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
           FINGERPRINT: packaging/apt/${{ github.ref_type == 'tag' && 'FINGERPRINT' || 'FINGERPRINT-MAIN' }}
         run: |
           set -eu
-          python3 tools/apt_repo.py build --channel "$CHANNEL" --debs build/debs --complete --out build/apt \
+          python3 tools/apt_repo.py build --channel "$CHANNEL" --debs build/debs --out build/apt \
             --key-env APT_SIGNING_KEY --expect-fingerprint "$FINGERPRINT"
           # The guide has the home page and .nojekyll.
           rm -f build/apt/index.html build/apt/.nojekyll
           cp -a build/apt/. build/part/
+      - name: Put back the image of the web flasher
+        id: flasher
+        if: github.ref_type == 'tag'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/channel_github.py flasher-back --site build/gh-pages --index build/part/channels/release.json --out build/part
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: withdrawal
@@ -87,3 +103,20 @@ jobs:
     with:
       artifact: withdrawal
       parts: ${{ github.ref_type == 'tag' && 'release' || 'main' }}
+
+  complete:
+    name: Everything went back
+    needs: [sign, pages]
+    if: always() && (needs.sign.outputs.apt == 'true' || needs.sign.outputs.flasher == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      APT: ${{ needs.sign.outputs.apt }}
+      FLASHER: ${{ needs.sign.outputs.flasher }}
+    steps:
+      - name: Say what still has the withdrawn version
+        run: |
+          if [ "$APT" = true ]; then echo "::error::apt still has the version it had. See the job that signs."; fi
+          if [ "$FLASHER" = true ]; then echo "::error::The web flasher still has the image it had. See the job that signs."; fi
+          echo "Start this workflow again with the same version. Starting only the failed jobs again isn't enough."
+          exit 1

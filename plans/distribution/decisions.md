@@ -6,7 +6,7 @@ row and marks the old one "superseded by D-n".
 D-1 to D-20 are the user's answers in the interview. D-21 to D-26 are technical choices that the user saw in the
 summary and accepted with the plan. D-27 to D-30 came up while the plan was written; the user accepted them by having
 the plans PR opened. D-31 to D-34 are the user's answers to the findings of the PR review. D-35 to D-38 come from the planning of DU2, D-39 from its review.
-D-40 and D-41 were taken in the planning of DU1, D-42 after the review of its results, D-43 to D-45 in the planning of DU3.
+D-40 and D-41 were taken in the planning of DU1, D-42 after the review of its results, D-43 to D-45 in the planning of DU3, D-46 after its review.
 
 | Id | Date | Area | Decision |
 |---|---|---|---|
@@ -55,3 +55,4 @@ D-40 and D-41 were taken in the planning of DU1, D-42 after the review of its re
 | D-43 | 2027-01-02 | Changelog | **The text for users of a release is a file in the repo,** `packaging/releases/<version>.md`. `release.py notes` drafts it from the merged PRs, the user edits it, and a release without an edited text is refused. Refines D-20. Chosen over the message of the tag, which nobody can review or correct. |
 | D-44 | 2027-01-02 | Publishing | **Withdrawing a version also puts its channel's apt suites back** to the newest version that isn't withdrawn, from the files of that version's GitHub release. A PC that already has the withdrawn version keeps it until the next one. With no such version in the index, apt stays as it is and the run says so. Chosen over the index alone. |
 | D-45 | 2027-01-02 | Ubuntu | **The Main suites hold the ROS packages too,** the same set as a release, so that a robot on Main gets packages that speak its core version. Refines D-8. Chosen over CLI, agent and GUI only. |
+| D-46 | 2027-01-02 | Publishing | **Withdrawing a release also puts the website's flasher back** to the image of the newest release that isn't withdrawn, from its GitHub release. With none in the index the flasher installs nothing. The version in the page's text follows when `docs.yml` runs next. Extends D-44. Chosen over removing the image each time, and over a warning only. |

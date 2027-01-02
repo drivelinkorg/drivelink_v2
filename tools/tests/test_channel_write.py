@@ -103,16 +103,27 @@ class ListTest(unittest.TestCase):
         data = add(None, entry(10), 'main')
         self.assertEqual((data['sequence'], listed(data)), (1, ['0.3.3-main.10+g000000a']))
         data = add(data, entry(12), 'main')
-        data = add(data, entry(11), 'main')
-        self.assertEqual(data['sequence'], 3)
-        self.assertEqual([item.split('+')[0] for item in listed(data)],
-                         ['0.3.3-main.12', '0.3.3-main.11', '0.3.3-main.10'])
+        self.assertEqual(data['sequence'], 2)
+        self.assertEqual([item.split('+')[0] for item in listed(data)], ['0.3.3-main.12', '0.3.3-main.10'])
+
+    def test_an_older_version_never_follows_a_newer_one(self):
+        # apt, the guide and the web flasher come with the index, and would go back.
+        for channel in ('main', 'release'):
+            data = add(add(None, entry(10, channel), channel), entry(12, channel), channel)
+            for count in (10, 11):
+                with self.assertRaisesRegex(Failure, 'is published and newer than'):
+                    add(data, entry(count, channel), channel)
+            # Once the newer one is withdrawn, this is the newest.
+            data = add(withdraw(data, entry(12, channel)['version'], 'Bad'), entry(11, channel), channel)
+            self.assertEqual(listed(data), [entry(count, channel)['version'] for count in (12, 11, 10)])
 
     def test_main_keeps_14_and_release_all(self):
         data = None
         for count in range(1, 21):
             data = add(data, entry(count), 'main')
         self.assertEqual(listed(data), [entry(count)['version'] for count in range(20, 6, -1)])
+        for item in listed(data):
+            data = withdraw(data, item, 'Bad')
         with self.assertRaisesRegex(Failure, 'older than the 14'):
             add(data, entry(2), 'main')
         data = None
@@ -122,8 +133,8 @@ class ListTest(unittest.TestCase):
 
     def test_the_same_build_again(self):
         data = add(None, entry(10), 'main')
-        again = add(data, {**entry(10), 'published': '2027-02-02T00:00:00Z'}, 'main')
-        self.assertEqual((again['sequence'], len(again['versions'])), (2, 1))
+        again = add(data, {**entry(10), 'published': '2027-02-02T00:00:00Z', 'changelog': '- No merged pull request\n'}, 'main')
+        self.assertEqual((again['sequence'], again['versions']), (2, data['versions']))
         other = entry(10)
         other['packages'][0]['downloads'][0]['sha256'] = 64 * '9'
         with self.assertRaisesRegex(Failure, 'other packages'):

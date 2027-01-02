@@ -13,6 +13,7 @@
 #   3. writes the public keys into packaging/channels/keys.json and packaging/apt/.
 # The spare keys are only in the backup. A secret key goes only through pipes, into `gh secret set` and
 # into the encrypted backup: it is never printed, passed as an argument or written in the clear.
+# The public keys are written last: after a failure run it again with a new backup file, which replaces every key.
 # What to do when a key is lost or stolen: packaging/channels/README.md.
 set -eu
 
@@ -40,7 +41,17 @@ rules() {
 GNUPGHOME=$(mktemp -d)
 export GNUPGHOME
 chmod 700 "$GNUPGHOME"
-trap 'gpgconf --kill all >/dev/null 2>&1 || true; rm -rf "$GNUPGHOME"' EXIT
+storing=
+finish() {
+    status=$?
+    gpgconf --kill all >/dev/null 2>&1 || true
+    rm -rf "$GNUPGHOME"
+    [ "$status" -eq 0 ] || [ -z "$storing" ] || {
+        echo "FAILED while the keys were being stored: GitHub may have some of them, and $keys has none." >&2
+        echo "Run this again with a new backup file, which replaces all of them. Then delete $backup" >&2
+    }
+}
+trap finish EXIT
 
 # The public key of the secret key on stdin, as 64 hex digits.
 public() {
@@ -56,12 +67,24 @@ gpg --batch --quiet --pinentry-mode loopback --passphrase '' \
 fpr=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr:/ { print $10; exit }')
 [ ${#fpr} -eq 40 ] || { echo "no fingerprint found" >&2; exit 1; }
 
+# A failure inside a pipe or a here-document would go unnoticed, so everything is made and looked at before it is used.
+release_public=$(printf '%s\n' "$release" | public)
+release_spare_public=$(printf '%s\n' "$release_spare" | public)
+main_public=$(printf '%s\n' "$main" | public)
+main_spare_public=$(printf '%s\n' "$main_spare" | public)
+for value in "$release_public" "$release_spare_public" "$main_public" "$main_spare_public"; do
+    printf '%s\n' "$value" | grep -Eqx '[0-9a-f]{64}' || { echo "openssl gave no public key" >&2; exit 1; }
+done
+apt_secret=$(gpg --batch --armor --export-secret-keys "$fpr")
+apt_public=$(gpg --batch --armor --export "$fpr")
+case $apt_secret in *'END PGP PRIVATE KEY BLOCK'*) ;; *) echo "gpg gave no secret key" >&2; exit 1 ;; esac
+case $apt_public in *'END PGP PUBLIC KEY BLOCK'*) ;; *) echo "gpg gave no public key" >&2; exit 1 ;; esac
+
 everything() {
     printf 'DriveLink signing keys\n'
     printf '\nIndex of Release, current:\n%s\n\nIndex of Release, spare:\n%s\n' "$release" "$release_spare"
     printf '\nIndex of Main, current:\n%s\n\nIndex of Main, spare:\n%s\n' "$main" "$main_spare"
-    printf '\napt suites of Main:\n'
-    gpg --batch --armor --export-secret-keys "$fpr"
+    printf '\napt suites of Main:\n%s\n' "$apt_secret"
 }
 
 echo "writing the encrypted backup (gpg asks for a new passphrase)"
@@ -81,23 +104,24 @@ printf '{"deployment_branch_policy":{"protected_branches":false,"custom_branch_p
         -f name=main -f type=branch >/dev/null
 [ "$(rules main-channel)" = 'branch main' ] || { echo "main-channel must admit the branch main only" >&2; exit 1; }
 
+storing=yes
 printf '%s\n' "$release" | gh secret set INDEX_SIGNING_KEY --env apt-repo --repo "$repo"
 printf '%s\n' "$main" | gh secret set INDEX_SIGNING_KEY --env main-channel --repo "$repo"
-gpg --batch --armor --export-secret-keys "$fpr" | gh secret set APT_SIGNING_KEY --env main-channel --repo "$repo"
+printf '%s\n' "$apt_secret" | gh secret set APT_SIGNING_KEY --env main-channel --repo "$repo"
 
+printf '%s\n' "$apt_public" > "$apt/drivelink-main-archive-keyring.asc"
+echo "$fpr" > "$apt/FINGERPRINT-MAIN"
 cat > "$keys" <<JSON
 {
   "release": {
-    "current": "$(printf '%s\n' "$release" | public)",
-    "spare": "$(printf '%s\n' "$release_spare" | public)"
+    "current": "$release_public",
+    "spare": "$release_spare_public"
   },
   "main": {
-    "current": "$(printf '%s\n' "$main" | public)",
-    "spare": "$(printf '%s\n' "$main_spare" | public)"
+    "current": "$main_public",
+    "spare": "$main_spare_public"
   }
 }
 JSON
-gpg --armor --export "$fpr" > "$apt/drivelink-main-archive-keyring.asc"
-echo "$fpr" > "$apt/FINGERPRINT-MAIN"
 echo "done: commit $keys, $apt/drivelink-main-archive-keyring.asc and $apt/FINGERPRINT-MAIN,"
 echo "and keep $backup offline"
