@@ -6,7 +6,7 @@ row and marks the old one "superseded by D-n".
 D-1 to D-20 are the user's answers in the interview. D-21 to D-26 are technical choices that the user saw in the
 summary and accepted with the plan. D-27 to D-30 came up while the plan was written; the user accepted them by having
 the plans PR opened. D-31 to D-34 are the user's answers to the findings of the PR review. D-35 to D-38 come from the planning of DU2, D-39 from its review.
-D-40 and D-41 were taken in the planning of DU1, D-42 after the review of its results.
+D-40 and D-41 were taken in the planning of DU1, D-42 after the review of its results. D-43 to D-46 come from the planning of DU5.
 
 | Id | Date | Area | Decision |
 |---|---|---|---|
@@ -52,3 +52,7 @@ D-40 and D-41 were taken in the planning of DU1, D-42 after the review of its re
 | D-40 | 2027-01-02 | Version mismatch | **Update mode starts at core v12.** v0.2.0 to v0.3.2 all speak it. v0.1.0 and v0.1.1 speak v10 and were current for about four days: such a board is flashed by cable. Chosen over a second old format in the table. |
 | D-41 | 2027-01-02 | Trials | The driver trial of DU1 runs on the development PC with ST's DFU driver package removed for the time, as Part 2 of the phase. That is close to a clean PC but doesn't prove one. Chosen over another PC and over a fresh Windows on a spare disk. |
 | D-42 | 2027-01-02 | Version mismatch | **After every OTA the host holds back its automatic confirm when the new image lost the saved layout or when a module fails that ran before.** The user then keeps the new version or goes back. Today only an invalid layout holds it. Chosen over the lost layout alone, and over asking after every update from another core version. |
+| D-43 | 2027-01-02 | Version mismatch | **On an older device the CLI runs every update-mode command, without a flag:** `info`, `ota-upload` and the other `ota-*` commands, `disarm`, `reboot` and, where the version has it, `reboot-to-loader`. Chosen over `ota-upload` alone, whose recovery hints name commands that would then fail, and over an option. |
+| D-44 | 2027-01-02 | Tests | **vdev acts as an older device by translating frames.** The current core runs, and a layer between it and the socket rewrites them. Frames recorded from the real firmware check the layer. An uploaded image speaks the current version. Chosen over recorded replies in the tests only, which would leave DU8 and DU9a without an older device. |
+| D-45 | 2027-01-02 | Tests | The QEMU test takes v0.3.2 from our release with a pinned SHA-256, as it does QEMU itself. The rule that downloads in tests come from a local server covers the tests of our own download code. Chosen over the image in the repository and over a test by hand. |
+| D-46 | 2027-01-02 | Version mismatch | **`ota-upload` warns on an older device and goes on:** no backup is possible, and a BNO055 needs its bus added again. The confirm held back by D-42 is the safety net. Chosen over stopping without `--yes`. |

@@ -106,6 +106,7 @@ update or safety code (D-25, with the exception D-31).
   stand-in: [T-4](trials.md#t-4-a-dropped-layout) used two formats, chosen by the slot (patch on the trial branch).
   **Add to the gate** (D-42): a layout that was saved but never loaded by a restart; a BNO055 and changed motor parameters saved by v0.3.2; a
   module that fails after the update and ran before; one that already failed before it.
+- **Plan:** [phase-du5.md](phase-du5.md)
 
 ## DU6 — Cable flashing of the ESP32-S3
 
