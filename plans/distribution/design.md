@@ -131,7 +131,8 @@ signed, because apt ignores one that is older than the one it has.
 | Cache | One folder per user, files named by SHA-256, checked again before each use, oldest removed above 1 GiB. A file appears only when complete. What the reader remembers of an index lies in another folder, so that clearing the cache is harmless |
 | Local files | Read through the descriptor or the record. Marked as not from DriveLink; needs an extra yes (D-11). A descriptor has no core version, so a bare `.bin` may get a note that it is unknown (D-48) |
 | Compatibility | One pure function: installed set and wanted package in, verdict out (§8) |
-| Plans | The ordered steps of an operation, with what is erased and what the user has to do |
+| Plans | The ordered steps of an operation, with what is erased and what the user has to do. The user's steps come first, and a plan with one doesn't run |
+| Backup | The configuration in a file before anything is flashed, in DriveLink's data folder (D-DU4b-4). If it fails, nothing is flashed |
 | Methods | One interface for all five (§10) |
 
 - Monocypher checks Ed25519 and miniz reads zip files, both vendored (D-47). Every new dependency gets its licence checked and its notice added; libusb (LGPL, to be confirmed) is linked dynamically, as Qt is.
@@ -247,19 +248,21 @@ start that plan again.
 
 ## 12. CLI
 
-Names are settled in DU4b. Every command takes `--json`, never asks when `--json` is given, and needs `--yes` for
-what changes a device or the installation.
+Every command takes `--json`. None asks a question, and what changes a device or the installation needs `--yes`: without it the
+plan is printed and nothing changes (D-DU4b-5). The [CLI's README](../../host/cli/README.md#versions-and-firmware) has the options and codes.
 
 | Group | Does |
 |---|---|
 | `versions` | Lists app and firmware versions of a channel with changelog and verdict for this device |
-| `firmware find` | Lists devices, boards in a loader and likely ports |
+| `firmware find` | Lists the connected device with its auxes, boards in a loader and the ports |
 | `firmware download` | Fills the cache |
 | `firmware check` | Gives the verdict and the plan, changes nothing |
 | `firmware install`, `firmware recover` | Runs the plan |
-| `app check`, `app update`, `app rollback` | App updates |
+| `app check`, `app update`, `app rollback` | App updates (DU10a, DU10b) |
 
 - **Backup** (D-33): `firmware install` saves the configuration first, like the GUI. An option skips it.
+- **Version** (D-DU4b-3): the newest that fits, unless one is named. An install that would block ARM because an aux has no
+  package stops (D-DU4b-2).
 - Progress is NDJSON with `--json`. Each failure has a fixed code and the next step in words.
 - `ota-upload`, `aux-update` and `aux-recover` stay for a single file.
 
