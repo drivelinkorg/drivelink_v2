@@ -642,7 +642,7 @@ skill has its stub.
   programs are smoked, the agent with the shipped `agent.json` and then with a
   vdev device.
 - **Packages:** `build/deb/<package>_<version>~ubuntu<release>_<arch>.deb` for
-  `drivelink-cli`, `drivelink-agent` (with `host/agent/deploy/`) and, on 26.04,
+  `drivelink-cli` (with `host/cli/deploy/`), `drivelink-agent` (with `host/agent/deploy/`) and, on 26.04,
   the GUI's `drivelink`. Depends is `dpkg-shlibdeps`' list plus what it cannot
   see: the QML modules and `drivelink-cli (= version)` for the GUI, `passwd` for
   the agent.
@@ -1546,7 +1546,7 @@ errors up to five times.
 | Profile | Packages for | Used by |
 |---|---|---|
 | `base` | compilers, CMake, Ninja, `ccache`, Python 3, PyYAML, git, gpg | `gen`, `native`, `aux-native` (CI native-tests), `apt-repo` |
-| `agent` | `base` plus libcurl's development package (the GUI-less superbuild; no Qt) | `agent` (WSL and CI), `deb` on 24.04 (CI) |
+| `agent` | `base` plus the development packages of libcurl and libusb (the GUI-less superbuild; no Qt) | `agent` (WSL and CI), `deb` on 24.04 (CI) |
 | `host` (default) | `agent` plus pytest, Ubuntu's Qt 6.10 development packages, the QML modules and the offscreen platform plugin | `host-linux` and `deb` on 26.04 (WSL and CI) |
 | `ros` | `agent` plus ROS 2 (Lyrical on 26.04, Jazzy on 24.04), with `ros-base`, `ros2-control`, `ros2-controllers`, `ament-cmake-gtest`, `xacro`, `robot-state-publisher` and `ros-dev-tools` (colcon, rosdep). The setup script adds the ROS apt source when needed and checks the key fingerprint | `ros` (WSL and CI), `ros-jazzy` (its image) |
 | `ros-deb` | `base` plus Bloom, rosdep, Debian packaging tools and the ROS build dependencies (`hardware_interface`, `controller_manager_msgs`, `diagnostic_msgs`, `pluginlib`, `rclcpp_lifecycle`). Any additional Build-Depends from the generated control file are installed on demand | `ros-deb` |

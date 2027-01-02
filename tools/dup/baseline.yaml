@@ -6278,32 +6278,23 @@ groups:
     category: coincidental
     reason: "Lists of enumerators: the reasons of a compatibility verdict and the codes of an error name unrelated things."
   - kind: renamed
+    tokens: 62
+    files:
+      - host/update/include/drivelink/update/compatibility.hpp
+      - host/update/include/drivelink/update/error.hpp
+    keys:
+      - "acdd0ebb166a62cc"
+    category: coincidental
+    reason: "Lists of enumerators: the reasons of a compatibility verdict and the codes of an error name unrelated things."
+  - kind: renamed
     tokens: 61
     files:
       - host/update/include/drivelink/update/compatibility.hpp
       - host/update/include/drivelink/update/error.hpp
     keys:
-      - "1216229e80f7547f"
+      - "e4919d4184505817"
     category: coincidental
     reason: "Lists of enumerators: the reasons of a compatibility verdict and the codes of an error name unrelated things."
-  - kind: renamed
-    tokens: 60
-    files:
-      - host/update/include/drivelink/update/compatibility.hpp
-      - host/update/include/drivelink/update/error.hpp
-    keys:
-      - "3f5df8baca607b55"
-    category: coincidental
-    reason: "Lists of enumerators: the reasons of a compatibility verdict and the codes of an error name unrelated things."
-  - kind: renamed
-    tokens: 51
-    files:
-      - host/update/src/method.cpp
-      - host/update/src/method.cpp
-    keys:
-      - "694b995a87407fb3"
-    category: coincidental
-    reason: "The overrides with which each install method begins: its id, and its plan in its own words."
   - kind: renamed
     tokens: 53
     files:

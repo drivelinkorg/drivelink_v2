@@ -139,6 +139,9 @@ update or safety code (D-25, with the exception D-31).
   [host/update](../../host/update/README.md#use) and joins `methods()`. What `find()` returns is already in the CLI's `firmware find`.
   `Link` has only a main's endpoint, so a board without one needs a port there, and `firmware recover` takes only an aux so far. Keeping a plan after an
   interruption is still to build (D-DU4b-7). `test_update_method.cpp` runs one suite over every method.
+- **Notes from earlier phases** (DU7a): `dfu` takes a board in its loader as the endpoint `dfu://SERIAL`, so `Link` stayed as it was; do the same for a
+  port. The code `unverified` is for a board that was written and doesn't show its new firmware. The udev rules of `drivelink-cli` already give the
+  logged-in user the CH343 and the S3's own USB port.
 
 ## DU7 — Cable flashing of the STM32 boards
 
@@ -165,6 +168,10 @@ update or safety code (D-25, with the exception D-31).
   integrity blocks: it then has a service and still can't be opened, so test by opening it, not by whether a driver is there.
 - **Notes from earlier phases** (DU4b): the note of DU6 about `UpdateMethod` holds here too. If DU6 is merged first, its changes to `Link` and the
   kept plan are there already.
+- **Notes from earlier phases** (DU7a): `Planner::ways()` in `plan.cpp` skips `Method::Dfu`, so a plan goes on sending the user to the cable. Take that out
+  once a plan can name a board in DFU. `find()` gives its endpoint, `dfu://SERIAL`, and a text with the reason when the PC can't open it: no driver looks like
+  "it has no driver that DriveLink can use", with an empty endpoint. `run()` sends an H723 with a normal endpoint into DFU itself. The serial comes from
+  the chip's unique ID (`dfuSerial()`), so a board keeps it through DFU, and a kept plan can find it again.
 
 ## DU8 — Cable flashing through the agent
 

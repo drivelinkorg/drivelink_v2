@@ -215,7 +215,7 @@ TOOLS_INPUTS = (
     f'{config.FW_H723}/linker/loader.ld',
     'firmware/test/uart_comm/sdkconfig.defaults', 'firmware/test/uart_comm/smoke_h723_cdc.py',
     'firmware/test/uart_comm/smoke_protocol_firmware.py', 'firmware/test/uart_comm/protocol.py',
-    'host/agent/deploy', 'host/cmake', 'host/gui/installer', 'host/superbuild/CMakePresets.json', 'host/test/bench',
+    'host/agent/deploy', 'host/cli/deploy', 'host/cmake', 'host/gui/installer', 'host/superbuild/CMakePresets.json', 'host/test/bench',
     # only checked to exist
     'guide/screenshots.json', 'host/gui/theme/gen_theme.py', 'host/test/installed_gui_smoke.py',
     'host/test/installed_packages_smoke.py',

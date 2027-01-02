@@ -1,6 +1,6 @@
 # DU7a — Decisions
 
-Decisions of phase [DU7a](../phase-du7a.md), taken with the user. Append only.
+Decisions of phase [DU7a](../phase-du7a.md), taken with the user, but for D-DU7a-7 to 9, which were taken while building and are up for review in the PR. Append only.
 
 | Id | Date | Area | Decision |
 |---|---|---|---|
@@ -10,3 +10,6 @@ Decisions of phase [DU7a](../phase-du7a.md), taken with the user. Append only.
 | D-DU7a-4 | 2027-01-02 | Hardware | **DU7a flashes both boards once on the bench,** so that the client meets real ROM loaders before DU12. The full list of cases stays there. Partly supersedes D-25. |
 | D-DU7a-5 | 2027-01-02 | Permissions | The udev rules give access to the user who is logged in at the PC (`uaccess`), not to a group. Accepted with the plan. |
 | D-DU7a-6 | 2027-01-02 | DFU | A loader or bootloader that the board has already isn't written again, so that a cut can't damage it. Accepted with the plan. |
+| D-DU7a-7 | 2027-01-02 | H723 | **DriveLink confirms the build when the H723 runs it on trial after DFU.** A cut update of the same build, still in the journal, makes the loader install that one on trial, and the next restart would go back to the older build. Found with the loader's own engine in the test. |
+| D-DU7a-8 | 2027-01-02 | DFU | **The chip's ROM has to say which chip it is.** The F401 has the F411's flash layout, so a board whose ID byte can't be read is refused. |
+| D-DU7a-9 | 2027-01-02 | DFU | What an app can't start without (the H723 app's first sector, the F411's record) is erased first and written last, and of the H723's sector the first 1 KB comes at the very end. So a cut in that sector leaves no half app that starts either. |

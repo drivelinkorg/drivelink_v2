@@ -10,8 +10,8 @@ const char *codeName(Code code) noexcept
                                       "record",    "package", "image",   "address",     "network",
                                       "server",    "too_large", "wrong_file", "storage",   "cancelled",
                                       "no_version", "refused", "needs_first", "armed", "other_device",
-                                      "no_group",  "backup",    "held_back"};
-    static_assert(names.size() == static_cast<size_t>(Code::HeldBack) + 1);
+                                      "no_group",  "backup",    "held_back", "unverified"};
+    static_assert(names.size() == static_cast<size_t>(Code::Unverified) + 1);
     const auto i = static_cast<size_t>(code);
     return i < names.size() ? names[i] : "unknown";
 }
@@ -47,7 +47,8 @@ std::string nextStep(Code code)
     case Code::Cancelled:
     case Code::NoVersion:
     case Code::Refused:
-    case Code::NeedsFirst: break;
+    case Code::NeedsFirst:
+    case Code::Unverified: break;
     }
     return {};
 }

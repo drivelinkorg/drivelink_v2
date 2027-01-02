@@ -8,13 +8,13 @@
 #
 #   base  compilers, CMake, Ninja, ccache, Python 3 and PyYAML: the generator and
 #         firmware native tests (CI job native-tests)
-#   agent base plus libcurl: the host superbuild without the GUI, so
+#   agent base plus libcurl and libusb: the host superbuild without the GUI, so
 #         drivelink-agent and its tests
 #         (validate.py agent, CI job agent) and the 24.04 packages (deb)
-#   host  base plus libcurl, pytest and Ubuntu's Qt 6 (6.10, the GUI's API floor) for the host
+#   host  base plus libcurl, libusb, pytest and Ubuntu's Qt 6 (6.10, the GUI's API floor) for the host
 #         superbuild with the GUI and its offscreen Qt Quick tests
 #         (validate.py host-linux, CI job host-linux)
-#   ros   base plus libcurl and ROS 2 for drivelink_hardware (validate.py ros and
+#   ros   base plus libcurl, libusb and ROS 2 for drivelink_hardware (validate.py ros and
 #         ros-jazzy, CI job ros): Lyrical on 26.04 (resolute), Jazzy on 24.04
 #         (noble). Adds the ROS apt repository first when it is missing (its
 #         key is checked against the published fingerprint); the ros:lyrical
@@ -49,7 +49,7 @@ fi
 profile=${1:-host}
 
 # What the host superbuild links besides Qt (host/update).
-host_libs="libcurl4-openssl-dev"
+host_libs="libcurl4-openssl-dev libusb-1.0-0-dev"
 base="build-essential cmake ninja-build ccache python3 python3-yaml git ca-certificates gnupg"
 qt="qt6-base-dev qt6-base-dev-tools qt6-declarative-dev qt6-declarative-dev-tools \
 qt6-svg-dev qt6-qpa-plugins libgl-dev \
