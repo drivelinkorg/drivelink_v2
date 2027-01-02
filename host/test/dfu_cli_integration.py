@@ -18,7 +18,8 @@ from update_integration import package_record
 
 FLASH = 0x08000000
 H723, F411 = 'stm32h723', 'f411_spi'
-SERIAL, OTHER = '357334493035', '000000000001'
+SERIAL, OTHER = 'ABCDEF493035', '000000000001'
+SPELLINGS = ('ABCDEF493035', 'abcdef493035', 'AB:CD:EF:49:30:35')
 PLACES = {H723: {'loader': FLASH, 'app': 0x08020000}, F411: {'bootloader': FLASH, 'record': 0x08008000, 'app': 0x0800C000}}
 BOARDS = {H723: 'weact_mini_stm32h723', F411: 'weact_blackpill_f411_aux_spi'}
 H723_V91 = '@Internal Flash   /0x08000000/16*128Kg'     # AN2606: what the first loader says of itself
@@ -110,7 +111,7 @@ def blank(args, folder):
         for image in (H723, F411):
             board = Board(site, image)
             found = find(cli)
-            assert (found['port'], found['board'], found['blank'], found['needs_driver']) == (f'dfu://{SERIAL}', SERIAL, True, False), found
+            assert (found['port'], found['board'], found['blank'], found['needs_driver']) == (f'dfu://{SERIAL}', SERIAL.lower(), True, False), found
             unnamed = cli.last(*recover(), code=5)
             assert unnamed['code'] == 'no_version' and unnamed['error'].endswith(f': {image}'), unnamed
             assert cli.last(*recover('--yes'), code=5)['code'] == 'no_version'
@@ -138,7 +139,12 @@ def update(args, folder):
             board.set(in_loader=True)
             plan = cli.last(*recover(), code=2)['data']['plan']
             assert (plan['version'], plan['items'][0]['image']) == (NEXT, image), plan
-            cli.last(*recover('--board', SERIAL, '--yes', port=f'dfu://{SERIAL}'))
+            for name in SPELLINGS:
+                plan = cli.last(*recover(port=f'dfu://{name}'), code=2)['data']['plan']
+                assert kinds(plan) == ['download', 'dfu'], (name, plan)
+                found, = cli.last('firmware', 'find', '--port', f'dfu://{name}')['boards_in_loader']
+                assert found['port'] == f'dfu://{SERIAL}', found
+            cli.last(*recover('--board', SPELLINGS[2], '--yes', port=f'dfu://{SPELLINGS[1]}'))
             assert board.has(site.parts[image, NEXT]), board.state
         # Files of the user's own.
         board.set(in_loader=True)
@@ -167,7 +173,9 @@ def cut(args, folder):
                 began += 1
                 assert failed['code'] == 'port' and 'install again' in failed['next'], failed
                 board.set(in_loader=True)
-                assert find(cli)['unfinished'] == {'image': image, 'version': NEXT, 'from_file': False, 'erase_all': False}
+                found = find(cli)
+                assert found['blank'], 'a cut board never looks complete'
+                assert found['unfinished'] == {'image': image, 'version': NEXT, 'from_file': False, 'erase_all': False}
                 plan = cli.last(*recover(), code=2)['data']['plan']
                 assert plan['version'] == NEXT and any('completes it' in note for note in plan['notes']), plan
                 cli.last(*recover('--yes'))
@@ -188,6 +196,10 @@ def cut(args, folder):
         board = Board(site, H723, silent=True)
         failed = cli.last(*recover('--image', H723, '--yes'), code=6)
         assert failed['code'] == 'unverified' and 'Everything is on the board' in failed['next'], failed
+        # It runs, but on trial, and a restart would undo the update.
+        board = Board(site, H723, confirm_fails=10 ** 6)
+        failed = cli.last(*recover('--image', H723, '--yes'), code=6)
+        assert failed['code'] == 'held_back' and 'ota-confirm' in failed['next'] and 'RESET' not in failed['next'], failed
     return 'a cut installation'
 
 
@@ -239,9 +251,16 @@ def driver(args, folder):
             failed = cli.last(*command, code=5)
             assert failed['code'] == 'driver' and 'declined' in failed['error'] and board.state['erased'] == 0, failed
         board.set(driver='missing')
-        cli.last('firmware', 'driver', '--port', f'dfu://{SERIAL}', '--yes')
+        for more in ((), ('--yes',)):
+            failed = cli.last(*recover('--image', F411, '--board', OTHER, *more), code=5)
+            assert failed['code'] == 'other_device' and board.state['driver'] == 'missing', failed
+        assert cli.last(*recover('--board', OTHER, '--yes', port=f'dfu://{SERIAL}'), code=5)['code'] == 'other_device'
+        cli.last('firmware', 'driver', '--port', f'dfu://{SPELLINGS[1]}', '--yes')
         assert board.state['driver'] == 'ready' and board.state['erased'] == 0
         cli.last('firmware', 'driver', '--port', 'dfu')     # it needs none
+        board.set(driver='missing', rom_id=0xD1)     # a driver for a chip that DriveLink doesn't install on
+        cli.last('firmware', 'driver', '--port', 'dfu', '--yes')
+        assert board.state['driver'] == 'ready'
         for wrong in (('--port', 'COM3', '--yes'), ('--yes',), ('--port', 'dfu', '--yes', '--no-prompt')):
             assert cli.last('firmware', 'driver', *wrong, code=2)['code'] == 'usage', wrong
     return 'a board without a driver'
@@ -256,13 +275,20 @@ def over_its_link(args, folder):
         first, second, third = struct.unpack('<III', uid)
         serial = f'{(first + third) & 0xFFFFFFFF:08X}{second >> 16:04X}'
         board = Board(site, H723, serial=serial)
-        board.set(in_loader=False)
+        board.set(in_loader=False, driver='ready')
         assert kinds(device.last('firmware', 'check', *CHANNEL)['plan'])[-1] != 'dfu', 'its link stays the usual way'
         plan = device.last('firmware', 'check', *CHANNEL, '--cable')['plan']
         assert kinds(plan) == ['download', 'backup', 'dfu'], plan
         done = device.last('firmware', 'install', *CHANNEL, '--cable', '--yes')
         assert vdev.wait_exit() == 87 and len(site.backups()) == 1, done
         assert board.has(site.parts[H723, NEXT]), board.state
+        # Without a driver it waits in its loader, and the user has to know that.
+        board.set(in_loader=False, driver='declined')
+        erased = board.state['erased']
+        vdev.restart('--board', BOARDS[H723])
+        failed = Cli(args.test_cli, vdev.endpoint, env=site.env).last('firmware', 'install', *CHANNEL, '--cable', '--reinstall', '--yes', code=5)
+        assert failed['code'] == 'driver' and 'Press NRST' in failed['error'] and board.state['in_loader'], failed
+        assert erased and board.state['erased'] == 0, board.state
     return 'an H723 from its running firmware'
 
 

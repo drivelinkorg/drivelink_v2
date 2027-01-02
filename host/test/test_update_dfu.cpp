@@ -7,7 +7,7 @@
 namespace {
 using namespace fake_dfu;
 using fw_update::Phase;
-constexpr DfuSettings kQuick{std::chrono::milliseconds(20), std::chrono::milliseconds(20), std::chrono::milliseconds(0), std::chrono::milliseconds(1), std::chrono::seconds(0)};
+constexpr DfuSettings kQuick{std::chrono::milliseconds(20), std::chrono::milliseconds(0), std::chrono::milliseconds(20), std::chrono::milliseconds(0), std::chrono::milliseconds(1), std::chrono::seconds(0)};
 const FakeDriver kNoDriverStep;
 
 struct Files
@@ -61,6 +61,21 @@ void flashed(FakeStm32 &board, const Files &files)
 bool holds(const FakeStm32 &board, const Files &files)
 {
     return board.has(0x08000000, files.boot) && board.has(board.h723() ? kH723App : kF411App, files.app);
+}
+// `stm32h723 0.3.3`, `blank`, or the code of the failure.
+std::string looked(const FakeStm32 &board, const std::string &port = "dfu://357334493035", const DfuSettings &waits = kQuick)
+{
+    std::string said;
+    const auto ended = outcome([&] {
+        const auto found = dfuMethod(board, board, kNoDriverStep, waits)->look(port, false, {}, {}).value();
+        CHECK(found.port == "dfu://357334493035");
+        CHECK(found.id == "357334493035");
+        CHECK(found.in_loader);
+        CHECK(found.installed.mcu == static_cast<uint16_t>(board.chip.mcu));
+        CHECK(found.aux == (!board.h723() && !found.installed.image.empty()));
+        said = found.installed.image.empty() ? "blank" : found.installed.image + " " + found.installed.version;
+    });
+    return ended == "ok" ? said : ended;
 }
 } // namespace
 
@@ -288,7 +303,9 @@ TEST_CASE("dfu: a cut anywhere never leaves half an app that starts, and the nex
             if (board.running) {
                 CHECK(board.has(controller->aux ? kF411App : kH723App, *board.running == buildOf(1) ? before.app : after.app));
             }
+            const bool starts = board.running.has_value();
             board.enter();
+            CHECK((looked(board) != "blank") == starts); // nothing else looks complete
             CHECK(install(board, *controller, package).ends_with(buildOf(2) + ")."));
         }
         // Each sector was cut, and once nothing was written yet.
@@ -364,7 +381,7 @@ TEST_CASE("dfu: with two boards, only the one that was named is written and conf
             boards.answers = &boards.other;
         }
         const auto ended = outcome([&] { (void)dfuMethod(boards, boards, kNoDriverStep, kQuick)->run({item, package, {"dfu://357334493035", {}}, {}, {}}); });
-        CHECK(ended == (taken ? "unverified" : "ok"));
+        CHECK(ended == (taken ? "held_back" : "ok"));
         CHECK(boards.wanted.confirmed == (taken ? 0 : 1));
         CHECK(holds(boards.wanted, after));
         CHECK(boards.other.requests.empty());
@@ -386,7 +403,7 @@ TEST_CASE("dfu: a board that is slow to answer, or stalls when it leaves, still 
     CHECK(board.confirmed == 1);
     FakeStm32 never(kH723);
     never.confirm_fails = 1'000'000;
-    CHECK(install(never, kH723, packageOf(kH723, after)) == "unverified");
+    CHECK(install(never, kH723, packageOf(kH723, after)) == "held_back");
 }
 
 TEST_CASE("dfu: protected flash is found by reading back, and stays protected")
@@ -476,24 +493,6 @@ TEST_CASE("dfu: the boards in their loader are listed, also those that can't be 
     board.in_loader = false;
     CHECK(method->find().empty());
 }
-
-namespace {
-// `stm32h723 0.3.3`, `blank`, or the code of the failure.
-std::string looked(const FakeStm32 &board, const std::string &port = "dfu://357334493035", const DfuSettings &waits = kQuick)
-{
-    std::string said;
-    const auto ended = outcome([&] {
-        const auto found = dfuMethod(board, board, kNoDriverStep, waits)->look(port, false, {}, {}).value();
-        CHECK(found.port == "dfu://357334493035");
-        CHECK(found.id == "357334493035");
-        CHECK(found.in_loader);
-        CHECK(found.installed.mcu == static_cast<uint16_t>(board.chip.mcu));
-        CHECK(found.aux == (!board.h723() && !found.installed.image.empty()));
-        said = found.installed.image.empty() ? "blank" : found.installed.image + " " + found.installed.version;
-    });
-    return ended == "ok" ? said : ended;
-}
-} // namespace
 
 TEST_CASE("dfu: a look says what the board has, and changes nothing")
 {
@@ -594,11 +593,54 @@ TEST_CASE("dfu: a board without a driver gets it when the user agreed, and nothi
     needy(board);
     CHECK(outcome([&] { (void)method->run({item, package, {"dfu://357334493035", {}}, {}, {}}); }) == "ok");
     CHECK(driver.given == 4);
+    // One that has just appeared may have its driver a moment later: that is waited for.
+    board.enter();
+    needy(board);
+    board.settles = 5;
+    auto settling = kQuick;
+    settling.settle = std::chrono::seconds(30); // only so that the test ends
+    CHECK(outcome([&] { (void)dfuMethod(board, board, driver, settling)->look("dfu://", true, {}, {}); }) == "ok");
+    CHECK(driver.given == 4);
     // A board that another program has open needs none.
     board.enter();
     board.problem = "another program has it open";
     CHECK(outcome([&] { (void)method->look("dfu://", true, {}, {}); }) == "port");
     CHECK(driver.given == 4);
+}
+
+TEST_CASE("dfu: what is said of a board that this user may not open, and of one that was sent to its loader in vain")
+{
+    FakeStm32 board(kH723);
+    board.serial.clear(); // as on Linux
+    board.problem = "this user may not open it";
+    CHECK(looked(board, "dfu://357334493035") == "port");
+    CHECK(looked(board, "dfu://") == "port");
+
+    const auto package = packageOf(kH723, filesOf(kH723, 2));
+    const Item item{{}, "", Candidate{package.record}, {}, nullptr};
+    const auto message = [&](const FakeStm32 &at, const DfuDriver &driver, const std::string &endpoint) {
+        try {
+            (void)dfuMethod(at, at, driver, kQuick)->run({item, package, {endpoint, {}}, {}, {}});
+        } catch (const UpdateError &error) {
+            return std::string(codeName(error.code)) + ": " + error.what();
+        }
+        return std::string("ok");
+    };
+    FakeStm32 running(kH723);
+    flashed(running, filesOf(kH723, 1));
+    running.reset();
+    running.no_driver = true;
+    running.problem = "it has no driver";
+    FakeDriver declined(&running);
+    declined.declined = true;
+    const auto said = message(running, declined, "serial://COM1");
+    CHECK(said.starts_with("driver: "));
+    CHECK(said.contains("Press NRST"));
+    CHECK(running.in_loader);
+    CHECK(running.erased.empty());
+    FakeStm32 gone(kH723);
+    gone.in_loader = false;
+    CHECK_FALSE(message(gone, kNoDriverStep, "dfu://357334493035").contains("NRST"));
 }
 
 TEST_CASE("dfu: what is kept of an installation until everything is on the board")
@@ -648,10 +690,12 @@ TEST_CASE("dfu: what is kept of an installation until everything is on the board
 }
 
 #ifdef _WIN32
+extern "C" __declspec(dllimport) int __stdcall IsUserAnAdmin(); // of shell32, without the names of windows.h
 TEST_CASE("dfu: this Windows has the driver for the boards")
 {
     CHECK(windowsHasWinUsb());
-    CHECK(outcome([] { assignDfuDriver("000000000001"); }) != "ok"); // no such board
+    // No such board. Without administrator rights it doesn't get that far.
+    CHECK(outcome([] { assignDfuDriver("000000000001"); }) == (IsUserAnAdmin() != 0 ? "no_board" : "driver"));
 }
 #endif
 

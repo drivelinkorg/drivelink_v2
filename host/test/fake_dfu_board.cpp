@@ -24,7 +24,7 @@ void writeAll(const fs::path &path, const Data &bytes)
 
 // The board between two runs. In board.json: `chip` (h723, f411), `serial`, `in_loader`, and for a test `text` and `rom_id` of another
 // chip, `appears_after` (asked so often, it is in its loader), `cut_after` (requests until its cable is pulled), `driver` (`ready`,
-// `missing`, or `declined`: missing, and the administrator prompt is declined), `silent`.
+// `missing`, or `declined`: missing, and the administrator prompt is declined), `silent`, `confirm_fails` (so often).
 class StoredBoard final : public DfuBus, public RunningBoards, public DfuDriver
 {
   public:
@@ -42,6 +42,7 @@ class StoredBoard final : public DfuBus, public RunningBoards, public DfuDriver
         board.rom_id = m_state.value("rom_id", *board.rom_id);
         board.silent = m_state.value("silent", false);
         board.lose_after = m_state.value("cut_after", -1);
+        board.confirm_fails = m_state.value("confirm_fails", 0);
         board.in_loader = m_state.at("in_loader");
         if (fs::exists(m_folder / "flash.bin")) {
             board.flash = readAll(m_folder / "flash.bin");
@@ -122,7 +123,7 @@ std::unique_ptr<const UpdateMethod> methodFor(const fs::path &folder, std::chron
 {
     static const StoredBoard board(folder);
     using std::chrono::milliseconds;
-    return dfuMethod(board, board, board, {.loader = milliseconds(500), .answer = milliseconds(500), .journal = milliseconds(0), .pause = milliseconds(10),
+    return dfuMethod(board, board, board, {.loader = milliseconds(500), .settle = milliseconds(50), .answer = milliseconds(500), .journal = milliseconds(0), .pause = milliseconds(10),
                                            .patience = patience, .tcp = true});
 }
 } // namespace fake_dfu

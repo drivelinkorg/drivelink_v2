@@ -9,6 +9,7 @@
 #include "drivelink/protocol/app_descriptor.hpp"
 #include "drivelink/update/kept_plan.hpp"
 #include "method_common.hpp"
+#include "miniz.h"
 
 namespace drivelink::update {
 namespace {
@@ -35,7 +36,7 @@ struct Part
     uint32_t address = 0;
     Bytes bytes;
 };
-// The order keeps a cut write from looking bootable: `seal`, without which nothing starts, is erased first and written last.
+// The order keeps a cut write from looking complete: `seal`, without which the app doesn't start, is erased first and written last.
 struct Parts
 {
     Part boot, body, seal;
@@ -129,15 +130,16 @@ class Writer
     void all(const Parts &parts)
     {
         cancelPoint();
+        // The loader has this build on record with what is behind it, so that stays.
+        const bool again = parts.whole_place && hasBuild(parts.seal.address, parts.elf);
+        const bool same_boot = holds(parts.boot);
+        erase(parts.seal);
         // No cancel while this is written: without it only the ROM loader starts.
-        if (!holds(parts.boot)) {
+        if (!same_boot) {
             write(parts.boot, false);
         }
         m_done = parts.boot.bytes.size();
         cancelPoint();
-        // The loader has this build on record with what is behind it, so that stays.
-        const bool again = parts.whole_place && hasBuild(parts.seal.address, parts.elf);
-        erase(parts.seal);
         if (parts.whole_place && !again) {
             clearFrom(parts.body.address + static_cast<uint32_t>(parts.body.bytes.size()));
         }
@@ -153,7 +155,7 @@ class Writer
     void cancelPoint() const
     {
         if (stopped(m_job.cancelled)) {
-            throw UpdateError(Code::Cancelled, "the installation was cancelled. The board is still in its USB loader");
+            throw UpdateError(Code::Cancelled, m_begun ? "the installation was cancelled. The board is still in its USB loader" : "the installation was cancelled");
         }
     }
     // Before whatever changes the board.
@@ -278,11 +280,15 @@ std::optional<Installed> installedOn(DfuClient &client, const DfuChip &chip)
 {
     const bool h723 = chip.mcu == McuKind::Stm32h723;
     if (!h723) {
-        // Without its record the app isn't complete.
+        // Without its whole record the app isn't complete: "DLIR", the format, the size and the hash of the app, and the CRC-32 of
+        // these 44 bytes (installed_record() of tools/package_f411.py).
         constexpr std::array<uint8_t, 4> kMagic{'D', 'L', 'I', 'R'};
-        std::array<uint8_t, 4> magic{};
-        client.read(kF411Slots[1].begin, magic);
-        if (magic != kMagic) {
+        constexpr size_t kCrcAt = 44;
+        std::array<uint8_t, kCrcAt + 4> record{};
+        client.read(kF411Slots[1].begin, record);
+        const auto crc = static_cast<uint32_t>(mz_crc32(MZ_CRC32_INIT, record.data(), kCrcAt));
+        protocol::wire::Reader stored(record.data() + kCrcAt, sizeof crc);
+        if (!std::ranges::equal(kMagic, std::span(record).first(kMagic.size())) || crc != stored.readU32Le()) {
             return std::nullopt;
         }
     }
@@ -336,6 +342,7 @@ class Dfu final : public UpdateMethod
             shown.id = boardId(board.serial);
             shown.in_loader = true;
             shown.needs_driver = board.no_driver;
+            shown.problem = board.problem;
             found.push_back(std::move(shown));
         }
         return found;
@@ -391,7 +398,7 @@ class Dfu final : public UpdateMethod
         }
         const auto serial = there ? std::string(endpoint.substr(kDfuScheme.size())) : m_boards.enterLoader(wanted, job.link);
 
-        write(job, chip, parts, serial);
+        firstWrite(job, chip, parts, serial, !there);
         auto runs = answer(job, chip, serial);
         if (h723 && runs && *runs != parts.build) {
             // The board's loader ended an update that was cut, over what was just written. That settled its journal, so the
@@ -456,14 +463,34 @@ class Dfu final : public UpdateMethod
                 // Each try asks first whether it still waits for a confirmation.
                 const bool gone = error.kind == ErrorKind::Connection || error.kind == ErrorKind::Timeout;
                 if (!gone || std::chrono::steady_clock::now() > until) {
-                    throw UpdateError(Code::Unverified, std::string("the new firmware runs, but it isn't confirmed: ") + error.what() +
-                                                            ". Confirm it, or the board may go back to an older one when it restarts");
+                    throw UpdateError(Code::HeldBack, std::string("the new firmware runs, but it isn't confirmed: ") + error.what());
                 }
             }
             std::this_thread::sleep_for(m_waits.pause);
         }
     }
 
+    // A board that waits in its loader runs nothing, also when nothing on it was changed.
+    void firstWrite(const Job &job, const DfuChip &chip, const Parts &parts, const std::string &serial, bool sent) const
+    {
+        bool changed = false;
+        auto watched = job;
+        watched.changes = [&](const std::string &board) {
+            changed = true;
+            if (job.changes) {
+                job.changes(board);
+            }
+        };
+        try {
+            write(watched, chip, parts, serial);
+        } catch (const UpdateError &error) {
+            // One that was there before and is gone waits nowhere.
+            if (changed || (!sent && error.code == Code::NoBoard)) {
+                throw;
+            }
+            throw UpdateError(error.code, std::string(error.what()) + ". The board waits in its USB loader. Press NRST to start the firmware that it had");
+        }
+    }
     // Works with the opened board once it is sure that it has this chip.
     template <typename Work>
     std::invoke_result_t<Work, DfuClient &> withBoard(const DfuBoard &board, const DfuChip &chip, const Work &work) const
@@ -528,15 +555,20 @@ class Dfu final : public UpdateMethod
     DfuBoard ready(const std::string &serial, std::chrono::milliseconds limit, bool give_driver, const MethodReport &progress,
                    const CancelCheck &cancelled, const Absent &absent) const
     {
-        auto board = wait(cancelled, limit, [&] {
+        std::optional<std::chrono::steady_clock::time_point> seen;
+        auto board = wait(cancelled, limit + m_waits.settle, [&]() -> std::optional<DfuBoard> {
             auto there = boardWith(serial);
             if (!there) {
                 absent();
+                seen.reset();
+                return std::nullopt;
             }
-            return there;
+            const auto now = std::chrono::steady_clock::now();
+            seen = seen.value_or(now);
+            return there->problem.empty() || now - *seen >= m_waits.settle ? std::move(there) : std::nullopt;
         });
         if (!board) {
-            throw UpdateError(Code::NoBoard, serial.empty() ? "no board is in its USB loader" : "no board with the serial " + serial + " is in its USB loader");
+            noBoard(serial);
         }
         if (board->no_driver && give_driver) {
             if (progress) {
@@ -556,6 +588,16 @@ class Dfu final : public UpdateMethod
             throw UpdateError(board->no_driver ? Code::Driver : Code::Port, "the board in its USB loader can't be opened: " + board->problem);
         }
         return std::move(*board);
+    }
+    // Linux doesn't tell the serial of a board that the user may not open.
+    [[noreturn]] void noBoard(const std::string &serial) const
+    {
+        for (const auto &board : withCodes([this] { return m_bus.list(); })) {
+            if (board.serial.empty() && !board.problem.empty()) {
+                throw UpdateError(Code::Port, "there is a board in its USB loader, but " + board.problem);
+            }
+        }
+        throw UpdateError(Code::NoBoard, serial.empty() ? "no board is in its USB loader" : "no board with the serial " + serial + " is in its USB loader");
     }
     std::optional<DfuBoard> boardWith(const std::string &serial) const
     {

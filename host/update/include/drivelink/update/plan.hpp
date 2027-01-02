@@ -21,6 +21,7 @@ struct FoundBoard
     bool aux = false; // it has an aux's firmware
     bool in_loader = false; // it still waits there: only its button RESET starts the firmware
     bool needs_driver = false; // Windows has none for it, so nothing could be read
+    std::string problem{};     // why this PC can't open it, also without a driver. `text` says it too
 };
 // An installation over a cable that began and didn't end well. It is kept for the board until one does.
 struct KeptPlan

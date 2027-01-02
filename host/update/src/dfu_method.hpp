@@ -34,6 +34,7 @@ std::optional<std::string> consoleLineBuild(std::string_view text, std::string_v
 struct DfuSettings
 {
     std::chrono::milliseconds loader{15'000}; // until a board is in its loader
+    std::chrono::milliseconds settle{5'000};  // until a board that has just appeared can be opened: its driver or its rights come later
     std::chrono::milliseconds answer{20'000}; // until the new firmware answers
     std::chrono::milliseconds journal{60'000}; // for an H723 more: its loader may end an update that was cut (otaInstallAllowance())
     std::chrono::milliseconds pause{300};

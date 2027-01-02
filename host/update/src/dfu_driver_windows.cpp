@@ -205,15 +205,21 @@ class WindowsDriver final : public DfuDriver
     bool mayBeNeeded() const override { return true; }
     void give(const std::string &serial, const CancelCheck &cancelled) const override
     {
+        DWORD ended = 0;
         if (administrator()) {
             assignDfuDriver(serial);
         } else {
-            asAdministrator(serial, cancelled);
+            ended = asAdministrator(serial, cancelled);
         }
         const auto until = std::chrono::steady_clock::now() + kAppear;
         while (!hasDriver(serial)) {
-            if (std::chrono::steady_clock::now() > until) {
-                throw UpdateError(Code::Driver, "Windows still has no driver for the board. In the terminal of an administrator, `" + command(serial) + "` says why");
+            if (ended != 0 || std::chrono::steady_clock::now() > until) {
+                throw UpdateError(Code::Driver, "Windows still has no driver for the board" +
+                                                    (ended != 0 ? ", because that step failed (exit code " + std::to_string(ended) + ")" : std::string()) +
+                                                    ". In the terminal of an administrator, `" + command(serial) + "` says why");
+            }
+            if (cancelled && cancelled()) {
+                throw UpdateError(Code::Cancelled, "cancelled while Windows starts the driver");
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(200));
         }
@@ -222,13 +228,16 @@ class WindowsDriver final : public DfuDriver
   private:
     static std::string command(const std::string &serial) { return "drivelink-cli firmware driver --port dfu://" + serial + " --yes"; }
 
-    // drivelink-cli, which lies beside every program of DriveLink, does this one step for this one board.
-    static void asAdministrator(const std::string &serial, const CancelCheck &cancelled)
+    // drivelink-cli, which lies beside every program of DriveLink, does this one step for this one board. Returns its exit code.
+    static DWORD asAdministrator(const std::string &serial, const CancelCheck &cancelled)
     {
         if (boardId(serial).empty()) { // it becomes a part of a command line
             throw UpdateError(Code::Driver, "the board has no serial that DriveLink knows");
         }
         const auto program = ownProgram().replace_filename(L"drivelink-cli.exe");
+        if (!program.is_absolute()) { // Windows would search for another one
+            throw UpdateError(Code::Driver, "DriveLink doesn't find its own folder, so the board gets no driver");
+        }
         const auto arguments = L"firmware driver --no-prompt --yes --port dfu://" + std::wstring(serial.begin(), serial.end());
         const auto folder = program.parent_path();
         SHELLEXECUTEINFOW call{};
@@ -256,6 +265,8 @@ class WindowsDriver final : public DfuDriver
                 throw UpdateError(Code::Driver, "Windows doesn't finish the installation of the driver");
             }
         }
+        DWORD ended = 1;
+        return process && GetExitCodeProcess(process.get(), &ended) ? ended : 1;
     }
 };
 } // namespace

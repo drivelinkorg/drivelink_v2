@@ -121,6 +121,10 @@ class FakeStm32 final : public DfuBus, public RunningBoards
     {
         std::vector<DfuBoard> found;
         if (in_loader) {
+            if (settles > 0 && --settles == 0) {
+                const_cast<FakeStm32 *>(this)->problem.clear();
+                const_cast<FakeStm32 *>(this)->no_driver = false;
+            }
             found.push_back({serial, text, block, problem, no_driver});
         }
         return found;
@@ -167,6 +171,7 @@ class FakeStm32 final : public DfuBus, public RunningBoards
     std::set<uint32_t> erased;
     uint32_t last_sector = 0; // that was erased or written
     mutable int entered = 0, confirm_fails = 0;
+    mutable int settles = 0; // listed so often, its problem is gone
     int confirmed = 0;
     std::optional<std::string> running;
     uint8_t state = 2, status = 0;

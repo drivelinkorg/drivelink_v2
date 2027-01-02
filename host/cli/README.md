@@ -550,7 +550,8 @@ The published versions have no STM32 images yet: use `--file PACKAGE --trust-fil
 - **Buttons.** On a board without the reset circuit, and on the S3's own USB port, the CLI says which button to press and waits for 60 s. With `--json` the
   text is in `ask` of a progress report. After `find --port` such a board waits in its loader until you press RESET (`in_loader`).
 - **The driver on Windows.** Windows has none for a new STM32 in DFU. With `--yes`, `recover` and `install --cable` give it the one that Windows brings along, once for each
-  board, and Windows asks for administrator rights. If you decline, nothing has changed (`driver`). `firmware driver --port dfu --yes` does only
+  board, and Windows asks for administrator rights. If you decline, no firmware has changed (`driver`), but an H723 that `install --cable` sent to
+  its loader waits there until you press NRST. `firmware driver --port dfu --yes` does only
   that step. In a terminal without a desktop, run it as an administrator. `--no-prompt` fails instead of asking.
 - **After a cut,** or when a part could not be written, run `recover --port` again: it goes on with the same image and version. `find --port` shows
   it as `unfinished`. A file has to be named again.

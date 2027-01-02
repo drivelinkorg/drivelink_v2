@@ -148,6 +148,16 @@ TEST_CASE("update plan: the steps and their order")
              s.request.cable = true;
              s.request.endpoint = "serial://COM3";
          }, "download backup install:dfu", kNext},
+        {"an H723 that only its cable can update", [](Setup &s) {
+             s.device = deviceWith(kH723, kNow);
+             s.request.endpoint = "serial://COM3";
+             for (auto &package : s.index.versions[0].packages) {
+                 if (package.name == kH723.image) {
+                     package.record->methods = {Method::Dfu};
+                     package.record->needs.loader_boot_abi = uint8_t{2};
+                 }
+             }
+         }, "download backup install:dfu", kNext},
         {"an H723 over its link", [](Setup &s) { s.device = deviceWith(kH723, kNow); s.request.endpoint = "serial://COM3"; },
          "download backup install:ota", kNext},
         {"an H723 over its cable, from another computer", [](Setup &s) {
@@ -204,6 +214,8 @@ TEST_CASE("update plan: the steps and their order")
         CHECK(stepsOf(plan) == expected.steps);
         CHECK(plan.version == expected.version);
         CHECK(plan.device == given.device.info.device_id);
+        // DFU brings the loader, so the one that the board has doesn't matter.
+        CHECK_FALSE((std::string(expected.steps).contains("install:dfu") && std::ranges::any_of(plan.assessment.findings, [](const Finding &finding) { return finding.reason == Reason::LoaderUnknown; })));
     }
 }
 

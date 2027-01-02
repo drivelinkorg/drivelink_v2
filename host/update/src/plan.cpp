@@ -235,6 +235,12 @@ class Planner
         }
         plan.assessment = assess(m_installed, wanted,
                                  {m_index, m_request.allow_core_mismatch, m_request.main_only, m_request.cable});
+        // Over its cable the main gets its loader too, also when that is the only way left.
+        if (wanted.main && !m_request.cable && !plan.refused()) {
+            if (const auto found = ways(plan, 0); !found.empty() && overCable(found.front()->id())) {
+                plan.assessment = assess(m_installed, wanted, {m_index, m_request.allow_core_mismatch, m_request.main_only, true});
+            }
+        }
         if (!plan.refused() && !plan.items.empty()) {
             usersSteps(plan);
             ownSteps(plan);

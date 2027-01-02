@@ -58,7 +58,7 @@ if (!plan.refused() && !plan.usersStep()) {                 // show plan.steps, 
   its last reply decides whether it answers. HELLO has only the numbers of a version, so a build of Main installs every aux again.
 - **A board on a cable** that doesn't answer has a port instead of a `Device`. `look(port)` says what it is, for which it resets an ESP32-S3, `planBoard()` makes its
   plan, and `load()` and `run()` are the same. Without a `FoundBoard` the plan has the step `look` and may say less. `shown(port)` is a board in
-  DFU as the PC sees it, without opening it.
+  DFU as the PC lists it, without its image.
 - **A new method** implements `UpdateMethod` and joins `methods()`. The plan then uses it instead of sending the user to the cable, and the suite
   in `test_update_method.cpp` covers it.
 
@@ -148,7 +148,7 @@ there. An H723 with a normal endpoint is sent into its loader first, and its pla
 An F411 has no way into its loader but its buttons, so the plan of a main sends the user to the aux's own cable.
 
 - **A look** changes nothing, so it needs no consent: it reads the chip and the app's descriptor. A board whose app was cut counts as blank. It waits 60 s for
-  a board that the user still has to put into its loader.
+  a board that the user still has to put into its loader, and 5 s for one that has just appeared and can't be opened yet.
 - **The image** is the one that the board has. A blank STM32 doesn't say which board it is, so it always needs `Request::image` (distribution/D-DU7b-1).
 - **The Windows driver.** Windows has no driver of its own for ST's loader. `dfu_driver_windows.cpp` assigns Windows' "WinUsb Device" to the one board with the
   serial, with no package or certificate of ours. That needs an administrator: a program without those rights starts the `drivelink-cli` beside
@@ -158,10 +158,11 @@ An F411 has no way into its loader but its buttons, so the plan of a main sends 
 - **The chip** has to fit the package, by the loader's text and the ID byte of its ROM. Otherwise nothing is erased. An H723 with the loader V9.1 is refused,
   since its text is wrong and an H743 has the same ID.
 - **The order** is the loader or bootloader, if it differs, then the app, then what the app can't start without: the H723 app's first sector or the F411's
-  record. That part is erased before the app, and so is old data behind an H723's app, which its loader would record with the app. Each sector is read back, since the ROM loader reports no error for a protected one.
+  record. That part is erased before everything else, so a board that was cut never looks complete. So is old data behind an H723's app, which its
+  loader would record with the app, before that app is written. Each sector is read back, since the ROM loader reports no error for a protected one.
 - **The end** is the board running that build: an H723 says so over its link, an F411 on its USB console, which names the GNU build ID of its image and not
   the descriptor's. An unfinished update in the H723's journal
-  costs a second write. A board that doesn't show the build gives `unverified`.
+  costs a second write. A board that doesn't show the build gives `unverified`, and one that runs it on trial and can't be confirmed `held_back`.
 - **A cancel** works between two sectors of the app and while it waits for the board, never in the loader or bootloader.
 - **After a cut** the plan is kept as for an ESP32-S3, by the board's serial.
 

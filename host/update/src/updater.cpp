@@ -203,7 +203,14 @@ RunResult Updater::run(const Plan &plan, const std::vector<FirmwarePackage> &fir
             }
         } catch (const UpdateError &error) {
             // Once it writes, what the board is left with matters more than the cause.
-            auto next = complete ? std::string("Everything is on the board. Press RESET on it. If it still doesn't answer, install another version.") : changed ? std::string() : nextStep(error.code);
+            auto next = nextStep(error.code);
+            if (error.code == Code::HeldBack) {
+                // It runs: a restart would undo the update.
+            } else if (complete) {
+                next = "Everything is on the board. Press RESET on it. If it still doesn't answer, install another version.";
+            } else if (changed) {
+                next.clear();
+            }
             if (next.empty() && cable && !changed) {
                 next = "Nothing was changed.";
             }
