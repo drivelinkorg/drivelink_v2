@@ -109,7 +109,8 @@ update or safety code (D-25, with the exception D-31).
 - **Notes from earlier phases** (DU1, [T-2](trials.md#t-2-s3-by-cable-in-qemu)): QEMU in download mode needs the emulated eFuse file, or most starts crash. Our port
   has to take TCP for QEMU. A whole image takes 21 s with the stub and 45 s with the ROM loader, so few cases should write a
   whole one. The ROM loader is the steady one there: the stub failed 1 of 20 small flashes and 1 of 3 repairs, so CI would be flaky with it. Decide what the app
-  does when a part fails. QEMU can't show automatic reset. T-7 has the result on a real port, after Part 2.
+  does when a part fails. QEMU can't show automatic reset. On a real S3 ([T-7](trials.md#t-7-the-s3-over-a-real-port)) automatic
+  reset worked and eleven whole flashes passed; the trial port for Windows is a start for ours.
 
 ## DU7 — Cable flashing of the STM32 boards
 
@@ -118,8 +119,11 @@ update or safety code (D-25, with the exception D-31).
 - **Depends on:** DU1, DU4b.
 - **Gate:** the fake ROM loader: blank board, update, wrong chip, a cut in each sector, write protection, a lost device. A test
   proves that no request can reach the option bytes. `ci:full`, because the packages change.
-- **Notes from earlier phases** (DU1): read [T-6](trials.md#t-6-the-usb-driver-open) before planning the WinUSB step. ST's driver package can't be shipped with
-  an open source app, and libwdi adds a root certificate to the user's PC.
+- **Notes from earlier phases** (DU1): read [T-6](trials.md#t-6-the-usb-driver) before planning the WinUSB step. ST's driver package can't be shipped with
+  an open source app, and libwdi adds a root certificate to the user's PC. The WinUSB step works with Windows' own driver;
+  `dfu/winusb_assign.c` on the trial branch does it (`DiInstallDevice` takes Unicode data only). The F411 starts in DFU state
+  `dfuERROR`, so clear the status first. A device can have ST's driver of 2012, which Memory integrity blocks: it then has a
+  service and still can't be opened, so test by opening it, not by whether a driver is there.
 
 ## DU8 — Cable flashing through the agent
 

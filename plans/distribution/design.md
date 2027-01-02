@@ -189,7 +189,8 @@ a failure. The user picks the device and confirms. Nothing is flashed because it
 - The generic image is the default. The app suggests a PSRAM image only if the chip reports which PSRAM it has.
 - The MD5 of each part is checked, then the app connects and compares the build ID.
 - It raises the serial rate before it writes: large blocks time out at 115200. The stub failed now and then in QEMU, the ROM loader never
-  ([T-2](trials.md#t-2-s3-by-cable-in-qemu)). DU6 decides what a failed part does: again, in smaller blocks, or with the ROM loader.
+  ([T-2](trials.md#t-2-s3-by-cable-in-qemu)). On a real port neither failed in eleven flashes
+  ([T-7](trials.md#t-7-the-s3-over-a-real-port)). DU6 decides what a failed part does: again, in smaller blocks, or with the ROM loader.
 - The library's eFuse sources stay out of our build, so that no code of ours can burn one.
 
 **STM32H723 and STM32F411** (`dfu`):
@@ -205,8 +206,12 @@ a failure. The user picks the device and confirms. Nothing is flashed because it
 - Verification reads back, starts the app and compares the build ID. The F411 is checked through its main, or by its
   USB console line.
 - **Permissions** (F-15): `drivelink-cli`, which the GUI package depends on, ships udev rules for the serial ports and DFU, in a file of its own. The
-  agent package adds DFU to its rules, for its own user. On Windows, D-18: the plan is to assign the WinUSB driver that Windows has, without
-  a package or certificate of ours. Part 2 of DU1 tries it, and whether an old ST driver is in the way ([T-6](trials.md#t-6-the-usb-driver-open)).
+  agent package adds DFU to its rules, for its own user.
+- **The Windows driver** (D-18). Windows 11 has none of its own for the ROM loader ([T-6](trials.md#t-6-the-usb-driver)). With
+  administrator rights the app assigns the "WinUsb Device" driver that Windows has, without a package or certificate of ours, and adds
+  its interface GUID. It does the same over ST's driver of 2012, which Windows Update offers and Memory integrity blocks. With
+  STM32CubeProgrammer's driver, which is WinUSB, it changes nothing. Each board needs the step once. A client clears the DFU error
+  state before it reads or writes: the F411 starts in it.
 
 **After an interruption** the ROM loaders remain. The app keeps the plan, recognises the board in its loader and offers to
 start that plan again.

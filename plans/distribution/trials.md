@@ -15,9 +15,9 @@ branch `distribution-du1-trial-code` until DU5 and DU6 have merged. The dpkg, In
 | [T-4](#t-4-a-dropped-layout) | Does a downgrade that drops the layout get confirmed (F-5)? | **Yes,** and then there is no way back. No release so far can cause it |
 | [T-5](#t-5-winget) | Does winget cope with an app that updated itself, and with Main versions? | **Yes** |
 | [T-5](#t-5-winget) | Does winget ask for a signed installer? | No rule found. Windows itself warns about our unsigned one |
-| [T-6](#t-6-the-usb-driver-open) | Which driver does Windows 11 give `0483:df11`? | **Open,** Part 2 (B0). Windows has no driver of its own that names it |
-| [T-6](#t-6-the-usb-driver-open) | What does installing WinUSB from a program take? | Probably no package and no certificate of ours. B1 tries it |
-| [T-7](#t-7-the-s3-over-a-real-port-open) | Does the flash work on Windows over a real port? | **Open,** Part 2 (B3). The program builds |
+| [T-6](#t-6-the-usb-driver) | Which driver does Windows 11 give `0483:df11`? | **None.** Windows Update offers ST's of 2012 as optional, which Memory integrity blocks |
+| [T-6](#t-6-the-usb-driver) | What does installing WinUSB from a program take? | Administrator rights. **No package and no certificate,** also over the 2012 driver |
+| [T-7](#t-7-the-s3-over-a-real-port) | Does the flash work on Windows over a real port? | **Yes.** 10 of 10 with the stub and 1 of 1 with the ROM loader |
 
 ## T-1 Order of versions
 
@@ -134,29 +134,72 @@ and [submission page](https://learn.microsoft.com/windows/package-manager/packag
 location, over HTTPS and without a redirector. Installers are scanned for viruses and must run silently. Nothing there asks for a
 signature, and nothing speaks of development builds. Only releases go there anyway (design §14).
 
-## T-6 The USB driver (open)
+## T-6 The USB driver
 
-What is known without a board:
+Windows 11 Pro 26H2, build 26300.10253, the development PC with ST's DFU package removed (D-36), Windows Update on, Memory integrity on.
+H723 (WeAct) and F411 (Black Pill) in their ROM DFU, libusb 1.0.30.
 
-- **No driver file that ships with Windows names `0483:df11`** (Windows 11 Pro, build 26300). On this PC only ST's `stm32bootloader.inf` 1.3 does. It uses
-  WinUSB, but its licence (SLA0048) forbids use under open source terms, so we can't ship it.
-- **Windows Update may bring the wrong one.** The
-  [Update Catalog](https://www.catalog.update.microsoft.com/Search.aspx?q=VID_0483%26PID_DF11) lists ST's "STM Device in DFU Mode" of 2009 and
-  2012, some for "Windows 8.1 and later". If Windows 11 installs that, libusb can't be expected to open the board, and the app has
-  to replace a driver, not just add one. This may be why the sources contradict each other.
-- **A package of our own needs a signed catalogue**
-  ([Microsoft](https://learn.microsoft.com/en-us/windows-hardware/drivers/usbcon/winusb-installation)). libwdi, which Zadig uses, signs with a
-  certificate that it makes and [adds to the trusted roots](https://github.com/pbatard/libwdi/wiki/FAQ) of the PC. The app shouldn't do that.
-- **The third way** is the one that Microsoft describes for Device Manager: choose the "WinUsb Device" that Windows has. A program can do the
-  same with administrator rights and add the interface GUID itself. The trial program finds that driver; B1 installs it.
+**What Windows gives `0483:df11` by itself:** no driver.
 
-libusb is LGPL-2.1, as the design assumed.
+| Board | Windows shows | libusb |
+|---|---|---|
+| H723, 5 minutes | "DFU in FS Mode", problem code 28 | finds no device |
+| F411, 4 minutes (cut short) | "STM32  BOOTLOADER", problem code 28 | finds no device |
 
-## T-7 The S3 over a real port (open)
+- **Windows Update installs nothing,** but offers ST's "STM Device in DFU Mode" of July 2012 as an **optional** driver update. The
+  [Update Catalog](https://www.catalog.update.microsoft.com/Search.aspx?q=VID_0483%26PID_DF11) has it, and one of 2009.
+- **That driver can't be used.** It was installed from its Catalog cab (signed by Microsoft), because a Windows update was installing at
+  the time. It is ST's kernel driver `STTub30.sys`, not WinUSB. With Memory integrity on, Windows refuses to load it ("A driver cannot
+  load on this device", problem code 39, Code Integrity event 3111). The device then has a driver that doesn't work, and libusb finds
+  nothing. *With Memory integrity off it wasn't tried:* it would load as `STTub30`, which libusb can't be expected to use.
 
-The trial port for Windows builds and reports a missing port. The rest is B3.
+**Windows' own "WinUsb Device", assigned by a program** with administrator rights (`SetupDi` calls and `DiInstallDevice` with the node
+of `winusb.inf` for `USB\MS_COMP_WINUSB`): **it works,** with no package and no certificate of ours and no restart.
+
+| Case | Result |
+|---|---|
+| H723 with the 2012 driver | Replaced. libusb opens it, lists "Internal Flash" and "Option Bytes", DFU state 2 (idle) |
+| The same board in another USB port | Keeps WinUSB, no second step |
+| F411 with no driver | Assigned. libusb opens it and lists four areas. It still needs its own step: the H723's doesn't carry over |
+
+- **`DiInstallDevice` takes Unicode data only.** With `SP_DRVINFO_DATA_A` it fails with `0x57`, "Setting selected driver failed". The
+  trial program did that at first and is fixed on the trial branch.
+- **The F411 reports DFU state 10** (`dfuERROR`, status 10) on the first and second read. The H723 reports 2. DFU allows only status
+  requests and "clear status" there, so the client clears the status before anything else. The trial program only reads and left it.
+- **ST's package, put back, wins again** over the assigned driver, on the board that was connected and on the one plugged in afterwards.
+  Its driver is WinUSB too, and libusb opens the H723 with it. So a PC with STM32CubeProgrammer needs no step.
+- **Not shown:** a PC that never had ST's software (D-36: DU12), a standard user's view of the prompt, and Windows 10.
+
+**A package of our own** stays ruled out. It needs a signed catalogue
+([Microsoft](https://learn.microsoft.com/en-us/windows-hardware/drivers/usbcon/winusb-installation)), and libwdi, which Zadig uses,
+signs with a certificate that it [adds to the trusted roots](https://github.com/pbatard/libwdi/wiki/FAQ). ST's `stm32bootloader.inf`
+can't be shipped: its licence (SLA0048) forbids use under open source terms. libusb is LGPL-2.1, as the design assumed.
+
+## T-7 The S3 over a real port
+
+esp-serial-flasher 2.2.0 with the trial port for Windows, on the bench's main S3 (revision 0.2, 16 MB) over the CH343 on UART0, with the
+parts of the generic package of `cdfee4c8` (app 497 KB) at 921600. The board ran another build before.
+
+| Step | Result |
+|---|---|
+| Identity before writing | ESP32-S3, the MAC is the board's device ID, 16 MB, no security features |
+| Stub, 16 KB blocks | **10 of 10** passed, each 8.3 to 8.5 s in all, the app 6.5 s |
+| ROM loader | 1 of 1 passed, 12.5 s in all, the app 11.3 s |
+| Afterwards | The board answers with the package's build ID and the saved device name |
+
+- **Automatic reset** into the loader and back worked in every run, through DTR and RTS.
+- **QEMU's stub failures didn't show.** Ten runs can't rule out its rate of 1 in 20: at that rate, ten clean runs happen six times in
+  ten.
 
 ## Part 2
+
+Run on 2027-01-02; T-6 and T-7 hold the results. What differed from the steps below:
+
+- The H723's B1 assignment ran before the F411's B0, so that it also tried replacing the 2012 driver.
+- The 2012 driver came from its Catalog cab with `pnputil /add-driver`, not through Windows Update.
+- The F411 was watched for 4 minutes, not 5.
+- Step 3 of B2 needed no `remove-device`: Windows went back to ST's driver by itself. The 2012 driver left an empty service `STTub30`
+  behind, which `sc delete STTub30` removes.
 
 Bare boards, no motor or driver supply. Build the programs as the README of the trial branch says. Lines with *admin* go into an
 administrator PowerShell of the user. `<folder>` is an empty folder outside the repository.
