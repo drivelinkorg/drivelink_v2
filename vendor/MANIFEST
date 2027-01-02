@@ -425,3 +425,61 @@ sources:
   - src: Fusion/FusionMath.h
     dst: Fusion/FusionMath.h
     sha256: c7f8a14111418ccc2e8c81ab7718baa7c2b3a6f87756954a2922579405d056a0
+- name: monocypher
+  upstream: https://github.com/LoupVaillant/Monocypher
+  ref: "4.0.3"
+  commit: ab2b16dd619ad5f6979a4fbe69cfa324a6fcc35f
+  license: BSD-2-Clause OR CC0-1.0
+  license_file: LICENCE.md
+  raw_url_template: https://raw.githubusercontent.com/LoupVaillant/Monocypher/{commit}/{src}
+  files:
+  - src: LICENCE.md
+    dst: LICENCE.md
+    sha256: a5781770269d2516e52ba4863f790c10a16da4089a1e81823aee19ff1e9026b0
+  - src: src/monocypher.c
+    dst: monocypher.c
+    sha256: f1f838cdd483bdebe0df0ff5c5ed60535e496f769c6a2f933ac4c0b114207123
+  - src: src/monocypher.h
+    dst: monocypher.h
+    sha256: fcaf6ed771358bb4f40fba016f6518ae86ec02b1b877d2cc35ad92d3a26fd7b3
+  - src: src/optional/monocypher-ed25519.c
+    dst: monocypher-ed25519.c
+    sha256: ce0d2f8e32ca8f66398ba5b3456cc74327c3eff14e7b950ce7d57be9025cc453
+  - src: src/optional/monocypher-ed25519.h
+    dst: monocypher-ed25519.h
+    sha256: 3a3035181f991a158d0e1c7567258f0bae8ba0f1f23c5512b4a1db1b3c9730ce
+- name: miniz
+  upstream: https://github.com/richgel999/miniz
+  ref: "3.1.2"
+  commit: 77d0dce8627735138c51770d1799a1ef48f2117d
+  license: MIT
+  license_file: LICENSE
+  raw_url_template: https://raw.githubusercontent.com/richgel999/miniz/{commit}/{src}
+  files:
+  - src: LICENSE
+    dst: LICENSE
+    sha256: 0115478d567121238cf6cc1c0c361926cf07a49d9e4c9e66da97fac6a01646b3
+  - src: miniz.c
+    dst: miniz.c
+    sha256: f23204efee2bfaffb72a974d2e28c64c3c1d9787144b5c5890f129c465e467bd
+  - src: miniz.h
+    dst: miniz.h
+    sha256: f0b67217bdd8e45b74eb9b7c2c7ae20ed6760a1d76f3276b93617039ebd082df
+  - src: miniz_common.h
+    dst: miniz_common.h
+    sha256: f1ba29821c8caef83585b328196aa346c5da7c82890a70a3d10d77c6cec0ed39
+  - src: miniz_tdef.h
+    dst: miniz_tdef.h
+    sha256: d62da02953c3834dfcbde4db026c6d9345013ef9b0e53185131016a3a4e48c33
+  - src: miniz_tinfl.c
+    dst: miniz_tinfl.c
+    sha256: 2296ebd21ef9af5ebbefd5b454d4bb67d8fb4af2d24945e7fb32114374f75a76
+  - src: miniz_tinfl.h
+    dst: miniz_tinfl.h
+    sha256: da4850920fdf09f8877d9affabe1ebba1852ce4b1ebbd121f2ba7a7ea8e57e5d
+  - src: miniz_zip.c
+    dst: miniz_zip.c
+    sha256: b70e502c425e2a31146178c1466dccaf1874390009950774be2be9bd4ec908a9
+  - src: miniz_zip.h
+    dst: miniz_zip.h
+    sha256: b062a5def545445c73fd1d664e35a89165dfb0d996ab848f507244e819cfcf04
