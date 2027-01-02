@@ -127,13 +127,15 @@ set_target_properties(gui_quick_tests PROPERTIES WIN32_EXECUTABLE FALSE)
 target_compile_definitions(gui_quick_tests PRIVATE QUICK_TEST_SOURCE_DIR=drivelink::gui::test::paths::quickTests)
 target_link_libraries(gui_quick_tests PRIVATE drivelink_gui_style drivelink_gui_test_paths Qt6::QuickTest Qt6::Qml Qt6::Quick)
 
-# Offscreen and software rendering on both OSes; Windows also needs Qt's DLLs.
+# Offscreen and software rendering on both OSes. Windows also needs the DLL directories.
 set(gui_test_env
   "QT_FORCE_STDERR_LOGGING=set:1"
   "QT_QPA_PLATFORM=set:offscreen"
   "QT_QUICK_BACKEND=set:software")
 if(WIN32)
-  list(APPEND gui_test_env "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+  list(APPEND gui_test_env
+    "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
+    "PATH=path_list_prepend:$<TARGET_FILE_DIR:drivelink_libusb>")
 endif()
 
 add_test(NAME gui-quick COMMAND gui_quick_tests)
