@@ -39,6 +39,11 @@ class File
     File(const File &) = delete;
     File &operator=(const File &) = delete;
     int get() const { return m_file; }
+    void set(int file)
+    {
+        close();
+        m_file = file;
+    }
     void close()
     {
         if (m_file >= 0) {
@@ -61,15 +66,15 @@ class TerminalPrompt
         if (program != kPkexec || std::getenv("DISPLAY") || std::getenv("WAYLAND_DISPLAY")) {
             return;
         }
-        m_terminal.emplace(::open("/dev/tty", O_RDWR | O_CLOEXEC));
+        m_terminal.set(::open("/dev/tty", O_RDWR | O_CLOEXEC));
         std::array<int, 2> ends{};
-        if (m_terminal->get() < 0 || ::tcgetattr(m_terminal->get(), &m_settings) != 0 || ::pipe2(ends.data(), O_CLOEXEC) != 0) {
+        if (m_terminal.get() < 0 || ::tcgetattr(m_terminal.get(), &m_settings) != 0 || ::pipe2(ends.data(), O_CLOEXEC) != 0) {
             return;
         }
         const File started(ends[0]);
         File notify(ends[1]);
         // It closes the file, here its standard input, as soon as polkit knows it.
-        m_process = startProgram({kPrompt, "--process", std::to_string(::getpid()), "--notify-fd", "0"}, notify.get(), m_terminal->get(), false);
+        m_process = startProgram({kPrompt, "--process", std::to_string(::getpid()), "--notify-fd", "0"}, notify.get(), m_terminal.get(), false);
         notify.close();
         pollfd poll{started.get(), POLLIN, 0};
         (void)::poll(&poll, 1, kPromptMs);
@@ -79,14 +84,14 @@ class TerminalPrompt
         if (m_process > 0) {
             (void)::kill(m_process, SIGTERM);
             (void)exitOf(m_process);
-            (void)::tcsetattr(m_terminal->get(), TCSANOW, &m_settings); // stopped at the prompt, it leaves the echo off
+            (void)::tcsetattr(m_terminal.get(), TCSANOW, &m_settings); // stopped at the prompt, it leaves the echo off
         }
     }
     TerminalPrompt(const TerminalPrompt &) = delete;
     TerminalPrompt &operator=(const TerminalPrompt &) = delete;
 
   private:
-    std::optional<File> m_terminal;
+    File m_terminal;
     termios m_settings{};
     int m_process = -1;
 };
@@ -101,12 +106,12 @@ class Helper
         if (::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, in.data()) != 0) {
             throw UpdateError(Code::Setup, "can't start a program");
         }
-        m_in.emplace(in[0]);
+        m_in.set(in[0]);
         const File its_in(in[1]);
         if (::pipe2(out.data(), O_CLOEXEC) != 0) {
             throw UpdateError(Code::Setup, "can't start a program");
         }
-        m_out.emplace(out[0]);
+        m_out.set(out[0]);
         const File its_out(out[1]);
         // In the same session, so that pkexec finds the prompt of this desktop or process.
         m_process = startProgram(command, its_in.get(), its_out.get(), false);
@@ -161,12 +166,13 @@ class Helper
     void send(std::string_view bytes)
     {
         while (!bytes.empty() && !m_gone) {
-            const auto count = ::send(m_in->get(), bytes.data(), bytes.size(), MSG_NOSIGNAL | MSG_DONTWAIT);
+            const auto count = ::send(m_in.get(), bytes.data(), bytes.size(), MSG_NOSIGNAL | MSG_DONTWAIT);
+            const int error = count < 0 ? errno : 0;
             if (count > 0) {
                 bytes.remove_prefix(static_cast<size_t>(count));
-            } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
-                wait(m_in->get(), POLLOUT);
-            } else if (errno != EINTR) {
+            } else if (error == EAGAIN || error == EWOULDBLOCK) {
+                wait(m_in.get(), POLLOUT);
+            } else if (error != EINTR) {
                 m_gone = true; // it refused; its last line says why
             }
         }
@@ -185,12 +191,12 @@ class Helper
     // Closing its input ends the helper. Before the password it is still pkexec, which a signal ends.
     [[noreturn]] void stop()
     {
-        m_in->close();
+        m_in.close();
         (void)::kill(m_process, SIGTERM);
-        pollfd poll{m_out->get(), POLLIN, 0};
+        pollfd poll{m_out.get(), POLLIN, 0};
         std::array<char, 4096> ignored{};
         for (int i = 0; i < kEndPolls; ++i) {
-            if (::poll(&poll, 1, kPollMs) > 0 && ::read(m_out->get(), ignored.data(), ignored.size()) <= 0) {
+            if (::poll(&poll, 1, kPollMs) > 0 && ::read(m_out.get(), ignored.data(), ignored.size()) <= 0) {
                 throw UpdateError(Code::Cancelled, "cancelled");
             }
         }
@@ -205,9 +211,9 @@ class Helper
                 m_text.erase(0, end + 1);
                 return line;
             }
-            wait(m_out->get(), POLLIN);
+            wait(m_out.get(), POLLIN);
             std::array<char, 4096> buffer{};
-            const auto count = ::read(m_out->get(), buffer.data(), buffer.size());
+            const auto count = ::read(m_out.get(), buffer.data(), buffer.size());
             if (count > 0) {
                 m_text.append(buffer.data(), static_cast<size_t>(count));
             } else if (count == 0 || errno != EINTR) {
@@ -218,7 +224,7 @@ class Helper
 
     const CancelCheck &m_cancelled;
     TerminalPrompt m_prompt;
-    std::optional<File> m_in, m_out;
+    File m_in, m_out;
     int m_process = -1;
     bool m_committed = false, m_gone = false;
     std::string m_text, m_said;

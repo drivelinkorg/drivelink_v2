@@ -11,7 +11,7 @@
 namespace drivelink::update {
 namespace fs = std::filesystem;
 namespace {
-constexpr size_t kMaxTextBytes = 1024 * 1024;
+constexpr size_t kMaxTextBytes = size_t{1024} * 1024;
 constexpr const char *kAptGet = "/usr/bin/apt-get";
 constexpr const char *kSourceFile = "drivelink.sources";
 constexpr const char *kBlockFile = "drivelink-version-left";
