@@ -236,6 +236,11 @@ TEST_CASE("dfu: packages that don't fit are refused before anything is erased")
         CHECK(install(board, *controller, other) == "image");
         other.files.at("app.bin") = pattern(1, 5000);
         CHECK(install(board, *controller, other) == "image");
+        if (controller->aux) {
+            other.files = good.files;
+            other.files.at("app.bin")[0x200 + drivelink::protocol::kAppDescriptorBytes + 12] = 'X'; // no GNU build ID
+            CHECK(install(board, *controller, other) == "image");
+        }
         CHECK(board.requests.empty());
     }
 }

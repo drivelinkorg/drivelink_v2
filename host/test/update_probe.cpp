@@ -26,7 +26,7 @@ constexpr const char *kUsage =
     "  records FILE                      a JSON list of texts: what parseRecord says to each\n"
     "  package ZIP [RECORD]              a firmware package\n"
     "  dfu-list                          the STM32 boards in their USB loader\n"
-    "  dfu-identity SERIAL CHIP          what the loader says of its chip (h723, f411); changes nothing (--start 1 leaves it)\n"
+    "  dfu-identity SERIAL CHIP          what the loader says of its chip (h723, f411); changes nothing (--start 1, before the command, leaves it)\n"
     "  dfu-install ENDPOINT ZIP          writes a package over DFU and checks that the board runs it: for the bench\n"
     "  app-update CHANNEL URL FOLDER KEYS CACHE COPY SETUP_URL   installs the newest app over COPY (--start 1 opens it)\n"
     "  app-back COPY FOLDER              goes back to the version that COPY keeps\n"

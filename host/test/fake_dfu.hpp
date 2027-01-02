@@ -43,10 +43,15 @@ inline Data makeApp(const Controller &controller, uint8_t seed, size_t size)
     vectors.appendU32Le(0x24001000U);
     vectors.appendU32Le(kH723App + 0x301U);
     auto about = p::appDescriptorPlaceholder({static_cast<uint8_t>(controller.mcu), static_cast<uint16_t>(controller.board), 1, kNext, controller.image});
-    const auto elf = elfOf(seed);
+    // The F411's console names another ID than its descriptor: the linker's, in a note behind it.
+    const auto elf = elfOf(controller.aux ? static_cast<uint8_t>(seed + 50) : seed);
     std::copy_n(elf.begin(), 8, about.begin() + 48);
     std::ranges::copy(elf, about.begin() + 56);
-    std::ranges::copy(about, bytes.begin() + 0x200);
+    const auto end = std::ranges::copy(about, bytes.begin() + 0x200).out;
+    if (controller.aux) {
+        constexpr std::array<uint8_t, 16> kNote{4, 0, 0, 0, 20, 0, 0, 0, 3, 0, 0, 0, 'G', 'N', 'U', 0};
+        std::fill_n(std::ranges::copy(kNote, end).out, 20, seed);
+    }
     return bytes;
 }
 inline Data recordOf(const Data &app)
@@ -240,6 +245,7 @@ inline std::optional<std::string> FakeStm32::boot()
         if (size > from.size() || !std::ranges::equal(record, recordOf(Data(from.begin(), from.begin() + static_cast<std::ptrdiff_t>(size))))) {
             return std::nullopt;
         }
+        return drivelink::hex(from.subspan(0x200 + p::kAppDescriptorBytes + 16, 8)); // as its device_identity.cpp does
     }
     p::AppDescriptor about;
     return p::findAppDescriptor(from, about) ? std::optional(drivelink::hex(about.build_id)) : std::nullopt;

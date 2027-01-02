@@ -50,7 +50,8 @@ profile=${1:-host}
 
 # What the host superbuild links besides Qt (host/update).
 host_libs="libcurl4-openssl-dev libusb-1.0-0-dev"
-base="build-essential cmake ninja-build ccache python3 python3-yaml git ca-certificates gnupg"
+# libusb-1.0-0 is for drivelink-cli: the apt-repo check resolves the packages against those installed here.
+base="build-essential cmake ninja-build ccache python3 python3-yaml git ca-certificates gnupg libusb-1.0-0"
 qt="qt6-base-dev qt6-base-dev-tools qt6-declarative-dev qt6-declarative-dev-tools \
 qt6-svg-dev qt6-qpa-plugins libgl-dev \
 qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-templates \

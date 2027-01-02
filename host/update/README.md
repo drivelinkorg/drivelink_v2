@@ -124,7 +124,8 @@ endpoint is sent into its loader first. Plans don't use it before phase DU7b and
 - **The chip** has to fit the package, by the loader's text and the ID byte of its ROM. Otherwise nothing is erased.
 - **The order** is the loader or bootloader, if it differs, then the app, then what the app can't start without: the H723 app's first sector or the F411's
   record. That part is erased before the app. Each sector is read back, since the ROM loader reports no error for a protected one.
-- **The end** is the board running that build: an H723 says so over its link, an F411 on its USB console. An unfinished update in the H723's journal
+- **The end** is the board running that build: an H723 says so over its link, an F411 on its USB console, which names the GNU build ID of its image and not
+  the descriptor's. An unfinished update in the H723's journal
   costs a second write. A board that doesn't show the build gives `unverified`.
 - **A cancel** works between two sectors of the app, never in the loader or bootloader.
 

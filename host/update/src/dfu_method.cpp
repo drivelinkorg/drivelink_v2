@@ -66,6 +66,23 @@ Part partOf(const Job &job, const Slot &slot)
     return part;
 }
 
+// The build as the running app names it. An H723 takes it from the app descriptor. An F411's console line has the linker's GNU build ID,
+// which its app.ld puts behind the descriptor, in the first 4 KB.
+std::string buildOf(Bytes app, const protocol::AppDescriptor &about, const DfuChip &chip)
+{
+    if (chip.mcu == McuKind::Stm32h723) {
+        return hex(about.build_id);
+    }
+    constexpr std::array<uint8_t, 16> kNote{4, 0, 0, 0, 20, 0, 0, 0, 3, 0, 0, 0, 'G', 'N', 'U', 0};
+    const auto head = app.first(std::min<size_t>(app.size(), 4096));
+    const auto note = std::ranges::search(head, kNote);
+    const auto id = head.subspan(static_cast<size_t>(note.end() - head.begin()));
+    if (note.empty() || id.size() < 8) {
+        throw UpdateError(Code::Image, "the package's app doesn't name its build");
+    }
+    return hex(id.first(8));
+}
+
 Parts partsOf(const Job &job, const DfuChip &chip)
 {
     const bool h723 = chip.mcu == McuKind::Stm32h723;
@@ -77,7 +94,7 @@ Parts partsOf(const Job &job, const DfuChip &chip)
         throw UpdateError(Code::Image, "the package's app isn't built for the board that the package names");
     }
     Parts parts;
-    parts.build = hex(about.build_id);
+    parts.build = buildOf(app.bytes, about, chip);
     if (h723) {
         const size_t first = std::min<size_t>(app.bytes.size(), chip.sectors[1].size);
         parts.boot = partOf(job, kH723Slots[0]);
