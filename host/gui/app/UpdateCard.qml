@@ -27,6 +27,8 @@ Card {
     readonly property string readyVersion: offered && offer.downloaded === true ? offer.version : ""
     onReadyVersionChanged: if (asking === "install") asking = ""
 
+    function channelText(channel) { return channel === "main" ? qsTr("Main") : channel === "release" ? qsTr("Release") : qsTr("None") }
+
     component Caption: Text {
         width: parent.width; wrapMode: Text.Wrap
         visible: text.length > 0
@@ -173,10 +175,19 @@ Card {
         Text {
             objectName: "updateQuestionText"
             width: parent.width; wrapMode: Text.Wrap
-            text: card.asking === "back" ? qsTr("DriveLink closes, goes back to %1 and starts again. Your settings stay. There is no second step back.").arg(card.askedVersion)
-                                         : qsTr("DriveLink closes, installs %1 and starts again. Your settings stay.").arg(card.askedVersion)
+            text: (card.asking === "back" ? (card.updater.ubuntu ? qsTr("DriveLink goes back to %1 and starts again. Your settings stay. There is no second step back.")
+                                                                 : qsTr("DriveLink closes, goes back to %1 and starts again. Your settings stay. There is no second step back."))
+                                          : (card.updater.ubuntu ? qsTr("DriveLink installs %1 and starts again. Your settings stay.")
+                                                                 : qsTr("DriveLink closes, installs %1 and starts again. Your settings stay."))).arg(card.askedVersion)
             textFormat: Text.PlainText
             font: Theme.fontBodyDefault; color: Theme.textPrimary
+        }
+        Caption {
+            objectName: "updateQuestionApt"
+            text: !card.updater.ubuntu || card.askedVersion === "" ? ""
+                : qsTr("All DriveLink packages on this PC change together. Ubuntu asks for the password of an administrator. From then on apt gets DriveLink from the channel %1.")
+                      .arg(card.channelText(card.updater.channelOf(card.askedVersion)))
+                  + (card.asking === "back" ? " " + qsTr("It doesn't install %1 again, but the next version.").arg(card.version) : "")
         }
         Caption { text: card.blockedReason }
         Row {
@@ -198,7 +209,8 @@ Card {
 
     Caption {
         objectName: "updateNotInstallable"
-        text: card.updater.installable ? "" : qsTr("This copy wasn't installed by the DriveLink setup, so it can't update itself.")
+        text: card.updater.installable ? "" : card.updater.ubuntu ? qsTr("This copy isn't from DriveLink's Ubuntu packages, so it can't update itself.")
+            : qsTr("This copy wasn't installed by the DriveLink setup, so it can't update itself.")
     }
 
     Column {
@@ -218,6 +230,30 @@ Card {
             onToggled: card.updater.autoDownload = checked
         }
         Caption { text: card.updater.automatic ? "" : qsTr("A development build checks only when you ask for it.") }
+    }
+
+    // With each installation apt's source follows by itself. This is for a PC where it doesn't yet.
+    Column {
+        objectName: "updateApt"
+        width: parent.width
+        spacing: Theme.space8
+        visible: card.updater.ubuntu && card.updater.installable
+        InfoRow { objectName: "updateAptChannel"; label: qsTr("apt's channel"); value: card.channelText(card.updater.aptChannel) }
+        Caption {
+            text: card.updater.phase === "source" ? qsTr("Ubuntu asks for the password of an administrator…")
+                : card.updater.aptInTheWay !== "" ? qsTr("%1 has DriveLink's source in a form that DriveLink doesn't change. Remove it there first.").arg(card.updater.aptInTheWay)
+                : card.updater.aptChannel === "" ? qsTr("The system's updates don't include DriveLink.") : ""
+        }
+        DLReasonHover {
+            visible: card.updater.aptInTheWay === "" && card.updater.aptChannel !== card.updater.channel
+            reason: card.blocked
+            DLButton {
+                objectName: "updateSource"
+                enabled: card.blocked === ""
+                text: qsTr("Use %1 for apt").arg(card.channelText(card.updater.channel))
+                onClicked: card.updater.setAptSource()
+            }
+        }
     }
 
     Row {

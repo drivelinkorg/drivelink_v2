@@ -109,7 +109,7 @@ class Probe
             return appUpdate();
         }
         if (command == "app-back") {
-            AppInstaller(copyAt(1), m_arguments.at(2)).goBack(option("start", 0) != 0);
+            AppInstaller(copyAt(1), {{}, m_arguments.at(2), {}}).goBack(option("start", 0) != 0);
             return {{"started", true}};
         }
         if (command == "app-copy") {
@@ -149,13 +149,10 @@ class Probe
         if (!offer) {
             return {{"offer", nullptr}};
         }
-        CacheOptions options;
-        options.http = m_http;
-        const Cache cache(m_arguments.at(5), options);
         // A list names only https addresses, and the server of a test has none.
-        offer->setup.url = m_arguments.at(7);
-        const auto setup = cache.fetch(offer->setup);
-        AppInstaller(copy, m_arguments.at(3)).install(*offer, setup, option("start", 0) != 0);
+        const Source source{.http = m_http, .moved = [this](const std::string &) { return m_arguments.at(7); }};
+        const AppInstaller installer(copy, {m_arguments.at(5), m_arguments.at(3), {}}, source);
+        installer.install(*offer, installer.fetch(*offer), option("start", 0) != 0);
         return {{"offer", offer->version}, {"older", offer->older}};
     }
     uint64_t option(const std::string &name, uint64_t otherwise) const

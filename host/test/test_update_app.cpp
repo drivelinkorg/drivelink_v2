@@ -76,7 +76,7 @@ TEST_CASE("app update: what can't be installed here is passed over")
     withdrawn.withdrawn = "It doesn't start.";
     auto unreadable = appVersion(kMain3);
     unreadable.packages[0].record.reset();
-    for (const auto &first : {withdrawn, unreadable, appVersion(kMain3, {"ubuntu", "26.04", "amd64"}), IndexVersion{kMain3, {}, {}, {}, {}, {}}}) {
+    for (const auto &first : {withdrawn, unreadable, appVersion(kMain3, {"ubuntu", "26.04", "amd64"}), IndexVersion{kMain3, {}, {}, {}, {}, {}, {}}}) {
         CHECK(offered(indexOf(Channel::Main, {first, appVersion(kMain2)}), kMain1) == kMain2);
         CHECK(offered(indexOf(Channel::Main, {first}), kMain1) == "none");
     }
@@ -96,7 +96,7 @@ TEST_CASE("app update: an installed copy is known by what its setup wrote")
     CHECK(found->left == kMain3);
     CHECK(found->all_users);
     try {
-        AppInstaller(*found, copy.folder / "state").goBack(false);
+        AppInstaller(*found, {{}, copy.folder / "state", {}}).goBack(false);
         FAIL("it went back to nothing");
     } catch (const UpdateError &error) {
         CHECK(error.code == Code::Setup);
@@ -140,18 +140,19 @@ TEST_CASE("app update: a setup that isn't the one of the index is never started"
 {
     const TempCopy copy;
     copy.write("setup.exe", "other bytes");
-    const AppInstaller installer({copy.folder, kMain1, {}, {}, false}, copy.folder / "state");
+    const AppInstaller installer({copy.folder, kMain1, {}, {}, false}, {copy.folder / "cache", copy.folder / "state", {}},
+                                 Source{.helper = {(copy.folder / "no helper").string()}});
     AppOffer offer;
     offer.version = kMain2;
-    offer.setup = {"setup.exe", "https://example.org/setup.exe", 11, {}};
+    offer.files = {{"setup.exe", "https://example.org/setup.exe", 11, {}}};
     try {
-        installer.install(offer, copy.folder / "setup.exe", true);
+        installer.install(offer, {{offer.files.front(), copy.folder / "setup.exe"}}, true);
         FAIL("it was started");
     } catch (const UpdateError &error) {
 #ifdef _WIN32
         CHECK(error.code == Code::WrongFile);
 #else
-        CHECK(error.code == Code::Setup); // nothing installs here before DU10b
+        CHECK(error.code == Code::Setup); // there is no helper
 #endif
     }
     CHECK_FALSE(AppInstaller::takeResult(copy.folder / "state", kMain2)); // nothing was started

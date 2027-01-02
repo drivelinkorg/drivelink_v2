@@ -1,0 +1,16 @@
+#!/bin/sh
+# drivelink-cli postrm: what the update helper wrote. The apt source stays, as it also serves the other packages.
+set -e
+
+case "$1" in
+remove|purge)
+    # Otherwise apt could never install this version again.
+    rm -f /etc/apt/preferences.d/drivelink-version-left /var/lib/drivelink/update/left
+    ;;
+esac
+if [ "$1" = purge ]; then
+    rm -rf /var/lib/drivelink/update
+    rmdir /var/lib/drivelink 2>/dev/null || true
+fi
+
+exit 0

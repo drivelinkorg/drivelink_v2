@@ -47,6 +47,8 @@ class CollectTest(unittest.TestCase):
         self.assertEqual(len(names), 8)
         files = {path.name for path in (self.out / 'files').iterdir()}
         self.assertEqual(len([name for name in files if name.endswith('.deb')]), 30)
+        self.assertEqual({file['name'] for file in found['ros']}, {name for name in files if name.startswith('ros-')})
+        self.assertEqual(len(found['ros']), 20)
         self.assertEqual(len([name for name in files if name.startswith('drivelink-symbols-')]), 3)
         self.assertLessEqual({'docs.zip', f'DriveLink-{VERSION}-setup.exe', 'SHA256SUMS'}, files)
         self.assertFalse([name for name in files if 'stm32' in name or name.endswith('.json')])
@@ -56,6 +58,7 @@ class CollectTest(unittest.TestCase):
         by_hash = {line.split('  ')[0]: 'https://example.com/file' for line in sums}
         data = add(None, channel_write.with_addresses(found, by_hash), 'main')
         signed(data, TestSigner(), KEYS)
+        self.assertEqual({file['url'] for file in data['versions'][0]['ros']}, {'https://example.com/file'})
         with self.assertRaisesRegex(Failure, 'no file'):
             channel_write.with_addresses(found, {})
 

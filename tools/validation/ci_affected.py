@@ -9,6 +9,8 @@ from . import checks, config, pathspecs, state
 INSTALLED_GUI_SMOKE = ('host/test/installed_gui_smoke.py', 'host/test/sim_package.py', 'host/test/ota_fixture.py')
 # The same of the installer's update test. host-windows-tests covers its probe and index tools.
 APP_RELEASE_SMOKE = ('host/test/app_release_smoke.py', 'host/test/app_installation.py')
+# The updates of the packages, and the tools that make its index.
+UBUNTU_UPDATE_SMOKE = ('host/test/ubuntu_update_smoke.py', 'tools/channel_index.py', 'tools/ed25519.py', 'tools/package_record.py')
 
 # CI jobs of .github/workflows/ci.yml (the tag-only jobs and the ones that report
 # the result aside): the checks each runs and the jobs it needs. `--affected`
@@ -23,7 +25,7 @@ CI_JOBS = {
     'ros': config.CiJob(('ros',), draft=False),
     'linux-package': config.CiJob(('deb',), draft=False),
     'linux-install': config.CiJob(('deb',), needs=('linux-package',),  # installs the job's .deb
-                                   inputs=('host/test/installed_packages_smoke.py', *INSTALLED_GUI_SMOKE),
+                                   inputs=('host/test/installed_packages_smoke.py', *UBUNTU_UPDATE_SMOKE, *INSTALLED_GUI_SMOKE),
                                    draft=False),
     'ros-deb': config.CiJob(('ros-deb',), draft=False),
     'apt-repo': config.CiJob(('apt-repo',), needs=('linux-package', 'ros-deb'), draft=False),

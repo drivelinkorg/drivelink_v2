@@ -739,16 +739,20 @@ private slots:
         const auto addRun=[&] {view->addRun(stepRun(*device,0.1),*view->runSetup());};
         const auto noted=[&](const QString &text) {return waitFor([&]{return !notes.filter(text).isEmpty();});};
         const auto revision=[&] {return view->session()["revision"].toInt();};
-        // Waits for another version of the recovery file without opening it: an
-        // open file can't be replaced on Windows.
-        const auto written=[&] {return QFileInfo(recovery).lastModified();};
-        const auto rewritten=[&](const QDateTime &before) {return waitFor([&]{return QFile::exists(recovery) && written()!=before;});};
+        // A different run count changes the file size. Watch its metadata until
+        // the atomic replacement lands, since an open file blocks it on Windows.
+        const auto recoverySize=[&] {return QFileInfo(recovery).size();};
+        const auto rewritten=[&](qint64 before) {return waitFor([&] {
+            const auto size=recoverySize();
+            return size>0 && size!=before;
+        });};
         setUp();addRun();
 
         // A slow save: one session file at a time, and a change made meanwhile
         // stays unsaved and recoverable.
-        QVERIFY(waitFor([&]{return QFile::exists(recovery);}));
-        auto last=written();
+        QVERIFY(waitFor([&]{return recoverySize()>0;}));
+        auto last=recoverySize();
+        QCOMPARE(runsIn(recovery),1);
         {
             BlockedIo slow;view->files().setBeforeIoForTest(slow.hook(a));
             QCOMPARE(view->saveSession(a),QString());
@@ -761,7 +765,7 @@ private slots:
         }
         QCOMPARE(runsIn(a),1);QCOMPARE(view->session()["file"].toString(),QString("a.tune.json"));
         QVERIFY(view->unsaved());
-        QVERIFY(rewritten(last));QCOMPARE(runsIn(recovery),2);
+        QVERIFY2(rewritten(last),qPrintable(notes.join('\n')));QCOMPARE(runsIn(recovery),2);
         QVERIFY(view->saveSession(a).isEmpty() && fileDone(*view));
         QCOMPARE(runsIn(a),2);QVERIFY(!view->unsaved());
         QVERIFY(waitFor([&]{return !QFile::exists(recovery);}));
@@ -832,10 +836,10 @@ private slots:
             view->restoreRecovery();QVERIFY(waitFor([&]{return slow.started();}));
             view->discardRecovery();QVERIFY(QFile::exists(recovery)); // it is being read
             addRun();QTest::qWait(1200);QCOMPARE(runsIn(recovery),3); // and so not replaced yet
-            last=written();slow.unblock();QVERIFY(noted("was not restored"));
+            last=recoverySize();slow.unblock();QVERIFY(noted("was not restored"));
             QCOMPARE(view->runCount(),1);
             view->files().setBeforeIoForTest({});
-            QVERIFY(rewritten(last));QCOMPARE(runsIn(recovery),1);
+            QVERIFY2(rewritten(last),qPrintable(notes.join('\n')));QCOMPARE(runsIn(recovery),1);
         }
         // Another device during that read: the new runs are written all the same.
         view->setSnapshot(device,"other");view->setSnapshot(device,"dev");

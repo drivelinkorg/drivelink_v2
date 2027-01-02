@@ -23,6 +23,9 @@ pool/main-channel/d/<package>/<package>_<version>_<arch>.deb   # the Main suites
 | [Standalone index](index.html) | Landing page for an apt-only build. The combined site uses the guide's home page |
 | [Key setup script](create_signing_key.sh) | Owner-only creation or rotation of the release key and its Actions secret |
 
+The app itself sets a client's source, key and channel with each update ([on Ubuntu](../../host/update/README.md#on-ubuntu)). It has the public keys built in, so a
+new key reaches those clients only with a version that has it.
+
 Each suite holds its newest version only. The branch `gh-pages` has what is published. Older packages stay attached to their GitHub releases.
 
 **ROS 2:** `noble` carries Jazzy and `resolute` Lyrical, five packages each, named `ros-<distro>-drivelink…`. The bringup package pins the matching DriveLink version of the hardware plugin, host library, hardware capabilities library and protocol library. [Installation](https://drivelinkorg.github.io/drivelink_v2/ros/install/)

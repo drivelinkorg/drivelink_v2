@@ -7,16 +7,6 @@
 
 // The whole way from a channel to a device that runs its firmware. The app, the CLI and the agent use this.
 namespace drivelink::update {
-// Where lists and files come from.
-struct Source
-{
-    Keys keys = builtInKeys();
-    HttpOptions http{};
-    std::function<std::string(Channel)> address = indexAddress;
-    // Where a file is instead of at its address in the index, for a test's server without a certificate. No shipped
-    // program sets it. The file's size and SHA-256 are checked all the same.
-    std::function<std::string(const std::string &url)> moved{};
-};
 struct Listing
 {
     Index index;
