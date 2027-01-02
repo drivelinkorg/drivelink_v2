@@ -314,3 +314,18 @@ TEST_CASE("update plan: an aux by its name")
     CHECK(device.aux("aux7") == nullptr);
     CHECK(device.aux(uint8_t{7}) == nullptr);
 }
+
+TEST_CASE("update plan: downloads for no device")
+{
+    auto index = indexOf({{kNext, kCore}, {kNow, kCore}});
+    const auto two = planDownload(index, "", {"esp32s3", "f411_spi"});
+    CHECK(two.version == kNext);
+    CHECK(two.items.size() == 2);
+    CHECK(stepsOf(two) == "download");
+    index.versions[0].withdrawn = "x";
+    CHECK(planDownload(index, "", {"esp32s3"}).version == kNow);
+    CHECK_THROWS_AS(planDownload(index, "", {"windows-amd64"}), UpdateError);
+    CHECK_THROWS_AS(planDownload(index, "9.9.9", {"esp32s3"}), UpdateError);
+    index.versions.clear();
+    CHECK_THROWS_AS(planDownload(index, "", {"esp32s3"}), UpdateError);
+}

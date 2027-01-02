@@ -10,13 +10,17 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
+import signal
+import subprocess
 import sys
 import tempfile
+import traceback
 import zipfile
 
 from aux_smoke import BUS_SIM, LINK, wiring
 from bench import Device, Vdev, wait_until
-from ota_fixture import SIM_SPI_BOARD, aux_image, ota_fixture
+from ota_fixture import SIM_I2C_BOARD, SIM_SPI_BOARD, aux_image, ota_fixture
 from update_integration import Server, channel_index, ed25519, package_record, sha
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -24,6 +28,7 @@ NOW = (ROOT / 'VERSION').read_text(encoding='utf-8').strip()
 NEXT = NOW.rsplit('.', 1)[0] + '.' + str(int(NOW.rsplit('.', 1)[1]) + 1)
 TIME = '2027-01-01T12:00:00Z'
 NAME = 'KeepMe'
+WATCHDOG_MS = 1000  # its maximum
 
 
 class Site:
@@ -56,8 +61,8 @@ class Site:
         return {'record': made, 'downloads': [{'name': f'drivelink-firmware-{version}-{name}.zip', 'size': len(data), 'sha256': sha(data),
                                                'url': 'https://test.invalid' + path.removeprefix('/file')}]}
 
-    def main(self, version, info, seed=77):
-        image = ota_fixture(seed, version, 200_000, board_id=info['board_id'], hwcaps_hash=info['hwcaps_hash'])
+    def main(self, version, info, size=200_000):
+        image = ota_fixture(77, version, size, board_id=info['board_id'], hwcaps_hash=info['hwcaps_hash'])
         return self.package(version, 'esp32s3', {'app': bytes(image)}, lambda full, files: package_record.firmware(
             full, image='esp32s3', role='main', mcu_name='esp32s3', boards=['esp32s3_devkit'], methods=['serial_rom', 'ota'],
             description='A test image', files=files))
@@ -94,11 +99,12 @@ class Cli(Device):
     def last(self, *command, code=0):
         result = self._run(command, 120)
         lines = [json.loads(line) for line in result.stdout.splitlines()]
-        assert result.returncode == code, (command, result.returncode, lines[-1:], result.stderr[-2000:])
+        codes = code if isinstance(code, tuple) else (code,)
+        assert result.returncode in codes, (command, result.returncode, lines[-1:], result.stderr[-2000:])
         self.progress = [line['data']['progress'] for line in lines[:-1]]
         assert lines[-1]['ok'] == (code == 0), lines[-1]
         if code:
-            assert lines[-1]['code'] and lines[-1]['next'] and lines[-1]['exit_code'] == code, lines[-1]
+            assert lines[-1]['code'] and lines[-1]['next'] and lines[-1]['exit_code'] == result.returncode, lines[-1]
         return lines[-1]['data'] if code == 0 else lines[-1]
 
 
@@ -127,21 +133,252 @@ def kinds(plan):
     return [step.get('method', step['kind']) for step in plan['steps']]
 
 
+CHANNEL = ('--channel', 'release')
+
+
+def untouched(cli, before):
+    """Nothing was installed, and the device stays usable."""
+    status = cli('ota-status')
+    assert cli('info') == before and status['state'] == 0 and not status['pending_confirm'], status
+
+
 def whole_set(args, folder):
-    """A main and its aux from the index: found, downloaded, backed up, installed and restored."""
+    """A main and its aux from the index: found, downloaded, checked, backed up, installed and restored."""
+    with setting(args, folder) as (_, site, cli):
+        before = cli('info')
+        add_aux(cli)
+        before = cli('info')
+        site.publish({NEXT: [site.main(NEXT, before), site.aux(NEXT)], NOW: [site.main(NOW, before)]})
+
+        listed = cli.last('versions', *CHANNEL)
+        assert [(entry['version'], entry['verdict']) for entry in listed['versions']] == [(NEXT, 'fits'), (NOW, 'fits')], listed
+        assert listed['versions'][0]['changelog'].startswith('What ') and 'offline' not in listed, listed
+        device = cli.last('firmware', 'find')['device']
+        assert device['auxes'] == [{'node': f'{LINK}:0', 'label': 'arm', 'answers': True, 'firmware_version': NOW,
+                                    'board_id': SIM_SPI_BOARD, 'in_bootloader': False}], device
+        assert not any(group['configured'] for group in cli('groups')['groups']), 'the borrowed group is given back'
+
+        plan = cli.last('firmware', 'check', *CHANNEL)['plan']
+        assert (plan['version'], plan['verdict'], kinds(plan)) == (NEXT, 'fits', ['download', 'backup', 'ota', 'aux_update']), plan
+        # Without --yes it is the same plan, and nothing else.
+        asked = cli.last('firmware', 'install', *CHANNEL, code=2)
+        assert asked['code'] == 'needs_yes' and asked['data']['plan'] == plan, asked
+        untouched(cli, before)
+        assert not site.backups()
+
+        cli.last('firmware', 'download', *CHANNEL)
+        assert [progress['phase'] for progress in cli.progress][-1] == 'download', cli.progress
+        zips = [path for path, _ in site.server.seen if path.endswith('.zip')]
+        assert len(zips) == 2, zips
+        done = cli.last('firmware', 'install', *CHANNEL, '--yes')
+        assert [path for path, _ in site.server.seen if path.endswith('.zip')] == zips, 'they come from the cache'
+        assert [step['step'] for step in done['done']] == [1, 2, 3], done
+        assert {progress['method'] for progress in cli.progress if 'method' in progress} == {'ota', 'aux_update'}, cli.progress
+        device = cli.last('firmware', 'find')['device']
+        assert device['firmware_version'].startswith(NEXT) and device['auxes'][0]['firmware_version'] == NEXT, device
+
+        # The backup brings the configuration back.
+        backup, = site.backups()
+        assert done['backup'] == str(backup) and NOW in backup.name and NAME in backup.name, done
+        text = backup.read_text(encoding='utf-8')
+        assert 'arm' in text and before['device_id'] in text, text
+        cli('name', 'Other')
+        cli('save')
+        cli('config', 'apply', backup)
+        assert cli('info')['name'] == NAME
+
+        # Readable output.
+        shown = cli._run(('versions', *CHANNEL), 30)
+        assert shown.returncode == 0
+        plain = subprocess.run([args.test_cli, '--endpoint', cli.endpoint, 'firmware', 'install', *CHANNEL, '--reinstall'],
+                               env=site.env, capture_output=True, text=True, encoding='utf-8', timeout=60)
+        assert plain.returncode == 2 and '1. Download' in plain.stdout and 'Erases: ' in plain.stdout, plain
+        assert 'next: Add --yes' in plain.stderr, plain
+    return 'a main and its aux, as one set'
+
+
+def refusals(args, folder):
+    """What ends before anything on the device changes."""
+    with setting(args, folder) as (_, site, cli):
+        before = cli('info')
+        install = ('firmware', 'install', *CHANNEL, '--yes')
+
+        def refused(code, exit_code, *more, command=install):
+            failed = cli.last(*command, *more, code=exit_code)
+            assert failed['code'] == code, failed
+            untouched(cli, before)
+            return failed
+        refused('no_version', 5)  # the channel has no list yet
+        site.publish({NEXT: [site.aux(NEXT)]})
+        refused('no_version', 5)
+        site.publish({'9.0.0': ([site.main('9.0.0', before)], 'Motors start at full speed.'), NEXT: [site.main(NEXT, before)]})
+        assert cli.last('firmware', 'check', *CHANNEL)['plan']['version'] == NEXT
+        assert 'full speed' in refused('refused', 5, '--version', '9.0.0')['error']
+        refused('no_version', 5, '--version', '8.0.0')
+        for arguments in (('--channel', 'dev'), ('--what',), ('--version',), ('--version', NEXT, '--version', NEXT), ('--aux', 'arm'),
+                          (*CHANNEL, '--aux', f'nobody={site.folder}'), ('--backup', 'x', '--no-backup')):
+            failed = cli.last('firmware', 'install', *arguments, code=2)
+            assert failed['code'] == 'usage', (arguments, failed)
+
+        # A backup that can't be written stops it.
+        blocked = site.folder / 'a file'
+        blocked.write_text('here first', encoding='utf-8')
+        for path in (blocked, blocked / 'backup.yaml'):
+            assert 'without a backup' in refused('backup', 1, '--backup', path)['next']
+        assert blocked.read_text(encoding='utf-8') == 'here first' and not site.backups()
+
+        # A file of the user, which the list needn't know.
+        package = site.folder / f'esp32s3-{NEXT}.zip'
+        cli('cmd-config', 0, 0)
+        cli('set', f'0:0:4={WATCHDOG_MS}')
+
+        def armed():
+            # Without --trust-file: when the command watchdog was faster, the answer is needs_trust, and nothing is installed.
+            cli('arm')
+            failed = cli.last('firmware', 'install', '--file', package, '--yes', code=(2, 5))
+            cli('disarm')
+            return failed['code'] == 'armed'
+        wait_until(armed, 'the refusal for an armed device', timeout=20)
+        cli('set', '0:0:4=200')
+        cli('cmd-clear', 0)
+        failed = cli.last('firmware', 'install', '--file', package, '--yes', code=2)
+        assert failed['code'] == 'needs_trust' and '--trust-file' in failed['next'], failed
+        untouched(cli, before)
+        damaged = site.folder / 'damaged.zip'
+        damaged.write_bytes(package.read_bytes()[:-30])
+        refused('package', 6, command=('firmware', 'install', '--file', damaged, '--trust-file', '--yes'))
+
+        # A list that isn't right is never used, and the last good one goes on without a network.
+        good = site.server.files['/file/release.json']
+        site.publish({NEXT: [site.main(NEXT, before)]}, secret='main')
+        refused('unknown_key', 6)
+        site.publish({NEXT: [site.main(NEXT, before)]}, sequence=1)
+        refused('sequence', 6)
+        site.server.files['/file/release.json'] = b'<html>sign in to this network</html>'
+        refused('envelope', 6)
+        site.server.files['/file/release.json'] = good
+        cli.last('firmware', 'download', *CHANNEL, '--version', NEXT)
+        site.server.stop()
+        offline = cli.last('firmware', 'install', *CHANNEL, '--yes', '--no-backup')
+        assert offline['offline'] and 'backup' not in offline and not site.backups(), offline
+    return 'refusals leave the device as it was; an install from the cache without a network'
+
+
+def sets_that_block_arm(args, folder):
+    """An aux without firmware in the version, one that refuses its firmware, and one without a bootloader."""
+    with setting(args, folder) as (_, site, cli):
+        add_aux(cli)
+        before = cli('info')
+        site.publish({NEXT: [site.main(NEXT, before)]})
+        install = ('firmware', 'install', *CHANNEL, '--yes')
+        failed = cli.last(*install, code=5)
+        assert failed['code'] == 'needs_first' and '--aux arm=FILE' in failed['next'] and '--main-only' in failed['next'], failed
+        untouched(cli, before)
+        plan = cli.last('firmware', 'check', *CHANNEL, '--main-only')['plan']
+        assert plan['verdict'] == 'fits_with_note' and kinds(plan) == ['download', 'backup', 'ota'], plan
+
+        # A file for the aux: one of another board is refused before anything starts, the right one completes the set.
+        site.aux(NEXT)
+        other = site.folder / 'other_board.bin'
+        other.write_bytes(aux_image(3000, NEXT, board=SIM_I2C_BOARD, name='sim_i2c'))
+        assert cli.last(*install, '--trust-file', '--aux', f'arm={other}', code=6)['code'] == 'image'
+        untouched(cli, before)
+        good = site.folder / f'sim_spi-{NEXT}.zip'
+        done = cli.last(*install, '--trust-file', '--aux', f'arm={good}')
+        assert len(done['done']) == 3 and done['plan']['items'][1]['from_file'], done
+
+        # Its bootloader goes, and the recovery brings it back with the app of the main's version.
+        site.publish({NEXT: [site.main(NEXT, before), site.aux(NEXT)]})
+        plan = cli.last('firmware', 'recover', 'arm', *CHANNEL, code=2)['data']['plan']
+        assert kinds(plan) == ['download', 'backup', 'aux_recover', 'aux_update'], plan
+        done = cli.last('firmware', 'recover', 'arm', *CHANNEL, '--yes')
+        assert 'bootloader back' in done['done'][1]['verified'], done
+        assert cli.last('firmware', 'find')['device']['auxes'][0]['firmware_version'] == NEXT
+        assert cli.last('firmware', 'recover', 'nobody', *CHANNEL, code=2)['code'] == 'usage'
+    return 'a set that blocks ARM, a file for an aux, and a recovery'
+
+
+def older_device(args, folder):
+    """A device of an older core version: no backup, and the plan says what can't be known."""
+    with setting(args, folder) as (vdev, site, cli):
+        site.publish({NEXT: [site.main(NEXT, cli('info'))]})
+        vdev.restart('--core-version', 12)
+        cli = Cli(args.test_cli, vdev.endpoint, env=site.env)
+        plan = cli.last('firmware', 'check', *CHANNEL)['plan']
+        assert kinds(plan) == ['download', 'ota'] and any('BNO055' in note for note in plan['notes']), plan
+        done = cli.last('firmware', 'install', *CHANNEL, '--yes')
+        assert 'confirmed' in done['done'][0]['verified'] and 'backup' not in done, done
+        assert 'update_only' not in cli('info')
+    return 'an older device'
+
+
+def lost_configuration(args, folder):
+    """Firmware that can't read the configuration stays unconfirmed, and the backup is named."""
+    with setting(args, folder, '--update-loses-config') as (_, site, cli):
+        cli('name', NAME)
+        cli('save')
+        site.publish({NEXT: [site.main(NEXT, cli('info'))]})
+        failed = cli.last('firmware', 'install', *CHANNEL, '--yes', code=6)
+        backup, = site.backups()
+        assert failed['code'] == 'held_back' and 'ota-confirm' in failed['next'] and str(backup) in failed['next'], failed
+        assert failed['data']['backup'] == str(backup) and failed['step'] == 2, failed
+        assert cli('ota-status')['pending_confirm'] and cli('info')['name'] == ''
+        cli('reboot')
+        wait_until(lambda: cli('info')['name'] == NAME, 'the old firmware')
+    return 'a lost configuration holds back the confirm and names the backup'
+
+
+def old_list(args, folder):
+    """A build that left the list while it was read: the list is read again, once."""
     with setting(args, folder) as (_, site, cli):
         info = cli('info')
-        add_aux(cli)
-        site.publish({NEXT: [site.main(NEXT, info), site.aux(NEXT)], NOW: [site.main(NOW, info)]})
-        channel = ('--channel', 'release')
-        listed = cli.last('versions', *channel)
-        print(listed)
-        plan = cli.last('firmware', 'check', *channel)
-        print(json.dumps(plan, indent=1))
-        out = cli.last('firmware', 'install', *channel, '--yes')
-        print(json.dumps(out['done'], indent=1), cli.progress[:5], cli('info')['firmware_version'], out['backup'])
-        print(cli.last('firmware', 'find')['device'])
-    return 'x'
+        site.publish({NEXT: [site.main(NEXT, info)]})
+        old = site.server.files['/file/release.json']
+        newer = NEXT + '0'
+        site.publish({newer: [site.main(newer, info)]})
+        site.server.first['/file/release.json'] = [old]
+        del site.server.files[f'/file/{NEXT}/esp32s3.zip']
+        assert cli.last('firmware', 'install', *CHANNEL, '--yes')['plan']['version'] == newer
+        # Without a device, and gone for good.
+        newest = newer + '0'
+        site.publish({newest: [site.main(newest, info)]})
+        download = [args.test_cli, '--json', 'firmware', 'download', *CHANNEL, '--image', 'esp32s3']
+        assert subprocess.run(download, env=site.env, capture_output=True, timeout=60).returncode == 0
+        shutil.rmtree(site.folder / 'user/cache')
+        del site.server.files[f'/file/{newest}/esp32s3.zip']
+        gone = subprocess.run(download, env=site.env, capture_output=True, timeout=60)
+        last = json.loads(gone.stdout.splitlines()[-1])
+        assert gone.returncode == 3 and last['code'] == 'server', last
+    return 'a list that got old'
+
+
+def cancelling(args, folder):
+    """Ctrl+C while the image is written: the old firmware stays. Windows has no Ctrl+C for one process alone."""
+    if sys.platform == 'win32':
+        return 'cancelling: skipped on Windows'
+    with setting(args, folder) as (_, site, cli):
+        before = cli('info')
+        site.publish({NEXT: [site.main(NEXT, before, size=1_500_000)]})
+        process = subprocess.Popen(cli.argv('firmware', 'install', *CHANNEL, '--yes'), env=site.env, text=True,
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        for line in process.stdout:
+            if json.loads(line).get('data', {}).get('progress', {}).get('phase') == 'write':
+                process.send_signal(signal.SIGINT)
+                break
+        out, _ = process.communicate(timeout=60)
+        last = json.loads(out.splitlines()[-1])
+        assert process.returncode == 6 and last['code'] == 'cancelled' and last['next'], last
+        assert cli('info') == before and not cli('ota-status')['pending_confirm']
+    return 'cancelling'
+
+
+def shipped_program(args, _):
+    """drivelink-cli has no way to take another index, key or plain HTTP: it doesn't even know the names."""
+    names = (b'DRIVELINK_TEST_INDEX', b'DRIVELINK_TEST_KEYS', b'DRIVELINK_TEST_PLAIN_HTTP', b'DRIVELINK_TEST_FOLDER')
+    shipped, test = Path(args.cli).read_bytes(), Path(args.test_cli).read_bytes()
+    assert all(name in test for name in names)
+    assert not any(name in shipped for name in names)
+    return 'the shipped program knows nothing of the test index'
 
 
 def main():
@@ -150,15 +387,21 @@ def main():
     parser.add_argument('--test-cli', required=True)
     parser.add_argument('--vdev', required=True)
     args = parser.parse_args()
-    cases = (whole_set,)
+    cases = (whole_set, refusals, sets_that_block_arm, older_device, lost_configuration, old_list, cancelling, shipped_program)
     with tempfile.TemporaryDirectory(prefix='firmware-cli-') as root, ThreadPoolExecutor(len(cases)) as pool:
         running = []
         for case in cases:
             folder = Path(root) / case.__name__
             folder.mkdir()
             running.append(pool.submit(case, args, folder))
-        for done in running:
-            print('PASS', done.result(), flush=True)
+        failed = 0
+        for case, done in zip(cases, running):
+            try:
+                print('PASS', done.result(), flush=True)
+            except Exception:  # every case gets its verdict
+                failed += 1
+                print('FAIL', case.__name__, traceback.format_exc(), flush=True)
+    return 1 if failed else 0
 
 
 if __name__ == '__main__':

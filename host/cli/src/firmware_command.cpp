@@ -362,7 +362,11 @@ class Firmware
             return;
         }
         if (!choice.file.empty()) { request.main_file = open(choice.file); }
-        for (const auto &[name, file] : choice.aux_files) { request.aux_files[auxNamed(name).installed.instance] = open(file); }
+        for (const auto &[name, file] : choice.aux_files)
+        {
+            const auto instance = auxNamed(name).installed.instance;
+            request.aux_files[instance] = open(file);
+        }
     }
 
     // --- Plans
@@ -562,6 +566,8 @@ class Firmware
         makePlan(choice);
         if (m_plan.upToDate()) { return; }
         requireRunnable();
+        // The library looks again right before it writes; this saves the download.
+        if (m_device.armed) { throw UpdateError(Code::Armed, "the device is armed"); }
         if (m_plan.usesFiles() && !choice.trust_file)
         {
             throw Stop{{"a file isn't from DriveLink's list of versions", "needs_trust",
