@@ -297,6 +297,8 @@ struct Session::Impl
         std::shared_ptr<detail::Cancellation> cancellation;
         std::shared_ptr<detail::Cancellation> owner;
         std::shared_ptr<size_t> batch_remaining;
+        bool resent=false;  // after a refusal of its core version
+        unsigned begun=0;   // tells the timeout of one attempt from the next one's
         explicit Pending(asio::io_context &io_) : timer(io_) {}
     };
     std::map<uint8_t,std::shared_ptr<Pending>> pending;
@@ -507,7 +509,7 @@ struct Session::Impl
     // its answer came. The refusal of a device with another core version throws:
     // it carries no ID, so it may answer an earlier probe and doesn't prove the
     // rate, but its version is right.
-    bool answersAt(uint8_t seq,std::chrono::milliseconds wait) {
+    bool answersAt(uint8_t seq,std::chrono::milliseconds wait,bool again_in_its_version=true) {
         // The adapter may still hold bytes of the rate before.
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
 #ifdef _WIN32
@@ -554,7 +556,7 @@ struct Session::Impl
         io.run();io.restart();
         if(io_error) {throw detectError(ErrorKind::Connection,"serial port: "+io_error.message());}
         // In update mode, ask again in the device's own version. That answer carries the ID.
-        if(refused_by && adopt(*refused_by)) {return answersAt(static_cast<uint8_t>(sequence++%256),wait);}
+        if(refused_by && again_in_its_version && adopt(*refused_by)) {return answersAt(static_cast<uint8_t>(sequence++%256),wait,false);}
         if(refused_by) {
             auto e=detectError(ErrorKind::Protocol,detail::incompatibleCore(*refused_by));
             e.outcome_unknown=false; // refused, so nothing was applied
@@ -718,8 +720,8 @@ struct Session::Impl
         else {writes.push_back(std::move(queued));}
         if(writes.size()==1) { write(); }
         r->timer.expires_after(r->limits.timeout.count()>0?r->limits.timeout:options.timeout);
-        r->timer.async_wait([this,r](auto ec) {
-            if(ec || r->completed) { return; }
+        r->timer.async_wait([this,r,attempt=++r->begun](auto ec) {
+            if(ec || r->completed || r->begun!=attempt) { return; }
             retireSeq(*r);pending.erase(r->seq);
             // A timed-out frame still queued for TX must never be sent later.
             if(r->policy.auto_retry && r->limits.retry && r->attempts++<options.read_retries && !r->cancellation->cancelled) {
@@ -970,17 +972,16 @@ struct Session::Impl
     }
     // The device has another core version. Its refusal names no request, but it
     // refuses every core request alike, so all that were sent fail. In update mode
-    // GET_INFO and DISARM go out again in the device's version: it applied nothing,
-    // and neither does harm twice.
+    // GET_INFO and DISARM go out again, once, in the device's version: it applied nothing,
+    // and neither does harm twice. What still waits to be sent changes its version too.
     void refusedVersion(uint8_t version) {
         const bool adopted=adopt(version);
-        std::vector<std::shared_ptr<Pending>> refused;
+        std::vector<std::shared_ptr<Pending>> refused,waiting;
+        if(adopted) {for(const auto &w:writes) {if(w.request && !w.request->sent && !abandoned(w)) {waiting.push_back(w.request);}}}
         for(auto &[seq,r]:pending) {(void)seq;if(r->sent && r->kind!=msg::kDiagQuery) {refused.push_back(r);}}
         for(auto &r:refused) {
             const bool info=r->family==static_cast<uint8_t>(p::defs::Family::System) && r->op==static_cast<uint8_t>(p::defs::SystemOp::GetInfo);
-            if(adopted && (info || r->kind==msg::kDisarm)) {
-                pending.erase(r->seq);r->bytes.reset();begin(r);continue;
-            }
+            if(adopted && !r->resent && (info || r->kind==msg::kDisarm)) {r->resent=true;again(r);continue;}
             auto refusal=error(r,ErrorKind::Protocol,detail::incompatibleCore(version));
             refusal.peer_version=version;
             // The device applied nothing of the refused request. With several
@@ -988,7 +989,10 @@ struct Session::Impl
             if(refused.size()==1) {refusal.outcome_unknown=false;}
             complete(r,std::unexpected(std::move(refusal)),true);
         }
+        for(auto &r:waiting) {if(!r->completed) {again(r);}}
     }
+    // Encode a request anew: with the version that the session speaks now, and another ID.
+    void again(const std::shared_ptr<Pending> &r) {pending.erase(r->seq);r->bytes.reset();begin(r);}
     // Everything known from before the boot is void: clocks, buffers, commands and requests.
     void rebooted() {
         {std::lock_guard lock(mutex);boot_generation=next_clock_generation.fetch_add(1);clock={};}

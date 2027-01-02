@@ -3,6 +3,7 @@
 #include <chrono>
 #include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 // The OTA update workflow after the upload: reboot, reconnect, identity check
@@ -48,7 +49,7 @@ enum class OtaHold : uint8_t
 {
     LayoutInvalid, // the saved layout has an entry that the new image refuses
     ConfigLost,    // the saved configuration wasn't loaded: the factory layout runs
-    ModuleFailed   // a module fails, and fewer instances run than before
+    ModuleFailed   // a module fails that ran before
 };
 // For people and, as in the CLI's JSON, for programs.
 std::string otaHoldReason(OtaHold hold);
@@ -58,12 +59,15 @@ struct OtaHealth
 {
     bool layout_invalid = false;
     bool config_loaded = false; // at its last boot
-    bool config_failed = false; // it reported ConfigLoadFailed since then
-    bool module_failed = false; // an instance is in the state failed
+    bool config_failed = false; // it reported ConfigLoadFailed since then; read after the reboot only
     uint8_t running_instances = 0;
+    // (type, instance) by state; `listed` is false for an update-only device
+    // (DeviceInfo::update_only), which tells only how many run.
+    using Ids = std::vector<std::pair<uint8_t, uint8_t>>;
+    bool listed = false;
+    Ids running{}, failed{};
 };
-// An update-only device (DeviceInfo::update_only) tells only what GET_INFO holds: the
-// two failures then stay false.
+// The device before an upload: GET_INFO and the list of instances.
 OtaHealth readOtaHealth(Client &client, const DeviceInfo &info);
 std::vector<OtaHold> otaHolds(const OtaHealth &before, const OtaHealth &after);
 // What the user should know before an update of an update-only device; empty for any other.

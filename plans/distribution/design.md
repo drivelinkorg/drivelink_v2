@@ -170,10 +170,10 @@ The check looks at app, agent, main, auxes, loader and stored configuration, and
 - A device **newer** than the app gets "update DriveLink first", with the version that fits.
 - **What holds back the automatic confirm** (D-42), after every OTA and not only in update mode:
   - an invalid layout, as today;
-  - a lost layout (F-5): the new image reports `ConfigLoadFailed`, or `config_loaded_from_nvs` went from set to clear. The flag alone misses a
-    layout that was saved but never loaded by a restart ([T-4](trials.md#t-4-a-dropped-layout));
-  - a module that fails and ran before: an instance in the state failed, and fewer `running_instances` in GET_INFO than before the update. v12 has
-    that number too.
+  - a lost layout (F-5): the new image reports `ConfigLoadFailed` (D-48), or `config_loaded_from_nvs` went from set to clear. The flag alone
+    misses a layout that was saved but never loaded by a restart ([T-4](trials.md#t-4-a-dropped-layout));
+  - a module that fails and ran before, compared by instance (D-47). v12 tells only the number of `running_instances`, so there a failed
+    instance counts when fewer run than before the update.
 
   The user sees what is missing and keeps the new version or goes back.
 - In update mode the configuration can't be read, so the backup of D-14 isn't possible. The user is told.

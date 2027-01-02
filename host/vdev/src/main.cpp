@@ -303,8 +303,17 @@ struct Server
     }
     std::vector<uint8_t> translated(std::span<const uint8_t> frame) const
     {
-        if (speaks_older) { return older->fromDevice(frame); }
+        if (speaks_older && older) { return older->fromDevice(frame); }
         return {frame.begin(), frame.end()};
+    }
+    // Before the first boot, with the board and the device ID set.
+    void playOlder(unsigned version)
+    {
+        // Every release with an older core version was for the S3.
+        if (board->mcu->kind != drivelink::hwcaps::McuKind::Esp32s3) { throw std::runtime_error("--core-version needs the ESP32-S3 board"); }
+        if (device_id.size() != 6) { throw std::runtime_error("--core-version needs a device id of 6 bytes"); }
+        older.emplace(version);
+        faults.setRewrite([this](std::span<uint8_t> frame) { if (speaks_older && older) { older->toDevice(frame); } });
     }
     // Before the core boots. A layout in a format that the firmware doesn't know is one with another first byte: the
     // core refuses it and keeps it, and the image that wrote it finds it again after a rollback.
@@ -1030,7 +1039,7 @@ int main(int argc, char **argv)
         int64_t fail_after = -1;
         std::optional<std::string> image;
         std::optional<core_os::PsramMode> psram;
-        std::optional<vdev::OlderCore> older;
+        std::optional<unsigned> core_version;
         bool update_loses_config = false;
         for (int i = 1; i < argc; ++i)
         {
@@ -1077,7 +1086,7 @@ int main(int argc, char **argv)
             else if(arg=="--safe-mode") {safe_mode=true;}
             else if(arg=="--test-setting") {test_setting=true;}
             else if(arg=="--pc-clock") {pc_clock=true;}
-            else if(arg=="--core-version") {older.emplace(drivelink::parseUnsigned(value(),255));}
+            else if(arg=="--core-version") {core_version=drivelink::parseUnsigned(value(),255);}
             else if(arg=="--update-loses-config") {update_loses_config=true;}
             else if(arg=="--link-trial-ms") {link_trial_ms=drivelink::parseUnsigned(value(),120000);}
             else if (arg == "--image")
@@ -1161,13 +1170,9 @@ int main(int argc, char **argv)
             device_id.assign(std::span{simulated_id}.first(size));
         }
         s.device_id = device_id;
-        // Every release with an older core version was for the S3.
-        if (older && board->mcu->kind != hw::McuKind::Esp32s3) { throw std::runtime_error("--core-version needs the ESP32-S3 board"); }
-        if (older && device_id.size() != 6) { throw std::runtime_error("--core-version needs a device id of 6 bytes"); }
-        s.older = older;
+        if (core_version) { s.playOlder(*core_version); }
         s.update_loses_config = update_loses_config;
         s.baseline_elf = baseline_elf;
-        if (older) { s.faults.setRewrite([&s](std::span<uint8_t> frame) { if (s.speaks_older) { s.older->toDevice(frame); } }); }
         if (core_os::native::openFileStore(s.store, state / "kv") != 0 ||
             core_os::native::openBootFile(state / "boot.state") != 0)
         {

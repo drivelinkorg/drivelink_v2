@@ -114,6 +114,14 @@ TEST_CASE("the table of older core versions is complete")
     }
 }
 
+TEST_CASE("a raised diag version raises the core version too")
+{
+    // The table finds a device's diag version by its core version, so two firmwares with one core version can't differ in diag.
+    CHECK(detail::currentCore().core == p::core_wire::kVersion);
+    CHECK(detail::currentCore().diag == p::diag_wire::kVersion);
+    if (p::core_wire::kVersion == 15) { CHECK(p::diag_wire::kVersion == 4); }
+}
+
 TEST_CASE("the mismatch message says what is possible")
 {
     const auto expected = "; expected v" + std::to_string(p::core_wire::kVersion);
@@ -284,6 +292,51 @@ TEST_CASE("DISARM finds an older device's version by itself")
     }
     session.close();
     CHECK(v0_3_2.seen() == std::set<std::pair<uint8_t, uint8_t>>{{1, 3}});
+}
+
+TEST_CASE("a DISARM that waits while the version is found goes out in the right one")
+{
+    V12Device v0_3_2;
+    std::promise<void> asked, queued;
+    Peer device([&](Socket &socket) {
+        CHECK(readPacket(socket).payload.at(0) == p::core_wire::kVersion); // GET_INFO
+        asked.set_value();
+        queued.get_future().wait();
+        sendFrame(socket, kResponse, frame(v12::kRefusal));
+        for (;;) { v0_3_2.answer(socket); }
+    });
+    Session session(device.endpoint(), updateMode());
+    Client client(session);
+    std::promise<uint8_t> version;
+    std::promise<bool> disarmed;
+    session.asyncRequest(1, 1, {}, [&](std::expected<Reply, Error> reply) { version.set_value(reply ? reply->body.at(0) : uint8_t{0}); });
+    asked.get_future().wait();
+    client.disarmAsync([&](std::expected<SystemResult, Error> result) { disarmed.set_value(result.has_value()); });
+    queued.set_value();
+    CHECK(version.get_future().get() == 12);
+    CHECK(disarmed.get_future().get());
+    session.close();
+    CHECK(v0_3_2.seen() == std::set<std::pair<uint8_t, uint8_t>>{{1, 1}, {1, 3}});
+}
+
+TEST_CASE("a peer that changes its version with every refusal gets one more request")
+{
+    std::atomic<int> requests{0};
+    Peer device([&](Socket &socket) {
+        for (;;)
+        {
+            const bool older = readPacket(socket).payload.at(0) == 12;
+            ++requests;
+            sendFrame(socket, kResponse, {older ? p::core_wire::kVersion : uint8_t{12}, 0, 0xFF, 0xFF, 1, 10});
+        }
+    });
+    Session session(device.endpoint(), updateMode());
+    Client client(session);
+    const auto e = thrown([&] { client.disarm(); });
+    CHECK(e.kind == ErrorKind::Protocol);
+    CHECK(std::string(e.what()).find("read its info again") != std::string::npos);
+    session.close();
+    CHECK(requests == 2);
 }
 
 TEST_CASE("update mode follows a device whose version changes at a reboot")

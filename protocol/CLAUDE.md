@@ -20,6 +20,7 @@ These add to the root rules. Definitions/schema details are in
   the version before it to the table in `host/libdrivelink/src/core_version.cpp`, records frames of its firmware in
   `host/test/older_core_frames.hpp`, and describes the differences in
   [ota.md](../docs/protocol/ota.md#devices-of-older-core-versions). A test in `test_older_core.cpp` fails until the table has it.
+  The table finds the diag version by the core version, so a raised diag version raises the core version too.
 - Time pings explicitly drop/count malformed input instead of ordinary error
   replies; see [time.md](../docs/protocol/time.md).
 - Keep full-file SHA, appended ESP image digest and ELF identity distinct.

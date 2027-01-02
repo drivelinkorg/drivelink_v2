@@ -14,11 +14,11 @@ namespace drivelink::detail
 // What the update messages of one core version look like.
 struct CoreVersion
 {
-    uint8_t core, diag;
-    bool reboot_to_loader;    // it has SYSTEM REBOOT_TO_LOADER
-    bool info_has_platform;   // GET_INFO: a length before the device ID, and the identity after link_trial_ms
-    bool status_has_category; // OTA STATUS: error_category before backend_error
-    bool backend_has_body;    // an OtaBackend refusal says what failed
+    uint8_t core = 0, diag = 0;
+    bool reboot_to_loader = false;    // it has SYSTEM REBOOT_TO_LOADER
+    bool info_has_platform = false;   // GET_INFO: a length before the device ID, and the identity after link_trial_ms
+    bool status_has_category = false; // OTA STATUS: error_category before backend_error
+    bool backend_has_body = false;    // an OtaBackend refusal says what failed
     protocol::PlatformIdentity platform; // of every device with it, when GET_INFO doesn't say
 };
 const CoreVersion &currentCore();

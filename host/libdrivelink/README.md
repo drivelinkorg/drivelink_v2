@@ -251,8 +251,9 @@ See the [recovery contract](../../docs/protocol/ota.md).
 - A reboot reply acknowledges acceptance only. Verify the running ELF identity,
   boot slot and negotiated core version, confirm only the matching candidate,
   then recheck.
-- Hold back automatic confirmation if `layout_invalid` became set after the
-  reboot.
+- Read `readOtaHealth()` before the upload and give it to `confirmOtaCandidate()` in the candidate. It holds back the
+  automatic confirmation for [what the update lost](../../docs/protocol/ota.md#what-holds-back-the-confirm) (`HeldBack`, with the
+  reasons in `holds`), and only the user may lift that (`allow_held`).
 - A failed or cancelled `otaUpload` reads STATUS and aborts only its own upload
   (same size and SHA-256). Another client's is left alone, and so is everything
   when STATUS can't be read: inspect it before deciding whether to abort, since

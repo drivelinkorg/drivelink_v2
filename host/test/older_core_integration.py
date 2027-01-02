@@ -127,6 +127,9 @@ def failed_module(args, folder):
         def state():
             return next(i['state'] for i in cli('instances') if i['type'] == IMU)
         assert state() == 0, cli('instances')
+        # One more instance, saved without a restart: as many run after the update as before, and still a module is lost.
+        cli('add', 5, 'extra')
+        cli('save')
         vdev.scenario(scenario, 1, f'i2c-unplug 0 {BNO055}')
         refused = cli('ota-upload', image, code=6)
         assert 'a module that ran before fails' in refused['error'], refused

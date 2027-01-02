@@ -163,6 +163,8 @@ bool updateModeAllows(const CoreVersion &version, uint8_t family, uint8_t op)
 
 std::string incompatibleCore(uint8_t peer)
 {
+    // Only in update mode: the device had an older version before.
+    if (peer == kCurrent.core) { return "the device now has core v" + std::to_string(peer) + "; read its info again"; }
     auto text = "incompatible core protocol v" + std::to_string(peer) + "; expected v" + std::to_string(kCurrent.core);
     if (peer > kCurrent.core) { text += "; update DriveLink first"; }
     else if (findOlderCore(peer)) { text += "; only a firmware update is possible"; }

@@ -140,13 +140,18 @@ The old image still has what was lost, so the user decides (distribution/D-42):
 | Reason | Sign in the new image | CLI name |
 |---|---|---|
 | An invalid layout | GET_INFO's `layout_invalid` is set and was clear before | `layout_invalid` |
-| A lost configuration | It reports `core.ConfigLoadFailed` and the old one didn't, or `config_loaded_from_nvs` went from set to clear | `config_lost` |
-| A failed module | An instance is in the state failed, and `running_instances` is lower than before | `module_failed` |
+| A lost configuration | It reports `core.ConfigLoadFailed`, or `config_loaded_from_nvs` went from set to clear | `config_lost` |
+| A failed module | An instance that ran before is in the state failed | `module_failed` |
 
 - `config_loaded_from_nvs` alone isn't enough: the firmware sets it at boot, so it is clear before and after an update
   that follows a first SAVE without a restart.
-- What was already lost or failed before the upload holds nothing back. An older core version doesn't tell whether it had
-  reported `ConfigLoadFailed`, so there the report of the new image counts.
+- `ConfigLoadFailed` counts even if the old image had reported it too, because a configuration can have been saved since
+  (distribution/D-48). A layout that was invalid, or a module that had failed, before the upload holds nothing back.
+- [An older device](#devices-of-older-core-versions) doesn't tell which instances run. There a failed instance counts when
+  fewer run than before (distribution/D-47).
+- **Not noticed:** the device keeps two saved generations and loads the older one without a report when it can't read the newer. An update to
+  firmware that reads only the older one is confirmed, and runs the settings before the last SAVE. No firmware so far writes
+  another layout format. The PR that raises the format has to close this.
 
 ## H723 slots
 

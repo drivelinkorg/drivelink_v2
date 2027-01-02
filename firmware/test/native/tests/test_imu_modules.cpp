@@ -461,7 +461,8 @@ TEST_CASE("a BNO055 that v0.3.2 saved fails until it gets a bus, and keeps its s
     REQUIRE(saved.size() == 45);
     Fixture f(saved, 0, false, true);
     // What the host looks at after an update: one failed, and one fewer running than the two before.
-    CHECK(f.c->instancesFailed() == 1);
+    REQUIRE(f.c->findRecord(Fixture::type, 0) != nullptr);
+    CHECK(f.c->findRecord(Fixture::type, 0)->state == core::InstanceState::Failed);
     CHECK(f.c->instanceCount() == 1);
     CHECK_FALSE(f.c->layoutInvalid());
     CHECK(f.c->configLoadedFromNvs());
