@@ -13,7 +13,7 @@ update or safety code (D-25, with the exception D-31).
 | 1 | DU1, DU2 | DU1 this PC, DU2 cloud or PC |
 | 2 | DU3, DU4a, DU5 | Cloud; the Windows download part of DU4a on this PC or in CI |
 | 3 | DU4b, DU10a | DU4b cloud, DU10a this PC |
-| 4 | DU6, DU7, DU9a, DU10b | DU6 and DU7 this PC, the others cloud or PC |
+| 4 | DU6, DU7a, DU7b, DU9a, DU10b | DU6, DU7a and DU7b this PC, the others cloud or PC |
 | 5 | DU8, DU11 | DU8 cloud, DU11 this PC |
 | 6 | DU9b | This PC |
 | 7 | DU12 | Bench PC |
@@ -21,7 +21,7 @@ update or safety code (D-25, with the exception D-31).
 | When the IDs are assigned | DU14 | Bench PC |
 
 - Phases of a wave can run at once, with no fixed limit (D-16). Each still waits for what it depends on.
-- **Shared files:** DU6 and DU7 both add a method to `host/update/`, behind the interface of DU4b. DU9a and DU10a both touch the
+- **Shared files:** DU6 and DU7a both add a method to `host/update/`, behind the interface of DU4b. DU9a and DU10a both touch the
   GUI's settings and shell.
 - **The first publish.** DU3 is merged before the user starts it. DU9a and DU10a check that both channels are
   live before they finish.
@@ -142,16 +142,27 @@ update or safety code (D-25, with the exception D-31).
 
 ## DU7 — Cable flashing of the STM32 boards
 
-- **Scope:** design §10 for `dfu`: libusb, DfuSe, both chips, entering DFU, sector order, the F411 record, the H723's unfinished
-  journal, the WinUSB step (D-18), udev rules in `drivelink-cli`.
+### DU7a — DFU in the update library
+
+- **Scope:** design §10 for `dfu` in `host/update`: libusb and its packaging, DfuSe, the check of both chips, sector order, the F411 record, the H723's
+  unfinished journal, verification, a fake ROM loader, udev rules in `drivelink-cli`. About 2400 lines.
 - **Depends on:** DU1, DU4b.
 - **Gate:** the fake ROM loader: blank board, update, wrong chip, a cut in each sector, write protection, a lost device. A test
-  proves that no request can reach the option bytes. `ci:full`, because the packages change.
+  proves that no request can reach the option bytes. `ci:full`, because the packages change. On the bench one flash of each board (D-DU7a-4).
+- **Notes from earlier phases** (DU1): read [T-6](trials.md#t-6-the-usb-driver). The F411 starts in DFU state `dfuERROR`, so clear the status first.
+- **Plan:** [phase-du7a.md](phase-du7a.md)
+
+### DU7b — Boards in DFU in plans and the CLI
+
+- **Scope:** a board without a main's link in plans and in the CLI: choosing the board of a blank chip, entering DFU, `firmware install` and `recover`
+  over DFU, keeping a plan after a cut (D-DU4b-7), the WinUSB step (D-18). About 1900 lines.
+- **Depends on:** DU7a.
+- **Gate:** the CLI on the fake ROM loader, on Windows and Linux: a blank board, an update, a cut and going on with the kept plan. The driver step on a
+  board is deferred to DU12.
 - **Notes from earlier phases** (DU1): read [T-6](trials.md#t-6-the-usb-driver) before planning the WinUSB step. ST's driver package can't be shipped with
   an open source app, and libwdi adds a root certificate to the user's PC. The WinUSB step works with Windows' own driver;
-  `dfu/winusb_assign.c` on the trial branch does it (`DiInstallDevice` takes Unicode data only). The F411 starts in DFU state
-  `dfuERROR`, so clear the status first. A device can have ST's driver of 2012, which Memory integrity blocks: it then has a
-  service and still can't be opened, so test by opening it, not by whether a driver is there.
+  `dfu/winusb_assign.c` on the trial branch does it (`DiInstallDevice` takes Unicode data only). A device can have ST's driver of 2012, which Memory
+  integrity blocks: it then has a service and still can't be opened, so test by opening it, not by whether a driver is there.
 - **Notes from earlier phases** (DU4b): the note of DU6 about `UpdateMethod` holds here too. If DU6 is merged first, its changes to `Link` and the
   kept plan are there already.
 
@@ -159,7 +170,7 @@ update or safety code (D-25, with the exception D-31).
 
 - **Scope:** design §11: the setting, the messages and the agent version, running the library in the agent, lease and
   busy state, blank boards, update mode through the agent, DFU in the agent's own udev rules, the CLI over the agent.
-- **Depends on:** DU5, DU6, DU7.
+- **Depends on:** DU5, DU6, DU7b.
 - **Notes from earlier phases** (DU5): `SessionOptions::update_mode` is all that a caller sets, and `DeviceInfo::update_only` says that the
   device is older. In that state diagnostics are refused as well, so the agent can't poll them. `drivelink-vdev --core-version 12` is an older
   device. A confirm is held back by `confirmOtaCandidate()`, for which the client needs `readOtaHealth()` from before the upload.
@@ -189,7 +200,7 @@ update or safety code (D-25, with the exception D-31).
 
 - **Scope:** setting up and recovering boards by cable, on this PC and through the agent: button steps for each
   board, the driver step, erase warnings, continuing after a cut.
-- **Depends on:** DU6, DU7, DU8, DU9a.
+- **Depends on:** DU6, DU7b, DU8, DU9a.
 - **Gate:** GUI tests with the fake loaders for each controller and each failure of design §10.
 
 ## DU10 — App updates
@@ -254,7 +265,7 @@ update or safety code (D-25, with the exception D-31).
 
 - **Scope:** the IDs from pid.codes in the H723 and F411 firmware, udev rules, agent and tools. Hosts go on recognising the
   development IDs. The gate for publishing opens, and STM32 packages join both channels.
-- **Depends on:** DU3, DU7, and the IDs.
+- **Depends on:** DU3, DU7b, and the IDs.
 - **Gate:** the bare-board checks of both boards: they enumerate, connect, update and enter DFU, on Windows and Linux. After the merge, an
   install of each from the public Main channel.
 - **Plan note:** it doesn't wait for DU13. If the IDs come before DU12, run it first, so that DU12 tests what users get.
