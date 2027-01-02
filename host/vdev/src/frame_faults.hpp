@@ -7,6 +7,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <mutex>
 #include <optional>
 #include <span>
@@ -47,6 +48,8 @@ public:
     /// Call it while no Link sends.
     void setBootEventLost(bool lost);
     Counts counts() const;
+    /// Change each frame that the device gets, in place, after it was counted. Call it while no client is served.
+    void setRewrite(std::function<void(std::span<uint8_t> frame)> rewrite);
 
     /// Bytes from the client. Appends to `out` what the device gets. An incomplete frame is held.
     Passed receive(std::span<const uint8_t> bytes, std::vector<uint8_t> &out);
@@ -84,6 +87,7 @@ private:
     bool m_stalled = false;
     bool m_boot_event_lost = false;
     Counts m_counts;
+    std::function<void(std::span<uint8_t>)> m_rewrite;
     uint64_t m_saves_answered = 0;
     drivelink::protocol::Scanner m_scanner{drivelink::protocol::kMaxPayload};
     std::vector<uint8_t> m_held;    ///< the raw bytes that m_scanner hasn't consumed

@@ -8,6 +8,8 @@
 #include "drivelink/protocol/gen/registry.hpp"
 #include "frame_faults.hpp"
 #include "link_port.hpp"
+#include "older_core.hpp"
+#include "older_core_frames.hpp"
 #include <atomic>
 #include <chrono>
 #include <future>
@@ -264,6 +266,94 @@ TEST_CASE("vdev frame faults: the Boot event of a boot is lost once, and nothing
     faults.setBootEventLost(true);
     faults.setBootEventLost(false);
     CHECK_FALSE(faults.loses(boot));
+}
+
+// The payload of a frame, and that of `frame` after vdev has translated it for the client.
+Bytes payloadOf(const Bytes &bytes)
+{
+    return {bytes.begin() + p::kStartLen + p::kHeaderLen, bytes.end() - 2};
+}
+Bytes toClient(uint8_t type, const Bytes &payload) { return payloadOf(vdev::OlderCore(12).fromDevice(frame(type, payload))); }
+// A reply of the current core with the body of the recorded one, made longer by `add`, which knows what came later.
+Bytes currentReply(const char *recorded, const std::function<void(Bytes &)> &add = {})
+{
+    auto payload = older_core_frames::frame(recorded);
+    payload.at(0) = p::core_wire::kVersion;
+    if (add) { add(payload); }
+    return payload;
+}
+
+TEST_CASE("vdev older core: replies get the form that the real v12 sent")
+{
+    namespace v12 = older_core_frames::v12;
+    using older_core_frames::frame;
+    const auto same = [](const char *recorded, const Bytes &current) {
+        CHECK(toClient(msg::kCoreResponse, current) == frame(recorded));
+    };
+    for (const auto *reply : {v12::kDisarm, v12::kReboot, v12::kBegin, v12::kWrite, v12::kWriteGap, v12::kFinishShort, v12::kAbort,
+                              v12::kRefusal})
+    {
+        same(reply, currentReply(reply));
+    }
+    for (const auto *info : {v12::kInfoFactory, v12::kInfoSaved})
+    {
+        same(info, currentReply(info, [&](Bytes &payload) {
+            payload.at(6) = p::core_wire::kVersion;
+            // The ID's length, before the 6 bytes, the name with its length and link_trial_ms.
+            const auto name = std::string_view(info) == v12::kInfoSaved ? 6 : 0;
+            payload.insert(payload.end() - (6 + 1 + name + 4), 6);
+            // MCU, cores, board, capability table, transport, image name and closed groups.
+            payload.insert(payload.end(), {1, 2, 1, 0, 1, 2, 3, 4, 1, 2, 's', '3', 3});
+        }));
+    }
+    for (const auto *status : {v12::kStatusIdle, v12::kStatusReceiving, v12::kStatusError})
+    {
+        same(status, currentReply(status, [](Bytes &payload) { payload.insert(payload.begin() + 6 + 19, 1); }));
+    }
+    same(v12::kFinishBackend, currentReply(v12::kFinishBackend, [](Bytes &payload) { payload.insert(payload.end(), {1, 3, 21, 0, 0, 5}); }));
+}
+
+TEST_CASE("vdev older core: events and streams get the older versions")
+{
+    namespace v12 = older_core_frames::v12;
+    auto boot = older_core_frames::frame(v12::kBoot);
+    boot.at(0) = diag::protocol::kProtocolVersion;
+    CHECK(toClient(msg::kDiagEvent, boot) == older_core_frames::frame(v12::kBoot));
+    // A Record of diag v3 is one byte shorter: it has no error_category.
+    Bytes record(5 + 26, 9);
+    record[0] = diag::protocol::kProtocolVersion;
+    record[3] = static_cast<uint8_t>(diag::protocol::EventKind::Record);
+    record[18] = 0xCC;
+    const auto older = toClient(msg::kDiagEvent, record);
+    CHECK(older.size() == 5 + 25);
+    CHECK(older[0] == 3);
+    CHECK(std::ranges::find(older, 0xCC) == older.end());
+    CHECK(toClient(msg::kStatusStream, {p::core_wire::kVersion, 7})[0] == 12);
+    const auto time = frame(msg::kTimeResponse, {1, 2, 3});
+    CHECK(vdev::OlderCore(12).fromDevice(time) == time);
+}
+
+TEST_CASE("vdev older core: only requests of the older version reach the core")
+{
+    const vdev::OlderCore older(12);
+    FrameFaults faults;
+    faults.setRewrite([&](std::span<uint8_t> bytes) { older.toDevice(bytes); });
+    const auto asked = [&](uint8_t type, uint8_t version) {
+        const auto out = passed(faults, frame(type, {version, 5, 1, 1}));
+        const auto payload = payloadOf(out);
+        CHECK(out == frame(type, payload)); // whole, with its checksums
+        CHECK(Bytes(payload.begin() + 1, payload.end()) == Bytes{5, 1, 1});
+        return payload[0];
+    };
+    for (const auto type : {msg::kCoreCommand, msg::kDisarm, static_cast<uint8_t>(defs::kCmdGroupChannelFirst)})
+    {
+        CHECK(asked(type, 12) == p::core_wire::kVersion);
+        CHECK(asked(type, p::core_wire::kVersion) == 0); // which the core refuses
+    }
+    CHECK(asked(msg::kDiagQuery, 3) == diag::protocol::kProtocolVersion);
+    CHECK(asked(msg::kDiagQuery, diag::protocol::kProtocolVersion) == 0);
+    CHECK(asked(msg::kTimeRequest, 1) == 1);
+    CHECK_THROWS(vdev::OlderCore(11));
 }
 
 TEST_CASE("vdev link port: a full send buffer blocks the link until a write has ended")

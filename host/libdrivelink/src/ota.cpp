@@ -1,6 +1,7 @@
 #include "drivelink/client.hpp"
 #include "drivelink/protocol/ota_image.hpp"
 #include "drivelink/protocol/gen/registry.hpp"
+#include "core_version.hpp"
 #include "image_file.hpp"
 #include "ota_internal.hpp"
 #include <algorithm>
@@ -16,13 +17,13 @@ constexpr uint8_t kFamily=static_cast<uint8_t>(p::defs::Family::Ota);
 uint8_t op(p::defs::OtaOp value) { return static_cast<uint8_t>(value); }
 [[noreturn]] void malformed() { throw Error(ErrorKind::Protocol,"malformed OTA response"); }
 void empty(const Reply &reply) { if (!reply.body.empty()) { malformed(); } }
-void checkReply(const Reply &reply,uint8_t operation) {
+void checkReply(const Reply &reply,uint8_t operation,const detail::CoreVersion &version) {
     if (reply.result) {
         if (reply.detail==static_cast<uint8_t>(p::defs::Detail::OtaOffset)) {
             Reader r(reply.body.data(),reply.body.size());const auto offset=r.readU32Le();if (!r.done()) { malformed(); }
             throw DeviceError("OTA offset/data rejected; expected offset "+std::to_string(offset),reply.result,reply.detail,kFamily,operation);
         }
-        if (reply.detail==static_cast<uint8_t>(p::defs::Detail::OtaBackend)) {
+        if (reply.detail==static_cast<uint8_t>(p::defs::Detail::OtaBackend) && version.backend_has_body) {
             Reader reader(reply.body.data(),reply.body.size());
             const auto category=reader.readU8();
             const auto raw=reader.readI32Le();
@@ -35,8 +36,8 @@ void checkReply(const Reply &reply,uint8_t operation) {
     }
     if (reply.detail) { malformed(); }
 }
-uint32_t next(const Reply &reply,uint8_t operation) {
-    checkReply(reply,operation);Reader r(reply.body.data(),reply.body.size());const auto n=r.readU32Le();
+uint32_t next(const Reply &reply,uint8_t operation,const detail::CoreVersion &version) {
+    checkReply(reply,operation,version);Reader r(reply.body.data(),reply.body.size());const auto n=r.readU32Le();
     if (!r.done()) { malformed(); }return n;
 }
 Bytes writeBody(uint32_t offset,std::span<const uint8_t> bytes) {
@@ -148,7 +149,7 @@ bool Client::OtaUpload::accepted(const Reply &reply,const Batch &batch,size_t in
         Reader r(reply.body.data(),reply.body.size());const auto expected=r.readU32Le();
         if (!r.done() || expected<batch.begin || expected>batch.end) { malformed(); }return false;
     }
-    const auto n=next(reply,2);
+    const auto n=next(reply,2,m_client.m_session.coreVersion());
     const auto chunk_end=std::min<uint32_t>(batch.end,batch.begin+static_cast<uint32_t>((index+1)*m_chunk_bytes));
     if (n<chunk_end || n>batch.end) { malformed(); }
     return true;
@@ -245,38 +246,26 @@ Bytes readOtaImage(const std::string &path) {
 }
 OtaStatus Client::otaStatus() try
 {
-    const auto reply=m_session.request(kFamily,op(p::defs::OtaOp::Status));checkReply(reply,6);
-    Reader r(reply.body.data(),reply.body.size());
-    const auto state=r.readU8(),running=r.readU8(),selected=r.readU8(),pending=r.readU8();
-    const auto size=r.readU32Le(),offset=r.readU32Le(),capacity=r.readU32Le();
-    const auto chunk=r.readU16Le();const auto window=r.readU8();const auto category=r.readU8();
-    const auto error=r.readI32Le();const auto stage=r.readU8();
-    p::Sha256Digest digest{},elf{};for (auto &b:digest) { b=r.readU8(); }for (auto &b:elf) { b=r.readU8(); }
-    if (!r.done() || state>3 || running>1 || selected>1 || pending>1 ||
-        offset>size || (!capacity && state!=0 && state!=3) || (!capacity && state==0 && (size || selected!=running || pending)) || !chunk || chunk>p::kOtaChunkBytes ||
-        chunk+10U>m_session.maxPayload() ||
-        !window || window>p::kOtaWindow || category>9 || stage>8 || (state==3 && (!stage || !category || !error)) ||
-        (state!=3 && (stage || category || error))) { malformed(); }
-    return {state,running,selected,bool(pending),size,offset,capacity,chunk,window,
-            error,stage,digest,elf,static_cast<p::defs::ErrorCategory>(category)};
+    const auto reply=m_session.request(kFamily,op(p::defs::OtaOp::Status));checkReply(reply,6,m_session.coreVersion());
+    return detail::decodeOtaStatus(reply.body,m_session.coreVersion(),m_session.maxPayload());
 } catch(Error &e) { contextualize(e,9,6,false);throw; }
 uint32_t Client::otaBegin(uint32_t size,const p::Sha256Digest &digest) try
 {
     Bytes body(36);Writer w(body.data(),body.size());w.appendU32Le(size);for (auto b:digest) { w.appendU8(b); }
-    const auto offset=next(m_session.request(kFamily,op(p::defs::OtaOp::Begin),body),1);
+    const auto offset=next(m_session.request(kFamily,op(p::defs::OtaOp::Begin),body),1,m_session.coreVersion());
     if (offset>size) { malformed(); }return offset;
 } catch(Error &e) { contextualize(e,9,1,true);throw; }
 uint32_t Client::otaWrite(uint32_t offset,std::span<const uint8_t> bytes) try
 {
-    const auto n=next(m_session.request(kFamily,op(p::defs::OtaOp::Write),writeBody(offset,bytes)),2);
+    const auto n=next(m_session.request(kFamily,op(p::defs::OtaOp::Write),writeBody(offset,bytes)),2,m_session.coreVersion());
     if (offset>UINT32_MAX-bytes.size() || n<offset+bytes.size()) { malformed(); }return n;
 } catch(Error &e) { contextualize(e,9,2,true);throw; }
 OperationResult Client::otaFinish() try
-{ const auto r=m_session.request(kFamily,op(p::defs::OtaOp::Finish));checkReply(r,3);empty(r);return {}; } catch(Error &e) { contextualize(e,9,3,true);throw; }
+{ const auto r=m_session.request(kFamily,op(p::defs::OtaOp::Finish));checkReply(r,3,m_session.coreVersion());empty(r);return {}; } catch(Error &e) { contextualize(e,9,3,true);throw; }
 OperationResult Client::otaAbort() try
-{ const auto r=m_session.request(kFamily,op(p::defs::OtaOp::Abort));checkReply(r,4);empty(r);return {}; } catch(Error &e) { contextualize(e,9,4,true);throw; }
+{ const auto r=m_session.request(kFamily,op(p::defs::OtaOp::Abort));checkReply(r,4,m_session.coreVersion());empty(r);return {}; } catch(Error &e) { contextualize(e,9,4,true);throw; }
 OperationResult Client::otaConfirm() try
-{ const auto r=m_session.request(kFamily,op(p::defs::OtaOp::Confirm));checkReply(r,5);empty(r);return {}; } catch(Error &e) { contextualize(e,9,5,true);throw; }
+{ const auto r=m_session.request(kFamily,op(p::defs::OtaOp::Confirm));checkReply(r,5,m_session.coreVersion());empty(r);return {}; } catch(Error &e) { contextualize(e,9,5,true);throw; }
 OtaStatus Client::otaUpload(std::span<const uint8_t> image,uint8_t window,const std::function<bool(const OtaProgress &)> &progress) {
     return OtaUpload(*this,image,window,progress).run();
 }

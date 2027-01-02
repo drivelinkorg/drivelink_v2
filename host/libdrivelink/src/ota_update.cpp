@@ -1,8 +1,11 @@
 #include "drivelink/ota.hpp"
+#include "core_version.hpp"
 #include "ota_internal.hpp"
 #include "drivelink/protocol/ota_image.hpp"
+#include "drivelink/protocol/gen/diag_codes.hpp"
 #include "drivelink/protocol/gen/registry.hpp"
 #include <algorithm>
+#include <string_view>
 #include <thread>
 
 namespace drivelink {
@@ -60,7 +63,6 @@ OtaBoot classifyOtaBoot(const OtaCandidate &candidate,const DeviceInfo &info,con
         info.platform.mcu_kind==candidate.platform.mcu_kind && info.platform.board_id==candidate.platform.board_id &&
         info.platform.hwcaps_hash==candidate.platform.hwcaps_hash) {
         if (!status.pending_confirm) { return OtaBoot::Confirmed; }
-        if (info.layoutInvalid() && !candidate.previous_layout_invalid) { return OtaBoot::LayoutInvalid; }
         return OtaBoot::Confirmable;
     }
     // The bootloader went back to the previous, confirmed slot.
@@ -70,10 +72,74 @@ OtaBoot classifyOtaBoot(const OtaCandidate &candidate,const DeviceInfo &info,con
     }
     return OtaBoot::Mismatch;
 }
-std::string otaBootProblem(OtaBoot verdict) {
+std::string otaHoldReason(OtaHold hold) {
+    switch (hold) {
+    case OtaHold::LayoutInvalid: return "new image invalidated the saved layout";
+    case OtaHold::ConfigLost: return "new image could not load the saved configuration and runs the factory layout";
+    case OtaHold::ModuleFailed: return "a module that ran before fails in the new image";
+    }
+    return {};
+}
+std::string otaHoldName(OtaHold hold) {
+    switch (hold) {
+    case OtaHold::LayoutInvalid: return "layout_invalid";
+    case OtaHold::ConfigLost: return "config_lost";
+    case OtaHold::ModuleFailed: return "module_failed";
+    }
+    return {};
+}
+OtaHealth readOtaHealth(Client &client,const DeviceInfo &info) {
+    OtaHealth health{info.layoutInvalid(),info.configLoaded(),false,info.running_instances};
+    if (info.update_only) { return health; }
+    constexpr uint8_t kRunning=0,kFailed=1; // core::InstanceState on the wire (core.md, LIST_INSTANCES)
+    health.listed=true;
+    for (const auto &instance:client.instances()) {
+        if (instance.state==kRunning) { health.running.emplace_back(instance.type,instance.instance); }
+        if (instance.state==kFailed) { health.failed.emplace_back(instance.type,instance.instance); }
+    }
+    return health;
+}
+namespace {
+// Whether the running image couldn't load the saved configuration at its boot.
+bool configLoadFailed(Client &client,const DeviceInfo &info) {
+    if (info.update_only) { return false; }
+    constexpr auto lost=p::defs::diag::codes::core::kConfigLoadFailed;
+    const auto entries=client.diagEntries();
+    return std::ranges::any_of(entries,[&](const DiagEntry &entry) {
+        return entry.source==static_cast<uint8_t>(lost.source) && entry.code==lost.code && (entry.state&DiagEntry::kOccurred);
+    });
+}
+bool moduleFailed(const OtaHealth &before,const OtaHealth &after) {
+    // An older device couldn't say which ones ran.
+    if (!before.listed) { return !after.failed.empty() && after.running_instances<before.running_instances; }
+    return std::ranges::any_of(after.failed,[&](const auto &id) { return std::ranges::find(before.running,id)!=before.running.end(); });
+}
+}
+std::vector<OtaHold> otaHolds(const OtaHealth &before,const OtaHealth &after) {
+    std::vector<OtaHold> holds;
+    if (after.layout_invalid && !before.layout_invalid) { holds.push_back(OtaHold::LayoutInvalid); }
+    // The flag alone misses a configuration that was saved and never loaded by a restart. What the old image had reported
+    // doesn't matter: a configuration can have been saved since (distribution/D-57).
+    if (after.config_failed || (before.config_loaded && !after.config_loaded)) { holds.push_back(OtaHold::ConfigLost); }
+    if (moduleFailed(before,after)) { holds.push_back(OtaHold::ModuleFailed); }
+    return holds;
+}
+bool updatesCore(uint8_t core) {
+    return core==detail::currentCore().core||detail::findOlderCore(core)!=nullptr;
+}
+std::string otaOlderWarning(const DeviceInfo &info) {
+    if (!info.update_only) { return {}; }
+    return "the device has core v"+std::to_string(info.protocol_version)+
+           ": its configuration cannot be backed up here; after the update its motors, encoders and servos need their hardware "
+           "units set, and a BNO055 needs its I2C bus added";
+}
+std::string otaBootProblem(OtaBoot verdict,const std::vector<OtaHold> &holds) {
     switch (verdict) {
-    case OtaBoot::LayoutInvalid:
-        return "new image invalidated the saved layout; not automatically confirmed; inspect diagnostics and run ota-confirm to keep it or reboot to roll back";
+    case OtaBoot::HeldBack: {
+        std::string reasons;
+        for (const auto hold:holds) { reasons+=(reasons.empty()?"":"; ")+otaHoldReason(hold); }
+        return reasons+"; not automatically confirmed; inspect diagnostics and run ota-confirm to keep it or reboot to roll back";
+    }
     case OtaBoot::NotCommitted:
         return "OTA reboot was accepted but commit did not complete; inspect ota-status, abort if boot_slot equals running_slot, otherwise reset for rollback";
     case OtaBoot::RolledBack:
@@ -93,12 +159,17 @@ OtaReboot requestOtaReboot(Client &client) {
     }
 }
 OtaConfirmation confirmOtaCandidate(Client &client,const OtaCandidate &candidate,bool confirm,
-                                    const std::function<bool()> &cancelled,bool allow_layout_invalid) {
+                                    const std::function<bool()> &cancelled,bool allow_held) {
     OtaConfirmation out;
     out.info=client.info();out.status=client.otaStatus();
     out.verdict=classifyOtaBoot(candidate,out.info,out.status);
-    const bool confirmable=out.verdict==OtaBoot::Confirmable || (out.verdict==OtaBoot::LayoutInvalid && allow_layout_invalid);
-    if (!confirmable && out.verdict!=OtaBoot::Confirmed) { return out; }
+    if (out.verdict==OtaBoot::Confirmable && !allow_held) {
+        auto health=readOtaHealth(client,out.info);
+        health.config_failed=configLoadFailed(client,out.info);
+        out.holds=otaHolds(candidate.before,health);
+        if (!out.holds.empty()) { out.verdict=OtaBoot::HeldBack; }
+    }
+    if (out.verdict!=OtaBoot::Confirmable && out.verdict!=OtaBoot::Confirmed) { return out; }
     if (confirm && out.status.pending_confirm) {
         if (cancelled && cancelled()) { throw Error(ErrorKind::Usage,"candidate left unconfirmed"); }
         try { (void)client.otaConfirm(); }
@@ -130,25 +201,29 @@ bool stillAway(const Error &e) {
 std::chrono::milliseconds otaInstallAllowance(const p::PlatformIdentity &platform) {
     return std::chrono::seconds(platform.mcu_kind==static_cast<uint8_t>(hwcaps::McuKind::Stm32h723)?60:0);
 }
-OtaUpdateResult otaUpdate(const std::string &endpoint,const SessionOptions &options,const OtaImage &image,
+OtaUpdateResult otaUpdate(const std::string &endpoint,const SessionOptions &session_options,const OtaImage &image,
                           const OtaUpdateOptions &update,const std::function<bool(const OtaProgress &)> &progress,
                           const std::function<bool()> &cancelled) {
     auto stop=[&] { return cancelled && cancelled(); };
+    auto options=session_options;options.update_mode=true;
     auto session=std::make_unique<Session>(endpoint,options);
     auto client=std::make_unique<Client>(*session);
     const auto before_info=client->info();
     const auto before=client->otaStatus();
-    const auto image_warning=otaImageWarning(image,before_info);
-    if (!image_warning.empty() && update.warning) { update.warning(image_warning); }
+    const auto health=readOtaHealth(*client,before_info);
+    OtaUpdateResult out;out.image_warning=otaImageWarning(image,before_info);out.older_warning=otaOlderWarning(before_info);
+    for (const auto &warning:{out.image_warning,out.older_warning}) {
+        if (!warning.empty() && update.warning) { update.warning(warning); }
+    }
     if (stop()) { throw Error(ErrorKind::Usage,"OTA cancelled before upload; nothing changed"); }
-    auto state=client->otaUpload(image.bytes,update.window,progress);
-    if (update.upload_only) { return {state,false,false,false,image_warning}; }
+    out.status=client->otaUpload(image.bytes,update.window,progress);
+    if (update.upload_only) { return out; }
     if (stop()) { client->otaAbort();throw Error(ErrorKind::Usage,"OTA cancelled before reboot; update aborted"); }
     // Sent once. A lost reply or link is not a reason to send it again: a
     // second reset of an unconfirmed candidate is itself a rollback request.
     (void)requestOtaReboot(*client);
     client.reset();session->close();session.reset();
-    const OtaCandidate candidate{image.elf_sha256,before.running_slot,image.platform,before_info.layoutInvalid()};
+    const OtaCandidate candidate{image.elf_sha256,before.running_slot,image.platform,health};
     const auto deadline=std::chrono::steady_clock::now()+update.reconnect_window+otaInstallAllowance(image.platform);
     std::string failure="device did not reconnect";
     while (std::chrono::steady_clock::now()<deadline) {
@@ -159,20 +234,25 @@ OtaUpdateResult otaUpdate(const std::string &endpoint,const SessionOptions &opti
             reconnect_options.timeout=std::min(options.timeout,std::chrono::milliseconds(1500));
             session=std::make_unique<Session>(endpoint,reconnect_options);client=std::make_unique<Client>(*session);
             const auto result=confirmOtaCandidate(*client,candidate,update.confirm,cancelled);
-            if (result.verdict==OtaBoot::LayoutInvalid && !update.confirm) {
-                return {result.status,true,false,true,image_warning};
-            }
-            if (const auto problem=otaBootProblem(result.verdict);!problem.empty()) { throw Error(ErrorKind::Protocol,problem); }
-            return {result.status,true,result.confirmed,false,image_warning};
+            const bool left_by_choice=result.verdict==OtaBoot::HeldBack && !update.confirm;
+            if (const auto problem=otaBootProblem(result.verdict,result.holds);!problem.empty() && !left_by_choice) { throw Error(ErrorKind::Protocol,problem); }
+            out.status=result.status;out.rebooted=true;out.confirmed=result.confirmed;out.holds=result.holds;
+            return out;
         } catch (const Error &e) {
-            if (e.peer_version) {
-                // Only the new image can have another version than before.
+            // A version that the host speaks: the image changed on this connection, by a rollback say.
+            const bool known=e.peer_version==detail::currentCore().core || detail::findOlderCore(e.peer_version);
+            if (e.peer_version && !known) {
                 Error unconfirmed=e;
                 unconfirmed.setMessage(std::string(e.what())+"; the new image runs unconfirmed and a reset rolls it back; "
                                        "to keep it, run ota-confirm from a CLI of its version");
                 throw unconfirmed;
             }
-            if (!stillAway(e)) { throw; }
+            if (!stillAway(e) && !known) {
+                if (e.kind==ErrorKind::Usage || std::string_view(e.what()).find("ota-")!=std::string_view::npos) { throw; }
+                Error unconfirmed=e;
+                unconfirmed.setMessage(std::string(e.what())+"; the new image may run unconfirmed: inspect ota-status");
+                throw unconfirmed;
+            }
             failure=e.what();client.reset();if (session) { session->close();session.reset(); }
         }
     }

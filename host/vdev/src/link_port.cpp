@@ -90,8 +90,14 @@ public:
             if (m_port.m_output.size() + m_port.m_writing + bytes.size() > kSendBytes) { return WriteStatus::WouldBlock; }
             // Asked only once the frame has its place: a frame that is written again counts once.
             if (m_port.m_hooks.loses(bytes)) { return WriteStatus::Accepted; }
-            m_port.m_output.insert(m_port.m_output.end(), bytes.begin(), bytes.end());
-            m_port.m_accepted += bytes.size();
+            const auto before = m_port.m_output.size();
+            if (!m_port.m_hooks.translate) { m_port.m_output.insert(m_port.m_output.end(), bytes.begin(), bytes.end()); }
+            else
+            {
+                const auto translated = m_port.m_hooks.translate(bytes);
+                m_port.m_output.insert(m_port.m_output.end(), translated.begin(), translated.end());
+            }
+            m_port.m_accepted += m_port.m_output.size() - before;
             if (!isFrame(bytes, drivelink::protocol::isStream))
             {
                 m_port.m_drain_end = m_port.m_accepted;

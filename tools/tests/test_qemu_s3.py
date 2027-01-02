@@ -1,6 +1,7 @@
 """tools/qemu_s3.py without QEMU: the flash image, the pin, the command line, and runs against a stand-in for it."""
 import contextlib
 import dataclasses
+import hashlib
 import io
 import json
 import os
@@ -11,11 +12,13 @@ import socket
 import sys
 import types
 import unittest
+import zipfile
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from emulator_case import EmulatorRuns, PinnedProgram, ScratchFolder, help_text
+import pinned_download
 import qemu_s3
 
 LINUX = sys.platform == 'linux'
@@ -136,6 +139,41 @@ class ImageTest(Folder):
         self.assertEqual(qemu_s3.newest_package(self.root).name, 'drivelink-firmware-0.3.2+gaaaaaaa-esp32s3')
 
 
+class OlderImageTest(Folder):
+    """The released firmware with an older core version."""
+
+    def download(self, sha256=None):
+        package = self.root / 'release.zip'
+        with zipfile.ZipFile(package, 'w') as archive:
+            archive.writestr('flash_args.json', json.dumps({'flash_settings': {'flash_size': '16MB'}, 'flash_files': {'0x20000': 'app.bin'}}))
+            archive.writestr('app.bin', b'old')
+        pins = self.root / 'pins.json'
+        pins.write_text(json.dumps({'version': '0.1', 'flash_mb': 16, 'url': 'https://example.test/a.zip',
+                                    'sha256': sha256 or hashlib.sha256(package.read_bytes()).hexdigest()}))
+        with mock.patch.object(qemu_s3, 'OLDER_PINS', pins), contextlib.redirect_stdout(io.StringIO()), \
+                mock.patch.object(pinned_download, 'download',
+                                  side_effect=lambda _url, target: target.write_bytes(package.read_bytes())) as download:
+            return qemu_s3.older_image(self.root), download.call_count
+
+    def test_it_is_downloaded_once_and_has_its_own_flash_size(self):
+        image, downloads = self.download()
+        self.assertEqual(downloads, 1)
+        self.assertEqual(image.app, self.root / '.cache/drivelink/older-firmware/0.1/app.bin')
+        flash = qemu_s3.flash_image(image)
+        self.assertEqual((len(flash), flash[0x20000:0x20004]), (16 << 20, b'old\xff'))
+        self.assertEqual(self.download()[1], 0)
+
+    def test_another_hash_is_refused(self):
+        with self.assertRaisesRegex(pinned_download.DownloadError, 'not the one in tools/qemu_s3_older.json'):
+            self.download('0' * 64)
+
+    def test_the_pin_names_one_of_our_releases(self):
+        pin = json.loads(qemu_s3.OLDER_PINS.read_text(encoding='utf-8'))
+        self.assertEqual(pin['url'], f'https://github.com/drivelinkorg/drivelink_v2/releases/download/v{pin["version"]}/'
+                                     f'drivelink-firmware-{pin["version"]}.zip')
+        self.assertRegex(pin['sha256'], r'\A[0-9a-f]{64}\Z')
+
+
 class ProgramTest(PinnedProgram, Folder):
     runner, archive, cache = qemu_s3, 'qemu/bin/qemu-system-xtensa', 'qemu-xtensa'
 
@@ -195,10 +233,10 @@ class ProgramTest(PinnedProgram, Folder):
 
 
 class TestsTest(unittest.TestCase):
-    """The table of the four smoke tests."""
+    """The table of the smoke tests."""
 
     def test_the_arguments_of_each_script(self):
-        images = {name: qemu_s3.Image(name, Path(name), ((0x20000, f'{name}-app.bin'),)) for name in ('release', 'bench')}
+        images = {name: qemu_s3.Image(name, Path(name), ((0x20000, f'{name}-app.bin'),)) for name in ('release', 'bench', 'older')}
         found = {test.name: (test.script, test.image, test.link, test.arguments('cli', 'device', images)) for test in qemu_s3.TESTS}
         self.assertEqual(found, {
             'hardware': ('host/test/hardware_smoke.py', 'release', 'tcp', ['--cli', 'cli', '--port', 'device']),
@@ -206,6 +244,7 @@ class TestsTest(unittest.TestCase):
             'ota': ('host/test/ota_smoke.py', 'release', 'tcp', ['--cli', 'cli', '--endpoint', 'device', '--baseline',
                                                                'release-app.bin', '--candidate', 'bench-app.bin']),
             'safe-mode': ('firmware/test/uart_comm/smoke_core_firmware.py', 'bench', 'pty', ['--port', 'device', '--safe-mode']),
+            'older': ('host/test/older_core_smoke.py', 'older', 'tcp', ['--cli', 'cli', '--endpoint', 'device', '--candidate', 'release-app.bin']),
         })
 
     def test_no_bench_setting_reaches_a_smoke_test(self):

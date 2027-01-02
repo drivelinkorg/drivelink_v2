@@ -18,6 +18,9 @@ Commands use registry MSG_TYPE `core_command` (0x01); responses use
   reading past the version byte: version is its own, seq 0, family/op 0xFF. A
   host therefore recognizes the refusal by its version and family/op, whatever
   its seq, and reports both versions.
+- **Updates of older versions.** A host speaks the older versions of its table for a firmware update only: GET_INFO,
+  the OTA family, DISARM, REBOOT and REBOOT_TO_LOADER
+  ([OTA](ota.md#devices-of-older-core-versions)). So a PR that raises this version adds the one before it to that table.
 - Fixed bodies have exact lengths.
 - Rejected operations have no body, except OTA WRITE's documented OtaOffset
   and OtaBackend error bodies ([OTA](ota.md)) and an aux update WRITE's

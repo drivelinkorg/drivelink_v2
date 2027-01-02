@@ -77,8 +77,9 @@ sorted: refusals, then steps in the order to take them, then notes.
 - **A single `.bin`** has no core version in its descriptor. `openImage()` finds it out from the index or from this app's own version, and
   otherwise the verdict has the note `core_unknown` (distribution/D-48).
 - **What the link doesn't tell** (an H723's loader, PSRAM, flash size, the format of the saved layout) is a note, unless the caller knows it.
-- `kOldestUpdateCore` is the oldest core version that the host can update over the link. Until the update mode of
-  distribution/D-1 exists, a device of another core version gets only the methods over a cable.
+- **A main of an older core version** can be updated over its link if libdrivelink knows the version (`updatesCore()`, distribution/D-1).
+  Update mode has nothing for auxes, so they wait until their main is updated. Through the agent an older main gets only the methods over a
+  cable until DU8, as every main of an unknown version does.
 
 ## Dependencies
 

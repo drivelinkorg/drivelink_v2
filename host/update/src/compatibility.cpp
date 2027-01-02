@@ -4,6 +4,8 @@
 #include <array>
 #include <stdexcept>
 
+#include "drivelink/ota.hpp"
+#include "drivelink/protocol/core_codec.hpp"
 #include "record_json.hpp"
 
 namespace drivelink::update {
@@ -46,7 +48,7 @@ class Assessor
                 keptAux(aux, record);
             }
         }
-        const bool link = now && speaks(now->core);
+        const bool link = now && updates(now->core);
         result.main_methods = methods(record, link, now ? std::optional(now->core) : std::nullopt, std::nullopt);
     }
 
@@ -63,7 +65,7 @@ class Assessor
         // An aux comes after the main, so the main that is installed first decides whether it can be reached.
         const auto core = main ? main->record.speaks.core.value_or(appCore())
                                : m_installed.main ? std::optional(m_installed.main->core) : std::nullopt;
-        result.aux_methods.push_back(methods(record, core && speaks(*core), core, wanted.instance));
+        result.aux_methods.push_back(methods(record, core == newestCore(), core, wanted.instance));
     }
 
     void app(const Candidate &candidate)
@@ -340,15 +342,23 @@ class Assessor
             instance);
     }
 
-    // Whether the host can speak to a main of this core version: with this app, or with the one that is installed first,
-    // which also speaks the version before its own (distribution/D-1).
-    bool speaks(uint8_t core) const
+    // The core version of this app, or of the one that is installed first.
+    uint8_t newestCore() const
     {
         const auto *const update = result.find(Reason::UpdateApp);
         const auto *const entry = update && m_options.index ? m_options.index->version(update->version) : nullptr;
         const auto *const app = entry ? entry->package(m_installed.app.system.name()) : nullptr;
-        const auto newest = app && app->record ? app->record->speaks.core.value_or(appCore()) : appCore();
-        return core >= kOldestUpdateCore && core <= newest;
+        return app && app->record ? app->record->speaks.core.value_or(appCore()) : appCore();
+    }
+
+    // Whether the host can update a main of this core version over its link. An older one takes only the update itself
+    // (distribution/D-1), so its auxes wait for it, and the agent takes none of them yet (DU8).
+    bool updates(uint8_t core) const
+    {
+        if (core >= protocol::core_wire::kVersion) {
+            return core <= newestCore();
+        }
+        return !m_installed.agent && updatesCore(core);
     }
 
     // The ways of the record that can work here. OTA and the aux updates need the link to the main.

@@ -3,7 +3,7 @@ include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/DriveLinkWarnings.cmake)
 set(Python3_FIND_STRATEGY LOCATION)
 set(Python3_FIND_REGISTRY LAST)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
-add_executable(host_tests test_host.cpp test_time.cpp test_tuning.cpp test_ota.cpp test_model.cpp test_ports.cpp test_link.cpp test_agent_wire.cpp test_discovery.cpp test_aux_update.cpp)
+add_executable(host_tests test_host.cpp test_time.cpp test_tuning.cpp test_ota.cpp test_older_core.cpp test_model.cpp test_ports.cpp test_link.cpp test_agent_wire.cpp test_discovery.cpp test_aux_update.cpp)
 target_sources(host_tests PRIVATE test_config.cpp test_config_yaml.cpp test_planning.cpp test_allocation_solver.cpp)
 target_sources(host_tests PRIVATE test_native_wait.cpp)
 target_sources(host_tests PRIVATE test_config_plan_report.cpp ../cli/src/config_plan_report.cpp)
@@ -51,6 +51,10 @@ set_tests_properties(host-cli-replay PROPERTIES TIMEOUT 90)
 add_test(NAME host-cli-commands COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_commands.py
   --cli $<TARGET_FILE:drivelink-cli> --vdev $<TARGET_FILE:drivelink-vdev>)
 set_tests_properties(host-cli-commands PROPERTIES TIMEOUT 120)
+
+add_test(NAME host-older-core COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/older_core_integration.py
+  --cli $<TARGET_FILE:drivelink-cli> --vdev $<TARGET_FILE:drivelink-vdev>)
+set_tests_properties(host-older-core PROPERTIES TIMEOUT 120)
 
 add_executable(model_probe model_probe.cpp)
 drivelink_warnings(model_probe)
@@ -138,7 +142,7 @@ if(WIN32)
   set_tests_properties(host-hil-vdev-signals PROPERTIES PROCESSORS 3)
 endif()
 # Without libdrivelink, whose drivelink/link.hpp has the name of the device's.
-add_executable(vdev_tests test_vdev_link.cpp ../vdev/src/frame_faults.cpp ../vdev/src/link_port.cpp)
+add_executable(vdev_tests test_vdev_link.cpp ../vdev/src/frame_faults.cpp ../vdev/src/link_port.cpp ../vdev/src/older_core.cpp)
 drivelink_warnings(vdev_tests)
 set_source_files_properties(test_vdev_link.cpp PROPERTIES COMPILE_DEFINITIONS DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN)
 target_include_directories(vdev_tests PRIVATE ../vdev/src)

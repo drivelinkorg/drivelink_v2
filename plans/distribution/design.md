@@ -163,26 +163,30 @@ The check looks at app, agent, main, auxes, loader and stored configuration, and
 
 - `libdrivelink` gets an **update mode** for a device that answers with another core version. It allows GET_INFO, OTA,
   DISARM, REBOOT and, where the version has it, REBOOT_TO_LOADER, and nothing else. ARM, parameters and layout stay refused.
-- One table holds what differs for each version, from v12 on: the layouts of STATUS and GET_INFO, the operations it has, and its diag version (F-31).
+- One table holds what differs for each version, from v12 on: the layouts of STATUS and GET_INFO, the operations it has, the body of
+  an OtaBackend refusal, and its diag version (F-31). A test fails when the core version is raised and the old one isn't in the table.
+- A caller opts in with `SessionOptions::update_mode`. The CLI does so for every command of the list above (D-52).
 - **Identity.** v12 doesn't report MCU or board. Every release with it was for the ESP32-S3 main, so the table
   supplies that, and the check of MCU and board stays as strict as ever. v12 has no REBOOT_TO_LOADER.
 - v0.2.0 to v0.3.2 all speak v12, with the same update messages. v0.1.x speaks v10 and stays out (D-40).
 - **Tried** in QEMU ([T-3](trials.md#t-3-v032-over-ota)): v0.3.2 takes a current image and keeps its device name, and confirm and rollback work. After
   the restart the device speaks the new version, so the host changes its codec in the middle of the update.
 - **A BNO055 saved by v0.3.2** needs its bus added again after the update, and ARM is refused until then. The user is told before the update.
+- **A motor, encoder or servo saved by v0.3.2** needs its hardware unit set after the update (DU5, in QEMU). The layout is invalid until
+  then, so the confirm is held back. Its pins, gains and limits stay. The user is told that too.
 - **The rule (D-1):** a PR that bumps the core version adds the old one to the table, with recorded frames as tests. It
   goes into `protocol/CLAUDE.md` and `docs/protocol/core.md`. Devices still refuse other versions.
 - A device **newer** than the app gets "update DriveLink first", with the version that fits.
 - **What holds back the automatic confirm** (D-42), after every OTA and not only in update mode:
   - an invalid layout, as today;
-  - a lost layout (F-5): the new image reports `ConfigLoadFailed`, or `config_loaded_from_nvs` went from set to clear. The flag alone misses a
-    layout that was saved but never loaded by a restart ([T-4](trials.md#t-4-a-dropped-layout));
-  - a module that fails and ran before: an instance in the state failed, and fewer `running_instances` in GET_INFO than before the update. v12 has
-    that number too.
+  - a lost layout (F-5): the new image reports `ConfigLoadFailed` (D-57), or `config_loaded_from_nvs` went from set to clear. The flag alone
+    misses a layout that was saved but never loaded by a restart ([T-4](trials.md#t-4-a-dropped-layout));
+  - a module that fails and ran before, compared by instance (D-56). v12 tells only the number of `running_instances`, so there a failed
+    instance counts when fewer run than before the update.
 
   The user sees what is missing and keeps the new version or goes back.
 - In update mode the configuration can't be read, so the backup of D-14 isn't possible. The user is told.
-- vdev gets an option to answer as an older version, for tests in the GUI and CLI.
+- vdev answers as an older version with `--core-version 12`, for tests in the GUI and CLI (D-53).
 
 ## 10. Cable flashing
 

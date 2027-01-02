@@ -2,11 +2,14 @@
 #include "config_command.hpp"
 #include "drivelink/protocol/defs.hpp"
 #include "drivelink/protocol/gen/registry.hpp"
+#include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdlib>
 #include <iostream>
 #include <memory>
 #include <mutex>
+#include <string_view>
 #include <thread>
 #include <utility>
 #ifdef _WIN32
@@ -81,6 +84,8 @@ disarm is sent at once, without reading the device first; with --baud auto it al
 Writes are never retried, except ota-upload, aux-update and aux-recover resending identical chunks after STATUS,
 and disarm while it finds the rate.
 A write timeout has an unknown outcome (JSON: "outcome_unknown": true).
+A device of an older core version (v12, firmware v0.2.0 to v0.3.2) takes only info, the ota- commands, disarm
+and reboot: ota-upload brings it up to date.
 JSON is one envelope per command or one per watched event (NDJSON). A command's
 envelope adds "diag", the device's diag records that arrived while it ran; a failed
 command waits 250 ms for them.
@@ -326,6 +331,12 @@ void readInfo(Client &client, bool across_boot)
         }
     }
 }
+// What also works on a device of an older core version that can be updated (distribution/D-52).
+bool inUpdateMode(const std::string &command)
+{
+    constexpr std::array<std::string_view, 4> others{"info", "disarm", "reboot", "reboot-to-loader"};
+    return command.starts_with("ota-") || std::ranges::find(others, command) != others.end();
+}
 // Runs a command that needs a session with the device.
 void runInSession(Options &options, bool json, Attempt &attempt)
 {
@@ -337,6 +348,7 @@ void runInSession(Options &options, bool json, Attempt &attempt)
     attempt.disarm = args[0] == "disarm";
     if (attempt.disarm && args.size() != 1) { usage("disarm takes no arguments"); }
     options.session.detect_with_disarm = attempt.disarm;
+    options.session.update_mode = inUpdateMode(args[0]);
     Session session(options.endpoint, options.session);
     attempt.found_rate = !options.tcp() && options.session.baud == kBaudAuto;
     Client client(session);

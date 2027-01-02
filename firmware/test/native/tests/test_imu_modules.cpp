@@ -8,6 +8,7 @@
 #include "mod_imu_i2c/bno055/model.hpp"
 #include "mod_imu_i2c/modules.hpp"
 #include "mod_mock/modules.hpp"
+#include "core/config_blob.hpp"
 #include "core/core.hpp"
 #include "core/persistence.hpp"
 #include "core_os/clock.hpp"
@@ -19,9 +20,12 @@
 #include "drivelink/protocol/gen/type_bus_i2c.hpp"
 #include "drivelink/protocol/gen/type_fusion_mock.hpp"
 #include "drivelink/protocol/gen/type_link_aux.hpp"
+#include <charconv>
 #include <algorithm>
 #include <bit>
 #include <limits>
+#include <string>
+#include <string_view>
 #include <thread>
 #include <chrono>
 #include <initializer_list>
@@ -437,6 +441,35 @@ TEST_CASE("IMU saved before the shared bus can be repaired in place") {
     CHECK(f.get(imu::kAddress) == 0x29);
     CHECK(f.get(imu::kCalibrationAccelX) == 123);
     CHECK(fake_imu_bus::devices[1].regs[0x55] == 123);
+}
+
+TEST_CASE("a BNO055 that v0.3.2 saved fails until it gets a bus, and keeps its settings") {
+    // The instance blob of `imu.bno055` from the flash of the released v0.3.2 in QEMU, with SDA 8 and SCL 9 (distribution/D-42).
+    constexpr std::string_view kSaved =
+        "01020000002d000100080000000200090000000300280000000400801a060005000a00000006000c00000007000000000040"
+        "0000000000410000000000420000000000430000000000440000000000450000000000460000000000470000000000480000"
+        "0000004900000000004a00000000004b00000000004c00000000004d00000000004e00000000004f00000000005000000000"
+        "0051000000000052000000000053000000000054000000000055000000000056000000803f57000000803f58000000803f59"
+        "000000803f5a000000803f5b000000803f5c000000803f5d000000803f5e000000803f5f000000803f60000000803f610000"
+        "00803f62000000803f63000000803f64000000803f65000000803fa52f1949";
+    std::vector<uint8_t> bytes(kSaved.size() / 2);
+    for (size_t i = 0; i < bytes.size(); ++i) {
+        const auto digits = kSaved.substr(2 * i, 2);
+        std::from_chars(digits.data(), digits.data() + digits.size(), bytes[i], 16);
+    }
+    uint32_t generation = 0;
+    std::vector<core::ParamPair> saved;
+    REQUIRE(core::decodeInstanceBlob(bytes, generation, saved));
+    REQUIRE(saved.size() == 45);
+    Fixture f(saved, 0, false, true);
+    // What the host looks at after an update: one failed, and one fewer running than the two before.
+    REQUIRE(f.c->findRecord(Fixture::type, 0) != nullptr);
+    CHECK(f.c->findRecord(Fixture::type, 0)->state == core::InstanceState::Failed);
+    CHECK(f.c->instanceCount() == 1);
+    CHECK_FALSE(f.c->layoutInvalid());
+    CHECK(f.c->configLoadedFromNvs());
+    CHECK(f.get(defs::imu_i2c::kAddress) == 0x28);
+    CHECK(f.get(defs::imu_i2c::kStartupMode) == 12);
 }
 
 TEST_CASE("BNO055 startup services a stuck I2C bus before the first tick") {
