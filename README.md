@@ -1,14 +1,14 @@
 # DU1 trial code
 
 Throwaway programs of phase DU1 of the Distribution initiative (`plans/distribution/trials.md` on `main`). Never merged.
-Delete this branch after Part 2 of the phase.
+Delete this branch once DU5 and DU6 have merged.
 
 | Folder | What | Used by |
 |---|---|---|
 | `s3flash/` | Writes the parts of an ESP32-S3 image with esp-serial-flasher 2.2.0, with a trial port for Windows | T-2, **B3** |
 | `dfu/` | `winusb_assign` gives a device Windows' own WinUSB driver; `dfu_read` opens `0483:df11` with libusb and only reads | **B0, B1, B2** |
-| `qemu/` | The flash, cut and OTA trials in the pinned QEMU, and the patch that lets the Linux port use TCP | T-2, T-3 |
-| `vdev/` | The patch and the script for the downgrade that drops the layout | T-4 |
+| `qemu/` | The flash, cut and OTA trials in the pinned QEMU, the count of ROM crashes, and the patch that lets the Linux port use TCP | T-2, T-3, later DU6 |
+| `vdev/` | The patch and the script for the downgrade that drops the layout | T-4, later DU5 |
 | `winget/` | The script that ran in Windows Sandbox | T-5 |
 
 ## Build on Windows
@@ -33,4 +33,6 @@ winusb_assign --assign 0483 DF11                                         # needs
 dfu_read                                                                 # reads only
 ```
 
-`s3flash --reset` moves EN and GPIO0 through RTS and DTR. `--erase` erases the settings too.
+`s3flash --reset` moves EN and GPIO0 through RTS and DTR. `--erase` erases the settings too. It takes **any** ESP32-S3 on the port and no
+bench lock: compare the MAC that `--info` shows with the inventory first. After an error it stops without a reset.
+`winusb_assign --assign` takes every connected device with the ID: connect one board at a time.

@@ -1,4 +1,4 @@
-"""DU1 trials in the pinned QEMU: qemu_trials.py flash-stub|flash-rom|cut|ota-confirm|ota-rollback ..."""
+"""DU1 trials in the pinned QEMU: qemu_trials.py flash-stub|flash-rom|cut|ota-confirm|ota-rollback|cut-... ..."""
 import glob, json, os, re, signal, socket, subprocess, sys, tempfile, threading, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -73,14 +73,14 @@ def trial_flash(say, tmp, rom):
     say('-- full erase, then the parts')
     with Qemu(flash, True, log) as q: run(say, [FLASHER, q.end, *how, '--erase', *flash_args(W / 'fw/new')], 300)
     with Qemu(flash, False, log) as q: run(say, [NEW, '--endpoint', q.end, 'name']) if up(say, NEW, q.end) is not None else None
-def trial_cut(say, tmp, rom=False):
-    for where, after in (('0x0', 0x0), ('0x8000', 0), ('0x20000', 0x40000)):
-        flash, log = tmp / 'flash.bin', tmp / 'qemu.txt'; flash.write_bytes(image(W / 'fw/new'))
-        say(f'-- cut in {where} after {after:#x}')
-        with Qemu(flash, True, log) as q: run(say, [FLASHER, q.end, '--baud', '921600', '--cut', where, hex(after), *flash_args(W / 'fw/new')], 300, show=False)
-        with Qemu(flash, False, log) as q: up(say, NEW, q.end, 6)
-        with Qemu(flash, True, log) as q: d = run(say, [FLASHER, q.end, '--baud', '921600', *flash_args(W / 'fw/new')], 300, show=False); say(f'   again: exit {d.returncode}')
-        with Qemu(flash, False, log) as q: up(say, NEW, q.end)
+def trial_cut(say, tmp, where, after):
+    """Cut a part after some bytes (ROM loader, 1 KB blocks), look whether it boots, and write everything again."""
+    flash, log = tmp / 'flash.bin', tmp / 'qemu.txt'; flash.write_bytes(image(W / 'fw/new')); how = ['--rom', '--baud', '921600']
+    with Qemu(flash, True, log) as q: d = run(say, [FLASHER, q.end, *how, '--cut', where, hex(after), *flash_args(W / 'fw/new')], 300, show=False); say('   ' + d.stdout.strip().splitlines()[-1])
+    with Qemu(flash, False, log) as q: up(say, NEW, q.end, 8)
+    with Qemu(flash, True, log) as q: d = run(say, [FLASHER, q.end, *how, *flash_args(W / 'fw/new')], 300, show=False); say(f'   again: exit {d.returncode}')
+    with Qemu(flash, False, log) as q: up(say, NEW, q.end)
+CUTS = {'cut-bootloader': ('0x0', 0x1000), 'cut-table': ('0x8000', 0x0), 'cut-table-half': ('0x8000', 0x400), 'cut-otadata': ('0xf000', 0x1000), 'cut-app': ('0x20000', 0x40000)}
 def trial_ota(say, tmp, confirm):
     flash, log = tmp / 'flash.bin', tmp / 'qemu.txt'; flash.write_bytes(image(W / 'fw/old'))
     with Qemu(flash, False, log) as q:
@@ -92,7 +92,7 @@ def trial_ota(say, tmp, confirm):
         run(say, [NEW, '--endpoint', q.end, 'reboot'])
         cli = NEW if confirm else OLD
         up(say, cli, q.end); run(say, [cli, '--endpoint', q.end, '--json', 'ota-status']); run(say, [cli, '--endpoint', q.end, 'name'])
-TRIALS = {'flash-stub': lambda s, t: trial_flash(s, t, False), 'flash-rom': lambda s, t: trial_flash(s, t, True), 'cut': trial_cut,
+TRIALS = {'flash-stub': lambda s, t: trial_flash(s, t, False), 'flash-rom': lambda s, t: trial_flash(s, t, True), **{n: (lambda s, t, c=c: trial_cut(s, t, *c)) for n, c in CUTS.items()},
           'ota-confirm': lambda s, t: trial_ota(s, t, True), 'ota-rollback': lambda s, t: trial_ota(s, t, False)}
 def one(name):
     out = []; t = time.time()
