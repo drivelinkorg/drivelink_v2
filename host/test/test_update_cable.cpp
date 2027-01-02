@@ -24,6 +24,7 @@ const std::string kPort = "serial://COM9", kMac = "348518ac12f0";
 struct Setup
 {
     InstalledApp app{kNow, {kCore, 4, kAuxLink, 4, 2}, {"windows", "", "amd64"}};
+    std::string port = kPort;
     FoundBoard board{.port = kPort, .text = "An ESP32-S3", .id = kMac};
     bool looked = true;
     Request request;
@@ -45,6 +46,16 @@ struct Setup
         board.installed.saved_layout = board.aux = controller.aux;
         board.installed.saved_layout = !controller.aux;
     }
+    // An STM32 in its USB loader, with this version of its image or blank.
+    void inDfu(const Controller &controller, const std::string &version)
+    {
+        port = "dfu://348518AC12F0";
+        board = {.method = Method::Dfu, .port = port, .text = "An STM32", .id = kMac};
+        board.installed.mcu = static_cast<uint16_t>(controller.mcu);
+        if (!version.empty()) {
+            has(controller, version);
+        }
+    }
     PackageRecord &record(size_t version, const Controller &controller)
     {
         for (auto &package : index.versions.at(version).packages) {
@@ -54,7 +65,7 @@ struct Setup
         }
         throw std::logic_error("no such package");
     }
-    Plan plan() const { return planBoard(app, kPort, looked ? &board : nullptr, request, &index, kept ? &*kept : nullptr, methods()); }
+    Plan plan() const { return planBoard(app, port, looked ? &board : nullptr, request, &index, kept ? &*kept : nullptr, methods()); }
 };
 
 // `esp32s3 0.3.3: look download serial_rom`, with `erase` for a full erase.
@@ -123,6 +134,52 @@ TEST_CASE("update cable: the plan for a board without a link")
     }
 }
 
+TEST_CASE("update cable: the plan for an STM32 in its USB loader")
+{
+    const std::vector<Case> cases{
+        {"an H723 with its image", [](Setup &s) { s.inDfu(kH723, kNow); }, "stm32h723 0.3.3: download dfu", ""},
+        {"an aux with its image", [](Setup &s) { s.inDfu(kF411, kNow); }, "f411_spi 0.3.3: download dfu", "version of its main"},
+        {"a blank one with a named image", [](Setup &s) { s.inDfu(kH723, ""); s.request.image = "stm32h723"; }, "stm32h723 0.3.3: download dfu", ""},
+        {"one that isn't there yet", [](Setup &s) { s.inDfu(kH723, ""); s.looked = false; }, "?: look dfu", ""},
+        {"one that isn't there yet, with an image", [](Setup &s) { s.inDfu(kH723, ""); s.looked = false; s.request.image = "stm32h723"; },
+         "stm32h723 0.3.3: look download dfu", ""},
+        {"one without a driver", [](Setup &s) { s.inDfu(kH723, ""); s.board.needs_driver = true; }, "?: driver look dfu", ""},
+        {"one without a driver, with an image", [](Setup &s) { s.inDfu(kH723, ""); s.board.needs_driver = true; s.request.image = "stm32h723"; },
+         "stm32h723 0.3.3: driver look download dfu", ""},
+        {"firmware for another chip", [](Setup &s) { s.inDfu(kF411, ""); s.request.image = "stm32h723"; }, "stm32h723 0.3.3 refused: ", ""},
+        {"firmware for an ESP32-S3", [](Setup &s) { s.inDfu(kH723, kNow); s.request.image = "esp32s3"; }, "esp32s3 0.3.3 refused: ", ""},
+        {"a cut installation on a blank board", [](Setup &s) { s.inDfu(kH723, ""); s.kept = KeptPlan{kMac, "stm32h723", kNow, false, false}; },
+         "stm32h723 0.3.2: download dfu", "This completes it"},
+    };
+    for (const auto &test : cases) {
+        CAPTURE(test.name);
+        Setup setup;
+        test.change(setup);
+        const auto plan = setup.plan();
+        CHECK(told(plan) == test.expected);
+        CHECK(plan.port == setup.port);
+        CHECK(plan.usersStep() == nullptr);
+        CHECK((test.note.empty() || std::ranges::any_of(plan.notes, [&](const auto &note) { return note.contains(test.note); })));
+    }
+    // A blank STM32 doesn't say which board it is, so the message names the images for its chip.
+    for (const auto *controller : {&kH723, &kF411}) {
+        Setup setup;
+        setup.inDfu(*controller, "");
+        std::string message;
+        try {
+            (void)setup.plan();
+        } catch (const UpdateError &error) {
+            CHECK(error.code == Code::NoVersion);
+            message = error.what();
+        }
+        CHECK(message.ends_with(std::string(": ") + controller->image));
+        for (auto &entry : setup.index.versions) {
+            std::erase_if(entry.packages, [&](const IndexPackage &package) { return package.name == controller->image; });
+        }
+        CHECK(outcome([&] { (void)setup.plan(); }) == "no_version");
+    }
+}
+
 TEST_CASE("update cable: what has no plan for a board")
 {
     Setup setup;
@@ -136,6 +193,10 @@ TEST_CASE("update cable: what has no plan for a board")
     setup = {};
     setup.kept = KeptPlan{kMac, "esp32s3", kNext, true, false};
     CHECK(outcome([&] { (void)setup.plan(); }) == "no_version");
+    setup = {};
+    setup.inDfu(kH723, "");
+    setup.request.erase_all = true;
+    CHECK_THROWS_AS((void)setup.plan(), std::invalid_argument);
     // A method that can't work at this port is the user's step.
     setup = {};
     const auto plan = planBoard(setup.app, "tcp://127.0.0.1:1", &setup.board, {}, &setup.index, nullptr, methods());

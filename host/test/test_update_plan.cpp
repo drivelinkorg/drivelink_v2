@@ -143,6 +143,18 @@ TEST_CASE("update plan: the steps and their order")
              s.device.auxes[0].installed.mcu = static_cast<uint16_t>(kControllers[3].mcu);
              s.device.auxes[0].installed.board = static_cast<uint16_t>(kControllers[3].board);
          }, "use_cable:5 download backup install:ota", kNext},
+        {"an H723 over its cable", [](Setup &s) {
+             s.device = deviceWith(kH723, kNow);
+             s.request.cable = true;
+             s.request.endpoint = "serial://COM3";
+         }, "download backup install:dfu", kNext},
+        {"an H723 over its link", [](Setup &s) { s.device = deviceWith(kH723, kNow); s.request.endpoint = "serial://COM3"; },
+         "download backup install:ota", kNext},
+        {"an H723 over its cable, from another computer", [](Setup &s) {
+             s.device = deviceWith(kH723, kNow);
+             s.request.cable = true;
+             s.request.endpoint = "udp://10.0.0.2";
+         }, "use_cable download backup", kNext},
         {"a file for the main", [](Setup &s) { s.request.main_file = fileOf(kS3, kNext); }, "backup install:ota", ""},
         {"files for both", [](Setup &s) {
              addAux(s);

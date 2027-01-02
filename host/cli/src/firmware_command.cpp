@@ -588,7 +588,12 @@ class Firmware
                 say("  An installation of " + kept->image + " " + kept->version + " didn't end well. firmware recover --port completes it.\n");
             }
         };
-        const auto named = choice.port.empty() ? std::nullopt : std::optional(look(choice, false));
+        std::optional<update::FoundBoard> named;
+        if (!choice.port.empty())
+        {
+            named = updater().shown(choice.port);
+            if (!named || !named->needs_driver) { named = look(choice, false); }
+        }
         for (const auto &method : updater().methods())
         {
             for (const auto &board : method->find())
