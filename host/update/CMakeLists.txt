@@ -33,18 +33,19 @@ const char *const kKeys = R\"json(@_keys@)json\";
 
 add_library(drivelink_update STATIC src/error.cpp src/version.cpp src/json.cpp src/record.cpp src/index.cpp
   src/url.cpp src/http.cpp src/files.cpp src/cache.cpp src/channel.cpp src/package.cpp src/compatibility.cpp
-  src/device.cpp src/plan.cpp src/method.cpp src/dfu_client.cpp src/dfu_usb.cpp src/dfu_method.cpp src/dfu_boards.cpp src/backup.cpp src/updater.cpp
+  src/device.cpp src/plan.cpp src/method.cpp src/dfu_client.cpp src/dfu_usb.cpp src/dfu_method.cpp src/dfu_boards.cpp
+  src/app_update.cpp src/backup.cpp src/updater.cpp
   ${CMAKE_CURRENT_BINARY_DIR}/generated/built_in.cpp)
 target_include_directories(drivelink_update PUBLIC include PRIVATE src)
 drivelink_warnings(drivelink_update)
 target_link_libraries(drivelink_update PUBLIC drivelink::drivelink
   PRIVATE drivelink_libusb drivelink_ed25519 drivelink_unzip drivelink_config_yaml nlohmann_json::nlohmann_json)
 if(WIN32)
-  target_sources(drivelink_update PRIVATE src/http_winhttp.cpp)
+  target_sources(drivelink_update PRIVATE src/http_winhttp.cpp src/app_setup_windows.cpp)
   target_compile_definitions(drivelink_update PRIVATE _WIN32_WINNT=0x0A00 NOMINMAX WIN32_LEAN_AND_MEAN)
   target_link_libraries(drivelink_update PRIVATE winhttp shell32 ole32)
 else()
   find_package(CURL 7.85 REQUIRED)
-  target_sources(drivelink_update PRIVATE src/http_curl.cpp)
+  target_sources(drivelink_update PRIVATE src/http_curl.cpp src/app_setup_other.cpp)
   target_link_libraries(drivelink_update PRIVATE CURL::libcurl)
 endif()

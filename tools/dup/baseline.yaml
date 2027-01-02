@@ -4398,6 +4398,15 @@ groups:
     category: coincidental
     reason: "Lists of member functions without arguments; each line declares another stage."
   - kind: renamed
+    tokens: 58
+    files:
+      - host/gui/backend/app_updater.hpp
+      - host/gui/backend/connection.hpp
+    keys:
+      - "c2509e989d68a6a5"
+    category: coincidental
+    reason: "Lists of Qt properties: each class declares its own."
+  - kind: renamed
     tokens: 51
     files:
       - host/gui/backend/aux_status_model.cpp
@@ -5135,6 +5144,15 @@ groups:
       - "a90fd48ac89f8235"
     category: test-arrange
     reason: "The screenshot scripts each start their own threads and vdev processes, with the waits their scenario needs; each script runs alone, so they share no module."
+  - kind: renamed
+    tokens: 51
+    files:
+      - host/gui/tests/test_app_update.cpp
+      - host/gui/tests/test_remote.cpp
+    keys:
+      - "2d01ca438eba9f12"
+    category: coincidental
+    reason: "Waiting for the connection's state between two steps of a test."
   - kind: renamed
     tokens: 55
     files:
@@ -6278,21 +6296,12 @@ groups:
     category: coincidental
     reason: "Lists of enumerators: the reasons of a compatibility verdict and the codes of an error name unrelated things."
   - kind: renamed
-    tokens: 62
+    tokens: 73
     files:
       - host/update/include/drivelink/update/compatibility.hpp
       - host/update/include/drivelink/update/error.hpp
     keys:
-      - "acdd0ebb166a62cc"
-    category: coincidental
-    reason: "Lists of enumerators: the reasons of a compatibility verdict and the codes of an error name unrelated things."
-  - kind: renamed
-    tokens: 61
-    files:
-      - host/update/include/drivelink/update/compatibility.hpp
-      - host/update/include/drivelink/update/error.hpp
-    keys:
-      - "e4919d4184505817"
+      - "e263baf9437862f1"
     category: coincidental
     reason: "Lists of enumerators: the reasons of a compatibility verdict and the codes of an error name unrelated things."
   - kind: renamed

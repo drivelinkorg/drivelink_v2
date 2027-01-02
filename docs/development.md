@@ -557,7 +557,7 @@ board or opens a serial port. How the code is laid out:
 | `native` | Configure, build and ctest of `firmware/test/native` (C++23) | Windows: MSYS2 UCRT64 GCC 16.2 and Qt's CMake, CTest and Ninja, with an isolated `build/ucrt64/` and runtime PATH. Linux: GCC, CMake, CTest and Ninja from `PATH` |
 | `aux-native` | The same for `aux_controller/test/native` (C++20, no extensions): the aux common code, `hwcaps` built strictly, the S3 and F411 targets' board files (against the generated aux boards) and pure helpers, the F411's clock plan, DFU serial and session-id mix, the bootloader's and the runtime's pure parts | As `native` |
 | `faults` | The [planted faults](#planted-faults-toolsfaultspy) that a change touches: each must make its tests fail. Selected by a change to the tool, the catalog or a file that an entry names. A pass is never reused, because the commit it compares with counts too | As `native`, and as `agent` with pytest. On Windows the compilers of `native` and `host-win`, not WSL |
-| `host-win` (Windows) | The `windows-mingw` preset: build, ctest (with the offscreen GUI tests), `install_smoke.py` | Qt's MinGW GCC 13.1.0 (version checked), CMake and Ninja, first on `PATH`; Qt 6.12.0 from `C:/Qt/6.12.0/mingw_64` or [the configured kit](#toolchain-locations). Links with MSYS2's lld when found (`pacman -S mingw-w64-ucrt-x86_64-lld`; `qt.lld`), else GNU ld, which takes one to two minutes per GUI test program instead of about a second |
+| `host-win` (Windows) | The `windows-mingw` preset: build, ctest (with the offscreen GUI tests), `install_smoke.py` | Qt's MinGW GCC 13.1.0 (version checked), CMake and Ninja, first on `PATH`; Qt 6.12.0 from `C:/Qt/6.12.0/mingw_64` or [the configured kit](#toolchain-locations). Links with MSYS2's lld when found (`pacman -S mingw-w64-ucrt-x86_64-lld`; `qt.lld`), else GNU ld, which takes one to two minutes per GUI test program instead of about a second. The test `host-app-setup` needs Inno Setup 6, as `installer` does |
 | `installer` (Windows) | `tools/package_win.py`: the `windows-mingw-release` preset (always GNU ld), the `windeployqt` staging directory, its notices coverage and a self-contained smoke (Qt and MinGW off `PATH`), then the Inno Setup installer in `build/installer/` | As `host-win`, plus Inno Setup 6 (`ISCC`): `winget install --id JRSoftware.InnoSetup -e` |
 | `host-linux` | The `linux` preset (with the GUI against Ubuntu's Qt 6.10): build, [qmllint](#qmllint-hostguiqmllintini), ctest (without label `agent`), `install_smoke.py` | On Windows inside WSL (the default distro, or `DRIVELINK_WSL_DISTRO`). It first runs `tools/setup_linux.sh --check host` and names the fix when a package is missing |
 | `agent` | The `linux-no-gui` preset: build `drivelink-agent`, then ctest label `agent` (`agent-unit`, `agent-integration`: the agent against the vdev and the CLI) | As `host-linux`, with `--check agent`: no Qt needed |
@@ -1595,7 +1595,7 @@ CI), pushes to `main`, pushed release tags (`v*`), a monthly UTC schedule (`0 3 
 - **Timeouts:** every job sets a job-level `timeout-minutes` of roughly 3× its
   measured runtime (10-minute floor). `host-windows-tests` and
   `host-windows-package` keep 45- and 30-minute step timeouts inside 55- and
-  35-minute job timeouts, so diagnostic artifacts still upload on a step timeout.
+  60-minute job timeouts, so diagnostic artifacts still upload on a step timeout.
 - **Timings:** `validate.py` appends its per-step timings to the job summary.
 - **Actions are pinned** to a commit, with the version in a comment
   (`uses: owner/name@<40 hex digits> # v1.2.3`); a tool test fails on anything
@@ -1742,7 +1742,7 @@ list.
 | `fixture` | `fixture` in the same image |
 | `host-linux-tests` | `host-linux` in the `host` image (`ubuntu:26.04` with Ubuntu's Qt 6.10, the GUI's API floor). Also covers the installed CMake packages, the Linux PTY serial path and SIGINT during testgen START. It skips the `agent` ctest label, so each test runs once. Except on a draft, it then renders the guide's scenario list against vdev and uploads `guide-screenshots` (ci_gate/D-24) |
 | `host-windows-tests` | `host-win` on `windows-2025` with Python 3.12 (45-minute limit) and MSYS2's lld (`DRIVELINK_LLD`), so it links as it does locally |
-| `host-windows-package` | `installer` on `windows-2025` (30-minute limit), with GNU ld and Inno Setup 6.7.1 from Chocolatey when the runner lacks it. Uploads the setup exe and its record as `drivelink-windows-installer` |
+| `host-windows-package` | `installer` on `windows-2025` (30-minute limit), with GNU ld and Inno Setup 6.7.1 from Chocolatey when the runner lacks it. Uploads the setup exe and its record as `drivelink-windows-installer`, renders the installed GUI's screens and runs `app_release_smoke.py` |
 | `agent` | `agent` in the `agent` image (no Qt). Uploads `agent-validation` on failure |
 | `ros` | `ros` in the `ros` images, a matrix of `lyrical` and `jazzy`. Uploads `ros-<distro>-validation` |
 | `linux-package` | `deb` in the `host` (26.04) and `agent` (24.04) images, per architecture. The 24.04 build also holds the GCC 13 floor on Linux. Uploads `drivelink-debs-<release>-<arch>`: the CLI and agent packages, plus the GUI on 26.04, and their record |
@@ -1787,7 +1787,9 @@ list.
   picker; the screenshots are uploaded as `drivelink-installed-screens-<arch>`.
   `host-windows-package` runs the same test on the installer it built
   (`--installer`, installed per user and removed again; its screenshots are
-  `drivelink-installed-screens-windows`).
+  `drivelink-installed-screens-windows`). Then `app_release_smoke.py` builds the
+  same source as a newer Main version and updates the installed app to it, goes
+  back with the CLI and repairs a killed installation, per user and for all users.
 - **`apt-install`** runs `host/test/apt_repo_smoke.py --ros`: install and purge,
   the GUI resolves on 26.04, a copy signed by another key is refused, and the
   packaged launch runs against the installed agent and vdev. `release` waits for

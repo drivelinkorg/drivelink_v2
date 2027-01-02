@@ -1,4 +1,5 @@
 #include "device_models.hpp"
+#include "settings_file.hpp"
 #include "snapshot_util.hpp"
 #include <drivelink/protocol/gen/registry.hpp>
 #include <drivelink/protocol/gen/type_loop.hpp>
@@ -244,8 +245,7 @@ RecentList::RecentList(QString path,QString array,const char *key,int limit,Read
     : m_path(std::move(path)),m_array(std::move(array)),m_key(key),m_limit(limit),
       m_readRow(std::move(readRow)),m_writeRow(std::move(writeRow)) {
     if(m_path.isEmpty()) {
-        const auto dir=QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
-        m_path=QDir(dir).filePath(QStringLiteral("drivelink-gui.ini"));
+        m_path=defaultSettingsPath();
     }
     m_cache=read();
 }

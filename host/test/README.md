@@ -37,8 +37,9 @@ runs them as the gate does.
 | `host-concurrency` | `host_concurrency_tests` (`test_async.cpp`, on MinGW also `test_thread_exit.cpp`), run alone | The async client under stress, and on MinGW that a service thread leaves no `thread_local` object to destroy. The nightly check `san-thread` runs it with the [thread sanitizer](../../docs/development.md#sanitizers-githubworkflowssanitizersyml) |
 | `host-vdev-models` | `vdev_model_tests` (doctest: `test_vdev_models.cpp`, `test_vdev_spi.cpp`) | [vdev](../vdev/README.md)'s peripheral models with the firmware's own adapters: each rule of `model_rules.hpp` on its board, the motor plant, the simulated SPI aux and the IMU. The nightly check `san-thread` runs it with the thread sanitizer |
 | `host-older-core` | `older_core_integration.py` | On vdev: the update of a device with core v12, its rollback and what is refused; a confirm held back for a lost configuration and for a failed module |
-| `host-update-unit` | `update_tests` (doctest: `test_update*.cpp`) | The [update library](../update/README.md) without a network: the vectors of RFC 8032 and of the channel index, versions, single images, the kept index, one table of compatibility cases for all controllers, and DFU against fake H723 and F411 boards: cuts, protected flash, wrong chips and unfinished updates |
+| `host-update-unit` | `update_tests` (doctest: `test_update*.cpp`) | The [update library](../update/README.md) without a network: the vectors of RFC 8032 and of the channel index, versions, single images, the kept index, one table of compatibility cases for all controllers, DFU against fake H723 and F411 boards (cuts, protected flash, wrong chips, unfinished updates), and which version of the app is offered and what an installed copy says about itself |
 | `host-update` | `update_integration.py`, `update_probe` | The same library against a server on this PC that cuts, stalls, sends too much and redirects; its cache with several programs at once; package zips, damaged ones too; and each record read as `tools/package_record.py` reads it |
+| `host-app-setup` (Windows) | `app_update_smoke.py`, `update_probe`, `app_stand_in` | Real installations of small setups made from the [installer script](../gui/installer/README.md), each with an `AppId` and a folder of its own: an update, going back, a third version, a killed installation, and the refusal while DriveLink runs. The one for all users runs only as administrator, as in CI. Needs Inno Setup 6 |
 | `host-cli-replay` | `cli_replay.py` | The CLI's output and parsing against a scripted peer, `disarm` against one that never answers GET_INFO, and the refusals of ones with other core versions (both on Linux also over a PTY) |
 | `host-bench-lib` | `bench/tests` (unittest) | The bench library |
 | `host-hil-harness-unit` | `hil/tests` (pytest) | The HIL harness |
@@ -49,7 +50,7 @@ runs them as the gate does.
 | CTest | Script and probe | Covers |
 |---|---|---|
 | `host-integration` | `integration.py` | The CLI against a vdev process, including the loop placement, capture, test generator, OTA, motor and time smoke scripts |
-| `host-cli-commands` | `cli_commands.py` | The CLI commands that no other test here runs (`factory-reset`, `reboot-to-loader`, `ota-confirm`), `testgen-wait` on a running test, and the messages of most refusals of wrong arguments or options, none of which may arm |
+| `host-cli-commands` | `cli_commands.py` | The CLI commands that no other test here runs (`factory-reset`, `reboot-to-loader`, `ota-confirm`), `testgen-wait` on a running test, and the messages of most refusals of wrong arguments or options, none of which may arm. Also that `app update` refuses a copy that no setup installed |
 | `host-hil-vdev-aux`, `-motor`, `-signals`, `-core` | [hil/](hil/README.md) with `--target vdev` | The HIL suite as the S3, in four parts; a file that no part names in `CMakeLists.txt` runs in `-core`. It also runs most smoke scripts, and is the only CTest for the identity, IMU, servo and aux ones and for the raw ones in `firmware/test/uart_comm/`, which speak to vdev over TCP |
 | `host-hil-vdev-h723`, `-h723-motor` | The same with `--vdev-board h723` | The cases that depend on the board, on vdev as an H723, in two parts |
 | `host-model` | `model_integration.py`, `model_probe` | The public snapshot consumer |
@@ -139,6 +140,7 @@ check. After a change to these files, run each with `--mock`.
 |---|---|
 | `install_smoke.py` | A consumer that uses only `find_package` builds against the installed exports; part of the `host-win` and `host-linux` checks |
 | `installed_packages_smoke.py` | The `.deb` packages installed, upgraded, removed and purged, as root in a clean container |
+| `app_release_smoke.py` | The installer of a build updates the real programs to a newer build, goes back and repairs a killed installation, per user and for all users. It refuses a PC that has a DriveLink; its docstring says how to run it there with test setups |
 | `installed_gui_smoke.py` | The installed GUI on every screen, on Windows or Ubuntu, against vdev or a board. It adds mock modules only: never run it with motors or sensors attached |
 | `apt_repo_smoke.py` | The signed apt repository, used as a user would, as root |
 | `deploy_check.py` | The agent packages on a systemd host with a device, as root |

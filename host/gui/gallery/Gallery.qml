@@ -151,6 +151,7 @@ Window {
             DLNavItem { text: "Device"; iconName: "cpu" }
             DLNavItem { text: "Device"; iconName: "cpu"; checked: true }
             DLNavItem { text: "Device"; iconName: "cpu"; enabled: false }
+            DLNavItem { text: "Settings"; iconName: "settings"; marked: true }
         }
 
         Section {

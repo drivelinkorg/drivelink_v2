@@ -15,7 +15,7 @@ import argparse
 import fnmatch
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import shutil
 import sys
 
@@ -38,6 +38,7 @@ QML_DIRS = ['host/gui/app', 'host/gui/style', 'host/gui/modules']
 UNUSED_STYLES = ['FluentWinUI3', 'Fusion', 'Imagine', 'Material', 'Universal', 'Windows']
 NOTICES_DIR = ROOT / 'host/gui/notices'
 SCRIPT = ROOT / 'host/gui/installer/drivelink.iss'
+FILE_LIST = 'installed-files.txt'  # what a version installs, so that the next setup removes what it no longer has
 INSTALL_HINT = 'winget install --id JRSoftware.InnoSetup -e'
 
 
@@ -86,6 +87,16 @@ def unused_style_files(stage):
               stage / 'Qt6QuickNativeStyle.dll']
     found += [p for style in UNUSED_STYLES for p in stage.glob(f'Qt6QuickControls2{style}*.dll')]
     return [path for path in found if path.exists()]
+
+
+def write_file_list(stage):
+    """List every staged file, the list too, relative to the program folder."""
+    stage = Path(stage)
+    files = {str(PureWindowsPath(p.relative_to(stage))) for p in stage.rglob('*') if p.is_file()} | {FILE_LIST}
+    odd = [name for name in files if not name.isascii()]
+    if odd:
+        raise Failure(f'the setup reads {FILE_LIST} as ASCII: {", ".join(sorted(odd))}')
+    (stage / FILE_LIST).write_text(''.join(f'{name}\n' for name in sorted(files)), encoding='ascii', newline='\r\n')
 
 
 def output_name(full_version):
@@ -179,6 +190,7 @@ def stage(out, build_dir=BUILD):
     shutil.copy2(ROOT / 'NOTICE', target / 'NOTICE.txt')
     notices = NOTICES_DIR / 'THIRD_PARTY_NOTICES.txt'
     shutil.copy2(notices, target / notices.name)
+    write_file_list(target)
     say(f'stage: {sum(1 for p in target.rglob("*") if p.is_file())} files, '
         f'{len(staged_dlls(target))} DLLs in {target}')
     return target

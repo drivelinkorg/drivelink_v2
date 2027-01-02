@@ -18,7 +18,7 @@ file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/cli_version.cpp
   @ONLY)
 add_library(drivelink_cli_core OBJECT src/main.cpp src/output.cpp src/commands.cpp src/commands_device.cpp
   src/commands_item.cpp src/commands_group.cpp src/commands_testgen.cpp src/commands_capture.cpp
-  src/commands_update.cpp src/config_command.cpp src/config_plan_report.cpp src/firmware_command.cpp src/format.cpp
+  src/commands_update.cpp src/commands_app.cpp src/config_command.cpp src/config_plan_report.cpp src/firmware_command.cpp src/format.cpp
   ${CMAKE_CURRENT_BINARY_DIR}/generated/cli_version.cpp)
 target_include_directories(drivelink_cli_core PRIVATE src)
 drivelink_warnings(drivelink_cli_core)

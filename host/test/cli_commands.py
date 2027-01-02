@@ -1,5 +1,6 @@
 """The CLI's commands that no other test runs, and what each command refuses, against vdev."""
 import argparse
+import json
 import os
 import subprocess
 import tempfile
@@ -112,6 +113,13 @@ OPTIONS = (
      '--lease does not apply to ota-upload'),
     (('--endpoint', 'tcp://127.0.0.1:1', '--token', 'x', '--device', 'x', '--lease', 'config', 'diff', 'x'),
      '--lease only applies to config apply'),
+    (('app',), 'app check, app update or app rollback'),
+    (('app', 'install'), 'app check, app update or app rollback'),
+    (('app', 'check', '--yes'), "app check doesn't take --yes"),
+    (('app', 'update', '--channel', 'dev'), '--channel is release or main'),
+    (('app', 'update', '--channel'), "app update doesn't take --channel"),
+    (('app', 'rollback', '--channel', 'main'), "app rollback doesn't take --channel"),
+    (('--endpoint', 'serial://none', 'app', 'check'), 'app works without a device; omit --endpoint, --device and --lease'),
 )
 
 
@@ -128,6 +136,15 @@ def option_refusals(cli_path):
         result = subprocess.run([str(cli_path), *words], capture_output=True, text=True, timeout=30, env=environment)
         assert (result.returncode, result.stdout, result.stderr) == (2, '', f'error: {error}\n'), (words, result)
     print(f'PASS {len(OPTIONS)} command lines refused for their options')
+
+
+def app_updates(cli_path):
+    """A build folder isn't an installed copy: nothing is downloaded or started."""
+    for command in ('update', 'rollback'):
+        result = subprocess.run([str(cli_path), '--json', 'app', command, '--yes'], capture_output=True, text=True, timeout=30)
+        envelope = json.loads(result.stdout)
+        assert (result.returncode, envelope['ok'], envelope['code'], envelope['exit_code']) == (5, False, 'setup', 5), envelope
+    print('PASS a copy without a setup refuses to update itself')
 
 
 def system(cli):
@@ -252,6 +269,7 @@ def rom_loader(cli, vdev):
 
 def run(cli_path, vdev_path):
     option_refusals(cli_path)
+    app_updates(cli_path)
     with Vdev(vdev_path) as vdev:
         cli = Device(cli_path, vdev.endpoint)
         refusals(cli)

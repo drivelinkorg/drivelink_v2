@@ -1,3 +1,4 @@
+#include "drivelink/update/app_update.hpp"
 #include "drivelink/update/cache.hpp"
 #include "drivelink/update/channel.hpp"
 #include "drivelink/update/error.hpp"
@@ -27,6 +28,11 @@ constexpr const char *kUsage =
     "  dfu-list                          the STM32 boards in their USB loader\n"
     "  dfu-identity SERIAL CHIP          what the loader says of its chip (h723, f411); changes nothing (--start 1 leaves it)\n"
     "  dfu-install ENDPOINT ZIP          writes a package over DFU and checks that the board runs it: for the bench\n"
+    "  app-update CHANNEL URL FOLDER KEYS CACHE COPY SETUP_URL   installs the newest app over COPY (--start 1 opens it)\n"
+    "  app-back COPY FOLDER              goes back to the version that COPY keeps\n"
+    "  app-copy COPY                     what COPY/setup/kept.ini says\n"
+    "  app-result FOLDER VERSION         what the last update did\n"
+    "  app-window                        holds the mark of an open window until its input ends\n"
     "  last-check ENDPOINT               Updater::run() for another device and for this one, with a method that writes nothing\n"
     "--http 0 refuses plain http, --stall MS and --connect MS are its time limits.\n";
 
@@ -99,6 +105,27 @@ class Probe
         if (command == "dfu-install") {
             return dfuInstall();
         }
+        if (command == "app-update") {
+            return appUpdate();
+        }
+        if (command == "app-back") {
+            AppInstaller(copyAt(1), m_arguments.at(2)).goBack(option("start", 0) != 0);
+            return {{"started", true}};
+        }
+        if (command == "app-copy") {
+            const auto copy = copyAt(1);
+            return {{"version", copy.version}, {"previous", copy.previous}, {"left", copy.left}, {"all_users", copy.all_users}};
+        }
+        if (command == "app-result") {
+            const auto result = AppInstaller::takeResult(m_arguments.at(1), m_arguments.at(2));
+            return result ? Json{{"from", result->from}, {"to", result->to}, {"done", result->done}} : Json{{"to", nullptr}};
+        }
+        if (command == "app-window") {
+            AppWindowMark mark;
+            std::cout << Json{{"others", mark.othersOpen()}}.dump() << std::endl;
+            std::cin.get();
+            return {{"closed", true}};
+        }
         if (command == "last-check") {
             return lastCheck();
         }
@@ -106,6 +133,31 @@ class Probe
     }
 
   private:
+    AppCopy copyAt(size_t argument) const
+    {
+        auto copy = readAppCopy(m_arguments.at(argument));
+        if (!copy) {
+            throw UpdateError(Code::Setup, "no installed copy in " + m_arguments.at(argument));
+        }
+        return *copy;
+    }
+    Json appUpdate() const
+    {
+        const auto copy = copyAt(6);
+        const auto index = store(3, 4).refresh(channel(), m_arguments.at(2));
+        auto offer = newestApp(index, {{copy.version, ownSpeaks(), {"windows", "", "amd64"}}, {}, {}, {}});
+        if (!offer) {
+            return {{"offer", nullptr}};
+        }
+        CacheOptions options;
+        options.http = m_http;
+        const Cache cache(m_arguments.at(5), options);
+        // A list names only https addresses, and the server of a test has none.
+        offer->setup.url = m_arguments.at(7);
+        const auto setup = cache.fetch(offer->setup);
+        AppInstaller(copy, m_arguments.at(3)).install(*offer, setup, option("start", 0) != 0);
+        return {{"offer", offer->version}, {"older", offer->older}};
+    }
     uint64_t option(const std::string &name, uint64_t otherwise) const
     {
         const auto found = m_options.find(name);

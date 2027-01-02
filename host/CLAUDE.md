@@ -85,7 +85,8 @@ being exercised.
   entries.
 - **Licence files.** Every package ships the root `LICENSE` and `NOTICE` (as
   `LICENSE.txt` and `NOTICE.txt`) beside its third-party notices.
-- **Installer.** Its AppId never changes. Release installers come from CI's
+- **Installer.** Its AppId never changes. It never closes a program of DriveLink
+  ([README](gui/installer/README.md)). Release installers come from CI's
   open-source Qt.
 - **Linux `.deb` packages** (`drivelink-cli`, `drivelink-agent` and the GUI's
   `drivelink`) bundle no shared library; Qt comes from Ubuntu's packages. A

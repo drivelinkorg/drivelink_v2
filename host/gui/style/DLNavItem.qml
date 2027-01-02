@@ -2,11 +2,12 @@ import QtQuick
 import QtQuick.Templates as T
 
 // Figma NavItem: icon over label, 72 × 64. `checked` marks the current page;
-// the rail sets it (the item never toggles itself).
+// the rail sets it (the item never toggles itself). `marked` adds a dot: there is something new on that page.
 T.AbstractButton {
     id: control
 
     property string iconName
+    property bool marked: false
 
     implicitWidth: Theme.sizeNavrail
     implicitHeight: 64
@@ -18,6 +19,7 @@ T.AbstractButton {
     opacity: enabled ? 1 : 0.4
     Accessible.role: Accessible.PageTab
     Accessible.name: text
+    Accessible.description: marked ? qsTr("Something new") : ""
 
     contentItem: Item {
         Column {
@@ -29,6 +31,15 @@ T.AbstractButton {
                 name: control.iconName
                 size: Theme.sizeIconMd
                 color: control.checked ? Theme.accentText : Theme.textSecondary
+
+                Rectangle {
+                    objectName: "mark"
+                    visible: control.marked
+                    x: parent.width - width / 2; y: -height / 2
+                    width: Theme.space8; height: Theme.space8
+                    radius: width / 2
+                    color: Theme.accentDefault
+                }
             }
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter

@@ -279,6 +279,8 @@ over all of them.
 - [host/gui/design.md](../host/gui/design.md): the GUI design rules.
 - [host/gui/design-figma.md](../host/gui/design-figma.md): the Figma guide
   for agents.
+- [host/gui/installer/README.md](../host/gui/installer/README.md): the Windows
+  installer, and what it does for updates.
 - [host/gui/modules/imu.i2c/README.md](../host/gui/modules/imu.i2c/README.md):
   the `imu.i2c` panels, one per sensor model.
 - [host/gui/resources/SOURCES.md](../host/gui/resources/SOURCES.md):
