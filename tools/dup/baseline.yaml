@@ -6044,15 +6044,6 @@ groups:
     category: test-arrange
     reason: "A switch plan compared field by field."
   - kind: renamed
-    tokens: 52
-    files:
-      - host/test/app_update_smoke.py
-      - host/test/update_integration.py
-    keys:
-      - "139579f8bb28ee57"
-    category: coincidental
-    reason: "The standard modules that two test scripts import."
-  - kind: renamed
     tokens: 60
     files:
       - host/test/bench/__init__.py
