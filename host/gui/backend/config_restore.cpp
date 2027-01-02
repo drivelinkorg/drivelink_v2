@@ -122,6 +122,11 @@ QVariantMap restoreOutcome(const ConfigApplyResult &result)
         }
     }
     const bool unknown = result.error && (result.error->outcome_unknown || result.error->boot_changed);
+    if (!unknown) { // it has words of its own below
+        for (const auto &warning : result.warnings) {
+            why << sentence(text(warning));
+        }
+    }
     const bool untouched = result.completed_operations == 0 && !result.saved && !unknown;
     QString headline;
     if (result.saved) {

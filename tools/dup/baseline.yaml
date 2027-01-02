@@ -5450,6 +5450,15 @@ groups:
     category: test-arrange
     reason: "What each installation must have done"
   - kind: exact
+    tokens: 57
+    files:
+      - host/gui/tests/test_firmware_page.cpp
+      - host/gui/tests/test_firmware_page.cpp
+    keys:
+      - "7922771fd7340359"
+    category: test-arrange
+    reason: "What each installation must have done"
+  - kind: exact
     tokens: 61
     files:
       - host/gui/tests/test_monitor.cpp

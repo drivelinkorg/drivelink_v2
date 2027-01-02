@@ -2651,7 +2651,7 @@ private slots:
         QVERIFY(waitFor([&]{return shown("settingsLinkTrialBanner")!=nullptr && shown("confirmLinkButton")!=nullptr;}));
         QVERIFY(!connection.armEnabled());
         QVERIFY(connection.armBlockedReason().contains("trial"));
-        QVERIFY(!connection.actionBlocked()["update"].toString().isEmpty());
+        QVERIFY(!connection.updateBlocked().isEmpty());
         QVERIFY(connection.deviceSettings()["linkTrialActive"].toBool());
         // Click Confirm link: confirms and clears the active trial.
         connection.confirmLink();

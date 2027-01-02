@@ -107,6 +107,8 @@ private slots:
         result.completed_operations = 2;
         result.rollback = ConfigRollbackState::Restored;
         QVERIFY(restoreOutcome(result)["headline"].toString().startsWith("Nothing was restored"));
+        result.warnings = {"Reboot before editing again"}; // what the library knows beyond it
+        QVERIFY(restoreOutcome(result)["explanation"].toString().contains("Reboot before editing again"));
         result.rollback = ConfigRollbackState::Failed;
         QVERIFY(restoreOutcome(result)["explanation"].toString().contains("restart of the device drops them"));
         result.error->outcome_unknown = true;
@@ -314,6 +316,11 @@ private slots:
         QVERIFY(h.shot("restore-writing"));
         QMetaObject::invokeMethod(h.window, "cancelOverlay");
         QVERIFY(h.item("restoreDialog")); // until it ends
+        // Nor do the window and the link go meanwhile.
+        QVERIFY(!h.window->close());
+        QMetaObject::invokeMethod(h.window, "requestDisconnect", Q_ARG(QVariant, false), Q_ARG(QVariant, true));
+        h.connection.disconnectDevice();
+        QVERIFY(h.connection.linked() && !h.connection.closing() && h.text("restoreTitle").startsWith("Restoring"));
         fixture.command("slow 0");
         QVERIFY(waitFor([&] { return h.item("restoreHeadline") != nullptr; }, 30000));
         QVERIFY2(h.text("restoreHeadline").contains("restored and saved"), qPrintable(h.text("restoreHeadline") + h.text("restoreExplanation")));

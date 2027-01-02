@@ -200,6 +200,17 @@ struct Rig {
         firmware->setShown(true);
         return planned(next) ? next : std::string();
     }
+    // Connects, and shows the tab Files once the device was read. The website has no list, and none is needed.
+    bool showsFiles(const QString &endpoint, bool auxes = true)
+    {
+        open();
+        if (!connectTo(endpoint) || (auxes && !settled(connection))) {
+            return false;
+        }
+        firmware->setShown(true);
+        firmware->setChannel("files");
+        return waitFor([&] { return device() == "ready"; }, 20000);
+    }
     QString title() const { return firmware->job()["title"].toString(); }
     bool writes() const
     {
@@ -207,6 +218,13 @@ struct Rig {
     }
     bool ended() const { return waitFor([&] { return !firmware->installing(); }, 60000); }
     QString told() const { return title() + " / " + firmware->job()["headline"].toString() + " / " + firmware->job()["explanation"].toString(); }
+};
+// A device whose update loses the configuration, so that its confirmation is held back.
+struct Losing : Fixture {
+    Losing() : Fixture(false, false, false, 0, nullptr, nullptr, {"--update-loses-config"})
+    {
+        configure([](Client &c) { c.add(112, "driven", 0); c.system(5); });
+    }
 };
 // The shell as main.cpp builds it.
 struct FirmwareShell : Rig {

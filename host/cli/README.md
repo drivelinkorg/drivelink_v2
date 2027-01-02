@@ -505,6 +505,7 @@ drivelink-cli --endpoint serial://COM3 firmware install --yes
 - **`--allow-core-mismatch`** installs firmware of a core version that this CLI can't operate. Nothing lifts the check of the MCU and the board.
 - **Through an agent** no other client may hold the lease, and `--lease` is refused, as for `ota-upload`.
 - **With `--json`** each progress report is an envelope `{"ok":true,"data":{"progress":...}}`, and the last envelope is the result. In it
+  `device` has `armed`, which refuses, and `fault`, a latched one, which doesn't.
   `step` is an index into `plan.steps`. A failure adds `code`, `next` (what to do, in words), `step` where one had begun, and in `data`
   the plan, what was `done` and the `backup`.
 

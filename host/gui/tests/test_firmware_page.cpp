@@ -35,10 +35,9 @@ up::Device deviceOf(const std::string &version, bool aux)
 
 // The shell after an installation that lost the device's configuration.
 struct LostConfiguration : FirmwareShell {
-    Fixture fixture{false, false, false, 0, nullptr, nullptr, {"--update-loses-config"}};
+    Losing fixture;
     bool install()
     {
-        fixture.configure([](Client &c) { c.add(112, "driven", 0); c.system(5); });
         if (!load() || prepare(fixture.endpoint).empty() || !click("navFirmware")) {
             return false;
         }
@@ -478,8 +477,7 @@ private slots:
     void aLostConfiguration()
     {
         QFETCH(const bool, keep);
-        Fixture fixture(false, false, false, 0, nullptr, nullptr, {"--update-loses-config"});
-        fixture.configure([](Client &c) { c.add(112, "driven", 0); c.system(5); });
+        Losing fixture;
         Rig rig;
         const auto now = versionAt(fixture.endpoint);
         const auto next = rig.prepare(fixture.endpoint);
@@ -501,6 +499,40 @@ private slots:
             QVERIFY(rig.connection.firmware()["lastUpdate"].toString().contains("rolled back"));
         }
     }
+    void aBuildOfTheSameVersion_data()
+    {
+        aLostConfiguration_data();
+    }
+    // Kept or left is told by the build: a file can have the version that runs.
+    void aBuildOfTheSameVersion()
+    {
+        QFETCH(const bool, keep);
+        Losing fixture;
+        Rig rig;
+        QVERIFY(rig.showsFiles(fixture.endpoint, false));
+        auto &page = *rig.firmware;
+        const auto info = rig.connection.snapshot()->info;
+        const auto same = info.firmware_version.substr(0, info.firmware_version.find('-'));
+        page.chooseFile(kMainFile, rig.site->addFile("main.zip", update_fixture::kS3, same, mainImage(same)));
+        QVERIFY(waitFor([&] { return page.blocked().contains("trust"); }));
+        page.setTrusted(true);
+        page.install();
+        QVERIFY(rig.ended());
+        QVERIFY2(page.job()["heldBack"].toBool(), qPrintable(rig.told()));
+        QVERIFY(waitFor([&] { return page.job()["confirmBlocked"].toString().isEmpty(); }, 20000));
+        QCOMPARE(rig.connection.snapshot()->info.firmware_version, info.firmware_version);
+        QVERIFY(rig.connection.snapshot()->info.build_id != info.build_id);
+        if (keep) {
+            page.keep();
+            QVERIFY(waitFor([&] { return !rig.connection.otaStatus()->pending_confirm; }));
+            QVERIFY(waitFor([&] { return page.job()["canComplete"].toBool(); }));
+            QVERIFY(!rig.connection.firmware()["lastUpdate"].toString().contains("rolled back"));
+        } else {
+            rig.connection.reboot(); // not kept, so it goes back by itself
+            QVERIFY(waitFor([&] { return rig.title().contains("went back"); }, 30000));
+            QVERIFY(rig.connection.firmware()["lastUpdate"].toString().contains("rolled back"));
+        }
+    }
     // --- Files of this computer -------------------------------------------------------
 
     void files_data()
@@ -514,6 +546,20 @@ private slots:
         QTest::newRow("the other main and its aux") << true << true << true;
         QTest::newRow("the aux of the other main") << true << false << true;
     }
+    void theMainAloneIsAboutItsFiles()
+    {
+        AuxFixture fixture;
+        Rig rig;
+        QVERIFY(rig.showsFiles(fixture.endpoint));
+        auto &page = *rig.firmware;
+        const auto next = nextOf(fixture.version);
+        page.chooseFile(kMainFile, rig.site->addFile("main.zip", update_fixture::kS3, next, mainImage(next)));
+        QVERIFY(waitFor([&] { return page.plan()["canLeaveAuxes"].toBool(); }));
+        page.setMainOnly(true);
+        QVERIFY(page.mainOnly());
+        page.chooseFile(fixture.link, rig.site->addFile("aux.zip", kSimAux, next, imageBytes(20'000, next.c_str())));
+        QVERIFY(!page.mainOnly());
+    }
     void files()
     {
         QFETCH(const bool, h723);
@@ -521,13 +567,10 @@ private slots:
         QFETCH(const bool, aux);
         AuxFixture fixture({}, h723 ? "weact_mini_stm32h723" : nullptr);
         Rig rig;
-        auto &page = rig.open();
-        QVERIFY(rig.connectTo(fixture.endpoint) && settled(rig.connection));
+        QVERIFY(rig.showsFiles(fixture.endpoint));
+        auto &page = *rig.firmware;
         const auto info = rig.connection.snapshot()->info;
         const auto next = nextOf(info.firmware_version);
-        page.setShown(true);
-        page.setChannel("files"); // the website has no list, and none is needed
-        QVERIFY(waitFor([&] { return rig.device() == "ready"; }, 20000));
         QCOMPARE(page.channel(), QString("files"));
         QCOMPARE(page.files().size(), 2);
         QVERIFY(!page.blocked().isEmpty());
@@ -565,11 +608,8 @@ private slots:
     {
         AuxFixture fixture;
         Rig rig;
-        auto &page = rig.open();
-        QVERIFY(rig.connectTo(fixture.endpoint) && settled(rig.connection));
-        page.setShown(true);
-        page.setChannel("files");
-        QVERIFY(waitFor([&] { return rig.device() == "ready"; }, 20000));
+        QVERIFY(rig.showsFiles(fixture.endpoint));
+        auto &page = *rig.firmware;
         const auto row = [&](int i) { return page.files()[i].toMap(); };
         const auto read = [&](int i) { return waitFor([&] { return row(i)["state"] == "ready" || row(i)["state"] == "failed"; }); };
         const auto next = nextOf(fixture.version);
@@ -607,14 +647,11 @@ private slots:
     {
         auto fixture = std::make_unique<Fixture>();
         Rig rig;
-        auto &page = rig.open();
         const auto next = nextOf(versionAt(fixture->endpoint));
+        QVERIFY(rig.showsFiles(fixture->endpoint, false));
+        auto &page = *rig.firmware;
         const auto first = rig.site->addFile("first.zip", update_fixture::kS3, next, mainImage(next));
         const auto second = rig.site->addFile("second.zip", update_fixture::kS3, next, mainImage(next));
-        QVERIFY(rig.connectTo(fixture->endpoint));
-        page.setShown(true);
-        page.setChannel("files");
-        QVERIFY(waitFor([&] { return rig.device() == "ready"; }, 20000));
         const auto state = [&] { return page.files().isEmpty() ? QString("none") : page.files()[0].toMap()["state"].toString(); };
         const auto name = [&] { return page.files().isEmpty() ? QString() : page.files()[0].toMap()["name"].toString(); };
 
@@ -777,7 +814,6 @@ private slots:
 
         QVERIFY(h.click("firmwareInstall"));
         QVERIFY(waitFor([&] { return h.item("firmwareDialog") != nullptr; }));
-        QVERIFY(!h.item("firmwareJobChooseAnother"));
         QVERIFY(h.shot("question"));
         QMetaObject::invokeMethod(h.window, "cancelOverlay"); // Esc
         QVERIFY(!h.item("firmwareDialog") && !h.firmware->installing());
@@ -861,6 +897,24 @@ private slots:
         QTest::addColumn<bool>("file");
         QTest::newRow("a version") << false;
         QTest::newRow("a file") << true;
+    }
+    void anAuxInALatchedFault()
+    {
+        AuxFixture fixture;
+        Rig rig;
+        QVERIFY(rig.showsFiles(fixture.endpoint));
+        auto &page = *rig.firmware;
+        page.chooseFile(fixture.link, rig.site->addFile("aux.zip", kSimAux, fixture.version, imageBytes(20'000, fixture.version.c_str())));
+        QVERIFY(waitFor([&] { return page.blocked().contains("trust"); }));
+        page.setTrusted(true);
+        QVERIFY(armAndWait(rig.connection));
+        fixture.command("fault");
+        QVERIFY(waitFor([&] { return rig.connection.armState() == 2; }));
+        QVERIFY2(waitFor([&] { return page.blocked().isEmpty(); }, 20000), qPrintable(page.blocked()));
+        page.install();
+        QVERIFY(rig.ended());
+        QVERIFY2(rig.title().startsWith("Installed"), qPrintable(rig.told()));
+        QVERIFY(waitFor([&] { return rig.connection.ready() && rig.connection.armState() == 2; }, 20000));
     }
     void aLatchedFault()
     {

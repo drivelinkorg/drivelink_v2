@@ -3,7 +3,9 @@
 #include <algorithm>
 #include <array>
 
+#include "drivelink/client.hpp"
 #include "drivelink/protocol/aux_update_codec.hpp"
+#include "drivelink/protocol/ota_image.hpp"
 #include "drivelink/update/error.hpp"
 #include "drivelink/update/method.hpp"
 #include "record_json.hpp"
@@ -53,6 +55,14 @@ Item itemOf(const std::shared_ptr<const FirmwarePackage> &file, bool aux)
                                                          : "the file for the main controller has the firmware of an aux controller: ") + record.name);
     }
     return {std::nullopt, {}, Candidate{file->record, true, std::nullopt}, std::nullopt, file};
+}
+
+// The build ID of a main's image, as GET_INFO reports it. Empty for a file without one.
+std::string buildOf(const FirmwarePackage &file)
+{
+    const auto *const app = file.file("app");
+    protocol::AppDescriptor about;
+    return app && protocol::otaImageDescriptor(*app, about) ? hex(about.elf_sha256).substr(0, 16) : std::string();
 }
 
 void addDownload(Plan &plan)
@@ -346,6 +356,11 @@ class Planner
         }
         if (m_device.fault && !plan.items.empty()) {
             plan.notes.emplace_back("A fault is latched on the device. The firmware can be installed all the same, but what caused the fault may still be there afterwards.");
+        }
+        for (const auto &item : plan.items) {
+            if (!item.aux && item.file && !m_device.info.build_id.empty() && buildOf(*item.file) == m_device.info.build_id) {
+                plan.notes.emplace_back("The main controller runs this build already.");
+            }
         }
         const bool restarts = std::ranges::any_of(plan.items, [](const Item &item) { return !item.aux; });
         if (restarts && m_device.unsaved) {

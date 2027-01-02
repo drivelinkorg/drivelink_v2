@@ -146,7 +146,7 @@ and Aux pages lead here.
   a restart and after an installation.
 - **In a latched fault** the page installs all the same, and the plan carries a note about it (distribution/D-DU9c-1). Never while armed.
 - **The tab Files** installs files of this computer, one row per controller, each a package (`.zip`) or a single image (`.bin`). The main or an
-  aux can be updated alone. Install needs the checkbox that the user trusts the source, which a changed choice of files takes back. The rows
+  aux can be updated alone. Install needs the checkbox that the user trusts the source, which a changed choice of files takes back, as it does the choice to update the main alone. The rows
   belong to the connected device and go with it. Only the CLI installs an aux image of another version than its main
   (`aux-update`) or leaves a main unconfirmed (`ota-upload --no-confirm`) (distribution/D-DU9c-5).
 - **An installation** downloads first, while the window is still connected and nothing arms. Then the window gives its link away:
@@ -165,7 +165,7 @@ and Aux pages lead here.
 - **Restoring a backup** has a card of its own. `ConfigRestore` reads the file in a job, compares it with the device and shows the
   differences; only Restore and save writes. It needs a disarmed device without a latched fault, unsaved changes or an update, and says
   which of them is in the way. The dialog follows the device: a change meanwhile shows the new differences, and a restart or a lost link ends it. The backup of another device needs a checkbox more (distribution/D-DU9c-3). Values that the file doesn't name go back to their defaults, and the
-  device isn't restarted by itself. After a lost reply nothing is sent again: choosing the file once more shows what still differs.
+  device isn't restarted by itself. Disconnect and closing the window wait until it has ended. After a lost reply nothing is sent again: choosing the file once more shows what still differs.
 - **The Device page** shows the installation as its last update, and drops the unsaved changes that the restart lost.
 - **The window** doesn't close during an installation, and DriveLink itself isn't updated.
 - **An agent of another version** refuses the connection. The Agent tab shows what to do, with a copy button for the command on the robot.

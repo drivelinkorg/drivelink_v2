@@ -46,6 +46,8 @@ struct FirmwareJob {
     State state = State::Downloading;
     update::Plan plan;
     QString before;     // the version that the main had
+    std::string before_build;
+    std::string new_build; // once the device showed it unconfirmed
     bool older = false; // a device that could only be updated
     // The step that runs, and how far it is.
     size_t step = 0;

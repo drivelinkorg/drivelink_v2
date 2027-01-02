@@ -196,6 +196,11 @@ Basic.ApplicationWindow {
             if (quitting) shell.notify(qsTr("Wait for Tune to restore the previous mode, then close DriveLink again."), DLToast.Info)
             return
         }
+        if (restoreDialog.restoring) { // cut off, it would leave the device half restored
+            shell.notify(quitting ? qsTr("Wait until the configuration is restored, then close DriveLink again.")
+                                  : qsTr("Wait until the configuration is restored."), DLToast.Info)
+            return
+        }
         if (connection.closing) {
             if (quitting) shell.quitWhenDisconnected = true
             return
@@ -220,7 +225,7 @@ Basic.ApplicationWindow {
             event.accepted = false
             return
         }
-        if (connection.linked || connection.loading || connection.closing) {
+        if (connection.linked || connection.loading || connection.closing || restoreDialog.restoring) {
             event.accepted = false
             shell.requestDisconnect(true, false)
         }

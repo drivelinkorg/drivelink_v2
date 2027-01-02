@@ -3,6 +3,7 @@
 
 #include "drivelink/update/error.hpp"
 #include "drivelink/update/method.hpp"
+#include "../../protocol/test/ota_fixture.hpp"
 #include "update_fixture.hpp"
 #include <functional>
 #include <memory>
@@ -293,6 +294,19 @@ TEST_CASE("update plan: what it says to the user")
         CHECK(s.plan().notes[0].contains("fault is latched"));
         s.device.info.firmware_version = kNext; // nothing to install, so nothing to say
         CHECK(s.plan().notes.empty());
+    }
+    SUBCASE("a file of the build that runs")
+    {
+        Setup s;
+        const auto image = drivelink::describeOtaImage(otaFixture());
+        auto record = firmware(kS3, kNow);
+        record.files = {{"app.bin", "app", 0x10000, uint32_t(image.bytes.size()), image.sha256}};
+        s.request.files_only = true;
+        s.request.main_file = std::make_shared<const FirmwarePackage>(FirmwarePackage{record, {{"app.bin", image.bytes}}});
+        CHECK(s.plan().notes.empty());
+        s.device.info.build_id = image.buildId();
+        REQUIRE(s.plan().notes.size() == 1);
+        CHECK(s.plan().notes[0].contains("runs this build already"));
     }
     SUBCASE("files of the user in the wrong place")
     {

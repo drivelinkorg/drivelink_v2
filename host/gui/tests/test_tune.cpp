@@ -1565,7 +1565,7 @@ private slots:
         QVERIFY(c.actionBlocked()["save"].toString().contains("plant identification"));
         QVERIFY(c.actionBlocked()["rename"].toString().contains("plant identification"));
         // An update reboots: the Firmware page waits too.
-        QVERIFY(c.actionBlocked()["update"].toString().contains("plant identification"));
+        QVERIFY(c.updateBlocked().contains("plant identification"));
         auto &toasts=device.log.toasts;
         QVERIFY2(waitFor([&]{watch();return !tv.identifying();},15000),qPrintable(toasts.join("; ")));
         QVERIFY(sawOpenLoop);QVERIFY(sawStep);

@@ -383,7 +383,7 @@ void FirmwareUpdater::chooseFile(int controller, const QString &fileOrUrl)
     file.failure.text = path.isEmpty() ? tr("This isn't a file of this computer") : m_jobs.blocked(job);
     file.reading = file.failure.text.isEmpty();
     m_files[controller] = file;
-    m_trusted = false;
+    m_trusted = m_mainOnly = false; // both were about the files of before
     showPlan();
     if (!file.reading) {
         return;
@@ -413,7 +413,7 @@ void FirmwareUpdater::chooseFile(int controller, const QString &fileOrUrl)
 void FirmwareUpdater::removeFile(int controller)
 {
     if (!installing() && m_files.erase(controller)) {
-        m_trusted = false;
+        m_trusted = m_mainOnly = false;
         showPlan();
     }
 }
@@ -624,6 +624,7 @@ void FirmwareUpdater::install()
     FirmwareJob job;
     job.plan = *m_plan;
     job.before = QString::fromStdString(m_device->info.firmware_version);
+    job.before_build = m_device->info.build_id;
     job.older = m_device->info.update_only;
     job.progress.phase = "download";
     m_job = std::make_unique<FirmwareJob>(std::move(job));
@@ -792,9 +793,11 @@ void FirmwareUpdater::followJob()
     auto why = m_connection.linkLost() ? tr("The connection was lost. Close this, then connect again.") : tr("Wait until the device is connected again.");
     if (snapshot && status && snapshot->info.device_id == m_job->plan.device) {
         why = m_connection.firmware()["confirmBlocked"].toString();
-        if (!status->pending_confirm) {
-            // A restart meanwhile went back by itself.
-            const bool back = QString::fromStdString(snapshot->info.firmware_version) == m_job->before;
+        if (status->pending_confirm) {
+            m_job->new_build = snapshot->info.build_id;
+        } else {
+            // A restart meanwhile went back by itself. A file can have the version of before, or even be the same build.
+            const bool back = snapshot->info.build_id == m_job->before_build && m_job->new_build != m_job->before_build;
             m_job->state = back ? State::WentBack : State::Kept;
             if (back) {
                 noteUpdate(true);

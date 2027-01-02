@@ -855,8 +855,7 @@ QVariantMap LocalConnection::actionBlocked() const {
     return {{"rename",pick({})},{"save",pick(armed.isEmpty()?nothing:armed)},{"revert",pick(armed.isEmpty()?nothing:armed)},
         {"reboot",pick(rebooting)},{"saveAndReboot",pick(rebooting)},
         {"factoryReset",pick(m_expectReboot?tr("The device is rebooting"):armed)},
-        {"exitSafeMode",pick(!safeMode()?tr("The device is not in safe mode"):m_expectReboot?tr("The device is rebooting"):armed)},
-        {"update",updateBlocked()}};
+        {"exitSafeMode",pick(!safeMode()?tr("The device is not in safe mode"):m_expectReboot?tr("The device is rebooting"):armed)}};
 }
 void LocalConnection::rename(const QString &name) {
     if(const auto problem=nameProblem(name);!problem.isEmpty()) {report(Error(ErrorKind::Usage,problem.toStdString()));return;}

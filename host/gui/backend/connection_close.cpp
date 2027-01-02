@@ -7,6 +7,8 @@ namespace drivelink::gui {
 void LocalConnection::disconnectDevice() {
     // Give plant identification time to stop the step and write back its mode.
     if(m_tune.identifying() || m_closing || m_handOver==HandOver::Gone) {return;}
+    // A restore that is cut off leaves the device half restored. A lost link ends it anyway.
+    if(linked() && m_configAction==QLatin1String("restore")) {return;}
     // Disconnect also ends a lost link's overlay and any reboot follow-up.
     m_reconnecting=false;m_afterLoss=false;clearRebootExpectation();clearLinkTrialState();
     if(!m_context) {

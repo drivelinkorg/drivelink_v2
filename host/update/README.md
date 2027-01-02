@@ -51,6 +51,9 @@ if (!plan.refused() && !plan.usersStep()) {                 // show plan.steps, 
 - **A plan** has the user's steps first (update the app, restart the agent, ...). With one of them it can't run. Then come the download, the
   backup and one installation for each controller, the main before its auxes. `run()` reads the device again and stops when it
   isn't the one of the plan or is armed.
+- **Files of the user** replace the package of a controller (`Request::main_file`, `aux_files`). With `files_only` the plan has nothing else, and
+  needs no index. A file for the wrong controller is `refused`. The plan notes when the main runs the build of its file already.
+- **A latched fault** refuses nothing, as in the firmware; the plan has a note about it (distribution/D-DU9c-1).
 - **The newest version** is never older than the device's, unless that one was withdrawn.
 - **A failure** ends the run. The result has what was done before it, the backup and the next step for the user.
 - **Auxes.** An aux's version is a signal of its `link.aux` instance, so `readDevice()` borrows a free subscription group for each aux and
