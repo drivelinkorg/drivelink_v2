@@ -284,6 +284,12 @@ class GuideTest(unittest.TestCase):
 
         with self.assertRaisesRegex(guide.GuideError, 'does not match'):
             guide.firmware_info(firmware, '2.0.0', strict=True)
+        # A preview takes the firmware of any build after the release, a release build only its own.
+        for built in ('1.0.0+gabc1234', '1.0.1-main.2982+gabc1234'):
+            package = self.make_firmware(built)
+            self.assertEqual(guide.firmware_info(package, '1.0.0', strict=False)['version'], built)
+            with self.assertRaisesRegex(guide.GuideError, 'does not match'):
+                guide.firmware_info(package, '1.0.0', strict=True)
 
         bad_fw = self.make_firmware('1.0.0', offset='0x20000')
         with self.assertRaisesRegex(guide.GuideError, 'offset 0'):

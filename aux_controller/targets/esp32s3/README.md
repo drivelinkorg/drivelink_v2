@@ -6,8 +6,13 @@ and the [aux runtime](../../runtime/README.md) (the link and stats tasks, the se
 `Hal`), with an SPI and an I2C slave driver, a `BoardIo` for the seam `Hal`, and
 build-time board files.
 
-- Checks: `aux-s3` builds it with zero warnings for each board file; `aux-native`
+- Checks: `aux-s3` builds it with zero warnings for each board file and
+  [packages](../../../docs/development.md#firmware-packages) the images; `aux-native`
   tests its pure parts.
+- Each image carries a DriveLink [app descriptor](../../../docs/protocol/ota.md#app-descriptor)
+  (`main/app_descriptor.cpp`, stamped after the build) so that a file shows its board and bus:
+  `s3aux_spi`, `s3aux_i2c` (400 kHz), `s3aux_i2c_100khz`, or `s3aux_i2c_custom` for another clock.
+  The aux itself doesn't read it.
 - Build and flash commands: [development guide](../../../docs/development.md). The
   bench devkit: [bench](../../../docs/bench.md).
 

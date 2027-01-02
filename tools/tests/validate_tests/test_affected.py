@@ -184,7 +184,7 @@ class AffectedTest(unittest.TestCase):
 
     def test_s3_notices_select_the_package_but_not_the_app(self):
         selected_checks, _, _ = self.change('firmware/targets/esp32s3/notices/notices.json')
-        self.assertEqual(selected_checks, ['gen', 'tools', 'layers', 'fw-s3-package'])
+        self.assertEqual(selected_checks, ['gen', 'tools', 'layers', 'aux-s3', 'fw-s3-package'])  # the aux packages carry them too
 
     def test_uart_hil_app_selects_its_build(self):
         selected_checks, _, _ = self.change('firmware/test/uart_comm/main/test_uart_comm_main.cpp')
@@ -249,9 +249,9 @@ class AffectedTest(unittest.TestCase):
         self.assertEqual(selected_checks, ['gen', 'dup', 'lint', 'layers', 'clang-tidy', 'aux-native', 'aux-f411'])
         self.assertEqual(running(jobs), {'native-tests', 'dup', 'lint', 'layers', 'clang-tidy', 'fw-h723'})
 
-        # Its notices are not built.
+        # Its notices go into its packages, which that check makes.
         selected_checks, _, _ = self.change('aux_controller/targets/stm32f411/notices/notices.json')
-        self.assertNotIn('aux-f411', selected_checks)
+        self.assertIn('aux-f411', selected_checks)
 
         # module_adapters compiles the aux link's reset-line seam.
         selected_checks, _, _ = self.change('firmware/components/mod_aux_link/include/mod_aux_link/reset_line.hpp')

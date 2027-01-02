@@ -322,6 +322,8 @@ over all of them.
   the repository holds.
 - [tools/validation/README.md](../tools/validation/README.md): the code
   behind `tools/validate.py`.
+- [packaging/channels/README.md](../packaging/channels/README.md): the
+  package record, the signed channel index and its test vectors.
 - [packaging/apt/README.md](../packaging/apt/README.md): the apt
   repository.
 - [vendor/README.md](../vendor/README.md): vendored third-party sources.

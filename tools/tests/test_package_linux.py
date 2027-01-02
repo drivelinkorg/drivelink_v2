@@ -1,7 +1,10 @@
 """Hardware-free checks of the .deb packaging helpers (no builds, no dpkg)."""
 import io
+import itertools
+import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -23,6 +26,17 @@ class VersionTest(unittest.TestCase):
     def test_full_versions_are_debian_versions(self):
         for full in ('0.1.0', '0.1.0+g1da9074', '0.1.0+g1da9074.dirty'):
             self.assertEqual(package_linux.debian_version(full), full)
+
+    def test_a_main_version_sorts_between_the_releases(self):
+        main = package_linux.package_version('0.3.3-main.2982+g1234567', 'ubuntu', '24.04')
+        self.assertEqual(main, '0.3.3~main.2982+g1234567~ubuntu24.04')
+        if not shutil.which('dpkg'):
+            self.skipTest('needs dpkg')
+        ordered = ['0.3.2~ubuntu26.04', '0.3.2+gfffffff~ubuntu26.04', '0.3.3~main.999+gfffffff~ubuntu26.04', main,
+                   '0.3.3~ubuntu24.04']
+        for older, newer in itertools.pairwise(ordered):
+            done = subprocess.run(['dpkg', '--compare-versions', older, 'lt', newer])
+            self.assertEqual(done.returncode, 0, f'{older} < {newer}')
 
     def test_bad_versions_are_refused(self):
         for bad in ('', 'v0.1.0', '0.1.0 beta', '0.1.0_1'):
@@ -221,11 +235,17 @@ class SplitModeCliTest(unittest.TestCase):
                 self.assertEqual(
                     package_linux.main(['--build-dir', str(build_dir), '--out', str(out), '--pack-only']), 1)
 
+                def fake_deb(package, root, out, pkg_version, arch):
+                    path = out / package_linux.deb_name(package.name, pkg_version, arch)
+                    path.write_bytes(package.name.encode())
+                    return path
+
                 def split(mode):
                     """main() in one split mode, with the smoke tests and the packing faked."""
                     with mock.patch.object(package_linux, 'smoke') as smoke, \
                             mock.patch.object(package_linux, 'smoke_agent') as smoke_agent, \
-                            mock.patch.object(package_linux, 'make_deb') as make_deb:
+                            mock.patch.object(package_linux.package_record.version, 'commit', return_value=40 * 'a'), \
+                            mock.patch.object(package_linux, 'make_deb', side_effect=fake_deb) as make_deb:
                         self.assertEqual(
                             package_linux.main(['--build-dir', str(build_dir), '--out', str(out), mode]), 0)
                     return smoke, smoke_agent, make_deb
@@ -258,6 +278,11 @@ class SplitModeCliTest(unittest.TestCase):
                 smoke_m.assert_not_called()
                 smoke_agent_m.assert_not_called()
                 self.assertEqual(deb_m.call_count, len(pkgs))
+                record = json.loads((out / 'drivelink-app-0.3.2-ubuntu24.04-amd64.json').read_text(encoding='utf-8'))
+                self.assertEqual(package_linux.package_record.problems(record, out), [])
+                self.assertEqual([file['name'] for file in record['files']],
+                                 [f'{package.name}_0.3.2~ubuntu24.04_amd64.deb' for package in pkgs])
+                self.assertEqual(record['target'], {'os': 'ubuntu', 'release': '24.04', 'arch': 'amd64'})
 
     def test_mutually_exclusive_split_flags_rejected(self):
         for bad in (['--stage-only', '--smoke-only'], ['--smoke-only', '--pack-only']):

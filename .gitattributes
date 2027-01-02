@@ -4,3 +4,5 @@
 host/agent/deploy/* text eol=lf
 # ThreadSanitizer refuses CRLF, also in WSL from the Windows checkout.
 cmake/*.supp text eol=lf
+# The signed test vectors are compared byte for byte.
+packaging/channels/vectors/* text eol=lf

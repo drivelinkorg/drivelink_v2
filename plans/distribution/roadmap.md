@@ -54,6 +54,7 @@ update or safety code (D-25, with the exception D-31).
   equal code for the mains and the F411. The S3 aux differs only by its descriptor; that check is deferred to DU12 as a file in
   [hardware-checks](../hardware-checks/README.md) (D-31). The release job still passes with the new packages.
 - **Plan note:** the guide's flasher and download table read today's package layout. Keep them working.
+- **Plan:** [phase-du2.md](phase-du2.md)
 
 ## DU3 — Signed index and Main channel
 
@@ -64,6 +65,11 @@ update or safety code (D-25, with the exception D-31).
 - **Gate:** a dry-run on the PR with a throwaway key: index, pre-release contents and apt tree are right, and the release and docs parts
   of Pages survive. The user creates the keys before the merge, because the public ones are part of the PR. After the merge the
   user starts the first publish by hand, and its result is added to the PR.
+- **Notes from earlier phases** (DU2): the format, the rules and a checker are in
+  [packaging/channels](../../packaging/channels/README.md). Sign with OpenSSL, not with `tools/ed25519.py`; a test shows that both
+  give the same signature. Put `keys.json`'s values in as 64 hex digits. An asset's name on GitHub can differ from the file's,
+  so take the address from the API. The records of the app lie in the artifacts beside the installer and the Debian packages.
+  `package_record.py` refuses a record whose commit doesn't match the version.
 
 ## DU4 — Update library and CLI
 
@@ -74,6 +80,8 @@ update or safety code (D-25, with the exception D-31).
 - **Depends on:** DU2.
 - **Gate:** every row of design §15 for the record, download and compatibility, on Windows and Linux, from a local server.
   `ci:full`, because the packages get new dependencies.
+- **Notes from earlier phases** (DU2): run all of [vectors.json](../../packaging/channels/vectors/vectors.json), and follow the order of
+  checks in its [README](../../packaging/channels/README.md#what-a-reader-does).
 
 ### DU4b — Plans, methods, backup, CLI
 
@@ -100,6 +108,8 @@ update or safety code (D-25, with the exception D-31).
 - **Depends on:** DU1, DU4b.
 - **Gate:** in QEMU: a blank flash, settings kept, a full erase, a cut during each part, a wrong chip. A new CI job or a part of
   `qemu-s3`, within the limit of design §15.
+- **Notes from earlier phases** (DU2): the S3 aux images are built for 16 MB of flash, the main's for 4 MB: compare the chip's
+  flash size with `needs.flash_mb`. `merged` in a record is for an erased board and covers the saved settings; the library writes the other files.
 
 ## DU7 — Cable flashing of the STM32 boards
 
@@ -167,6 +177,7 @@ update or safety code (D-25, with the exception D-31).
   Raspberry Pi. STM32 packages come from a test index as long as the public channels leave them out. Fixes go into the same PR. The deferred checks of earlier phases, and the
   [open checks](../hardware-checks/README.md) that the same runs prove.
 - **Depends on:** DU8, DU9b, DU10b.
+- **Plan note:** when the check of the S3 aux descriptor has passed, its packages become public (D-37).
 - **Gate:** every case passed and logged. What needs equipment that isn't there becomes a deferred check.
 
 ## DU13 — Bench tools on the new code

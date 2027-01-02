@@ -333,10 +333,10 @@ and a 48 MHz PLL1Q clock. The shared
 serializes access to TinyUSB, and documents the lifecycle and the restart.
 
 - The VID/PID `1209:0010` is shared and reserved for private development
-  ([the pid.codes terms](https://pid.codes/1209/0010/)). A release package would
-  have to opt into `DRIVELINK_H723_RELEASE_ARTIFACT`, which currently rejects
-  distribution; `tools/package_h723.py` builds only the development package
-  (multi_controller/D-105).
+  ([the pid.codes terms](https://pid.codes/1209/0010/)). A release build would
+  have to opt into `DRIVELINK_H723_RELEASE_ARTIFACT`, which rejects that ID, and the
+  record of the package that `tools/package_h723.py` makes keeps it out of the public
+  channels (multi_controller/D-105).
 - The descriptors say `DriveLink` and `DriveLink WeAct MiniSTM32H723` and use 24
   lowercase hex digits of the MCU UID as the serial.
 - The board has no VBUS sense input. The link observes bus events and ignores
@@ -415,7 +415,7 @@ python tools/bench_fw.py h723 --app-only --via-port COM<n> --dfu
 # Loader and app on a running board: always DFU
 python tools/bench_fw.py h723 --via-port COM<n>
 
-# Development package (loader, app, memory map, DFU and OTA instructions) in build/firmware-h723/
+# Package (loader, app, memory map, DFU and OTA instructions) in build/firmware-h723/
 python tools/validate.py --only fw-h723-package
 
 # A bench image, here crash
@@ -428,8 +428,6 @@ python tools/hil.py run h723 recovery
 - `--app-only --via-port` and the H723 HIL runner update the app over OTA when
   the board allows it and fall back to ROM DFU otherwise (multi_controller/D-146).
   DFU keeps the logical slot.
-- `tools/package_h723.py` uses the shared test VID/PID, so its package is not a
-  release artifact.
 - Bench images (`--startup-test`, `DRIVELINK_H723_BENCH_STARTUP`) are `fault`,
   `hang`, `selftest`, `starve`, `late-start`, `tim5-stall`, `crash` (adds
   BenchCrash and BenchStall) and `variant` (the normal app with "+b" in its

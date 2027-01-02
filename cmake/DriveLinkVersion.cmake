@@ -6,7 +6,9 @@
 #   DRIVELINK_VERSION_FULL  the same at a clean checkout of tag v<version>,
 #                           else <version>+g<sha7>, ".dirty" when tracked
 #                           files changed; the version alone without git;
-#                           an environment DRIVELINK_VERSION_FULL wins.
+#                           an environment DRIVELINK_VERSION_FULL wins. It
+#                           may be a Main channel version,
+#                           <next patch>-main.<count>+g<sha7>.
 #
 # The rules match tools/version.py. Git is read at configure time; VERSION
 # changes reconfigure.
@@ -18,15 +20,21 @@ string(STRIP "${DRIVELINK_VERSION}" DRIVELINK_VERSION)
 if(NOT DRIVELINK_VERSION MATCHES "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$")
   message(FATAL_ERROR "VERSION must be MAJOR.MINOR.PATCH, found '${DRIVELINK_VERSION}'")
 endif()
+math(EXPR _drivelink_next "${CMAKE_MATCH_3} + 1")
+set(_drivelink_next "${CMAKE_MATCH_1}.${CMAKE_MATCH_2}.${_drivelink_next}")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_drivelink_root}/VERSION")
 
 set(DRIVELINK_VERSION_FULL "${DRIVELINK_VERSION}")
 find_program(DRIVELINK_GIT git)
 # An environment DRIVELINK_VERSION_FULL wins (validate.py passes it to WSL
-# builds of a Windows worktree, which WSL's git cannot read).
+# builds of a Windows worktree, which WSL's git cannot read, and CI passes the
+# Main channel's version).
 if(NOT "$ENV{DRIVELINK_VERSION_FULL}" STREQUAL "")
   string(REPLACE "." "\\." _drivelink_base_re "${DRIVELINK_VERSION}")
-  if(NOT "$ENV{DRIVELINK_VERSION_FULL}" MATCHES "^${_drivelink_base_re}(\\+[0-9A-Za-z.]+)?$")
+  string(REPLACE "." "\\." _drivelink_next_re "${_drivelink_next}")
+  string(REPEAT "[0-9a-f]" 7 _drivelink_sha_re)
+  if(NOT "$ENV{DRIVELINK_VERSION_FULL}" MATCHES "^${_drivelink_base_re}(\\+[0-9A-Za-z.]+)?$" AND
+     NOT "$ENV{DRIVELINK_VERSION_FULL}" MATCHES "^${_drivelink_next_re}-main\\.[1-9][0-9]*\\+g${_drivelink_sha_re}$")
     message(FATAL_ERROR "DRIVELINK_VERSION_FULL '$ENV{DRIVELINK_VERSION_FULL}' does not extend VERSION ${DRIVELINK_VERSION}")
   endif()
   set(DRIVELINK_VERSION_FULL "$ENV{DRIVELINK_VERSION_FULL}")

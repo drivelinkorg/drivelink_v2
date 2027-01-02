@@ -178,6 +178,11 @@ TEST_CASE("AuxUpdate: the link an image name stands for")
     CHECK(au::imageLink("f411_i2c_100khz") == au::ImageLink{true, 100'000});
     CHECK(au::imageLink("f411_boot_spi") == au::ImageLink{false, 0, true});
     CHECK(au::imageLink("f411_boot_i2c") == au::ImageLink{true, 0, true});
+    // The ESP32-S3 aux has no bootloader to take an update, but its file says its bus (distribution/D-31).
+    CHECK(au::imageLink("s3aux_spi") == au::ImageLink{false, 0});
+    CHECK(au::imageLink("s3aux_i2c") == au::ImageLink{true, 400'000});
+    CHECK(au::imageLink("s3aux_i2c_100khz") == au::ImageLink{true, 100'000});
+    CHECK_FALSE(au::imageLink("s3aux_i2c_custom"));
     CHECK_FALSE(au::imageLink("f411_boot_i2c_100"));
     CHECK_FALSE(au::imageLink("f411_hang"));
     CHECK_FALSE(au::imageLink("_spi"));

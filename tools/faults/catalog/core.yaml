@@ -1357,7 +1357,7 @@ entries:
     behavior: A layout of the format before device names keeps its instances.
     fault:
       file: firmware/components/core/src/config_blob.cpp
-      old: const bool legacy = fmt == 2;
+      old: const bool legacy = fmt == kLegacyLayoutBlobFormat;
       new: const bool legacy = fmt == 1;
     tests:
       - runs: native

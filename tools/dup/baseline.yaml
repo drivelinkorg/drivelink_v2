@@ -110,6 +110,15 @@ groups:
       - "38d1d5874c21940e"
     category: independent-implementation
     reason: "Each aux target's board files fill the common Board in the same shape with their own pins, node ids, hwcaps boards and limits (aux_controller 9c step 2 models the F411's on the S3's); the per-board values are what the tests check."
+  - kind: exact
+    tokens: 50
+    files:
+      - aux_controller/targets/esp32s3/main/app_descriptor.cpp
+      - firmware/targets/esp32s3/main/app_descriptor.cpp
+    keys:
+      - "5c062f860a554254"
+    category: coincidental
+    reason: "Each target defines its own descriptor: the board, hash and image name differ, and the layout is shared in appDescriptorPlaceholder()."
   - kind: renamed
     tokens: 136
     files:
@@ -7011,15 +7020,6 @@ groups:
     category: coincidental
     reason: "The jscpd and ESP-IDF doctor lines check different tools against their own pins, with their own messages and fixes; only the resolve-then-compare shape repeats."
   - kind: renamed
-    tokens: 54
-    files:
-      - tools/package_h723.py
-      - tools/package_win.py
-    keys:
-      - "c81401b930302157"
-    category: coincidental
-    reason: "The import header of two packaging scripts run on their own (tools/ on sys.path, version and package_common); each imports what it uses."
-  - kind: renamed
     tokens: 50
     files:
       - tools/qemu_s3.py
@@ -7046,6 +7046,33 @@ groups:
       - "0be8e5b086d6c8ea"
     category: test-arrange
     reason: "The reset offsets of the install and of the rollback, each with its own checks."
+  - kind: exact
+    tokens: 50
+    files:
+      - tools/tests/test_bench_fw.py
+      - tools/tests/test_package_f411.py
+    keys:
+      - "ac88673f1a6c519d"
+    category: coincidental
+    reason: "Import blocks of test files that need the same modules."
+  - kind: renamed
+    tokens: 64
+    files:
+      - tools/tests/test_bench_fw.py
+      - tools/tests/test_package_fw.py
+    keys:
+      - "758538d7ee612727"
+    category: coincidental
+    reason: "Import blocks of test files that need the same modules."
+  - kind: renamed
+    tokens: 57
+    files:
+      - tools/tests/test_bench_fw.py
+      - tools/tests/test_package_h723.py
+    keys:
+      - "237e9889b713d600"
+    category: coincidental
+    reason: "Import blocks of test files that need the same modules."
   - kind: renamed
     tokens: 59
     files:
@@ -7074,6 +7101,33 @@ groups:
     category: coincidental
     reason: "Two test classes start with a temporary folder."
   - kind: renamed
+    tokens: 58
+    files:
+      - tools/tests/test_package_f411.py
+      - tools/tests/test_package_fw.py
+    keys:
+      - "55afe6b2dfe02cac"
+    category: coincidental
+    reason: "Import blocks of test files that need the same modules."
+  - kind: renamed
+    tokens: 60
+    files:
+      - tools/tests/test_package_f411.py
+      - tools/tests/test_package_h723.py
+    keys:
+      - "66a2de81458887d6"
+    category: coincidental
+    reason: "Import blocks of test files that need the same modules."
+  - kind: renamed
+    tokens: 51
+    files:
+      - tools/tests/test_package_linux.py
+      - tools/tests/test_qemu_s3.py
+    keys:
+      - "9d75161f6bed3fc9"
+    category: coincidental
+    reason: "Import blocks of test files that need the same modules."
+  - kind: renamed
     tokens: 52
     files:
       - tools/tests/test_package_ros.py
@@ -7082,15 +7136,6 @@ groups:
       - "80971a0c75a65265"
     category: test-arrange
     reason: "Dependencies present, then missing, and what is called in each."
-  - kind: renamed
-    tokens: 50
-    files:
-      - tools/tests/test_package_win.py
-      - tools/tests/test_sanitizers.py
-    keys:
-      - "008bcdbdbda8d60f"
-    category: coincidental
-    reason: "The import header of two test files; each imports what it uses."
   - kind: renamed
     tokens: 61
     files:

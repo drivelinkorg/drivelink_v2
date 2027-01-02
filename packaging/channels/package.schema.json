@@ -1,0 +1,158 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DriveLink package record (package.json)",
+  "description": "What a package is and what it fits. packaging/channels/README.md explains the fields.",
+  "type": "object",
+  "required": ["schema", "kind", "name", "version", "channel", "commit", "built", "public", "target", "files", "speaks"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {"type": "string", "pattern": "1\\.(0|[1-9][0-9]*)", "description": "major.minor. A reader refuses another major version and ignores fields it doesn't know of a later minor one."},
+    "kind": {"enum": ["app", "firmware"]},
+    "name": {"type": "string", "pattern": "[a-z0-9][a-z0-9._-]*", "description": "The same in every version: a firmware image's name, or the app's system."},
+    "version": {"type": "string", "pattern": "[0-9]+\\.[0-9]+\\.[0-9]+([+-][0-9A-Za-z.+]+)?", "maxLength": 31},
+    "channel": {"enum": ["release", "main", "dev"]},
+    "commit": {"type": "string", "pattern": "[0-9a-f]{40}"},
+    "built": {"type": "string", "pattern": "[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z"},
+    "public": {
+      "type": "object",
+      "required": ["allowed"],
+      "additionalProperties": false,
+      "properties": {"allowed": {"type": "boolean"}, "reason": {"type": "string", "minLength": 1}},
+      "allOf": [{"if": {"properties": {"allowed": {"const": false}}}, "then": {"required": ["reason"]}}]
+    },
+    "target": {"type": "object"},
+    "files": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/file"}},
+    "methods": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["serial_rom", "dfu", "ota", "aux_update", "aux_recover"]}},
+    "speaks": {
+      "type": "object",
+      "required": ["app_descriptor"],
+      "additionalProperties": false,
+      "properties": {
+        "core": {"$ref": "#/$defs/number"},
+        "agent": {"$ref": "#/$defs/number"},
+        "aux_link": {"$ref": "#/$defs/number"},
+        "diag": {"$ref": "#/$defs/number"},
+        "app_descriptor": {"$ref": "#/$defs/number"}
+      }
+    },
+    "needs": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "loader_boot_abi": {"$ref": "#/$defs/number"},
+        "flash_mb": {"$ref": "#/$defs/number"},
+        "psram": {"enum": ["octal", "quad"]}
+      }
+    },
+    "stores": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["layout", "instances"],
+      "properties": {"layout": {"$ref": "#/$defs/format"}, "instances": {"$ref": "#/$defs/format"}}
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"kind": {"const": "firmware"}}},
+      "then": {
+        "required": ["methods"],
+        "properties": {
+          "target": {"$ref": "#/$defs/board_target"},
+          "files": {"items": {"properties": {"role": {"enum": ["app", "loader", "bootloader", "partition_table", "ota_data", "record", "merged"]}}, "required": ["address"]}},
+          "speaks": {"required": ["aux_link"]}
+        }
+      }
+    },
+    {
+      "if": {"properties": {"kind": {"const": "firmware"}, "target": {"properties": {"role": {"const": "main"}}}}},
+      "then": {
+        "required": ["stores"],
+        "properties": {
+          "methods": {"items": {"enum": ["serial_rom", "dfu", "ota"]}},
+          "speaks": {"required": ["core", "diag"]}
+        }
+      }
+    },
+    {
+      "if": {"properties": {"kind": {"const": "firmware"}, "target": {"properties": {"role": {"const": "aux"}}}}},
+      "then": {"properties": {"methods": {"items": {"enum": ["serial_rom", "dfu", "aux_update", "aux_recover"]}}}}
+    },
+    {
+      "if": {"properties": {"kind": {"const": "app"}}},
+      "then": {
+        "properties": {
+          "target": {"$ref": "#/$defs/system_target"},
+          "files": {"items": {"properties": {"role": {"enum": ["installer", "deb"]}}}},
+          "speaks": {"required": ["core", "agent", "diag"]}
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "number": {"type": "integer", "minimum": 1, "maximum": 255},
+    "format": {
+      "type": "object",
+      "required": ["writes", "reads"],
+      "additionalProperties": false,
+      "properties": {
+        "writes": {"$ref": "#/$defs/number"},
+        "reads": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/number"}}
+      }
+    },
+    "file": {
+      "type": "object",
+      "required": ["name", "role", "size", "sha256"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string", "pattern": "[A-Za-z0-9][A-Za-z0-9._+~-]*"},
+        "role": {"type": "string"},
+        "address": {"type": "string", "pattern": "0x[0-9a-f]{8}"},
+        "size": {"type": "integer", "minimum": 1, "maximum": 4294967295},
+        "sha256": {"type": "string", "pattern": "[0-9a-f]{64}"}
+      }
+    },
+    "board_target": {
+      "type": "object",
+      "required": ["role", "mcu", "boards", "image", "description"],
+      "additionalProperties": false,
+      "properties": {
+        "role": {"enum": ["main", "aux"]},
+        "mcu": {"$ref": "#/$defs/named"},
+        "boards": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/named"}},
+        "image": {"type": "string", "pattern": "[!-~]{1,16}"},
+        "description": {"type": "string", "minLength": 1},
+        "bus": {
+          "type": "object",
+          "required": ["type"],
+          "additionalProperties": false,
+          "properties": {
+            "type": {"enum": ["spi", "i2c"]},
+            "clock_hz": {"type": "integer", "minimum": 1, "maximum": 4294967295}
+          }
+        }
+      },
+      "allOf": [{"if": {"properties": {"role": {"const": "aux"}}}, "then": {"required": ["bus"]}}]
+    },
+    "named": {
+      "type": "object",
+      "required": ["id", "name"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "integer", "minimum": 1, "maximum": 65535},
+        "name": {"type": "string", "pattern": "[a-z0-9_]+"},
+        "title": {"type": "string", "minLength": 1}
+      }
+    },
+    "system_target": {
+      "type": "object",
+      "required": ["os", "arch"],
+      "additionalProperties": false,
+      "properties": {
+        "os": {"enum": ["windows", "ubuntu"]},
+        "release": {"type": "string", "pattern": "[0-9]+\\.[0-9]+"},
+        "arch": {"enum": ["amd64", "arm64"]}
+      },
+      "allOf": [{"if": {"properties": {"os": {"const": "ubuntu"}}}, "then": {"required": ["release"]}}]
+    }
+  }
+}

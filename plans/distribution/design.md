@@ -53,11 +53,12 @@ by the library. An unknown major schema version is refused with "update DriveLin
 | Group | Fields |
 |---|---|
 | Identity | schema, kind (app, firmware), version, channel, commit, build time |
+| Publishing | whether the package may go in a public channel, and the reason if not (D-37) |
 | Target | role (main, aux), MCU, board IDs, image name, a description for users, needed PSRAM or bus |
 | Files | name, role (app, loader, bootloader, partition table, record …), address, size, SHA-256 |
 | Methods | which apply: `serial_rom`, `dfu`, `ota`, `aux_update`, `aux_recover` |
 | Speaks | core, agent and aux link versions, app descriptor format |
-| Needs | lowest H723 loader boot ABI |
+| Needs | lowest H723 loader boot ABI, flash size and PSRAM of an S3 image |
 | Stores | the layout formats it reads and the one it writes |
 
 - The numbers come from the constants in the code. The packaging tool reads them and fails when it doesn't find
@@ -65,20 +66,20 @@ by the library. An unknown major schema version is refused with "update DriveLin
 - **All controllers get packages:** the three S3 images, H723 (loader, app), F411 (each bootloader and app, with the
   installed-image record, F-13) and the S3 aux images.
 - The S3 aux images get the DriveLink descriptor, so that a file shows its bus (F-30, D-31).
-- Symbols are a separate archive (D-29).
+- Symbols are a separate archive (D-29). The ROS packages have no record (D-38).
 - **The release gate for USB IDs** covers the F411 as it does the H723. Until DU14 both are built and tested, and left
   out of every public channel.
 
 ## 5. Channel index
 
-`channels/release.json` and `channels/main.json` on Pages, each with a detached Ed25519 signature.
+`channels/release.json` and `channels/main.json` on Pages. Each file holds the list as text and its Ed25519 signature (D-35).
 
 - **Content:** channel, a sequence number that only grows, the time, and for each version its records, download
   addresses, changelog and, where needed, a withdrawal with its reason.
 - **Downloads** come from the GitHub release. Pages holds only the index, because of its limits.
 - **Keys** (D-11): one for Release and one for Main, each with an offline spare. The four public keys
   are in one file of the repo, which the library builds in. DU2 defines the file and DU3 fills it; a channel without a key isn't offered.
-  An index signed with the spare key makes the app drop the first one. The user creates all keys. The private Release key is
+  An index signed with the spare key makes the app drop the first one: it remembers the spare key's ID (D-39). The user creates all keys. The private Release key is
   available only to `v*` tags, the Main key only to `main`.
 - **Against replay:** the library refuses an index with a lower sequence than the one it has. It shows the
   index's age, so that a stale copy is noticed. There is no expiry date.

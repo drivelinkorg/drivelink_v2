@@ -38,3 +38,9 @@ endif()
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../../../cmake/DriveLinkSourcePaths.cmake)
 project(drivelink_aux_s3)
+
+# Complete the DriveLink descriptor in the .bin, as the main's build does.
+idf_build_get_property(idf_python PYTHON)
+add_custom_command(TARGET gen_project_binary POST_BUILD
+    COMMAND "${idf_python}" "${DRIVELINK_ROOT}/tools/stamp_app_descriptor.py" "${CMAKE_BINARY_DIR}/${PROJECT_NAME}.bin"
+    VERBATIM)
