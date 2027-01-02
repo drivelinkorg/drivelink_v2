@@ -1,7 +1,7 @@
 # The ESP32-S3 images in QEMU
 
-`tools/qemu_s3.py` boots the real ESP32-S3 images in Espressif's QEMU and runs four existing smoke tests on
-them, unchanged. The CI job `qemu-s3` does so on every pull request that touches the S3 firmware, one of the
+`tools/qemu_s3.py` boots the real ESP32-S3 images in Espressif's QEMU and runs smoke tests on
+them, four of them unchanged from the bench. The CI job `qemu-s3` does so on every pull request that touches the S3 firmware, one of the
 tests or the runner, drafts included (simulation/D-47). It replaces no bench run:
 [what a pass doesn't show](#what-a-pass-doesnt-show) is at the end.
 
@@ -11,6 +11,7 @@ tests or the runner, drafts included (simulation/D-47). It replaces no bench run
 | `capture` | `host/test/capture_smoke.py --expect-psram` | generic release image | The capture ring in PSRAM, triggers, the done event, ABORT |
 | `ota` | `host/test/ota_smoke.py` | generic release image, updated to the generic bench image | Refused, interrupted and complete updates, confirm, rollback, the way back |
 | `safe-mode` | `firmware/test/uart_comm/smoke_core_firmware.py --safe-mode` | generic bench image | Three crashes, safe mode, recovery |
+| `older` | `host/test/older_core_smoke.py` | the released v0.3.2, updated to the generic release image | Update, confirm and rollback from core v12, with a saved name, motor parameters and a BNO055 |
 
 The XiP images aren't run (simulation/D-48).
 
@@ -37,10 +38,12 @@ python3 tools/qemu_s3.py --cli host/superbuild/build/linux-no-gui/cli/drivelink-
   `python3 tools/qemu_s3.py --check` asks only for these.
 - **QEMU** comes from the pin in `tools/qemu_s3.json`. The first run downloads 16 MB to
   `~/.cache/drivelink/qemu-xtensa`. The runner never starts another one, such as the older one of ESP-IDF.
+- **v0.3.2** comes from its release, by the pin in `tools/qemu_s3_older.json`, and is kept in
+  `~/.cache/drivelink/older-firmware` (distribution/D-45). Its flash has 16 MB, for its partition table.
 - **Each test** gets its own QEMU and its own copy of the 4 MB flash, built from the parts at the offsets that the
   build recorded. The safe-mode test opens a serial port and gets a pseudo terminal, the others TCP on
   `127.0.0.1`.
-- **Two run at a time** (`--jobs`). `ota` takes longer than the other three together, so more save nothing. Each test
+- **Two run at a time** (`--jobs`). Each test
   keeps almost one CPU busy, and on an overloaded machine a command comes later than the firmware's 1 s command
   watchdog allows.
 

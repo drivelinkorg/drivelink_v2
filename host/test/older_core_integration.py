@@ -15,7 +15,7 @@ from bench.ota_return import reboot
 from ota_fixture import ota_fixture
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'firmware/test/uart_comm'))
-from protocol import CORE_PROTOCOL_VERSION  # noqa: E402
+from protocol import CORE_PROTOCOL_VERSION
 
 OLDER = 12
 CONFIG_LOADED = 4                   # a flag of GET_INFO

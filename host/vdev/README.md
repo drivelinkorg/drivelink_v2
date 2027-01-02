@@ -32,6 +32,8 @@ drivelink-vdev [--state DIR] [--port PORT | --pty] [--board ID] [--device-id HEX
 | `--fail-writes-after N` | Fails persistent KV writes after N successful operations, for save and recovery tests |
 | `--test-setting` | Adds one test-only `reboot_required` system param, `test.setting` (0:0:32512, u16, 1..100, default 10), for the pending-settings tests |
 | `--pc-clock` | Runs on the PC's clock, which doesn't wait for the loops; see [Desktop timing](#desktop-timing) |
+| `--core-version 12` | The image that vdev starts with speaks core v12 and diag v3, as v0.2.0 to v0.3.2 did. An uploaded image speaks the current versions, and a rollback brings v12 back. ESP32-S3 board only |
+| `--update-loses-config` | An uploaded image can't read the saved layout, as after a downgrade across a layout format: it starts with the factory layout and reports `ConfigLoadFailed`. A rollback brings the layout back. Within one run of vdev only |
 | `--scenario-file PATH`, `--safe-mode` | GUI test controls; see [Scenario controls](#scenario-controls) |
 
 None of these options affect hardware firmware.
@@ -107,6 +109,7 @@ units and pins there are, who may share them, how a duty or a clock is rounded, 
   |---|---|
   | `src/link_port.*` | The byte transport between `Link` and the TCP client or PTY, over bounded buffers |
   | `src/frame_faults.*` | The scenarios that lose or hold frames, and the counts of `stats` |
+  | `src/older_core.*` | `--core-version`: rewrites the frames of an update to the older version's layout (distribution/D-44). Other replies get only its version number |
   | `src/config_task.*` | The command task: `slow`, the way out at a reboot, and the test trace |
   | `src/file_trace.*` | `slow-writes` and the trace of the files that vdev writes and erases |
   | `src/core_link_platform_vdev.*` | Identity, bench crash and the ROM loader |
@@ -116,7 +119,7 @@ units and pins there are, who may share them, how a duty or a clock is rounded, 
   (simulation/D-59). The next start doesn't count that as a crash.
 - **Link settings**, the trial, its timeout and LINK_CONFIRM are stored in the
   state directory like on a device.
-- **Versions.** Core v15, time v1 and diagnostics v4.
+- **Versions.** Core v15, time v1 and diagnostics v4, or what `--core-version` says.
 - **Diagnostics.** The device's own [diag](../../firmware/components/diag/README.md) keeps the slots and the
   record queue, and its `Reporter` sends the events and answers the queries, with the boards' queue
   sizes (16 records, 2 queries). Its state is cleared at each boot, because all boots share one process.

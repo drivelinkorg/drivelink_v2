@@ -67,7 +67,11 @@ See the [README](README.md) for the callers' contract.
 - Correlate type, sequence, family and op, and only once the current attempt's
   frame has started sending. The exception is the refusal of a device with
   another core version (`refusesCoreVersion()`): it names no request, so it fails
-  every core request that was sent.
+  every core request that was sent. In update mode it makes the session speak that
+  version, and GET_INFO and DISARM go out again in it: the device applied nothing.
+- Update mode's allowlist is `updateModeAllows()`, checked in one place before a
+  request is sent. Never add a request that changes the configuration or the arm
+  state, except DISARM.
 - Classify a request (mutation, automatic retry) in `requestPolicy()` only.
 - Retry only known-idempotent reads; a mutation timeout has an uncertain
   outcome. Read classification and automatic retry eligibility are separate.
@@ -101,6 +105,9 @@ See [ota.md](../../docs/protocol/ota.md).
   STATUS; never automatically repeat REBOOT.
 - Abort after a failure only when STATUS shows this upload's size and SHA-256;
   never when STATUS can't be read.
+- What differs between core versions is in `core_version.cpp` only
+  ([rule for a raised version](../../protocol/CLAUDE.md)).
+- Hold back the automatic CONFIRM for everything in `otaHolds()`. Only the user lifts it.
 - A reboot reply is acceptance only: verify the full running ELF identity,
   slot and core version before CONFIRM, then recheck the identity.
 - Cancellation never confirms.

@@ -4,6 +4,7 @@
 #include "drivelink/protocol/diag_codec.hpp"
 #include "drivelink/protocol/ota_image.hpp"
 #include "drivelink/protocol/wire_codec.hpp"
+#include "wire_text.hpp"
 #include <algorithm>
 #include <array>
 #include <optional>
@@ -30,15 +31,6 @@ constexpr std::array kOlder{
 {
     throw Error(ErrorKind::Protocol, what);
 }
-std::string string(Reader &r)
-{
-    const auto n = r.readU16Le();
-    if (!r.ok() || n > r.remaining()) { malformed("malformed device response"); }
-    std::string out;
-    out.reserve(n);
-    for (unsigned i = 0; i < n; ++i) { out += static_cast<char>(r.readU8()); }
-    return out;
-}
 std::vector<LoopInfo> loops(Reader &r)
 {
     std::vector<LoopInfo> out;
@@ -49,7 +41,7 @@ std::vector<LoopInfo> loops(Reader &r)
         LoopInfo loop;
         loop.id = r.readU8();
         if (loop.id == 255 || std::ranges::find(out, loop.id, &LoopInfo::id) != out.end()) { malformed("malformed device response"); }
-        loop.name = string(r);
+        loop.name = readText(r);
         loop.rate_hz = r.readU32Le();
         loop.flags = r.readU8();
         if (loop.flags & ~1U) { malformed("malformed device response"); }
@@ -93,8 +85,8 @@ DeviceInfo decodeInfo(std::span<const uint8_t> body, const CoreVersion &version)
         throw e;
     }
     info.update_only = version.core != kCurrent.core;
-    info.firmware_version = string(r);
-    info.build_id = string(r);
+    info.firmware_version = readText(r);
+    info.build_id = readText(r);
     info.descriptor_hash = r.readU32Le();
     info.capture_capacity = r.readU32Le();
     info.max_payload = r.readU16Le();

@@ -80,6 +80,14 @@ SessionOptions updateMode()
     options.read_retries = 0;
     return options;
 }
+// A session in update mode with a device that only such a V12Device answers for.
+struct OlderLink
+{
+    V12Device v0_3_2;
+    Peer device{[this](Socket &socket) { for (;;) { v0_3_2.answer(socket); } }};
+    Session session{device.endpoint(), updateMode()};
+    Client client{session};
+};
 // What `call` throws.
 template <class F> Error thrown(F call)
 {
@@ -204,10 +212,10 @@ TEST_CASE("an older device is refused without update mode")
 
 TEST_CASE("update mode sends an older device nothing but the update's requests")
 {
-    V12Device v0_3_2;
-    Peer device([&](Socket &socket) { for (;;) { v0_3_2.answer(socket); } });
-    Session session(device.endpoint(), updateMode());
-    Client client(session);
+    OlderLink link;
+    auto &v0_3_2 = link.v0_3_2;
+    auto &session = link.session;
+    auto &client = link.client;
     const auto info = client.info();
     CHECK(info.update_only);
     CHECK(info.name == "KeepMe");
@@ -263,10 +271,10 @@ TEST_CASE("update mode sends an older device nothing but the update's requests")
 
 TEST_CASE("DISARM finds an older device's version by itself")
 {
-    V12Device v0_3_2;
-    Peer device([&](Socket &socket) { for (;;) { v0_3_2.answer(socket); } });
-    Session session(device.endpoint(), updateMode());
-    Client client(session);
+    OlderLink link;
+    auto &v0_3_2 = link.v0_3_2;
+    auto &session = link.session;
+    auto &client = link.client;
     SUBCASE("synchronous") { CHECK(client.disarm().ok); }
     SUBCASE("asynchronous")
     {

@@ -716,7 +716,7 @@ groups:
       - firmware/components/core_os/backend/native/src/native_file.cpp
       - host/cli/src/main.cpp
     keys:
-      - "b269923a46278ad4"
+      - "5ea39682491887b6"
     category: coincidental
     reason: "Each program's include list with the usual Windows NOMINMAX guard: the native firmware backend's file store and the host CLI share no code and change for different reasons (X4)."
   - kind: exact
@@ -2304,11 +2304,13 @@ groups:
     tokens: 50
     files:
       - firmware/test/native/tests/core_link_rig.hpp
+      - host/vdev/src/frame_faults.hpp
       - host/vdev/src/link_port.hpp
     keys:
+      - "2e31c0cff5e9dacd"
       - "3ef235274a107bbd"
     category: coincidental
-    reason: "An include list; the files include what each needs."
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
     tokens: 58
     files:
@@ -2997,6 +2999,7 @@ groups:
     tokens: 58
     files:
       - firmware/test/native/tests/test_core_safety.cpp
+      - host/cli/src/main.cpp
       - host/gui/backend/connection.cpp
       - host/gui/tests/test_panels.cpp
       - host/gui/tests/test_tune.cpp
@@ -3011,6 +3014,7 @@ groups:
       - "1619f8b596852855"
       - "1f910a33cb300b44"
       - "46318be14efae0a3"
+      - "6e5040953f8c14b5"
       - "80c8cf0120ca5981"
       - "8d29692fd8070db8"
       - "9ef15a65040b4548"
@@ -4237,7 +4241,7 @@ groups:
       - host/cli/src/config_command.cpp
       - host/cli/src/main.cpp
     keys:
-      - "f466a89bd968c799"
+      - "e6c89f7781ab94f4"
     category: coincidental
     reason: "Two files' include lists with the usual Windows NOMINMAX guard."
   - kind: renamed
@@ -4249,6 +4253,15 @@ groups:
       - "9c7cb334aef2f8ce"
     category: coincidental
     reason: "A list of toJson overload declarations."
+  - kind: renamed
+    tokens: 54
+    files:
+      - host/cli/src/main.cpp
+      - host/vdev/src/main.cpp
+    keys:
+      - "f13349e7549667a4"
+    category: coincidental
+    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
     tokens: 62
     files:
@@ -5758,15 +5771,15 @@ groups:
       - "5054fab98749d75c"
     category: coincidental
     reason: "Event decoders for different message types; each checks its own version and fields."
-  - kind: exact
-    tokens: 52
+  - kind: renamed
+    tokens: 54
     files:
       - host/libdrivelink/src/client.cpp
       - host/libdrivelink/src/client.cpp
     keys:
-      - "641febad9a5ebda1"
+      - "71f690884fc9d905"
     category: coincidental
-    reason: "Two lists keyed by loop id (the info reply's loops, the status frame's overruns) with the same count and duplicate-id checks but different entries."
+    reason: "Field-by-field reads or writes of different messages or structs; each line is its own field."
   - kind: renamed
     tokens: 61
     files:
@@ -5776,15 +5789,6 @@ groups:
       - "7d15a24041f2ee0c"
     category: coincidental
     reason: "Two system reads with the same request preamble; their bodies differ."
-  - kind: renamed
-    tokens: 54
-    files:
-      - host/libdrivelink/src/client.cpp
-      - host/libdrivelink/src/client.cpp
-    keys:
-      - "dfab5b76a2bdf5fe"
-    category: coincidental
-    reason: "Field-by-field reads or writes of different messages or structs; each line is its own field."
   - kind: exact
     tokens: 62
     files:
@@ -6201,6 +6205,15 @@ groups:
       - "86aaeb2cf9fd3a99"
     category: test-arrange
     reason: "Each case declares its unit items and starts from a device that has them saved."
+  - kind: renamed
+    tokens: 56
+    files:
+      - host/test/test_ota.cpp
+      - host/test/test_ota.cpp
+    keys:
+      - "fb461f9365f3fe8c"
+    category: test-arrange
+    reason: "Two tests each name their own image, its build ID and a counter; only the declarations look alike."
   - kind: exact
     tokens: 68
     files:
@@ -7025,7 +7038,16 @@ groups:
       - tools/qemu_s3.py
       - tools/renode_h723.py
     keys:
-      - "d058321c5a77cc9c"
+      - "3705bdf533993324"
+    category: coincidental
+    reason: "The import header of two runners; each imports what it uses."
+  - kind: renamed
+    tokens: 52
+    files:
+      - tools/qemu_s3.py
+      - tools/renode_h723.py
+    keys:
+      - "c35aa9cd451d041a"
     category: coincidental
     reason: "The import header of two runners; each imports what it uses."
   - kind: renamed
@@ -7074,15 +7096,6 @@ groups:
     category: coincidental
     reason: "Import blocks of test files that need the same modules."
   - kind: renamed
-    tokens: 59
-    files:
-      - tools/tests/test_doctor.py
-      - tools/tests/test_qemu_s3.py
-    keys:
-      - "51610f7d5a0440ff"
-    category: coincidental
-    reason: "The import header of two test files; each imports what it uses."
-  - kind: renamed
     tokens: 65
     files:
       - tools/tests/test_doctor.py
@@ -7119,15 +7132,6 @@ groups:
     category: coincidental
     reason: "Import blocks of test files that need the same modules."
   - kind: renamed
-    tokens: 51
-    files:
-      - tools/tests/test_package_linux.py
-      - tools/tests/test_qemu_s3.py
-    keys:
-      - "9d75161f6bed3fc9"
-    category: coincidental
-    reason: "Import blocks of test files that need the same modules."
-  - kind: renamed
     tokens: 52
     files:
       - tools/tests/test_package_ros.py
@@ -7136,15 +7140,6 @@ groups:
       - "80971a0c75a65265"
     category: test-arrange
     reason: "Dependencies present, then missing, and what is called in each."
-  - kind: renamed
-    tokens: 61
-    files:
-      - tools/tests/test_qemu_s3.py
-      - tools/tests/test_renode_h723.py
-    keys:
-      - "1f896b0c396ce049"
-    category: coincidental
-    reason: "The import header of two test files; each imports what it uses."
   - kind: renamed
     tokens: 79
     files:

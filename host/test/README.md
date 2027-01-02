@@ -36,7 +36,8 @@ runs them as the gate does.
 | `host-vdev-unit` | `vdev_tests` (`test_vdev_link.cpp`) | What stands between vdev's socket and the device's own link: the frames that a scenario loses, the Boot event that vdev loses, and the buffers under the real `Link`. `san-thread` runs it too |
 | `host-concurrency` | `host_concurrency_tests` (`test_async.cpp`, on MinGW also `test_thread_exit.cpp`), run alone | The async client under stress, and on MinGW that a service thread leaves no `thread_local` object to destroy. The nightly check `san-thread` runs it with the [thread sanitizer](../../docs/development.md#sanitizers-githubworkflowssanitizersyml) |
 | `host-vdev-models` | `vdev_model_tests` (doctest: `test_vdev_models.cpp`, `test_vdev_spi.cpp`) | [vdev](../vdev/README.md)'s peripheral models with the firmware's own adapters: each rule of `model_rules.hpp` on its board, the motor plant, the simulated SPI aux and the IMU. The nightly check `san-thread` runs it with the thread sanitizer |
-| `host-cli-replay` | `cli_replay.py` | The CLI's output and parsing against a scripted peer, `disarm` against one that never answers GET_INFO, and the refusal of one with another core version (both on Linux also over a PTY) |
+| `host-older-core` | `older_core_integration.py` | On vdev: the update of a device with core v12, its rollback and what is refused; a confirm held back for a lost configuration and for a failed module |
+| `host-cli-replay` | `cli_replay.py` | The CLI's output and parsing against a scripted peer, `disarm` against one that never answers GET_INFO, and the refusals of ones with other core versions (both on Linux also over a PTY) |
 | `host-bench-lib` | `bench/tests` (unittest) | The bench library |
 | `host-hil-harness-unit` | `hil/tests` (pytest) | The HIL harness |
 | `host-aux-bus-bench-script`, `host-aux-hil-bench-script`, `host-h723-uart-bench-script`, `host-pin-drive-bench-script`, `host-swd-bench-script` | `test_aux_bus_bench.py`, `test_aux_hil_bench.py`, `test_h723_uart_bench.py`, `test_pin_drive_bench.py`, `test_swd_bench.py` | The bench scripts of those names, against fakes |
@@ -94,6 +95,7 @@ Usage, requirements and first-run rules of each script are in
 | `capture_smoke.py` | Capture |
 | `testgen_smoke.py` | Test generator |
 | `ota_smoke.py` | OTA campaign |
+| `older_core_smoke.py` | The update from the released v0.3.2 (core v12); in QEMU |
 | `loop_affinity_smoke.py` | Loop placement |
 | `time_smoke.py` | Clock model |
 | `link_loss.py` | Read-only: how often a CLI call over a real serial link is slow, and what the board's link counters say about it |

@@ -78,6 +78,9 @@ void bootCandidate(core::Core &core,const OtaImage &image) {
     core_os::native::rebootOta(ota);REQUIRE(core.ota().refresh().ok());
 }
 bool isOta(const Bytes &request,p::defs::OtaOp op) { return request[2]==9 && request[3]==static_cast<uint8_t>(op); }
+ChangeReply countConfirms(std::atomic<int> &confirms) {
+    return [&confirms](const Bytes &request,Bytes &) { if (isOta(request,p::defs::OtaOp::Confirm)) { ++confirms; } return true; };
+}
 Bytes body(uint32_t offset) {
     Bytes bytes(7);p::wire::Writer w(bytes.data(),bytes.size());w.appendU32Le(offset);w.appendU16Le(1);w.appendU8(42);return bytes;
 }
@@ -609,8 +612,7 @@ TEST_CASE("OTA confirmation holds back when the new image reports ConfigLoadFail
         REQUIRE(core.boot(core::prepareBoot(store,drivelink::hwcaps::kBoardEsp32s3Devkit)).ok());
         bootCandidate(core,image);
         core::DeviceInfo info;info.build_id=build_id.c_str();
-        serveCommands(s,core,info,[&](const Bytes &req,Bytes &) { if (isOta(req,p::defs::OtaOp::Confirm)) { ++confirms; } return true; },
-                      p::defs::diag::codes::core::kConfigLoadFailed);
+        serveCommands(s,core,info,countConfirms(confirms),p::defs::diag::codes::core::kConfigLoadFailed);
     });
     Session session(device.endpoint(),testOptions());Client client(session);
     OtaCandidate candidate{image.elf_sha256,0,image.platform};
@@ -623,9 +625,7 @@ TEST_CASE("OTA confirmation holds back when the new image reports ConfigLoadFail
 }
 TEST_CASE("OTA confirmation sends nothing for an idle device that never ran the candidate") {
     std::atomic<int> confirms{0};
-    Device device([&confirms](Socket &s) {
-        serveCore(s,[&](const Bytes &req,Bytes &) { if(isOta(req,p::defs::OtaOp::Confirm)) { ++confirms; } return true; });
-    });
+    Device device([&confirms](Socket &s) { serveCore(s,countConfirms(confirms)); });
     Session session(device.endpoint(),testOptions());Client client(session);
     const auto running=client.otaStatus();
     const auto image=describeOtaImage(otaFixture(4096,3));
@@ -667,10 +667,7 @@ TEST_CASE("OTA confirmation holds back automatic confirm when layout_invalid bec
 
         const std::string build_id=image.buildId();
         core::DeviceInfo dev_info;dev_info.build_id=build_id.c_str();
-        serveCommands(s,core,dev_info,[&](const Bytes &req,Bytes &) {
-            if (isOta(req,p::defs::OtaOp::Confirm)) { ++confirms; }
-            return true;
-        });
+        serveCommands(s,core,dev_info,countConfirms(confirms));
     });
     Session session(device.endpoint(),testOptions());Client client(session);
     const OtaCandidate candidate{image.elf_sha256,0,image.platform};

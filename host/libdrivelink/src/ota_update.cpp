@@ -110,7 +110,8 @@ std::vector<OtaHold> otaHolds(const OtaHealth &before,const OtaHealth &after) {
 std::string otaOlderWarning(const DeviceInfo &info) {
     if (!info.update_only) { return {}; }
     return "the device has core v"+std::to_string(info.protocol_version)+
-           ": its configuration cannot be backed up here, and a BNO055 saved on it needs its I2C bus added again after the update";
+           ": its configuration cannot be backed up here; after the update its motors, encoders and servos need their hardware "
+           "units set, and a BNO055 needs its I2C bus added";
 }
 std::string otaBootProblem(OtaBoot verdict,const std::vector<OtaHold> &holds) {
     switch (verdict) {

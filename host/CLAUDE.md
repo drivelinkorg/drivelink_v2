@@ -58,7 +58,7 @@ being exercised.
   modules, the main targets' real modules on models of the board's hardware, and the
   firmware's real-time rules. A model refuses what the part refuses: each rule stands in `model_rules.hpp` with its source and
   has a test in `test_vdev_models.cpp` or `test_vdev_spi.cpp`. Use the firmware's own pure code instead of a copy. Don't add a dispatch, status, time or diagnostics encoder of its own: a scenario
-  acts on frames or on the command task. Native
+  acts on frames or on the command task, and `older_core.*` only rewrites the current core's frames (distribution/D-44). Native
   storage defaults to in-memory. Keep the `-vdev` version marker after a
   simulated OTA so physical preflights refuse it.
 - **CLI** `--json` stdout contains only envelopes/NDJSON; errors retain the

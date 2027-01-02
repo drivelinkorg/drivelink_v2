@@ -141,6 +141,9 @@ update or safety code (D-25, with the exception D-31).
 - **Scope:** design §11: the setting, the messages and the agent version, running the library in the agent, lease and
   busy state, blank boards, update mode through the agent, DFU in the agent's own udev rules, the CLI over the agent.
 - **Depends on:** DU5, DU6, DU7.
+- **Notes from earlier phases** (DU5): `SessionOptions::update_mode` is all that a caller sets, and `DeviceInfo::update_only` says that the
+  device is older. In that state diagnostics are refused as well, so the agent can't poll them. `drivelink-vdev --core-version 12` is an older
+  device. A confirm is held back by `confirmOtaCandidate()`, for which the client needs `readOtaHealth()` from before the upload.
 - **Gate:** the user has agreed to the messages, the setting, and what replaces lease and disarmed check for a blank board, before they are written. Agent tests with fake loaders: setting
   off, lease lost, client gone, agent stopped during a write, two devices, a package without its signed index. `ci:full`.
 
@@ -151,6 +154,11 @@ update or safety code (D-25, with the exception D-31).
 - **Scope:** design §13: the page, boards, channel, versions, changelog, verdicts, downloads, local files, OTA and aux updates as a set, update mode
   from the mismatch card, backup and restore (D-14), the buttons on the Device and Aux pages (D-13), the hint to restart an agent.
 - **Depends on:** DU3, DU4b, DU5.
+- **Notes from earlier phases** (DU5): the update dialog already shows why a confirm was held back (`heldBackMessage()`). **Every robot on v0.2.0 to v0.3.2 with a motor meets it:**
+  motors, encoders and servos need their hardware units, and a BNO055 its bus. So the page needs a way to complete the configuration after such an
+  update, such as the planner that assigns units. For the mismatch card,
+  open the session with `update_mode`; `otaOlderWarning()` has the text for the user. `DeviceModel` needs the current core, so the page
+  works from `Client::info()` and `otaStatus()`.
 - **Gate:** GUI tests on vdev for both mains with auxes, and as an older device. Screenshots of every state, light and dark. The user has
   seen the page's layout before it is built.
 
