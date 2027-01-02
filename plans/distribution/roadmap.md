@@ -95,7 +95,9 @@ update or safety code (D-25, with the exception D-31).
   refused, ARM first of all. A downgrade on vdev that drops the layout stays unconfirmed.
 - **Notes from earlier phases** (DU1): [T-3](trials.md#t-3-v032-over-ota) has the steps that work by hand with both CLIs, in QEMU with a 16 MB flash.
   The table needs one entry, v12, for v0.2.0 to v0.3.2. No release has another layout format, so the downgrade test needs a
-  stand-in: [T-4](trials.md#t-4-a-dropped-layout) used two formats, chosen by the slot.
+  stand-in: [T-4](trials.md#t-4-a-dropped-layout) used two formats, chosen by the slot (patch on the trial branch).
+  **Add to the gate** (D-37): a layout that was saved but never loaded by a restart; a BNO055 and changed motor parameters saved by v0.3.2; a
+  module that fails after the update and ran before; one that already failed before it.
 
 ## DU6 — Cable flashing of the ESP32-S3
 
@@ -106,7 +108,8 @@ update or safety code (D-25, with the exception D-31).
   `qemu-s3`, within the limit of design §15.
 - **Notes from earlier phases** (DU1, [T-2](trials.md#t-2-s3-by-cable-in-qemu)): QEMU in download mode needs the emulated eFuse file, or most starts crash. Our port
   has to take TCP for QEMU. A whole image takes 21 s with the stub and 45 s with the ROM loader, so few cases should write a
-  whole one. QEMU can't show automatic reset. T-7 has the result on a real port, after Part 2.
+  whole one. The ROM loader is the steady one there: the stub failed 1 of 20 small flashes and 1 of 3 repairs, so CI would be flaky with it. Decide what the app
+  does when a part fails. QEMU can't show automatic reset. T-7 has the result on a real port, after Part 2.
 
 ## DU7 — Cable flashing of the STM32 boards
 
@@ -154,7 +157,7 @@ update or safety code (D-25, with the exception D-31).
   install, settings kept. `ci:full`.
 - **Plan note:** v0.3.2 has no updater, so its users install the next release by hand once.
 - **Notes from earlier phases** (DU1, [T-5](trials.md#t-5-winget)): the installer leaves files of a newer version behind when an older one goes over it,
-  and it never compares versions. A Main user can get a newer release from `winget upgrade --all`.
+  and it never compares versions. A Main user probably gets a newer release from `winget upgrade --all`.
 
 ### DU10b — Ubuntu
 
@@ -172,13 +175,14 @@ update or safety code (D-25, with the exception D-31).
   sent after the user's yes. Signing is switched on when SignPath has accepted; the phase doesn't wait for it.
 - **Notes from earlier phases** (DU1, [T-5](trials.md#t-5-winget)): with a local manifest, SmartScreen stops the unsigned installer and winget waits for a
   click, so the CI check can hang there. Limit its time, and plan how it gets past that without a signature. winget never installed
-  the app completely in DU1. No rule asks for a signature.
+  the app completely in DU1. No rule asks for a signature. Check what `winget upgrade --all` does to an installed Main version.
 
 ## DU12 — Hardware acceptance
 
 - **Scope:** a list of cases for the four controllers on Windows and Ubuntu, from the released GUI and CLI: blank board,
   update, downgrade, recovery, cable pulled during a flash, settings kept, automatic reset and buttons, driver step, through the agent on a
-  Raspberry Pi. STM32 packages come from a test index as long as the public channels leave them out. Fixes go into the same PR. The deferred checks of earlier phases, and the
+  Raspberry Pi. The driver step also on a Windows 11 PC that never had ST software (D-36 leaves that open). An ESP32-S3 on the released v0.3.2, flashed by
+  cable with its 16 MB partition table, updated over OTA (so far only in QEMU). STM32 packages come from a test index as long as the public channels leave them out. Fixes go into the same PR. The deferred checks of earlier phases, and the
   [open checks](../hardware-checks/README.md) that the same runs prove.
 - **Depends on:** DU8, DU9b, DU10b.
 - **Gate:** every case passed and logged. What needs equipment that isn't there becomes a deferred check.

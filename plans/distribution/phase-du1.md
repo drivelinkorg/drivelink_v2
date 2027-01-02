@@ -9,8 +9,8 @@ design changes where a result asks for it. No product code changes.
 
 **Two parts.** Part 1 needs no board. Part 2 runs on the bench PC with `/bench-run`.
 
-**Trial code** is never merged. What Part 2 needs is on the branch `distribution-du1-trial-code`, which the user can
-delete after Part 2.
+**Trial code** is never merged. It is on the branch `distribution-du1-trial-code`, which the user can delete once DU5 and DU6 have
+merged, because both can reuse parts of it. The steps of Part 2 in detail are in [trials.md](trials.md#part-2).
 
 ## Part 1: steps
 

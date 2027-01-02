@@ -157,14 +157,20 @@ The check looks at app, agent, main, auxes, loader and stored configuration, and
 - **Identity.** v12 doesn't report MCU or board. Every release with it was for the ESP32-S3 main, so the table
   supplies that, and the check of MCU and board stays as strict as ever. v12 has no REBOOT_TO_LOADER.
 - v0.2.0 to v0.3.2 all speak v12, with the same update messages. v0.1.x speaks v10 and stays out (D-35).
-- **Tried** in QEMU ([T-3](trials.md#t-3-v032-over-ota)): v0.3.2 takes a current image and keeps its settings, and confirm and rollback work. After
+- **Tried** in QEMU ([T-3](trials.md#t-3-v032-over-ota)): v0.3.2 takes a current image and keeps its device name, and confirm and rollback work. After
   the restart the device speaks the new version, so the host changes its codec in the middle of the update.
+- **A BNO055 saved by v0.3.2** needs its bus added again after the update, and ARM is refused until then. The user is told before the update.
 - **The rule (D-1):** a PR that bumps the core version adds the old one to the table, with recorded frames as tests. It
   goes into `protocol/CLAUDE.md` and `docs/protocol/core.md`. Devices still refuse other versions.
 - A device **newer** than the app gets "update DriveLink first", with the version that fits.
-- **A dropped layout** (F-5) holds back the automatic confirm like an invalid one: the host compares
-  `config_loaded_from_nvs` before and after. Only a change from set to clear counts: a board that never saved has it
-  clear. This holds for every OTA, not only in update mode ([T-4](trials.md#t-4-a-dropped-layout)).
+- **What holds back the automatic confirm** (D-37), after every OTA and not only in update mode:
+  - an invalid layout, as today;
+  - a lost layout (F-5): the new image reports `ConfigLoadFailed`, or `config_loaded_from_nvs` went from set to clear. The flag alone misses a
+    layout that was saved but never loaded by a restart ([T-4](trials.md#t-4-a-dropped-layout));
+  - a module that fails and ran before: an instance in the state failed, and fewer `running_instances` in GET_INFO than before the update. v12 has
+    that number too.
+
+  The user sees what is missing and keeps the new version or goes back.
 - In update mode the configuration can't be read, so the backup of D-14 isn't possible. The user is told.
 - vdev gets an option to answer as an older version, for tests in the GUI and CLI.
 
@@ -182,7 +188,8 @@ a failure. The user picks the device and confirms. Nothing is flashed because it
 - It writes the separate parts, so settings stay (F-11). A full erase is a choice of its own, with its warning.
 - The generic image is the default. The app suggests a PSRAM image only if the chip reports which PSRAM it has.
 - The MD5 of each part is checked, then the app connects and compares the build ID.
-- It raises the serial rate before it writes: large blocks time out at 115200 ([T-2](trials.md#t-2-s3-by-cable-in-qemu)).
+- It raises the serial rate before it writes: large blocks time out at 115200. The stub failed now and then in QEMU, the ROM loader never
+  ([T-2](trials.md#t-2-s3-by-cable-in-qemu)). DU6 decides what a failed part does: again, in smaller blocks, or with the ROM loader.
 - The library's eFuse sources stay out of our build, so that no code of ours can burn one.
 
 **STM32H723 and STM32F411** (`dfu`):
@@ -267,7 +274,7 @@ what changes a device or the installation.
   version. An all-users installation asks for administrator rights.
 - The installer removes files of the version before, so that an older version can be installed over a newer one.
 - **winget** gets releases only, and a release opens the manifest PR. It copes with an app that updated itself
-  ([T-5](trials.md#t-5-winget)). `winget upgrade --all` moves a Main user to a newer release, but the app's channel setting stays Main.
+  ([T-5](trials.md#t-5-winget)). `winget upgrade --all` probably moves a Main user to a newer release, while the app's channel setting stays Main.
 - **Before signing,** a setup downloaded in a browser is likely to meet the SmartScreen prompt. The website says so.
 - **Signing** (D-10) needs a code signing policy on the website and an approval for each release.
 

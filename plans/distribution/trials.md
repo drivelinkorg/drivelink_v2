@@ -1,7 +1,7 @@
 # Distribution — Trials
 
 Results of phase DU1, run on 2027-01-02. [Plan](phase-du1.md) · [Audit](audit.md) · [Design](design.md). The programs are on the
-branch `distribution-du1-trial-code` until Part 2 is done. "Current image" is the generic S3 package of CI run 53192493455
+branch `distribution-du1-trial-code` until DU5 and DU6 have merged. The dpkg, Inno Setup and `winget validate` checks were single commands. "Current image" is the generic S3 package of CI run 53192493455
 (`cdfee4c8`, core v15). "QEMU" is the pinned one of [`tools/qemu_s3.py`](../../tools/qemu_s3.py).
 
 ## Answers
@@ -10,7 +10,7 @@ branch `distribution-du1-trial-code` until Part 2 is done. "Current image" is th
 |---|---|---|
 | [T-1](#t-1-order-of-versions) | Do the versions of design §3 sort as wanted? | **Yes** in dpkg and winget. Inno Setup doesn't compare them |
 | [T-2](#t-2-s3-by-cable-in-qemu) | Can esp-serial-flasher flash an S3 in QEMU? | **Yes,** with its stub and with the ROM loader. QEMU needs one extra setting |
-| [T-3](#t-3-v032-over-ota) | Does v0.3.2 take a current image over OTA (F-4)? | **Yes** in QEMU: settings kept, confirm and rollback work |
+| [T-3](#t-3-v032-over-ota) | Does v0.3.2 take a current image over OTA (F-4)? | **Yes** in QEMU: device name kept, confirm and rollback work. A saved BNO055 loses its wiring |
 | [T-3](#t-3-v032-over-ota) | Which core versions do the releases speak? | v0.1.0 and v0.1.1: v10. v0.2.0 to v0.3.2: v12 |
 | [T-4](#t-4-a-dropped-layout) | Does a downgrade that drops the layout get confirmed (F-5)? | **Yes,** and then there is no way back. No release so far can cause it |
 | [T-5](#t-5-winget) | Does winget cope with an app that updated itself, and with Main versions? | **Yes** |
@@ -45,14 +45,25 @@ esp-serial-flasher 2.2.0, from a blank 4 MB flash and with the parts of the curr
 | Blank flash | All four parts equal to their files, MD5 checked, the image boots and answers |
 | The same parts again | The saved device name is still there |
 | Full erase, then the parts | Boots with the factory settings |
-| Cut in the bootloader, the partition table or the app | Doesn't boot. Flashing again repairs it. One of the three second flashes with the stub timed out (reliability, below) |
+| Cut in the bootloader after 4 KB, in the app after 256 KB, or with the partition table only erased | Doesn't boot. Flashing again repairs it |
+| Cut in the partition table after 1 KB, or in `ota_data` after 4 KB | Still boots: what matters was written. Flashing again works |
 | Chip, MAC, revision, flash size, security state | All read. MAC and revision are zero in QEMU |
 
-- **The extra setting.** In download mode the ROM waits on UART0 and USB in turn. QEMU has no USB, so the ROM crashed in 16 of 20
+- **The extra setting.** In download mode the ROM waits on UART0 and USB in turn. QEMU has no USB, so the ROM crashed in 18 of 20
   starts when data came. An emulated eFuse file with USB download switched off (bits 132 and 159) cures it: no crash in 20. It is
-  a file for QEMU, never for a board.
+  a file for QEMU, never for a board: 1024 bytes of zeros, with byte 16 set to `0x10` and byte 19 to `0x80`. The arguments beside those of
+  `tools/qemu_s3.py`:
+
+  ```
+  -global driver=esp32s3.gpio,property=strap_mode,value=0x00
+  -drive file=<efuse file>,if=none,format=raw,id=efuse
+  -global driver=nvram.esp32s3.efuse,property=drive,value=efuse
+  ```
+
 - **Time** at 921600: 21 s with the stub, 45 s with the ROM loader, three at a time on this PC.
-- **Reliability,** the two small parts at 921600: ROM loader 20 of 20, stub with 16 KB blocks 19 of 20.
+- **Reliability** at 921600: the ROM loader never failed, in 20 flashes of two small parts and in every whole image. **The stub with 16 KB blocks
+  failed 1 of 20 small flashes, and 1 of 3 repairs after a cut,** although the library tries each block three times. Whether that
+  comes from QEMU isn't known.
 - **Raise the rate first.** A 16 KB block takes 1.4 s at 115200, and the flash then fails with a timeout. 4 KB blocks work at 115200.
 - **QEMU takes TCP** for its serial port. The library's Linux port opens only a device file, so our own port has to do both.
 - **The library also holds code that burns eFuses.** The linker left it out of the trial program.
@@ -68,9 +79,15 @@ current CLI takes over.
 |---|---|
 | Current CLI on v0.3.2 | Refused: `incompatible core protocol v12; expected v15` |
 | Upload with the v0.3.2 CLI | Accepted. It restarts the board and then fails, because it can't read v15 |
-| After the restart | The current image runs from slot 1, waiting for its confirm. Name and saved configuration are there |
+| After the restart | The current image runs from slot 1, waiting for its confirm. The saved device name is there |
 | `ota-confirm` with the current CLI | Confirmed, and still there after another restart |
-| A restart without the confirm | v0.3.2 is back, confirmed, with its settings |
+| A restart without the confirm | v0.3.2 is back, confirmed, with the name |
+
+**Only the device name was saved, on the factory layout.** Modules are another matter: **a BNO055 saved by v0.3.2 fails to start on the
+current firmware.** Its pins moved from the IMU to a `bus.i2c` instance of their own. The native test "IMU saved before the shared bus
+can be repaired in place" shows it: the calibration stays, the IMU fails, and ARM is refused until the bus is added. `layout_invalid` stays clear and
+`config_loaded_from_nvs` stays set, so the host confirms such an update today. Design §9 holds it back (D-37). Changed motor
+parameters weren't tried; that is for DU5.
 
 So an update to another core version needs one host that speaks both, as design §9 plans. `ota.md` is the same file in
 v0.2.0 to v0.3.2, so one entry for v12 covers them. Update mode starts there (D-35).
@@ -88,8 +105,9 @@ slot writes a format 4 that its second slot can't read.
 | `layout_invalid` | clear | clear |
 | The CLI's answer | | `confirmed: true`, exit code 0 |
 
-The device reports `ConfigLoadFailed`, and nobody looks at it. The flag that design §9 compares does change as expected. It is
-also clear on a board that never saved anything, so only the change from set to clear counts.
+The device reports `ConfigLoadFailed`, and nobody looks at it. That is the sign to use: it isn't reported on a board that never saved.
+The flag `config_loaded_from_nvs` alone isn't enough. The firmware sets it only at boot, so after a first SAVE without a restart it is clear
+before the update and after it. The trial restarted between the two and didn't show this; it was read in `core.cpp`.
 
 ## T-5 winget
 
@@ -98,7 +116,8 @@ installer of `cdfee4c8`, and small installers from the real `drivelink.iss` with
 
 - **An app that updated itself:** the newer setup runs over the older one. Windows keeps one entry, and `winget list` shows the new version.
 - **Main versions:** with `0.3.3-main.1000` installed, winget leaves it alone for 0.3.2 and for main.999, and offers main.1001 and 0.3.3. So
-  **`winget upgrade --all` moves a Main user to the next release** as soon as it is out.
+  `winget upgrade --all` probably moves a Main user to the next release once it is out (*inferred*: each version was
+  offered by its manifest, not by a source).
 - **Going back:** the older setup runs over the newer version without a question. **Files that only the newer version had
   stay,** which confirms F-24.
 - **Uninstall** through winget works.
@@ -119,7 +138,7 @@ signature, and nothing speaks of development builds. Only releases go there anyw
 
 What is known without a board:
 
-- **No driver file that ships with Windows names `0483:df11`.** On this PC only ST's `stm32bootloader.inf` 1.3 does. It uses
+- **No driver file that ships with Windows names `0483:df11`** (Windows 11 Pro, build 26300). On this PC only ST's `stm32bootloader.inf` 1.3 does. It uses
   WinUSB, but its licence (SLA0048) forbids use under open source terms, so we can't ship it.
 - **Windows Update may bring the wrong one.** The
   [Update Catalog](https://www.catalog.update.microsoft.com/Search.aspx?q=VID_0483%26PID_DF11) lists ST's "STM Device in DFU Mode" of 2009 and
@@ -140,31 +159,47 @@ The trial port for Windows builds and reports a missing port. The rest is B3.
 ## Part 2
 
 Bare boards, no motor or driver supply. Build the programs as the README of the trial branch says. Lines with *admin* go into an
-administrator PowerShell of the user.
+administrator PowerShell of the user. `<folder>` is an empty folder outside the repository.
 
-**Before B0:** `python tools/hil.py status --all`, both STM32 boards disarmed and clean. Ask the user.
+**Before B0 and before B3**
+1. `python tools/hil.py status --all`: the boards are disarmed and clean, and no recovery is pending.
+2. `python tools/hil.py lock` and `python tools/hil.py lock h723`: nobody holds a board. The trial programs take no lock, so no other bench
+   session may run until Part 2 is over.
+3. Ask the user.
 
 **B0**
-1. `pnputil /enum-drivers /class USBDevice`: note the `oem<n>.inf` whose original name is `stm32bootloader.inf`.
-2. *admin* `pnputil /export-driver oem<n>.inf <folder>`. Check that the folder holds the INF and the catalogue before going on.
+1. `pnputil /enum-drivers > <folder>\before.txt`. Note the `oem<n>.inf` whose original name is `stm32bootloader.inf`, and the Windows build.
+2. *admin* `pnputil /export-driver oem<n>.inf <folder>`. Go on only if the folder holds the INF and its catalogue. STM32CubeProgrammer
+   has a second copy below its `Drivers\DFU_Driver` folder.
 3. *admin* `pnputil /delete-driver oem<n>.inf /uninstall`.
-4. Put the H723 in DFU mode (`reboot-to-loader`), then the F411 (BOOT0 with NRST). Wait 5 minutes each, with Windows Update on.
-5. For each: `winusb_assign --show 0483 DF11` and `dfu_read`. Record description, service and problem code.
+4. Put the H723 in DFU mode (`reboot-to-loader`) and wait 5 minutes with Windows Update on. Then look in Windows Update: "Check for updates" and the
+   optional driver updates. The user decides whether to install one that is offered.
+5. `winusb_assign --show 0483 DF11` and `dfu_read`. Record description, service and problem code. Unplug the H723.
+6. Steps 4 and 5 with the F411 (BOOT0 with NRST).
 
-**B1**
-1. *admin* `winusb_assign --assign 0483 DF11`, for each board.
-2. `dfu_read`: opens the board, lists its memory, DFU state 2 (idle). If it can't open it, plug the board in again and repeat.
-3. Does the second board, or the same one in another USB port, need the step again?
+**B1,** with one board connected at a time
+1. H723 in DFU mode: *admin* `winusb_assign --assign 0483 DF11`. It takes every `0483:df11` that is connected.
+2. `dfu_read` opens the board, lists its memory and shows DFU state 2 (idle). If it can't open it, plug the board in again, **enter DFU mode
+   again** (a board that loses power starts its app) and repeat.
+3. The same board in another USB port, in DFU mode: `--show` before anything else. Does it need the step again?
+4. Unplug it. F411 in DFU mode: `--show` first as well, then steps 1 and 2.
 
 **B2**
 1. *admin* `pnputil /add-driver <folder>\stm32bootloader.inf /install`.
-2. If `--show` still names WinUsb Device: *admin* `pnputil /remove-device "<instance ID>"`, then plug the board in again.
-3. `STM32_Programmer_CLI -l usb` lists both boards. Leave DFU mode, and check both as in `hil.py status --all`.
+2. Compare `pnputil /enum-drivers` with `before.txt`. *admin* `pnputil /delete-driver oem<m>.inf /uninstall` for each package for this
+   device that is new, such as an old "STM Device in DFU Mode". Leave every other package alone.
+3. Each board in DFU mode: if `--show` still names WinUsb Device, *admin* `pnputil /remove-device "<instance ID>"`, plug it in again and enter DFU
+   mode again.
+4. Both boards in DFU mode: `STM32_Programmer_CLI -l usb` lists both. Then restart them and compare with the first `hil.py status --all`.
 
-**B3,** after asking the user, because it moves EN and GPIO0:
-1. `python tools/bench_fw.py normal`. Note the build ID, and save a device name.
-2. `s3flash <port> --info --reset`: chip, MAC, 16 MB, no security features.
-3. `s3flash <port> --reset --baud 921600` with the parts of that build's `flasher_args.json`. Time it, with the stub and with `--rom`.
-4. The board answers with the same build ID and the saved name. Restore the name.
+**B3,** which moves EN and GPIO0
+1. `python tools/bench_fw.py normal`, save a device name, and note the build ID.
+2. `s3flash <port> --info --reset`. **The MAC must be the `device_id` of the main in the inventory,** because the program takes any ESP32-S3, also
+   the aux. Chip ESP32-S3, 16 MB, no security features.
+3. `s3flash <port> --reset --baud 921600` with the parts of **another build**: the generic package of a CI run of `main`. Time it, ten times with the stub and
+   once with `--rom`, and count failures.
+4. The board answers with the build ID of that package and the saved name.
+5. `python tools/bench_fw.py normal`, the old name back, and `hil.py status --all`. **The same after any failure:** the program stops
+   without a reset and can leave the board in its loader or half written.
 
 Write the answers into T-6 and T-7 and into design §10. If B1 fails, D-18 needs another decision from the user.
