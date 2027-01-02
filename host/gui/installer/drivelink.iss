@@ -18,7 +18,10 @@
   #error RepoRoot is not defined; build with tools/package_win.py
 #endif
 
-; Only tests replace these, so that they don't touch the user's DriveLink.
+; Only tests replace these, and both at once, so that they don't touch the user's DriveLink.
+#if defined(AppGuid) != defined(AppTitle)
+  #error Define AppGuid and AppTitle together
+#endif
 #ifndef AppGuid
   ; The product's permanent id: never change it, or upgrades install side by side.
   #define AppGuid "205D84A2-43DA-4D1C-A6C1-849C055E0090"
@@ -44,6 +47,8 @@ ArchitecturesInstallIn64BitMode=x64compatible
 OutputBaseFilename=DriveLink-{#AppVersion}-setup
 ; Never close a program: a window may be driving a motor (distribution/D-DU10a-3). PrepareToInstall refuses instead.
 CloseApplications=no
+; Cancelling can't bring back the files that are already replaced.
+AllowCancelDuringInstall=no
 RestartApplications=no
 LicenseFile={#RepoRoot}\LICENSE
 InfoBeforeFile={#RepoRoot}\host\gui\notices\THIRD_PARTY_NOTICES.txt
@@ -69,7 +74,6 @@ Name: "{autodesktop}\{#AppTitle}"; Filename: "{app}\drivelink-gui.exe"; Tasks: d
 
 [Run]
 Filename: "{app}\drivelink-gui.exe"; Description: "{cm:LaunchProgram,{#AppTitle}}"; Flags: nowait postinstall skipifsilent
-Filename: "{app}\drivelink-gui.exe"; Flags: nowait runasoriginaluser; Check: StartsApp
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\setup"
@@ -84,20 +88,32 @@ const
   InUseWait = 5000;
 
 var
+  OwnFile: TFileStream; // this setup, held so that nobody can replace, rename or delete it
   Handoff: String;      // the id that the app or the CLI gave
   GoesBack: Boolean;
   Changing: Boolean;    // files are being replaced
+  Finished: Boolean;
   Unfinished: Boolean;  // the installation before this one was interrupted
   Replaced: String;     // the version that was installed; empty when unknown
-
-function StartsApp: Boolean;
-begin
-  Result := WizardSilent and (ExpandConstant('{param:STARTAPP|0}') = '1');
-end;
 
 function HasSwitch(const Name: String): Boolean;
 begin
   Result := ExpandConstant('{param:' + Name + '|0}') = '1';
+end;
+
+// As the user who started the update, not as administrator.
+procedure StartApp;
+var
+  Code: Integer;
+  Gui: String;
+begin
+  try
+    Gui := ExpandConstant('{app}\drivelink-gui.exe');
+  except
+    exit; // the setup ended before the folder was known
+  end;
+  if FileExists(Gui) then
+    ExecAsOriginalUser(Gui, '', '', SW_SHOWNORMAL, ewNoWait, Code);
 end;
 
 // Versions and ids become part of file and object names.
@@ -124,6 +140,8 @@ end;
 function InitializeSetup: Boolean;
 begin
   Result := True;
+  // It copies itself into the program folder later. Until the app ends, the app holds the file too, so there is no gap.
+  OwnFile := TFileStream.Create(ExpandConstant('{srcexe}'), fmOpenRead or fmShareDenyWrite);
   GoesBack := HasSwitch('GOBACK');
   Handoff := ExpandConstant('{param:HANDOFF}');
   if Handoff <> '' then begin
@@ -165,7 +183,9 @@ begin
     end;
 end;
 
-function PrepareToInstall(var NeedsRestart: Boolean): String;
+// Why DriveLink can't be changed now; empty when it can. The mark of a window is seen in this Windows session only,
+// and a program in use in every one.
+function Running: String;
 var
   Programs: array of String;
   I, Wait: Integer;
@@ -187,6 +207,11 @@ begin
       exit;
     end;
   end;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := Running;
 end;
 
 function KeptFile: String;
@@ -282,28 +307,32 @@ begin
   ForceDirectories(ExpandConstant('{app}\setup'));
   Replaced := Kept('current');
   Unfinished := Kept('changing') = '1';
-  MarkChanging('1');
   if not IsKept(SetupOf('{#AppVersion}')) then begin
-    if not CopyFile(ExpandConstant('{srcexe}'), SetupOf('{#AppVersion}') + '.part', False) then
+    if not CopyFile(ExpandConstant('{srcexe}'), SetupOf('{#AppVersion}') + '.part', False) then begin
+      DeleteFile(SetupOf('{#AppVersion}') + '.part');
       RaiseException('Can''t write to ' + ExpandConstant('{app}\setup'));
+    end;
     DeleteFile(SetupOf('{#AppVersion}'));
     if not RenameFile(SetupOf('{#AppVersion}') + '.part', SetupOf('{#AppVersion}')) then
       RaiseException('Can''t write ' + SetupOf('{#AppVersion}'));
   end;
-  if GoesBack then
+  if GoesBack then begin
+    MarkChanging('1');
     exit;
+  end;
   if Replaced = '{#AppVersion}' then
     Previous := Kept('previous') // the same version again, perhaps after an interruption
   else
     Previous := Replaced;
   if (Previous = '{#AppVersion}') or not FileExists(SetupOf(Previous)) then
     Previous := '';
-  Keep('{#AppVersion}', Previous, '');
-  DropSetups('{#AppVersion}', Previous);
   if Previous <> '' then
     MakeGoBackLink(Previous)
   else
     DeleteFile(GoBackLink);
+  MarkChanging('1');
+  Keep('{#AppVersion}', Previous, '');
+  DropSetups('{#AppVersion}', Previous);
 end;
 
 // The lists name files relative to {app}. Nothing else may ever be removed.
@@ -379,8 +408,8 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssInstall then begin
-    Changing := True;
     KeepSetups;
+    Changing := True;
     RemoveLeftOvers;
   end else if CurStep = ssPostInstall then begin
     if GoesBack then begin
@@ -391,30 +420,34 @@ begin
       DeleteFile(GoBackLink);
     end;
     MarkChanging('0');
+    Finished := True;
+    // Last, because the app reads what was kept.
+    if WizardSilent and HasSwitch('STARTAPP') then
+      StartApp;
   end;
 end;
 
-// The app closed for an update that then changed nothing: open it again.
 procedure DeinitializeSetup;
-var
-  Code: Integer;
-  Gui: String;
 begin
-  if (Handoff = '') or Changing or not HasSwitch('STARTAPP') then
-    exit;
-  try
-    Gui := ExpandConstant('{app}\drivelink-gui.exe');
-  except
-    exit; // it ended before the folder was known
+  if not Changing then begin
+    // The app closed for an update that then changed nothing: open it again.
+    if (Handoff <> '') and HasSwitch('STARTAPP') then
+      StartApp;
+  end else if not Finished then begin
+    if FileExists(GoBackLink) then
+      SuppressibleMsgBox('The installation stopped half way. "{#AppTitle} - go back" in the Start menu brings back the version before.',
+        mbError, MB_OK, IDOK)
+    else
+      SuppressibleMsgBox('The installation stopped half way. Start this setup again.', mbError, MB_OK, IDOK);
   end;
-  if FileExists(Gui) then
-    ExecAsOriginalUser(Gui, '', '', SW_SHOWNORMAL, ewNoWait, Code);
 end;
 
 function InitializeUninstall: Boolean;
+var
+  Reason: String;
 begin
-  Result := not CheckForMutexes(WindowMutex);
+  Reason := Running;
+  Result := Reason = '';
   if not Result then
-    SuppressibleMsgBox('DriveLink is open. Disarm the device and close every DriveLink window, then uninstall it again.',
-      mbError, MB_OK, IDOK);
+    SuppressibleMsgBox(Reason, mbError, MB_OK, IDOK);
 end;

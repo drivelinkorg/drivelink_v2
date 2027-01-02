@@ -184,6 +184,13 @@ def run(at):
     print('PASS uninstalled', flush=True)
 
 
+def product_of(setup):
+    script = '(Get-Item -LiteralPath $env:SETUP).VersionInfo.ProductName.Trim()'
+    done = subprocess.run(['powershell', '-NoProfile', '-Command', script], check=True, capture_output=True, text=True, timeout=60,
+                          env={**os.environ, 'SETUP': str(setup.resolve())})
+    return done.stdout.strip()
+
+
 def installed_already():
     import winreg
     key = r'Software\Microsoft\Windows\CurrentVersion\Uninstall\{205D84A2-43DA-4D1C-A6C1-849C055E0090}_is1'
@@ -208,12 +215,16 @@ def main():
     if args.title == PRODUCT and installed_already():
         sys.exit('This PC has a DriveLink of its own, or its settings. Use setups with another AppId (--title).')
     started = time.monotonic()
+    for setup in (args.installer, args.newer):
+        # drivelink.iss takes another title only together with another AppId.
+        if setup and (product := product_of(setup)) != args.title:
+            sys.exit(f'{setup.name} installs {product!r}, not {args.title!r}.')
     if not args.newer:
         args.newer, args.probe = build_newer(newer_than(version_of(args.installer)))
         print(f'built {args.newer.name} ({time.monotonic() - started:.0f} s)', flush=True)
     args.installer, args.newer = args.installer.resolve(), args.newer.resolve()
     scopes = ['/CURRENTUSER']
-    if ctypes.windll.shell32.IsUserAnAdmin():
+    if os.environ.get('CI') or ctypes.windll.shell32.IsUserAnAdmin():  # CI may skip nothing
         scopes.append('/ALLUSERS')
     else:
         print('SKIP all users: it needs an administrator', flush=True)

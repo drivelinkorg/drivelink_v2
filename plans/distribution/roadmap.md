@@ -237,6 +237,8 @@ update or safety code (D-25, with the exception D-31).
   cable with its 16 MB partition table, updated over OTA (so far only in QEMU). STM32 packages come from a test index as long as the public channels leave them out. Fixes go into the same PR. The deferred checks of earlier phases, and the
   [open checks](../hardware-checks/README.md) that the same runs prove.
 - **Depends on:** DU8, DU9b, DU10b.
+- **Notes from earlier phases** (DU10a): also update a DriveLink for all users from a standard Windows account, with the password of another
+  account at the administrator prompt. DU10a tested the prompt only from an administrator's account.
 - **Plan note:** when the check of the S3 aux descriptor has passed, its packages become public (D-37).
 - **Gate:** every case passed and logged. What needs equipment that isn't there becomes a deferred check.
 

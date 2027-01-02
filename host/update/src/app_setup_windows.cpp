@@ -1,6 +1,7 @@
 #include "app_setup.hpp"
 
 #include <windows.h>
+#include <sddl.h>
 
 #include <array>
 #include <thread>
@@ -46,6 +47,20 @@ bool mutexExists(const std::wstring &name)
     return mutex || GetLastError() == ERROR_ACCESS_DENIED; // one of an administrator's setup may not let us in
 }
 
+// A mutex that every account of this PC can see: the setup may run as another one, whose password was typed into the
+// administrator prompt. By default Windows lets only this account and administrators in.
+void *namedMutex(const std::wstring &name)
+{
+    SECURITY_ATTRIBUTES access{sizeof access, nullptr, FALSE};
+    constexpr const wchar_t *kAccess = L"D:(A;;GA;;;OW)(A;;GA;;;SY)(A;;GA;;;BA)(A;;0x00100000;;;AU)"; // the last is SYNCHRONIZE
+    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(kAccess, SDDL_REVISION_1, &access.lpSecurityDescriptor, nullptr)) {
+        return nullptr;
+    }
+    const auto mutex = CreateMutexW(&access, FALSE, name.c_str());
+    LocalFree(access.lpSecurityDescriptor);
+    return mutex;
+}
+
 std::wstring quoted(const fs::path &path) { return L"\"" + path.wstring() + L"\""; }
 } // namespace
 
@@ -66,7 +81,7 @@ void runSetup(const SetupCall &call, const CancelCheck &cancelled)
     }
 
     const auto id = std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(GetTickCount64());
-    Handle handoff(CreateMutexW(nullptr, FALSE, (kHandoffMutex + id).c_str()));
+    Handle handoff(namedMutex(kHandoffMutex + id));
     if (!handoff) {
         throw UpdateError(Code::Setup, "Windows refused a name for the update");
     }
@@ -109,7 +124,7 @@ fs::path ownProgram()
     return length == 0 || length == name.size() ? fs::path() : fs::path(name.data());
 }
 
-AppWindowMark::AppWindowMark() : m_mutex(CreateMutexW(nullptr, FALSE, kWindowMutex)) {}
+AppWindowMark::AppWindowMark() : m_mutex(namedMutex(kWindowMutex)) {}
 
 AppWindowMark::~AppWindowMark()
 {
@@ -124,7 +139,7 @@ bool AppWindowMark::othersOpen()
         CloseHandle(m_mutex);
     }
     const bool others = anyOpen();
-    m_mutex = CreateMutexW(nullptr, FALSE, kWindowMutex);
+    m_mutex = namedMutex(kWindowMutex);
     return others;
 }
 

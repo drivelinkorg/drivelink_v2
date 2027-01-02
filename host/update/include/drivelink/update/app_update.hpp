@@ -65,7 +65,7 @@ class AppInstaller
     void goBack(bool start_app, const CancelCheck &cancelled = {}) const;
 
     std::filesystem::path log() const; // of the last setup
-    // Once, at the start of the app or the next command: what the last update did.
+    // Once, at the next start of the app: what the last update did.
     static std::optional<AppUpdateResult> takeResult(const std::filesystem::path &state, const std::string &running);
 
   private:

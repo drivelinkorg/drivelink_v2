@@ -89,7 +89,8 @@ public:
     Q_INVOKABLE void cancel(); // a check or a download
     Q_INVOKABLE void skip();   // doesn't offer this version again
     // Why nothing can be installed now because of this app's own windows; "" when it can.
-    Q_INVOKABLE QString installBlocked() const;
+    // Why install(back) would do nothing; empty when it can start. Ask before the device is disconnected for it.
+    Q_INVOKABLE QString installBlocked(bool back) const;
     // Starts the setup of the downloaded offer, or the kept one of the version before. Emits `quitRequested` once it
     // runs; on a failure nothing has changed, and `error` says why. The caller has disconnected the device.
     Q_INVOKABLE void install(bool back);

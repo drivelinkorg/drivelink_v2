@@ -9,7 +9,7 @@ It installs for the current user by default; `/ALLUSERS` or the wizard's choice 
 ## What it never does
 
 - **It closes no program** (distribution/D-DU10a-3). While a DriveLink window is open or one of the programs in `{app}` runs, it ends with
-  exit code 7 (the wizard says why) and has changed nothing. The uninstaller also waits for an open window to be closed.
+  exit code 7 (the wizard says why) and has changed nothing. The uninstaller refuses in the same cases. An installation can't be cancelled once it replaces files.
 - **It removes only its own files:** those that its list names, `{app}\setup`, and what an interrupted setup left behind. The user's settings,
   the downloads and the update state are not in `{app}`.
 
@@ -28,10 +28,12 @@ when the app doesn't start.
 
 1. With `/HANDOFF` it waits for the program that started it to end.
 2. It checks that nothing of DriveLink runs.
-3. It keeps its own setup, writes `kept.ini` and makes the Start menu entry. From here on, an interrupted installation has a way back.
+3. It keeps its own setup, makes the Start menu entry and writes `kept.ini`. From here on, an interrupted installation has a way back,
+   and the setup names it when it stops half way. Before, nothing of the version in place has changed.
 4. It removes what only the replaced version had. The list on disk names the files of both versions until the last file is copied.
 5. It copies the files, the list last.
 6. After going back it drops the other setup and the Start menu entry: going back is one step.
+7. With `/STARTAPP=1` it opens the app, last, because the app reads `kept.ini`.
 
 Setups of 0.3.2 and before kept nothing, so the first update from one of them has no way back.
 

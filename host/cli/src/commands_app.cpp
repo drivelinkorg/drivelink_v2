@@ -99,7 +99,7 @@ Json install(const AppOptions &options, bool json)
     const auto copy = ownCopy();
     const auto offer = find(options.channel);
     if (!offer) { return {{"version", DRIVELINK_VERSION_FULL}, {"started", false}, {"available", nullptr}}; }
-    needYes(options, std::string(DRIVELINK_VERSION_FULL) + " with " + offer->version);
+    needYes(options, std::string(DRIVELINK_VERSION_FULL) + " with " + offer->version + (offer->older ? ", which is older" : ""));
     const auto folders = up::userFolders();
     uint64_t shown = 0;
     const auto setup = up::Cache(folders.cache).fetch(offer->setup, [&](uint64_t done, uint64_t size) {
@@ -124,6 +124,17 @@ Json rollback(const AppOptions &options)
     return {{"from", copy.version}, {"to", copy.previous}, {"started", true}, {"log", installer.log().string()}};
 }
 
+const char *nextStep(up::Code code)
+{
+    switch (code)
+    {
+    case up::Code::Network:
+    case up::Code::Server: return "Nothing was changed. Check the connection to the internet, then run the command again.";
+    case up::Code::InUse: return "Nothing was changed. Do that, then run the command again.";
+    case up::Code::Setup: return "Nothing was changed. The setup from DriveLink's website installs any copy by hand.";
+    default: return "Nothing was changed. Run the command again.";
+    }
+}
 int exitCode(up::Code code)
 {
     switch (code)
@@ -166,7 +177,7 @@ int runApp(const std::vector<std::string> &args, bool json)
     }
     catch (const up::UpdateError &error)
     {
-        return fail(error.what(), up::codeName(error.code), "Nothing was changed. Run the command again.", exitCode(error.code));
+        return fail(error.what(), up::codeName(error.code), nextStep(error.code), exitCode(error.code));
     }
 }
 } // namespace cli

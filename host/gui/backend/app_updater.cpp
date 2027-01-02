@@ -385,14 +385,24 @@ void AppUpdater::skip()
     emit changed();
 }
 
-QString AppUpdater::installBlocked() const
+QString AppUpdater::installBlocked(bool back) const
 {
+    if (m_phase != Phase::Idle || m_jobs.holds(kJob)) {
+        return tr("DriveLink is still looking for a version or loading one. Try again when it is done.");
+    }
+    if (!installable() || (back ? previous().isEmpty() : !m_found.downloaded)) {
+        return tr("This version isn't ready to be installed. Look at Updates in Settings.");
+    }
     return m_updates->othersOpen() ? tr("Another DriveLink window is open. Disarm its device and close it first.") : QString();
 }
 
 void AppUpdater::install(bool back)
 {
-    if (m_phase != Phase::Idle || !installable() || m_jobs.holds(kJob) || (back ? previous().isEmpty() : !m_found.downloaded)) {
+    // Asked again: disconnecting the device took time. A refusal is shown, because the device is disconnected by now.
+    if (const auto reason = installBlocked(back); !reason.isEmpty()) {
+        if (m_phase != Phase::Starting) {
+            addNews(reason, kFault);
+        }
         return;
     }
     run(Phase::Starting, [updates = m_updates, back, offer = m_found.offer](const picker::Stopped & /*stopped*/) {

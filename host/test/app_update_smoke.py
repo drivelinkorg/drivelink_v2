@@ -10,6 +10,7 @@ import argparse
 import concurrent.futures
 import contextlib
 import ctypes
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -29,6 +30,11 @@ ARGS = None
 COMMIT = 40 * '5'
 OLD, NEW, NEXT = (f'0.3.3-main.{n}+g{COMMIT[:7]}' for n in (1, 2, 3))
 PROGRAMS = ('drivelink-gui.exe', 'drivelink-cli.exe', 'drivelink-vdev.exe')
+MUST_BE_COMPLETE = bool(os.environ.get('CI'))  # a runner is an administrator, and nothing may be skipped there
+SYNCHRONIZE = 0x100000
+KERNEL = ctypes.WinDLL('kernel32', use_last_error=True)
+KERNEL.CreateMutexW.restype = KERNEL.OpenMutexW.restype = ctypes.c_void_p
+KERNEL.CloseHandle.argtypes = [ctypes.c_void_p]
 STOPPED = 7  # Inno's exit code when PrepareToInstall refuses
 
 
@@ -78,6 +84,31 @@ def program(*command, **options):
         yield process
     finally:
         process.communicate('\n', timeout=30)
+
+
+@contextlib.contextmanager
+def mutex(name):
+    handle = KERNEL.CreateMutexW(None, False, name)
+    assert handle, ctypes.WinError(ctypes.get_last_error())
+    try:
+        yield
+    finally:
+        KERNEL.CloseHandle(handle)
+
+
+def mutex_exists(name):
+    handle = KERNEL.OpenMutexW(SYNCHRONIZE, False, name)
+    if handle:
+        KERNEL.CloseHandle(handle)
+    return bool(handle)
+
+
+def holds(path, text):
+    """False also while the setup is just replacing the file."""
+    try:
+        return text in path.read_text()
+    except OSError:
+        return False
 
 
 class SmallSetupTest(unittest.TestCase):
@@ -137,6 +168,7 @@ class SmallSetupTest(unittest.TestCase):
         before = at.files(), at.kept(), at.copy()
         with program(at.app / 'drivelink-cli.exe', '--stay', env=at.env):
             self.assertIn('drivelink-cli.exe is running', at.run(new, code=STOPPED))
+            at.uninstall(code=1)
             self.assertEqual((at.files(), at.kept(), at.copy()), before)
         # The mark of an open window is the same for every DriveLink on this PC, so the other tests must not meet it.
         with WINDOW.held(), program(ARGS.probe, 'app-window'):
@@ -147,6 +179,26 @@ class SmallSetupTest(unittest.TestCase):
         self.assertEqual((at.files(), at.kept(), at.copy()), before)
         self.assertEqual(at.version(), OLD)
 
+    def test_a_failure_before_the_first_file_changes_nothing(self):
+        at = self.at
+        old, new = at.setup(OLD, ['old.txt']), at.setup(NEW)
+        at.run(old)
+        before = at.files(), at.kept(), at.copy()
+        blocked = at.app / f'setup/DriveLink-{NEW}-setup.exe.part'
+        blocked.mkdir()  # as a full disk: the setup can't keep itself
+        handoff = f'test-{uuid.uuid4()}'
+        with mutex(f'DriveLink.Handoff.{handoff}'):  # this test is the app that hands over
+            process = subprocess.Popen([new, *QUIET, at.scope, f'/DIR={at.app}', f'/HANDOFF={handoff}', '/STARTAPP=1'], env=at.env)
+            wait_for('the setup runs', lambda: mutex_exists(f'DriveLink.Setup.{handoff}'))
+            with self.assertRaises(PermissionError):  # it holds its own file
+                new.rename(new.with_suffix('.other'))
+        self.assertNotEqual(process.wait(60), 0)
+        blocked.rmdir()
+        wait_for('the version in place is opened again', at.started)
+        self.assertEqual(at.started(), [OLD])
+        self.assertEqual((at.files(), at.kept(), at.copy()), before)
+        self.assertNotIn('changing=1', (at.app / 'setup/kept.ini').read_text())
+
     def test_an_interrupted_update_has_a_way_back(self):
         at = self.at
         # Installed by a short name (PROGRA~1): the kept setup then runs from a path that isn't spelled as {app}.
@@ -155,16 +207,16 @@ class SmallSetupTest(unittest.TestCase):
         short = ctypes.create_unicode_buffer(1024)
         ctypes.windll.kernel32.GetShortPathNameW(str(long), short, len(short))
         at.app = Path(short.value) / 'app'
-        old = at.setup(OLD, ['old.txt', *(f'many/{i}.txt' for i in range(500))])
-        new = at.setup(NEW, ['new.txt', *(f'many/{i}.txt' for i in range(1, 501))])
+        old = at.setup(OLD, ['old.txt', *(f'many/{i}.txt' for i in range(1000))])
+        new = at.setup(NEW, ['new.txt', *(f'many/{i}.txt' for i in range(1, 1001))])
         at.run(old)
         before = at.files()
         process = subprocess.Popen([new, *QUIET, at.scope, f'/DIR={at.app}'], env=at.env)
         half = at.app / 'many/1.txt'
-        wait_for('the first files are replaced', lambda: NEW in half.read_text())
+        wait_for('the first files are replaced', lambda: holds(half, NEW))
         subprocess.run(['taskkill', '/F', '/T', '/PID', str(process.pid)], check=True, capture_output=True)
         process.wait(30)
-        self.assertIn(OLD, (at.app / 'many/399.txt').read_text(), 'it was killed too late to test anything')
+        self.assertIn(OLD, (at.app / 'many/899.txt').read_text(), 'it was killed too late to test anything')
         self.assertEqual(at.copy()['previous'], OLD)
         target, arguments = link(at.go_back_link())
         at.run(Path(target), *arguments.split(), '/SUPPRESSMSGBOXES', quiet=[])
@@ -182,7 +234,7 @@ class SmallSetupTest(unittest.TestCase):
         self.assertEqual(at.copy(), {'version': NEXT, 'previous': NEW, 'left': '', 'all_users': False})
         self.assertEqual(at.kept(), [f'DriveLink-{NEW}-setup.exe', f'DriveLink-{NEXT}-setup.exe'])
 
-    @unittest.skipUnless(ctypes.windll.shell32.IsUserAnAdmin(), 'an all-users installation needs an administrator')
+    @unittest.skipUnless(MUST_BE_COMPLETE or ctypes.windll.shell32.IsUserAnAdmin(), 'an all-users installation needs an administrator')
     def test_an_installation_for_all_users(self):
         at = self.at
         at.scope = '/ALLUSERS'

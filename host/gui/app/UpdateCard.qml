@@ -23,6 +23,10 @@ Card {
     // "disabled while armed" also holds for a question that is open already.
     readonly property string askedVersion: asking === "back" ? updater.previous : asking === "install" && offered ? offer.version : ""
 
+    // The question is about one downloaded version. When a check finds another one, it closes.
+    readonly property string readyVersion: offered && offer.downloaded === true ? offer.version : ""
+    onReadyVersionChanged: if (asking === "install") asking = ""
+
     component Caption: Text {
         width: parent.width; wrapMode: Text.Wrap
         visible: text.length > 0

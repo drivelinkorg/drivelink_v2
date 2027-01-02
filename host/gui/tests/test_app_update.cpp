@@ -448,6 +448,19 @@ private slots:
         QVERIFY(h.click("updateDecline"));
         QVERIFY(!h.item("updateQuestion"));
 
+        // A check finds another version while the question is open: it isn't about that one.
+        QVERIFY(h.click("updateInstall"));
+        QVERIFY(h.item("updateQuestion"));
+        h.library->locked([&] { h.library->offers[up::Channel::Main] = offerOf("0.3.3-main.10+gaaaaaaa"); });
+        h.updater->checkNow();
+        QVERIFY(waitFor([&] { return h.text("updateOfferTitle").contains("main.10+"); }) && h.idle());
+        QVERIFY(!h.item("updateQuestion"));
+        QVERIFY(!h.updater->installBlocked(false).isEmpty());
+        QVERIFY(h.updater->installBlocked(true).isEmpty());
+        h.library->locked([&] { h.library->offers[up::Channel::Main] = offerOf("0.3.3-main.9+g9999999"); });
+        h.updater->checkNow();
+        QVERIFY(waitFor([&] { return h.text("updateOfferTitle").contains("main.9+"); }) && h.idle());
+
         QVERIFY(h.click("updateBack"));
         QVERIFY(h.text("updateQuestionText").contains("goes back to 0.3.3-main.4+g4444444"));
         h.library->others = true;
@@ -519,6 +532,29 @@ private slots:
         QVERIFY(!h.item("updateBack")->isEnabled());
         h.connection.disarm();
         QVERIFY(waitFor([&] { return h.text("shellToast").contains("is available"); }));
+
+        // Armed again behind the question whether to disconnect.
+        h.connection.rename("bench-a");
+        QVERIFY(waitFor([&] { return h.connection.unsaved() && !h.connection.configBusy(); }));
+        auto *dialog = h.window->findChild<QObject *>("disconnectDialog");
+        QVERIFY(dialog);
+        QVERIFY(h.click("updateInstall"));
+        QVERIFY(h.click("updateConfirm"));
+        QVERIFY(waitFor([&] { return dialog->property("visible").toBool(); }));
+        QVERIFY(waitFor([&] { return h.connection.armEnabled(); }));
+        h.connection.arm();
+        QVERIFY(waitFor([&] { return h.connection.armState() == 1; }));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accepted"));
+        QTest::qWait(200);
+        QVERIFY(h.connection.linked());
+        QCOMPARE(h.connection.armState(), 1);
+        QVERIFY(!h.library->seen().last().startsWith("install"));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+        h.connection.disarm();
+        QVERIFY(waitFor([&] { return h.connection.armState() == 0 && !h.connection.controllingMotion(); }));
+        h.connection.revert();
+        QVERIFY(waitFor([&] { return !h.connection.unsaved() && !h.connection.configBusy(); }));
+
         QVERIFY(h.click("updateInstall"));
         h.library->setupFailure = "the setup did not start";
         QVERIFY(h.click("updateConfirm"));

@@ -63,7 +63,7 @@ Basic.ApplicationWindow {
     // The device is disconnected before the setup starts, because Windows can ask for an administrator for any time.
     function installAppUpdate(back) {
         if (appUpdateBlocked !== "") return
-        const reason = updater.installBlocked()
+        const reason = updater.installBlocked(back)
         if (reason !== "") { notify(reason, DLToast.Fault); return }
         if (!connection.linked) { updater.install(back); return }
         appUpdateWanted = back ? "back" : "install"
@@ -895,7 +895,15 @@ Basic.ApplicationWindow {
             text: [destructive ? controlWarning : quitting ? qsTr("Quitting disconnects %1.").arg(targetName) : "",
                    connection.auxUpdate.active === true ? auxWarning : "",
                    connection.unsaved ? unsavedWarning : ""].filter(t => t.length > 0).join("\n\n")
-            onAccepted: shell.requestDisconnect(quitting, true)
+            onAccepted: {
+                // The status bar stays usable behind this dialog, so the device can be armed by now.
+                if (!quitting && shell.appUpdateWanted !== "" && shell.appUpdateBlocked !== "") {
+                    shell.notify(shell.appUpdateBlocked, DLToast.Fault)
+                    shell.appUpdateWanted = ""
+                    return
+                }
+                shell.requestDisconnect(quitting, true)
+            }
             onRejected: shell.appUpdateWanted = ""
         }
     }
