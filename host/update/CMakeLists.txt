@@ -18,9 +18,15 @@ target_compile_definitions(drivelink_unzip PUBLIC MINIZ_NO_STDIO MINIZ_NO_TIME M
 set(_flasher ${_vendor}/esp_serial_flasher)
 add_library(drivelink_esp_serial_flasher STATIC ${_flasher}/src/esp_loader.c ${_flasher}/src/esp_loader_security.c
   ${_flasher}/src/esp_targets.c ${_flasher}/src/md5_hash.c ${_flasher}/src/protocol_serial.c
-  ${_flasher}/src/protocol_uart.c ${_flasher}/src/slip.c esp_serial_flasher/serial_only.c)
+  ${_flasher}/src/protocol_uart.c ${_flasher}/src/slip.c)
 target_include_directories(drivelink_esp_serial_flasher SYSTEM PUBLIC ${_flasher}/include ${_flasher}/private_include)
 target_compile_definitions(drivelink_esp_serial_flasher PUBLIC SERIAL_FLASHER_LOG_LEVEL=0)
+# What stands for its other buses is ours.
+add_library(drivelink_serial_only STATIC esp_serial_flasher/serial_only.c)
+target_include_directories(drivelink_serial_only SYSTEM PRIVATE ${_flasher}/include ${_flasher}/private_include)
+target_compile_definitions(drivelink_serial_only PRIVATE SERIAL_FLASHER_LOG_LEVEL=0)
+drivelink_warnings(drivelink_serial_only)
+target_link_libraries(drivelink_esp_serial_flasher PRIVATE drivelink_serial_only)
 
 # Apart from the rest, because Asio needs other settings of the Windows headers.
 add_library(drivelink_board_port STATIC src/board_port.cpp)

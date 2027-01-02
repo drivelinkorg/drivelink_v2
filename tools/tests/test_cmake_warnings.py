@@ -40,6 +40,7 @@ VENDORED = {
     ('fixture/CMakeLists.txt', 'fixture_tinyusb'): 'TinyUSB',
     ('host/update/CMakeLists.txt', 'drivelink_ed25519'): 'Monocypher',
     ('host/update/CMakeLists.txt', 'drivelink_unzip'): 'miniz',
+    ('host/update/CMakeLists.txt', 'drivelink_esp_serial_flasher'): 'esp-serial-flasher',
 }
 
 # Warning flags outside the helper, by (CMake file, flag).
