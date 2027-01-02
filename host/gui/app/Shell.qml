@@ -789,6 +789,7 @@ Basic.ApplicationWindow {
         // Until the setup runs, or the packages are installed: the system can ask for an administrator meanwhile. Then the app
         // closes.
         Card {
+            id: appUpdateOverlay
             objectName: "appUpdateOverlay"
             anchors.centerIn: parent
             width: 560
@@ -797,7 +798,7 @@ Basic.ApplicationWindow {
             title: ubuntu ? qsTr("Installing") : qsTr("Starting the setup")
             Text {
                 width: parent.width; wrapMode: Text.Wrap
-                text: parent.parent.ubuntu
+                text: appUpdateOverlay.ubuntu
                     ? qsTr("Ubuntu asks for the password of an administrator, and then installs the packages. DriveLink starts again when they are installed. Other DriveLink windows go on with the version they have.")
                     : qsTr("DriveLink closes as soon as the setup runs, and starts again when it is done. Windows may ask for your permission first.")
                 font: Theme.fontBodyDefault; color: Theme.textSecondary

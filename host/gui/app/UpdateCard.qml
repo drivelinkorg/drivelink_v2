@@ -27,7 +27,7 @@ Card {
     readonly property string readyVersion: offered && offer.downloaded === true ? offer.version : ""
     onReadyVersionChanged: if (asking === "install") asking = ""
 
-    function channelText(channel) { return channel === "main" ? qsTr("Main") : channel === "release" ? qsTr("Release") : qsTr("none") }
+    function channelText(channel) { return channel === "main" ? qsTr("Main") : channel === "release" ? qsTr("Release") : qsTr("None") }
 
     component Caption: Text {
         width: parent.width; wrapMode: Text.Wrap
@@ -175,8 +175,10 @@ Card {
         Text {
             objectName: "updateQuestionText"
             width: parent.width; wrapMode: Text.Wrap
-            text: card.asking === "back" ? qsTr("DriveLink goes back to %1 and starts again. Your settings stay. There is no second step back.").arg(card.askedVersion)
-                                         : qsTr("DriveLink installs %1 and starts again. Your settings stay.").arg(card.askedVersion)
+            text: (card.asking === "back" ? (card.updater.ubuntu ? qsTr("DriveLink goes back to %1 and starts again. Your settings stay. There is no second step back.")
+                                                                 : qsTr("DriveLink closes, goes back to %1 and starts again. Your settings stay. There is no second step back."))
+                                          : (card.updater.ubuntu ? qsTr("DriveLink installs %1 and starts again. Your settings stay.")
+                                                                 : qsTr("DriveLink closes, installs %1 and starts again. Your settings stay."))).arg(card.askedVersion)
             textFormat: Text.PlainText
             font: Theme.fontBodyDefault; color: Theme.textPrimary
         }

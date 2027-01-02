@@ -493,7 +493,7 @@ private slots:
         QVERIFY(h.load());
         QVERIFY(h.click("navSettings"));
         QVERIFY(waitFor([&] { return h.item("updateAptChannel") != nullptr; }));
-        QCOMPARE(h.item("updateAptChannel")->property("value").toString(), QString("none"));
+        QCOMPARE(h.item("updateAptChannel")->property("value").toString(), QString("None"));
         QVERIFY(h.shot("ubuntu-not-checked"));
 
         QCOMPARE(h.text("updateSource"), QString("Use Main for apt"));
