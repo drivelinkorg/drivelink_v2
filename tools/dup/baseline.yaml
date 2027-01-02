@@ -6247,6 +6247,24 @@ groups:
     category: test-arrange
     reason: "The same three steps for two of the S3's units, a motor's and an encoder's: each reads as its own rule"
   - kind: renamed
+    tokens: 58
+    files:
+      - host/update/include/drivelink/update/compatibility.hpp
+      - host/update/include/drivelink/update/compatibility.hpp
+    keys:
+      - "0ae6c14a9fa2cbb5"
+    category: coincidental
+    reason: "Lists of enumerators: the reasons of a compatibility verdict and the codes of an error name unrelated things."
+  - kind: renamed
+    tokens: 52
+    files:
+      - host/update/include/drivelink/update/compatibility.hpp
+      - host/update/include/drivelink/update/error.hpp
+    keys:
+      - "8e4a6ce044019eac"
+    category: coincidental
+    reason: "Lists of enumerators: the reasons of a compatibility verdict and the codes of an error name unrelated things."
+  - kind: renamed
     tokens: 53
     files:
       - host/vdev/src/motor_hw_sim.cpp

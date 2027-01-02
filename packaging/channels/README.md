@@ -10,9 +10,11 @@ read. The design is in [plans/distribution](../../plans/distribution/design.md).
 | [keys.json](keys.json) | The public keys of both channels. Empty until the user has created them |
 | [vectors/](vectors/vectors.json) | Index files with what a reader must say to each |
 | [package_record.py](../../tools/package_record.py), [channel_index.py](../../tools/channel_index.py) | Make and check records; check an index |
+| [host/update](../../host/update/README.md) | The reader of the app, the CLI and the agent. The schemas and keys are built into it |
 
 The schemas use a part of JSON Schema 2020-12, which [json_schema.py](../../tools/json_schema.py) checks. A pattern
-matches the whole text, and lengths count Unicode code points.
+matches the whole text, and lengths count Unicode code points. A text with a pattern of any length has a
+`maxLength`, because a reader's pattern matcher may need stack for each character.
 
 ## Package record
 
@@ -79,7 +81,7 @@ In this order, and it stops at the first refusal. Nothing in the list is looked 
 |---|---|---|
 | 1 | At most 8 MiB, a JSON object, and `format` is an integer | `envelope` |
 | 2 | `format` is 1 | `newer` |
-| 3 | Exactly the fields above, with a signature of 64 bytes | `envelope` |
+| 3 | Exactly the fields above, each of its type, with a signature of 64 bytes | `envelope` |
 | 4 | The channel has a key | `no_key` |
 | 5 | The key ID is one of the channel's two | `unknown_key` |
 | 6 | It isn't the current key after the [spare key](#the-spare-key) was seen | `old_key` |
@@ -136,4 +138,5 @@ them again:
 ## Tests
 
 `python tools/unit_tests.py test_package_record`, `test_channel_index`, and the native test "the package record has the
-version numbers of the code".
+version numbers of the code". The host's tests `host-update-unit` and `host-update` run the vectors and compare both readers of a
+record.

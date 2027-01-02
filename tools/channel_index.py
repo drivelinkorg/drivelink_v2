@@ -70,9 +70,10 @@ def _envelope(data):
     try:
         payload, signature = outer['payload'], outer['signature']
         value = base64.b64decode(signature['value'], validate=True)
-        if set(outer) != {'format', 'payload', 'signature'} or set(signature) != {'key', 'value'} or len(value) != 64:
+        if set(outer) != {'format', 'payload', 'signature'} or set(signature) != {'key', 'value'} \
+                or not isinstance(signature['key'], str) or len(value) != 64:
             raise ValueError
-        return payload.encode('utf-8'), str(signature['key']), value
+        return payload.encode('utf-8'), signature['key'], value
     except (KeyError, TypeError, AttributeError, ValueError, binascii.Error) as error:
         raise Refused('envelope', 'not a channel index') from error
 
@@ -281,6 +282,7 @@ def vector_cases():
          {**ok, 'unreadable': [[first, 'esp32s3']]}),
         ('not-json', b'<html>404</html>\n', refused('envelope')),
         ('no-signature', (json.dumps({'format': 1, 'payload': '{}'}) + '\n').encode(), refused('envelope')),
+        ('key-not-text', outer(good, signature={**json.loads(good)['signature'], 'key': 7}), refused('envelope')),
         ('format-not-a-number', outer(good, format=True), refused('envelope')),
         ('later-format', outer(good, format=2), refused('newer')),
         ('later-format-other-fields', b'{"format": 2, "payload": "{}", "signatures": []}\n', refused('newer')),

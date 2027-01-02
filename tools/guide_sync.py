@@ -44,6 +44,7 @@ AREAS = [
     ('host/agent/', 'Agent'),
     ('host/vdev/', 'Virtual device'),
     ('host/libdrivelink/', 'Host library and SDK'),
+    ('host/update/', 'Flashing and updates'),
     ('host/test/', None),
     ('host/', 'Host (other)'),
     ('firmware/test/', None),

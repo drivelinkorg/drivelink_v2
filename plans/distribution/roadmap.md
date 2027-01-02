@@ -93,6 +93,10 @@ update or safety code (D-25, with the exception D-31).
 - **Depends on:** DU4a.
 - **Gate:** the CLI finds, downloads, checks, backs up and installs over OTA on vdev from a test index, on Windows and Linux. No command
   asks a question with `--json`.
+- **Notes from earlier phases** (DU4a): use [host/update](../../host/update/README.md). The first program that links it brings
+  libcurl into the Debian packages and the notices of Monocypher and miniz into both `notices.json` (D-46). Decide how the CLI gets a test index:
+  the library takes other keys and plain HTTP to the own PC, but no shipped program may offer either (D-47). `assess()` gives
+  the steps in their order and the methods that can work. An aux's HELLO has only MAJOR.MINOR.PATCH, so the check can't always tell its build.
 
 ## DU5 — Updating devices of older versions
 
@@ -107,6 +111,8 @@ update or safety code (D-25, with the exception D-31).
   stand-in: [T-4](trials.md#t-4-a-dropped-layout) used two formats, chosen by the slot (patch on the trial branch).
   **Add to the gate** (D-42): a layout that was saved but never loaded by a restart; a BNO055 and changed motor parameters saved by v0.3.2; a
   module that fails after the update and ran before; one that already failed before it.
+- **Notes from earlier phases** (DU4a): lower `kOldestUpdateCore` in `host/update` to the oldest version that update mode speaks. Until then the
+  compatibility check offers a device of another core version only the cable.
 
 ## DU6 — Cable flashing of the ESP32-S3
 
@@ -173,6 +179,8 @@ update or safety code (D-25, with the exception D-31).
 - **Plan note:** v0.3.2 has no updater, so its users install the next release by hand once.
 - **Notes from earlier phases** (DU1, [T-5](trials.md#t-5-winget)): the installer leaves files of a newer version behind when an older one goes over it,
   and it never compares versions. A Main user probably gets a newer release from `winget upgrade --all`.
+- **Notes from earlier phases** (DU4a): `ChannelStore`, `Cache` and `assessApp()` of [host/update](../../host/update/README.md) do the finding, loading and
+  checking. An installer is run from its path, not from checked bytes: hold it so that nothing can change it between the check and the start.
 
 ### DU10b — Ubuntu
 

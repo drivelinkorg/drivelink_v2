@@ -30,7 +30,14 @@ SIM_INPUTS = ('aux_controller/common', 'aux_controller/bootloader', *IMU_FUSION_
 RAW_SMOKE_INPUTS = (':(glob)firmware/test/uart_comm/*.py',)
 # How the sanitizer builds are made and run.
 SANITIZER_INPUTS = ('cmake', 'tools/sanitizers.py', 'tools/setup_linux.sh', *VALIDATE_INPUTS)
+# What host/update builds in, and the Python readers that its tests compare it with.
+UPDATE_LIBRARY_INPUTS = ('host/update', 'packaging/channels', 'vendor/monocypher', 'vendor/miniz')
+UPDATE_TEST_INPUTS = (
+    'tools/channel_index.py', 'tools/ed25519.py', 'tools/package_record.py', 'tools/json_schema.py',
+    'tools/package_common.py', 'tools/version.py', 'firmware/components/core/include/core/config_blob.hpp',
+)
 HOST_COMMON_INPUTS = (
+    *UPDATE_LIBRARY_INPUTS, *UPDATE_TEST_INPUTS,
     'host/superbuild', 'host/cmake', 'host/libdrivelink', 'host/config_yaml', 'host/vdev', 'host/cli', 'host/test',
     'protocol', 'hwcaps', 'firmware/components', *SIM_INPUTS, *RAW_SMOKE_INPUTS,
     'firmware/test/native/third_party/doctest', 'cmake', 'VERSION', 'LICENSE', 'NOTICE', *VALIDATE_INPUTS,
@@ -145,7 +152,8 @@ CLANG_TIDY_INPUTS = (
 # fail when CMake misses one of those files.
 CLANG_TIDY_HOST_INPUTS = (
     'host', ':(exclude)host/ros', ':(exclude)host/test', ':(exclude)host/gui/tests', ':(exclude,glob)host/**/*.qml',
-    'protocol', 'hwcaps', 'firmware/components', *SIM_INPUTS, 'cmake', 'VERSION', 'LICENSE', 'NOTICE', *CLANG_TIDY_TOOL,
+    'protocol', 'hwcaps', 'firmware/components', *SIM_INPUTS, *UPDATE_LIBRARY_INPUTS, 'cmake', 'VERSION', 'LICENSE', 'NOTICE',
+    *CLANG_TIDY_TOOL,
 )
 CLANG_TIDY_ROS_INPUTS = (
     'host/ros', ':(exclude,glob)host/ros/*/test/**', 'host/libdrivelink', 'host/cmake', 'protocol', 'hwcaps', 'cmake',

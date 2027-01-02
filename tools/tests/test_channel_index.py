@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -25,6 +26,26 @@ RFC_8032 = [
      '92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aee'
      'b00d291612bb0c00'),
 ]
+
+
+class SchemaTest(unittest.TestCase):
+    def test_a_pattern_without_an_end_has_a_maximum_length(self):
+        # A reader's pattern matcher may need stack for each character: host/update uses std::regex.
+        def walk(schema, at):
+            if isinstance(schema, dict):
+                if isinstance(schema.get('pattern'), str) and re.search(r'[*+](?![^\[]*\])', schema['pattern']):
+                    self.assertIn('maxLength', schema, at)
+                    self.seen += 1
+                for name, part in schema.items():
+                    walk(part, f'{at}.{name}')
+            elif isinstance(schema, list):
+                for part in schema:
+                    walk(part, at)
+        self.seen = 0
+        for name in ('package', 'index'):
+            path = channel_index.CHANNELS / f'{name}.schema.json'
+            walk(json.loads(path.read_text(encoding='utf-8')), name)
+        self.assertGreaterEqual(self.seen, 9)
 
 
 class Ed25519Test(unittest.TestCase):

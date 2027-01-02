@@ -8,13 +8,13 @@
 #
 #   base  compilers, CMake, Ninja, ccache, Python 3 and PyYAML: the generator and
 #         firmware native tests (CI job native-tests)
-#   agent the same package list as base, named for what it builds: the host
-#         superbuild without the GUI, so drivelink-agent and its tests
+#   agent base plus libcurl: the host superbuild without the GUI, so
+#         drivelink-agent and its tests
 #         (validate.py agent, CI job agent) and the 24.04 packages (deb)
-#   host  base plus pytest and Ubuntu's Qt 6 (6.10, the GUI's API floor) for the host
+#   host  base plus libcurl, pytest and Ubuntu's Qt 6 (6.10, the GUI's API floor) for the host
 #         superbuild with the GUI and its offscreen Qt Quick tests
 #         (validate.py host-linux, CI job host-linux)
-#   ros   base plus ROS 2 for drivelink_hardware (validate.py ros and
+#   ros   base plus libcurl and ROS 2 for drivelink_hardware (validate.py ros and
 #         ros-jazzy, CI job ros): Lyrical on 26.04 (resolute), Jazzy on 24.04
 #         (noble). Adds the ROS apt repository first when it is missing (its
 #         key is checked against the published fingerprint); the ros:lyrical
@@ -48,6 +48,8 @@ if [ "${1:-}" = "--check" ]; then
 fi
 profile=${1:-host}
 
+# What the host superbuild links besides Qt (host/update).
+host_libs="libcurl4-openssl-dev"
 base="build-essential cmake ninja-build ccache python3 python3-yaml git ca-certificates gnupg"
 qt="qt6-base-dev qt6-base-dev-tools qt6-declarative-dev qt6-declarative-dev-tools \
 qt6-svg-dev qt6-qpa-plugins libgl-dev \
@@ -67,14 +69,15 @@ ros_distro() {
 }
 
 case "$profile" in
-    base|agent) wanted="$base" ;;
-    host) wanted="$base $qt python3-pytest" ;;
+    base) wanted="$base" ;;
+    agent) wanted="$base $host_libs" ;;
+    host) wanted="$base $host_libs $qt python3-pytest" ;;
     ros)
         distro=$(ros_distro)
         # ros-base: rclcpp, ament and launch; ros2-control/-controllers: the
         # hardware interface, controller_manager and the broadcasters;
         # ros-dev-tools: colcon and rosdep.
-        wanted="$base curl ros-$distro-ros-base ros-$distro-ros2-control ros-$distro-ros2-controllers \
+        wanted="$base $host_libs curl ros-$distro-ros-base ros-$distro-ros2-control ros-$distro-ros2-controllers \
 ros-$distro-ament-cmake-gtest ros-$distro-xacro ros-$distro-robot-state-publisher ros-dev-tools"
         ;;
     ros-deb)
