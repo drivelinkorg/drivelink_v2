@@ -4,6 +4,7 @@ One row per hardware run, newest first, kept short: the date, the step, what ran
 
 | Date | Step | What was run | Result |
 |---|---|---|---|
+| 2027-01-02 | DU6 B0-B5 | Main S3 on COM3, CLI of `19c270a3`: `find`, `recover` and `install --cable` with two r8-xip packages | pass (3 installs keep the name, a cut in the app recovered, full erase; no reset without `--port`). Flash restored from its backup, same configuration. Evidence: `C:/hil/state/du6-20270102/` |
 | 2027-01-02 | DU1 B3 | Main S3 on COM3: `s3flash` writes the generic package of `cdfee4c8` over the CH343 at 921600 | pass (stub 10/10, ROM 1/1, device name kept). Normal image and layout restored. Evidence: `C:/hil/state/du1-part2-20270102/` (`b3-*`) |
 | 2027-01-02 | DU1 B2 | H723 and F411: ST's DFU package added back, `STM32_Programmer_CLI -l usb` | pass (driver list as before, both listed, libusb opens the H723). Both back in their firmware. Evidence: `C:/hil/state/du1-part2-20270102/` (`b2-*`) |
 | 2027-01-02 | DU1 B1 | H723 and F411 in ROM DFU: Windows' WinUSB assigned by a program, libusb reads | pass after one fix of the program (both open; F411 in `dfuERROR`, not idle). Evidence: `C:/hil/state/du1-part2-20270102/` (`b1-*`) |
