@@ -151,6 +151,21 @@ TEST_CASE("update plan: the steps and their order")
          }, "backup install:ota install:aux_update:5", ""},
         {"a file for the main alone", [](Setup &s) { addAux(s); s.request.main_file = fileOf(kS3, kNext); },
          "update_aux:5 backup install:ota", ""},
+        {"files alone: an aux, and nothing for the main", [](Setup &s) {
+             addAux(s);
+             s.request.files_only = true;
+             s.request.aux_files[5] = fileOf(kF411, kNow);
+         }, "backup install:aux_update:5", ""},
+        {"files alone: the main", [](Setup &s) { s.request.files_only = true; s.request.main_file = fileOf(kS3, kNext); },
+         "backup install:ota", ""},
+        {"files alone: both", [](Setup &s) {
+             addAux(s);
+             s.request.files_only = true;
+             s.request.main_file = fileOf(kS3, kNext);
+             s.request.aux_files[5] = fileOf(kF411, kNext);
+         }, "backup install:ota install:aux_update:5", ""},
+        {"files alone: none chosen", [](Setup &s) { s.request.files_only = true; }, "", ""},
+        {"a latched fault", [](Setup &s) { s.device.fault = true; }, "download backup install:ota", kNext},
         {"an older device", [](Setup &s) {
              s.device.info.update_only = true;
              s.device.info.protocol_version = kOlderCore;
@@ -269,6 +284,15 @@ TEST_CASE("update plan: what it says to the user")
         for (const auto &step : s.plan().steps) {
             CHECK(step.erases.empty() == (step.kind != StepKind::Install || !step.aux));
         }
+    }
+    SUBCASE("a latched fault")
+    {
+        Setup s;
+        s.device.fault = true;
+        REQUIRE(s.plan().notes.size() == 1);
+        CHECK(s.plan().notes[0].contains("fault is latched"));
+        s.device.info.firmware_version = kNext; // nothing to install, so nothing to say
+        CHECK(s.plan().notes.empty());
     }
     SUBCASE("files of the user")
     {

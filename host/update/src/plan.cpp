@@ -67,7 +67,7 @@ class Planner
 
     Plan make()
     {
-        if (m_request.main_file || (m_request.recover && m_request.aux_files.contains(*m_request.recover))) {
+        if (m_request.files_only || m_request.main_file || (m_request.recover && m_request.aux_files.contains(*m_request.recover))) {
             return finish(nullptr); // files alone
         }
         if (!m_index) {
@@ -334,6 +334,9 @@ class Planner
         if (m_device.info.update_only) {
             plan.notes.push_back(otaOlderWarning(m_device.info));
             plan.notes.emplace_back("Auxes can't be seen before the main controller is updated. Look for their updates afterwards.");
+        }
+        if (m_device.fault && !plan.items.empty()) {
+            plan.notes.emplace_back("A fault is latched on the device. The firmware can be installed all the same, but what caused the fault may still be there afterwards.");
         }
         const bool restarts = std::ranges::any_of(plan.items, [](const Item &item) { return !item.aux; });
         if (restarts && m_device.unsaved) {

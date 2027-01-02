@@ -22,7 +22,7 @@ namespace aux = protocol::defs::link_aux;
 namespace bus_i2c = protocol::defs::bus_i2c;
 namespace bus_sim = protocol::defs::bus_sim;
 
-constexpr uint8_t kDisarmed = 0, kUnsaved = 8; // StatusFrame: arm_state, and the bit nvs_dirty of flags (core.md)
+constexpr uint8_t kArmed = 1, kFault = 2, kUnsaved = 8; // StatusFrame: arm_state, and the bit nvs_dirty of flags (core.md)
 constexpr uint8_t kRunning = 0;                // Instance::state
 constexpr uint32_t kI2c = 2, kBootloader = 1;  // link.aux: transport, program
 
@@ -230,7 +230,8 @@ Device readDevice(Client &client)
         return device;
     }
     const auto status = client.waitForFreshStatusAtDeviceRate();
-    device.armed = status.arm_state != kDisarmed;
+    device.armed = status.arm_state == kArmed;
+    device.fault = status.arm_state == kFault;
     device.unsaved = (status.flags & kUnsaved) != 0;
     for (const auto &instance : client.instances()) {
         if (instance.type == aux::kTypeId) {

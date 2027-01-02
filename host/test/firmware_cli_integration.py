@@ -133,6 +133,7 @@ def kinds(plan):
 
 
 CHANNEL = ('--channel', 'release')
+FAULT = 2  # arm_state
 
 
 def untouched(cli, before):
@@ -419,6 +420,25 @@ def last_look(args, folder):
     return 'the last look before writing'
 
 
+def latched_fault(args, folder):
+    """A fault doesn't keep new firmware away, for the plan, the last look and the device (distribution/D-DU9c-1)."""
+    control = Path(folder) / 'scenario'
+    with setting(args, folder, '--scenario-file', control) as (vdev, site, cli):
+        before = cli('info')
+        site.main(NEXT, before)
+        cli('cmd-config', 0, 0)
+        cli('set', f'0:0:4={WATCHDOG_MS}')
+        cli('arm')
+        vdev.scenario(control, 1, 'fault')
+        wait_until(lambda: cli('status')['arm_state'] == FAULT, 'the fault')
+        found = cli.last('firmware', 'find')['device']
+        assert found['fault'] and not found['armed'], found
+        done = cli.last('firmware', 'install', '--file', site.folder / f'esp32s3-{NEXT}.zip', '--trust-file', '--yes')
+        assert any('fault is latched' in note for note in done['plan']['notes']), done['plan']
+        assert cli('info')['firmware_version'].startswith(NEXT)
+    return 'an install while a fault is latched'
+
+
 def old_list(args, folder):
     """A build that left the list while it was read: the list is read again, once."""
     with setting(args, folder) as (_, site, cli):
@@ -479,8 +499,8 @@ def main():
     parser.add_argument('--vdev', required=True)
     parser.add_argument('--probe', required=True)
     args = parser.parse_args()
-    cases = (whole_set, refusals, sets_that_block_arm, older_device, lost_configuration, connection_lost, auxes_out_of_reach, last_look, old_list,
-             cancelling, shipped_program)
+    cases = (whole_set, refusals, sets_that_block_arm, older_device, lost_configuration, connection_lost, auxes_out_of_reach, last_look,
+             latched_fault, old_list, cancelling, shipped_program)
     return run_cases(cases, args, 'firmware-cli-')
 
 

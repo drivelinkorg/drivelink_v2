@@ -500,7 +500,8 @@ drivelink-cli --endpoint serial://COM3 firmware install --yes
 - **Auxes.** If an aux has no firmware in the version, or doesn't answer, it would block ARM after the main's update. Then nothing is installed
   (`needs_first`). Give its file with `--aux`, bring it back, or leave the auxes alone with `--main-only`.
 - **Backup.** The configuration goes to a new file in DriveLink's [data folder](../update/README.md#folders), or to `--backup FILE`. If that fails, nothing is
-  flashed. `--no-backup` skips it. `config apply FILE` restores it. A device of an older core version can't be backed up.
+  flashed. `--no-backup` skips it. `config apply FILE --reset-defaults` restores it, because it
+  leaves out every setting at its default. A device of an older core version can't be backed up.
 - **`--allow-core-mismatch`** installs firmware of a core version that this CLI can't operate. Nothing lifts the check of the MCU and the board.
 - **Through an agent** no other client may hold the lease, and `--lease` is refused, as for `ota-upload`.
 - **With `--json`** each progress report is an envelope `{"ok":true,"data":{"progress":...}}`, and the last envelope is the result. In it
