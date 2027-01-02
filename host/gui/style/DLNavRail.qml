@@ -8,7 +8,7 @@ import QtQuick
 Rectangle {
     id: rail
 
-    // [{ text, icon, objectName, visible }]: a hidden page keeps its index.
+    // [{ text, icon, objectName, visible }]: a hidden page keeps its index. A footer item can be `marked`.
     property var model: []
     property var footerModel: []
     property alias footerActions: actions.data
@@ -70,6 +70,7 @@ Rectangle {
                 required property int index
                 objectName: modelData.objectName || ""
                 enabled: rail.footerEnabled
+                marked: modelData.marked === true
                 text: modelData.text
                 iconName: modelData.icon
                 checked: rail.currentIndex === rail.model.length + index

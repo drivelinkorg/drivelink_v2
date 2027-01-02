@@ -27,7 +27,7 @@ Basic.ApplicationWindow {
     readonly property bool imageReviewOpen: otaDialog.choosing || auxUpdateDialog.choosing
     // Every dialog and overlay that ends the picker.
     readonly property bool otherDialogOpen: dialog.visible || renameDialog.visible || resetDialog.visible || linkRebootDialog.visible || disconnectDialog.visible || layoutDialogs.anyOpen || layoutPage.panelDialogOpen || leaseDialogs.anyOpen
-                                            || linkLostOverlay.visible || reconnectOverlay.visible || noticeOverlay.visible || (updateDialogOpen && !imageReviewOpen)
+                                            || linkLostOverlay.visible || reconnectOverlay.visible || noticeOverlay.visible || appUpdateStarting || (updateDialogOpen && !imageReviewOpen)
     readonly property bool modalOpen: otherDialogOpen || imageReviewOpen || filePicker.active
     readonly property bool pickerInterrupted: connection.linkLost || connection.reconnecting || connection.closing
                                               || (connection.linked && !connection.ready)
@@ -48,6 +48,40 @@ Basic.ApplicationWindow {
         if (otaDialog.choosing && owner !== firmwareRequest) return 0
         if (auxUpdateDialog.choosing && owner !== auxImageRequest) return 0
         return filePicker.begin(options, owner, launcher)
+    }
+    // Updates of DriveLink itself: null in tests without them.
+    readonly property var updater: typeof appUpdater === "undefined" ? null : appUpdater
+    readonly property bool appUpdateStarting: updater !== null && updater.phase === "starting"
+    readonly property string appUpdateBlocked: underControl ? qsTr("Disarm the device first.")
+        : connection.ota.active === true ? qsTr("Wait for the firmware update.")
+        : connection.auxUpdate.active === true ? qsTr("Wait for the aux controller update.")
+        : connection.tune.identifying ? qsTr("Wait for Tune to restore the previous mode.")
+        : connection.closing || connection.loading ? qsTr("Wait for the connection.") : ""
+    // "install" or "back" while the device is disconnected for it.
+    property string appUpdateWanted
+    property bool leavingForUpdate: false
+    // The device is disconnected before the setup starts, because Windows can ask for an administrator for any time.
+    function installAppUpdate(back) {
+        if (appUpdateBlocked !== "") return
+        const reason = updater.installBlocked()
+        if (reason !== "") { notify(reason, DLToast.Fault); return }
+        if (!connection.linked) { updater.install(back); return }
+        appUpdateWanted = back ? "back" : "install"
+        requestDisconnect(false, false)
+    }
+    // A toast covers nothing of an armed device's page: news waits.
+    readonly property bool underControl: connection.arming || connection.armState === 1
+    onUnderControlChanged: tellNews()
+    function tellNews() {
+        while (updater !== null && updater.news && !underControl) {
+            const news = updater.tell()
+            notify(news.text, news.tone)
+        }
+    }
+    Connections {
+        target: shell.updater
+        function onNewsChanged() { Qt.callLater(shell.tellNews) }
+        function onQuitRequested() { shell.leavingForUpdate = true; Qt.quit() }
     }
     // Remote mode (H3b-1): the lease as the status bar and banners show it.
     readonly property var lease: connection.lease || ({})
@@ -179,10 +213,15 @@ Basic.ApplicationWindow {
             return
         }
         shell.quitWhenDisconnected = quitting
-        shell.returnToConnect = !quitting
+        // For an update Settings stays open: it shows why one failed.
+        shell.returnToConnect = !quitting && appUpdateWanted === ""
         connection.disconnectDevice()
     }
     onClosing: function(event) {
+        if (shell.appUpdateStarting && !shell.leavingForUpdate) {
+            event.accepted = false
+            return
+        }
         if (connection.linked || connection.loading || connection.closing) {
             event.accepted = false
             shell.requestDisconnect(true, false)
@@ -195,6 +234,11 @@ Basic.ApplicationWindow {
             filePicker.cancel()
             if (disconnectDialog.visible) disconnectDialog.reject()
             if (shell.quitWhenDisconnected) Qt.quit()
+            else if (shell.appUpdateWanted !== "") {
+                const back = shell.appUpdateWanted === "back"
+                shell.appUpdateWanted = ""
+                shell.updater.install(back)
+            }
             else if (shell.returnToConnect) {
                 shell.returnToConnect = false
                 shell.cancelOverlay()
@@ -311,7 +355,7 @@ Basic.ApplicationWindow {
             model: [{text: qsTr("Device"), icon: "cpu", objectName: "navDevice"}, {text: qsTr("Layout"), icon: "workflow", objectName: "navLayout"},
                     {text: qsTr("Tune"), icon: "sliders-horizontal", objectName: "navTune"}, {text: qsTr("Monitor"), icon: "chart-line", objectName: "navMonitor"},
                     {text: qsTr("Aux"), icon: "network", objectName: "navAuxControllers", visible: shell.hasAux}]
-            footerModel: [{text: qsTr("Settings"), icon: "settings", objectName: "navSettings"}]
+            footerModel: [{text: qsTr("Settings"), icon: "settings", objectName: "navSettings", marked: shell.updater !== null && shell.updater.marked}]
             footerActions: DLReasonHover {
                 id: disconnectHover
                 visible: connection.linked && !connection.loading
@@ -403,6 +447,9 @@ Basic.ApplicationWindow {
                 anchors.topMargin: content.bannersHeight
                 active: shell.page === shell.settingsPage
                 sourceComponent: SettingsPage {
+                    updater: shell.updater
+                    updateBlocked: shell.appUpdateBlocked
+                    onInstallRequested: function(back) { shell.installAppUpdate(back) }
                     onCloseRequested: shell.toggleSettings()
                     onCopied: function(what) { shell.notify(qsTr("%1 copied").arg(what), 1) }
                 }
@@ -696,6 +743,20 @@ Basic.ApplicationWindow {
             }
             DLButton { objectName: "stopReconnectButton"; text: qsTr("Stop and disconnect"); onClicked: connection.disconnectDevice() }
         }
+        // Until the setup runs: Windows can ask for an administrator meanwhile. Then the app closes.
+        Card {
+            objectName: "appUpdateOverlay"
+            anchors.centerIn: parent
+            width: 560
+            visible: shell.appUpdateStarting
+            title: qsTr("Starting the setup")
+            Text {
+                width: parent.width; wrapMode: Text.Wrap
+                text: qsTr("DriveLink closes as soon as the setup runs, and starts again when it is done. Windows may ask for your permission first.")
+                font: Theme.fontBodyDefault; color: Theme.textSecondary
+            }
+            DLProgressBar { width: parent.width; indeterminate: true }
+        }
         // Flow 11: device rebooted and model reloaded, with what was lost.
         Card {
             id: noticeOverlay
@@ -835,6 +896,7 @@ Basic.ApplicationWindow {
                    connection.auxUpdate.active === true ? auxWarning : "",
                    connection.unsaved ? unsavedWarning : ""].filter(t => t.length > 0).join("\n\n")
             onAccepted: shell.requestDisconnect(quitting, true)
+            onRejected: shell.appUpdateWanted = ""
         }
     }
     ListModel {id: toasts}

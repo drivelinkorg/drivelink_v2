@@ -1,9 +1,11 @@
 #include "app_settings.hpp"
+#include "app_updater.hpp"
 #include "connection.hpp"
 #include "options.hpp"
 #include "register.hpp"
 #include "safety_keys.hpp"
 #include "screenshots.hpp"
+#include "settings_file.hpp"
 #include "style.hpp"
 #include <QGuiApplication>
 #include <QIcon>
@@ -73,17 +75,22 @@ int main(int argc,char **argv) {
         if(!options.error().isEmpty()) {std::fprintf(stderr,"%s\n",qPrintable(options.error()));}
         return 2;
     }
+    // Before anything reads the settings.
+    if(!render) {drivelink::gui::prepareSettings(options->settings.value_or(drivelink::gui::defaultSettingsPath()),drivelink::gui::appVersion());}
     drivelink::gui::LocalConnection connection;
     if(options->settings) {connection.setSettingsPath(*options->settings);}
     drivelink::gui::AppSettings appSettings(connection.settingsPath());
     // Screenshots render both themes without saving the user's choice.
     appSettings.setPersistent(!render);
+    drivelink::gui::AppUpdater appUpdater(connection.settingsPath(),drivelink::gui::appVersion(),
+                                          drivelink::gui::libraryUpdates(drivelink::gui::appVersion(),!render));
     drivelink::gui::SafetyKeys keys;
     QObject::connect(&keys,&drivelink::gui::SafetyKeys::escapeRequested,&connection,&drivelink::gui::Connection::disarm);
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("connection",&connection);
     engine.rootContext()->setContextProperty("safetyKeys",&keys);
     engine.rootContext()->setContextProperty("appSettings",&appSettings);
+    engine.rootContext()->setContextProperty("appUpdater",&appUpdater);
     if(!drivelink::gui::installStyle(engine)) {return 2;}
 #ifndef _WIN32
     // Windows takes it from the program (drivelink-gui.rc).
@@ -101,7 +108,10 @@ int main(int argc,char **argv) {
     if(!window) {return 2;}
     if(!render) {fitToScreen(*window);}
     connectDevice(connection,*options);
-    if(!render) {return app.exec();}
+    if(!render) {
+        appUpdater.start();
+        return app.exec();
+    }
     drivelink::gui::Screenshots screenshots(*options,connection,appSettings,*window);
     return screenshots.start()?app.exec():2;
 }
