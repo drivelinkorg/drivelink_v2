@@ -673,19 +673,23 @@ device armed or a group configured.
 
 ## Updates of DriveLink itself
 
-These take no endpoint. They work on Windows for an installed copy; on Ubuntu apt updates DriveLink.
+These take no endpoint. They need an installed copy: from the setup on Windows, from the Debian packages on Ubuntu.
 
 | Command | `data` |
 |---|---|
-| `app check [--channel release\|main]` | `version`, `channel`, `can_update`, `previous` (what `app rollback` installs, or `null`), and `available`: `null`, or `{version, published, changelog, size, older, notes}` |
-| `app update [--channel release\|main] [--yes]` | `from`, `to`, `started`, `log`. When there is nothing newer, `started` is false. The download prints `{"progress": ...}` envelopes before it, without `--json` lines on stderr |
+| `app check [--channel release\|main]` | `version`, `channel`, `can_update`, `previous` (what `app rollback` installs, or `null`), `apt_source`: `null`, or `{channel, in_the_way}`, and `available`: `null`, or `{version, published, changelog, size, older, notes}` |
+| `app update [--channel release\|main] [--yes]` | `from`, `to`, `started`, `done`, `log`, and `next` when the agent still runs the version before. When there is nothing newer, `started` is false. The download prints `{"progress": ...}` envelopes before it, without `--json` lines on stderr |
 | `app rollback [--yes]` | The same for the version before |
+| `app source release\|main` | `apt_source`. Ubuntu: only sets the channel that apt gets DriveLink from |
 
 - **Channel:** without `--channel` the one of the installed version; a development build looks at `main`.
 - **Without `--yes`** nothing is changed: the message names both versions (exit 2, `code` `needs_yes`).
-- **`started`** means that the setup runs. It replaces the files after this process has ended, so the next `app check` shows the new
-  version. `log` is the setup's log.
-- **Open windows:** it is refused while a DriveLink window is open (`in_use`), because nothing may close one that drives a motor.
+- **Windows:** `started` means that the setup runs. It replaces the files after this process has ended, so the next `app check` shows the new
+  version. `log` is the setup's log. It is refused while a DriveLink window is open (`in_use`), because nothing may close one that drives a motor.
+- **Ubuntu:** `done` means that the packages are installed, and `log` has what apt said. Without root it asks for an administrator's password in the
+  terminal. [What it changes](../update/README.md#on-ubuntu).
+- **Exit codes** besides the usual ones: 1 when apt failed, 5 when the password wasn't given (`denied`) or another file has the apt source
+  (`apt_source`).
 
 ## Tests
 

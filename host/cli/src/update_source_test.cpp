@@ -17,7 +17,7 @@ std::string setting(const char *name)
     return value;
 }
 } // namespace
-update::Updater makeUpdater(const std::string &version)
+UpdatePlaces updatePlaces()
 {
     std::ifstream file(setting("DRIVELINK_TEST_KEYS"), std::ios::binary);
     const auto base = setting("DRIVELINK_TEST_INDEX");
@@ -32,9 +32,14 @@ update::Updater makeUpdater(const std::string &version)
                           }};
     source.http.plain_http_to_this_pc = setting("DRIVELINK_TEST_PLAIN_HTTP") == "1";
     const std::filesystem::path folder(setting("DRIVELINK_TEST_FOLDER"));
+    return {source, {folder / "cache", folder / "state", folder / "backups"}};
+}
+update::Updater makeUpdater(const std::string &version)
+{
+    const auto places = updatePlaces();
     // An emulator or a fake loader is at a TCP port, and nobody presses its buttons for a minute.
     const char *const patience = std::getenv("DRIVELINK_TEST_PATIENCE_S");
     static const auto methods = update::makeMethods({.tcp = true, .patience = std::chrono::seconds(patience ? std::stoi(patience) : 60)});
-    return update::Updater(update::ownApp(version), source, {folder / "cache", folder / "state", folder / "backups"}, methods);
+    return update::Updater(update::ownApp(version), places.source, places.folders, methods);
 }
 } // namespace cli

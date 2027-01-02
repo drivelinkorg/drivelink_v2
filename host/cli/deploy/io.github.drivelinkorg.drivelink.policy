@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- What drivelink-update-helper may be asked for. Each one needs the administrator's password every time. -->
+<policyconfig>
+  <vendor>DriveLink</vendor>
+  <vendor_url>https://github.com/drivelinkorg/drivelink_v2</vendor_url>
+  <icon_name>drivelink</icon_name>
+  <action id="io.github.drivelinkorg.drivelink.install">
+    <description>Install another version of DriveLink</description>
+    <message>Authentication is required to install another version of DriveLink</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/drivelink-update-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">install</annotate>
+  </action>
+  <action id="io.github.drivelinkorg.drivelink.source">
+    <description>Change where apt gets DriveLink from</description>
+    <message>Authentication is required to change where apt gets DriveLink from</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/drivelink-update-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">source</annotate>
+  </action>
+</policyconfig>

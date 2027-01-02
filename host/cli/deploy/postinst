@@ -1,6 +1,15 @@
 #!/bin/sh
-# drivelink-cli postinst: the udev rules also count for boards that are already plugged in.
+# drivelink-cli postinst: the version before, for going back to it, and the udev rules, which also count for boards that
+# are already plugged in.
 set -e
+
+STATE=/var/lib/drivelink/update
+
+# Also for an upgrade by apt, so that the app can go back from it (distribution/D-DU10b-5).
+if [ "$1" = configure ] && [ -n "$2" ] && [ "$2" != '@VERSION@' ]; then
+    mkdir -p "$STATE"
+    printf '%s\n' "$2" > "$STATE/previous"
+fi
 
 if [ "$1" = configure ] && [ -d /run/udev ] && command -v udevadm >/dev/null; then
     udevadm control --reload-rules || true
