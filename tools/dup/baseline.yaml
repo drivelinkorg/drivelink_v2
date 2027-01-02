@@ -4259,11 +4259,13 @@ groups:
     tokens: 54
     files:
       - host/cli/src/main.cpp
+      - host/libdrivelink/src/session.cpp
       - host/vdev/src/main.cpp
     keys:
+      - "3697eaec4e1c0ff5"
       - "f13349e7549667a4"
     category: coincidental
-    reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
+    reason: "Include lists and the start of a namespace in unrelated sources."
   - kind: renamed
     tokens: 62
     files:
@@ -5888,15 +5890,6 @@ groups:
       - host/vdev/src/main.cpp
     keys:
       - "caa65554894de521"
-    category: coincidental
-    reason: "An include list (or a header's opening comment and includes); the files include what each needs."
-  - kind: renamed
-    tokens: 62
-    files:
-      - host/libdrivelink/src/session.cpp
-      - host/vdev/src/main.cpp
-    keys:
-      - "f99672c7d05870ae"
     category: coincidental
     reason: "An include list (or a header's opening comment and includes); the files include what each needs."
   - kind: renamed
