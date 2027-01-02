@@ -294,6 +294,19 @@ TEST_CASE("update plan: what it says to the user")
         s.device.info.firmware_version = kNext; // nothing to install, so nothing to say
         CHECK(s.plan().notes.empty());
     }
+    SUBCASE("files of the user in the wrong place")
+    {
+        Setup s;
+        addAux(s);
+        s.request.main_file = fileOf(kF411, kNext);
+        CHECK(outcome([&] { s.plan(); }) == "refused");
+        s.request.main_file.reset();
+        s.request.files_only = true;
+        s.request.aux_files[5] = fileOf(kS3, kNext);
+        CHECK(outcome([&] { s.plan(); }) == "refused");
+        s.request.aux_files[5] = std::make_shared<const FirmwarePackage>(FirmwarePackage{app(kNext, kCore), {}});
+        CHECK(outcome([&] { s.plan(); }) == "refused");
+    }
     SUBCASE("files of the user")
     {
         Setup s;
