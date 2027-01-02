@@ -4,7 +4,6 @@
 #include <array>
 #include <cerrno>
 #include <csignal>
-#include <cstdlib>
 #include <fcntl.h>
 #include <fstream>
 #include <poll.h>
@@ -56,14 +55,14 @@ class File
     int m_file;
 };
 
-// The password prompt in a terminal without a desktop, such as SSH. The one that pkexec has built in refuses every
-// password there ("No session for cookie", on 24.04 and 26.04), so polkit's own program asks. On a desktop its window does.
+// The password prompt of a command in its terminal. The one that pkexec has built in refuses every password where there is
+// no desktop, such as SSH ("No session for cookie", on 24.04 and 26.04), so polkit's own program asks.
 class TerminalPrompt
 {
   public:
-    explicit TerminalPrompt(const std::string &program)
+    explicit TerminalPrompt(bool wanted)
     {
-        if (program != kPkexec || std::getenv("DISPLAY") || std::getenv("WAYLAND_DISPLAY")) {
+        if (!wanted) {
             return;
         }
         m_terminal.set(::open("/dev/tty", O_RDWR | O_CLOEXEC));
@@ -100,7 +99,8 @@ class TerminalPrompt
 class Helper
 {
   public:
-    Helper(const std::vector<std::string> &command, const CancelCheck &cancelled) : m_cancelled(cancelled), m_prompt(command.front())
+    Helper(const std::vector<std::string> &command, bool terminal, const CancelCheck &cancelled)
+        : m_cancelled(cancelled), m_prompt(terminal && command.front() == kPkexec)
     {
         std::array<int, 2> in{}, out{};
         if (::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, in.data()) != 0) {
@@ -122,6 +122,7 @@ class Helper
     }
     ~Helper()
     {
+        m_in.close(); // otherwise it could wait for more
         if (m_process > 0) {
             (void)exitOf(m_process);
         }
@@ -132,20 +133,10 @@ class Helper
     // Calls `send` when the helper is ready for it. Returns the helper's last line.
     Json finish(const std::function<void(Helper &)> &send)
     {
-        for (;;) {
-            const auto line = readLine();
-            if (!line) {
-                break;
-            }
-            const auto json = parseJson(*line);
-            if (!json || !json->is_object()) {
-                m_said += (m_said.empty() ? "" : "\n") + *line;
-            } else if (json->value("phase", "") == "ready" && send) {
+        while (const auto line = readLine()) {
+            if (understand(*line) && send) {
                 send(*this);
-            } else if (json->value("phase", "") == "install") {
-                m_committed = true;
-            } else if (json->contains("ok")) {
-                m_last = *json;
+                (void)::shutdown(m_in.get(), SHUT_WR); // it waits for nothing more
             }
         }
         const int exit = exitOf(std::exchange(m_process, -1));
@@ -155,11 +146,11 @@ class Helper
         if (m_last.contains("code")) {
             throw UpdateError(codeFromName(m_last.value("code", "")).value_or(Code::Setup), m_last.value("error", "the helper failed"));
         }
-        if (exit == 126 || exit == 127) { // pkexec's own
+        if (!m_committed && (exit == 126 || exit == 127)) { // pkexec's own
             throw UpdateError(Code::Denied, exit == 126 ? "the password prompt was closed"
                                                         : "no administrator allowed it" + (m_said.empty() ? "" : ": " + m_said));
         }
-        throw UpdateError(Code::Setup, "the helper ended without a result (exit code " + std::to_string(exit) + ")" +
+        throw UpdateError(m_committed ? Code::Apt : Code::Setup, "the helper ended without a result (exit code " + std::to_string(exit) + ")" +
                                            (m_said.empty() ? "" : ": " + m_said));
     }
 
@@ -179,6 +170,21 @@ class Helper
     }
 
   private:
+    // Whether the helper wants the files now.
+    bool understand(const std::string &line)
+    {
+        const auto json = parseJson(line);
+        if (!json || !json->is_object()) {
+            m_said += (m_said.empty() ? "" : "\n") + line;
+            return false;
+        }
+        const auto phase = json->value("phase", "");
+        m_committed = m_committed || phase == "install";
+        if (json->contains("ok")) {
+            m_last = *json;
+        }
+        return phase == "ready";
+    }
     void wait(int file, short event)
     {
         pollfd poll{file, event, 0};
@@ -188,35 +194,54 @@ class Helper
             }
         }
     }
-    // Closing its input ends the helper. Before the password it is still pkexec, which a signal ends.
-    [[noreturn]] void stop()
+    // Closing its input ends the helper. Before the password it is still pkexec, which a signal ends. It returns when the
+    // helper was faster and goes on to its end.
+    void stop()
     {
         m_in.close();
         (void)::kill(m_process, SIGTERM);
         pollfd poll{m_out.get(), POLLIN, 0};
-        std::array<char, 4096> ignored{};
         for (int i = 0; i < kEndPolls; ++i) {
-            if (::poll(&poll, 1, kPollMs) > 0 && ::read(m_out.get(), ignored.data(), ignored.size()) <= 0) {
+            if (::poll(&poll, 1, kPollMs) > 0 && !readMore()) {
                 throw UpdateError(Code::Cancelled, "cancelled");
+            }
+            while (const auto line = nextLine()) {
+                (void)understand(*line);
+            }
+            if (m_committed) {
+                return;
             }
         }
         m_process = -1; // it ends by itself: it can't get what is missing any more
         throw UpdateError(Code::Cancelled, "cancelled");
     }
+    std::optional<std::string> nextLine()
+    {
+        const auto end = m_text.find('\n');
+        if (end == std::string::npos) {
+            return std::nullopt;
+        }
+        auto line = m_text.substr(0, end);
+        m_text.erase(0, end + 1);
+        return line;
+    }
+    bool readMore() // false at the end
+    {
+        std::array<char, 4096> buffer{};
+        const auto count = ::read(m_out.get(), buffer.data(), buffer.size());
+        if (count > 0) {
+            m_text.append(buffer.data(), static_cast<size_t>(count));
+        }
+        return count > 0 || (count < 0 && errno == EINTR);
+    }
     std::optional<std::string> readLine()
     {
         for (;;) {
-            if (const auto end = m_text.find('\n'); end != std::string::npos) {
-                auto line = m_text.substr(0, end);
-                m_text.erase(0, end + 1);
+            if (auto line = nextLine()) {
                 return line;
             }
             wait(m_out.get(), POLLIN);
-            std::array<char, 4096> buffer{};
-            const auto count = ::read(m_out.get(), buffer.data(), buffer.size());
-            if (count > 0) {
-                m_text.append(buffer.data(), static_cast<size_t>(count));
-            } else if (count == 0 || errno != EINTR) {
+            if (!readMore()) {
                 return m_text.empty() ? std::nullopt : std::optional(std::exchange(m_text, {}));
             }
         }
@@ -262,7 +287,7 @@ std::string kept(const char *name)
 AppRun runSetup(const SetupCall &call, const CancelCheck &cancelled)
 {
     needFreeSource(); // before anyone types a password
-    Helper helper(commandOf(call.helper, "install", call.version), cancelled);
+    Helper helper(commandOf(call.helper, "install", call.version), call.terminal, cancelled);
     const auto result = helper.finish([&call](Helper &to) {
         to.send(debian::frameLine({debian::Frame::Kind::Index, {}, call.index.size()}));
         to.send(call.index);
@@ -270,8 +295,13 @@ AppRun runSetup(const SetupCall &call, const CancelCheck &cancelled)
             to.send(debian::frameLine({debian::Frame::Kind::File, file.download.sha256, file.download.size}));
             std::ifstream in(file.path, std::ios::binary);
             std::array<char, 65536> buffer{};
+            uint64_t size = 0;
             while (in.read(buffer.data(), buffer.size()), in.gcount() > 0) {
+                size += static_cast<uint64_t>(in.gcount());
                 to.send({buffer.data(), static_cast<size_t>(in.gcount())});
+            }
+            if (size != file.download.size) { // somebody emptied the cache during the password prompt
+                throw UpdateError(Code::WrongFile, file.download.name + " isn't in the cache any more: download it again");
             }
         }
         to.send(debian::frameLine({}));
@@ -322,7 +352,7 @@ std::optional<AptSource> aptSource()
 void setAptSource(Channel channel, const Source &source, const CancelCheck &cancelled)
 {
     needFreeSource();
-    (void)Helper(commandOf(source.helper, "source", channelName(channel)), cancelled).finish({});
+    (void)Helper(commandOf(source.helper, "source", channelName(channel)), source.terminal, cancelled).finish({});
 }
 
 AppWindowMark::AppWindowMark() = default;

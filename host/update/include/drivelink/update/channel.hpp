@@ -22,6 +22,8 @@ struct Source
     std::function<std::string(const std::string &url)> moved{};
     // The command that stands for DriveLink's helper on Ubuntu, for a test. No shipped program sets it.
     std::vector<std::string> helper{};
+    // Ubuntu: this program asks for the administrator's password in its terminal, if it has one. Otherwise the desktop does.
+    bool terminal = false;
 
     Download at(Download download) const
     {

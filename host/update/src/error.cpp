@@ -46,10 +46,10 @@ std::string nextStep(Code code)
     case Code::TooLarge:
     case Code::WrongFile: return "Try again later.";
     case Code::Storage: return "Check the free space and the rights of the folder.";
-    case Code::InUse: return "Nothing was changed. Do that, then run it again.";
+    case Code::InUse: return "Nothing was changed. Run it again when that is done.";
     case Code::Setup: return "Nothing was changed. DriveLink's website says how to install any version by hand.";
     case Code::Denied: return "Nothing was changed. Run it again and give the password of an administrator.";
-    case Code::Apt: return "Look at /var/log/drivelink-update.log, and try again when apt works.";
+    case Code::Apt: return "Look at /var/lib/drivelink/update/apt.log, and try again when apt works.";
     case Code::AptSource: return "Nothing was changed. Remove DriveLink's source from that file, and run it again.";
     case Code::Record:
     case Code::Package:

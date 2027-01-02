@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <fstream>
+#include <unistd.h>
 
 #include "drivelink/update/error.hpp"
 #include "drivelink/update/version.hpp"
@@ -54,6 +55,24 @@ debian::Frame readFrame(const SystemUpdate::Read &read)
         throw UpdateError(Code::WrongFile, "the app sent something else than an update");
     }
     return *frame;
+}
+
+// What apt reads there, also for the app, which isn't root: the helper sees a file that the app may not read.
+std::optional<std::string> readAptFile(const fs::path &path)
+{
+    std::error_code error;
+    return fs::is_regular_file(path, error) && ::access(path.c_str(), R_OK) == 0 ? readText(path, kMaxTextBytes) : std::nullopt;
+}
+
+// Held by the one run of the helper that changes something.
+FileLock onlyRun(const fs::path &state)
+{
+    makeFolder(state);
+    try {
+        return FileLock(state / "helper.lock", [] { return true; });
+    } catch (const UpdateError &error) {
+        throw error.code == Code::Cancelled ? UpdateError(Code::InUse, "another update of DriveLink runs") : error;
+    }
 }
 
 // Calls `take` with every part of the next `size` bytes.
@@ -137,11 +156,13 @@ fs::path sourceInTheWay(const fs::path &apt)
     std::vector<fs::path> files{apt / "sources.list"};
     std::error_code error;
     for (const auto &entry : fs::directory_iterator(folder, error)) {
-        files.push_back(entry.path());
+        if (entry.path().extension() == ".list" || entry.path().extension() == ".sources") {
+            files.push_back(entry.path());
+        }
     }
     std::ranges::sort(files);
     for (const auto &path : files) {
-        if (const auto text = readText(path, kMaxTextBytes)) {
+        if (const auto text = readAptFile(path)) {
             const bool own = path == folder / kSourceFile;
             if (own ? !debian::readSource(*text).ours : debian::namesUs(shown(path.filename()), *text)) {
                 return path;
@@ -153,7 +174,7 @@ fs::path sourceInTheWay(const fs::path &apt)
 
 debian::SourceFile currentSource(const fs::path &apt)
 {
-    const auto text = readText(apt / "sources.list.d" / kSourceFile, kMaxTextBytes);
+    const auto text = readAptFile(apt / "sources.list.d" / kSourceFile);
     return text ? debian::readSource(*text) : debian::SourceFile{};
 }
 
@@ -235,7 +256,7 @@ SystemUpdate::Received SystemUpdate::receive(const std::string &version, const s
     std::string text;
     readBytes(read, frame.size, [&text](std::string_view part) { text += part; });
     const auto channel = channelOf(version);
-    const auto index = ChannelStore(m_places.state, m_source.keys).accept(channel, text, {});
+    const auto index = ChannelStore(m_places.state, m_source.keys).accept(channel, text, [] { return true; }); // nobody else holds its lock
     const auto *const entry = index.version(version);
     if (!entry) {
         throw UpdateError(Code::NoVersion, "DriveLink " + version + " isn't in the list of the channel " + channelName(channel));
@@ -318,13 +339,7 @@ bool SystemUpdate::install(const std::string &version, const Read &read, const S
     if (channel == Channel::Dev) {
         throw UpdateError(Code::NoVersion, "no channel has a version of this form");
     }
-    makeFolder(m_places.state);
-    std::optional<FileLock> lock;
-    try {
-        lock.emplace(m_places.state / "helper.lock", [] { return true; });
-    } catch (const UpdateError &error) {
-        throw error.code == Code::Cancelled ? UpdateError(Code::InUse, "another update of DriveLink runs") : error;
-    }
+    const auto lock = onlyRun(m_places.state);
     const auto before = installed();
     const Incoming incoming(m_places.state / "incoming");
     if (steps.ready) {
@@ -360,13 +375,17 @@ bool SystemUpdate::install(const std::string &version, const Read &read, const S
         }
         throw;
     }
-    // The package's postinst has noted the version before already, also for going back, which has no second step.
-    if (back) {
-        removeFile(m_places.state / kPreviousFile);
-        writeText(m_places.state / kLeftFile, debian::appVersion(replaced) + "\n");
-    } else if (replaced != debian::packageVersion(version, release())) {
-        writeText(m_places.state / kPreviousFile, replaced + "\n");
-        removeFile(m_places.state / kLeftFile);
+    // The package's postinst has noted the version before already, also for going back, which has no second step. The packages
+    // are installed, so a full disk is no failure any more: the next way back is then another one, or none.
+    try {
+        if (back) {
+            removeFile(m_places.state / kPreviousFile);
+            writeText(m_places.state / kLeftFile, debian::appVersion(replaced) + "\n");
+        } else if (replaced != debian::packageVersion(version, release())) {
+            writeText(m_places.state / kPreviousFile, replaced + "\n");
+            removeFile(m_places.state / kLeftFile);
+        }
+    } catch (const UpdateError &) { // NOLINT(bugprone-empty-catch): see above
     }
     return std::ranges::any_of(before, [](const auto &package) { return package.name == "drivelink-agent"; }) &&
            m_run({"/usr/bin/systemctl", "is-active", "--quiet", "drivelink-agent.service"}, {}).exit == 0;
@@ -374,7 +393,7 @@ bool SystemUpdate::install(const std::string &version, const Read &read, const S
 
 void SystemUpdate::setSource(Channel channel)
 {
-    makeFolder(m_places.state);
+    const auto lock = onlyRun(m_places.state);
     Changes changes;
     try {
         writeSource(channel, changes);

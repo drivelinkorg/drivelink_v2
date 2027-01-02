@@ -52,6 +52,8 @@ Basic.ApplicationWindow {
     // Updates of DriveLink itself: null in tests without them.
     readonly property var updater: typeof appUpdater === "undefined" ? null : appUpdater
     readonly property bool appUpdateStarting: updater !== null && updater.phase === "starting"
+    // For apt's channel the device stays connected, but the prompt covers DISARM: nothing may be armed under it.
+    readonly property bool passwordPrompt: updater !== null && updater.phase === "source"
     readonly property string appUpdateBlocked: underControl ? qsTr("Disarm the device first.")
         : connection.ota.active === true ? qsTr("Wait for the firmware update.")
         : connection.auxUpdate.active === true ? qsTr("Wait for the aux controller update.")
@@ -335,8 +337,8 @@ Basic.ApplicationWindow {
               : shell.remote && !shell.lease.mine && shell.backend.armState === 0 && shell.backend.ready
                 ? qsTr("ARM needs lease")
               : shell.backend.reason
-        armEnabled: shell.backend.armEnabled
-        armBlockedReason: shell.backend.armBlockedReason
+        armEnabled: shell.backend.armEnabled && !shell.passwordPrompt
+        armBlockedReason: shell.passwordPrompt ? qsTr("Close Ubuntu's password prompt first.") : shell.backend.armBlockedReason
         ackEnabled: shell.backend.ackEnabled
         ackBlockedReason: shell.backend.ackBlockedReason
         pendingReboot: shell.backend.pendingReboot
@@ -352,7 +354,7 @@ Basic.ApplicationWindow {
         faultsText: shell.backend.activeFaults === 1 ? qsTr("1 active fault")
                   : qsTr("%1 active faults").arg(shell.backend.activeFaults)
         onDisarmRequested: { shell.backend.disarm(); safetyKeys.cancelEdit() }
-        onArmRequested: shell.backend.arm()
+        onArmRequested: if (!shell.passwordPrompt) shell.backend.arm()
         onAckFaultRequested: shell.backend.acknowledge()
         onSaveRequested: shell.backend.save()
         onRevertRequested: shell.backend.revert()

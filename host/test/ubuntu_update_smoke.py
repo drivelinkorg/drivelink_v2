@@ -293,6 +293,15 @@ def refusals(pc):
     done = subprocess.run([root / HELPER.relative_to('/'), 'install', NEWEST], capture_output=True, timeout=60, user=USER)
     expect(pc.result(done.stdout.decode()).get('code') == 'denied', 'the helper needs the administrator', out=done.stdout)
 
+    # Ctrl+C reaches the helper too. It ends with its input and leaves nothing behind.
+    helper = subprocess.Popen([pc.helper, 'install', NEWEST], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    expect(b'ready' in helper.stdout.readline(), 'the helper is ready')
+    helper.stdin.write(b'index %d\n' % len(data) + data[:10])
+    helper.stdin.flush()
+    helper.send_signal(signal.SIGINT)
+    out, _ = helper.communicate(timeout=30)
+    expect(pc.result(out.decode()).get('code') == 'cancelled' and not (STATE / 'incoming').exists(), 'it was stopped', out=out)
+
     hold = sh('apt-mark', 'hold', 'drivelink-agent')
     refused = pc.app(*update)
     expect(refused.get('code') == 'apt' and 'held' in refused['error'].lower(), 'what apt said is shown', got=refused, hold=hold.stdout)
@@ -345,7 +354,8 @@ def until(condition, what, seconds=20):
 
 
 def at_terminal(pc, work, answer, *words):
-    """`drivelink-cli app ...` as a user with a terminal. `answer` is typed at the password prompt."""
+    """`drivelink-cli app ...` as a user with a terminal. `answer` is typed at the password prompt. DISPLAY is set and there is no
+    desktop, as with ssh -X."""
     pc.test_helper()
     user = pwd.getpwnam(USER)
     out = work / 'out.json'
@@ -355,7 +365,8 @@ def at_terminal(pc, work, answer, *words):
         os.setgid(user.pw_gid)
         os.setuid(user.pw_uid)
         os.dup2(os.open(user.pw_dir + '/out.json', os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 1)
-        os.execve(CLI, [CLI, '--json', 'app', *words], {**pc.env, 'HOME': user.pw_dir, 'USER': USER, 'DRIVELINK_TEST_FOLDER': user.pw_dir + '/dl'})
+        os.execve(CLI, [CLI, '--json', 'app', *words], {**pc.env, 'HOME': user.pw_dir, 'USER': USER, 'DRIVELINK_TEST_FOLDER': user.pw_dir + '/dl',
+                                                        'DISPLAY': ':0'})
     seen, typed, end = '', False, time.monotonic() + 120
     while time.monotonic() < end:
         if select.select([terminal], [], [], 0.2)[0]:
@@ -429,7 +440,7 @@ def main():
             stub_off()
     except Fail as failure:
         print(f'FAIL {failure}', file=sys.stderr)
-        log = Path('/var/log/drivelink-update.log')
+        log = STATE / 'apt.log'
         print(log.read_text('utf-8', 'replace')[-3000:] if log.exists() else '', file=sys.stderr)
         return 1
     return 0

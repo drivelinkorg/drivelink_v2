@@ -29,7 +29,8 @@ UpdatePlaces updatePlaces()
                           .moved = [base](const std::string &url) {
                               const std::string site = "https://test.invalid";
                               return url.starts_with(site) ? base + url.substr(site.size()) : url;
-                          }};
+                          },
+                          .terminal = true};
     source.http.plain_http_to_this_pc = setting("DRIVELINK_TEST_PLAIN_HTTP") == "1";
     const std::filesystem::path folder(setting("DRIVELINK_TEST_FOLDER"));
     return {source, {folder / "cache", folder / "state", folder / "backups"}};

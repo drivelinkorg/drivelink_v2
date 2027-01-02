@@ -213,7 +213,7 @@ AppRun AppInstaller::start(const std::vector<AppFile> &files, const std::string 
     const auto index = m_copy.packages.empty() ? std::string() : ChannelStore(m_folders.state, m_source.keys).file(channelOf(to));
     writeText(started, Json{{"from", m_copy.version}, {"to", to}}.dump());
     try {
-        const auto run = runSetup({files, !back, to, index, m_source.helper, log(), m_copy.all_users, back, start_app}, cancelled);
+        const auto run = runSetup({files, !back, to, index, m_source.helper, m_source.terminal, log(), m_copy.all_users, back, start_app}, cancelled);
         if (run.restart_agent) {
             writeText(started, Json{{"from", m_copy.version}, {"to", to}, {"restart_agent", true}}.dump());
         }

@@ -14,7 +14,8 @@
 
 namespace drivelink::gui {
 
-// What the updater needs from host/update. Every call may block, except copy(), othersOpen() and takeResult().
+// What the updater needs from host/update. Every call may block, except othersOpen(). copy(), aptSource() and takeResult()
+// only read local files and, on Ubuntu, ask dpkg: an AppUpdater calls them in its constructor and in start().
 class AppUpdates {
 public:
     virtual ~AppUpdates() = default;
@@ -104,7 +105,6 @@ public:
     Q_INVOKABLE void download();
     Q_INVOKABLE void cancel(); // a check or a download
     Q_INVOKABLE void skip();   // doesn't offer this version again
-    // Why nothing can be installed now because of this app's own windows; "" when it can.
     // Why install(back) would do nothing; empty when it can start. Ask before the device is disconnected for it.
     Q_INVOKABLE QString installBlocked(bool back) const;
     // Installs the downloaded offer, or the version before. Emits `quitRequested` once the setup runs (Windows) or the

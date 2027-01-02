@@ -97,8 +97,8 @@ On Windows the [setup](../gui/installer/README.md) does the work; its README has
 
 The app downloads, and `/usr/libexec/drivelink-update-helper` checks and installs as administrator (distribution/D-DU10b-1). Package
 `drivelink-cli` has it, with the [polkit actions](../cli/deploy/io.github.drivelinkorg.drivelink.policy) for its two commands. polkit asks for the
-password of an administrator each time, in the desktop's window. In a terminal without a desktop the library starts polkit's `pkttyagent` for it, because
-pkexec's own prompt refuses every password there. With `sudo` nothing is asked.
+password of an administrator each time, in the desktop's window. A command in a terminal asks there, also on a desktop (`Source::terminal`). The library starts polkit's `pkttyagent` for it,
+because pkexec's own prompt refuses every password where there is no desktop. With `sudo` nothing is asked.
 
 | Command | What |
 |---|---|
@@ -114,8 +114,10 @@ pkexec's own prompt refuses every password there. With `sudo` nothing is asked.
   helper refuses and names the file (`apt_source`).
 - **Going back** is one step. The package's `postinst` records the version before at every upgrade, also at one by apt (distribution/D-DU10b-5). The app downloads that
   version again. An apt preference keeps exactly the version that was left from coming back (distribution/D-DU10b-3), and the next installation removes it.
-- **If apt fails** before it installed anything, the source and the preference are as before. `/var/log/drivelink-update.log` has what apt said.
-- **It can be cancelled** until the helper has everything. From then on it goes to its end, also when the app is gone.
+- **If apt fails** before it installed anything, the source and the preference are as before. `/var/lib/drivelink/update/apt.log` has what apt said.
+- **It can be cancelled** until the helper has everything. From then on it goes to its end, also when the app is gone. Only the end of the user's last
+  session can stop apt halfway, because systemd then ends what ran in it. `sudo apt --fix-broken install` repairs that.
+- **One run at a time.** The helper never waits for a lock, and only root can open its locks.
 - **The agent isn't restarted,** because that disarms every device (distribution/D-DU10b-6). `AppRun::restart_agent` says that it still runs the version before. The
   agent's package also keeps [needrestart](../agent/README.md) from doing it.
 - **`drivelink-update-helper-test`** is the same program with the keys in `/etc/drivelink-update-test/`. It is never packaged.

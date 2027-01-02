@@ -9,7 +9,7 @@ remove|purge)
     ;;
 esac
 if [ "$1" = purge ]; then
-    rm -rf /var/lib/drivelink/update /var/log/drivelink-update.log
+    rm -rf /var/lib/drivelink/update
     rmdir /var/lib/drivelink 2>/dev/null || true
 fi
 

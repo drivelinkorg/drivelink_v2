@@ -502,7 +502,10 @@ private slots:
         QVERIFY(waitFor([&] { return h.text("updateError").contains("prompt was closed"); }));
         QVERIFY(h.item("updateSource"));
         h.library->setupFailure.clear();
+        h.library->held = true;
         QVERIFY(h.click("updateSource"));
+        QVERIFY(h.window->property("passwordPrompt").toBool()); // blocks ARM, as the prompt covers DISARM
+        h.library->held = false;
         QVERIFY(waitFor([&] { return h.item("updateAptChannel")->property("value").toString() == "Main"; }) && h.idle());
         QVERIFY(!h.item("updateSource")); // apt and this window agree
         QCOMPARE(h.library->seen().last(), QString("source main"));

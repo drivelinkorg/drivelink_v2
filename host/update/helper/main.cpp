@@ -39,6 +39,7 @@ size_t readInput(std::span<char> buffer)
     }
 }
 
+// The end of its input ends it in time. A signal would leave files behind, or packages half installed.
 void ignoreSignals()
 {
     for (const int signal : {SIGHUP, SIGINT, SIGQUIT, SIGPIPE, SIGTERM}) {
@@ -83,16 +84,13 @@ int run(const std::string &command, const std::string &value)
         if (!channel || *channel == Channel::Dev) {
             return fail("channel", "the channel is release or main");
         }
-        ignoreSignals();
+        tell({{"phase", "install"}}); // no way back from here
         update.setSource(*channel);
         tell({{"ok", true}});
         return 0;
     }
     const bool agent = update.install(value, readInput, {.ready = [] { tell({{"phase", "ready"}}); },
-                                                         .install = [] {
-                                                             ignoreSignals();
-                                                             tell({{"phase", "install"}});
-                                                         }});
+                                                         .install = [] { tell({{"phase", "install"}}); }});
     tell({{"ok", true}, {"agent", agent}});
     return 0;
 }
@@ -103,7 +101,7 @@ int main(int argc, char **argv)
     if (!ownSurroundings()) {
         return 1;
     }
-    (void)std::signal(SIGPIPE, SIG_IGN);
+    ignoreSignals();
     const std::string command = argc == 3 ? argv[1] : "";
     if (command != "install" && command != "source") {
         return fail("setup", "drivelink-update-helper install VERSION, or source release|main");

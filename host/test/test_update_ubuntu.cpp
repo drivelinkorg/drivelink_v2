@@ -16,7 +16,9 @@
 
 #ifndef _WIN32
 #include "app_setup.hpp"
+#include "files.hpp"
 #include "system_update.hpp"
+#include <unistd.h>
 #endif
 
 namespace {
@@ -445,6 +447,41 @@ TEST_CASE("ubuntu helper: nothing changes for what isn't signed, listed or compl
         }, {});
         CHECK(inner == "in_use");
     }
+    SUBCASE("a lock that somebody else holds") { // it never waits for one, and only its owner can open them
+        pc.install(kOld, pc.sent(kOld, kBoth));
+        pc.calls.clear();
+        for (const auto *const name : {"helper.lock", "main.lock"}) {
+            const auto path = pc.folder / "state" / name;
+            CHECK(fs::status(path).permissions() == (fs::perms::owner_read | fs::perms::owner_write));
+            const FileLock held(path, {});
+            CHECK_THROWS_AS(pc.install(kNew, good), UpdateError);
+        }
+        const FileLock held(pc.folder / "state/helper.lock", {});
+        CHECK_THROWS_AS(pc.helper().setSource(Channel::Main), UpdateError);
+        CHECK_FALSE(pc.aptRan());
+    }
+}
+
+TEST_CASE("ubuntu helper: what apt doesn't read is in nobody's way")
+{
+    Pc pc;
+    const std::string ours = "deb https://drivelinkorg.github.io/drivelink_v2 noble main\n";
+    fs::create_directories(pc.folder / "apt/sources.list.d/backup.list");
+    pc.write("apt/sources.list.d/backup/mine.list", ours);
+    pc.write("apt/sources.list.d/mine.list.save", ours);
+    CHECK(sourceInTheWay(pc.folder / "apt").empty());
+    pc.write("apt/sources.list.d/mine.list", ours);
+    CHECK(sourceInTheWay(pc.folder / "apt") == pc.folder / "apt/sources.list.d/mine.list");
+    fs::permissions(pc.folder / "apt/sources.list.d/mine.list", fs::perms::none); // the app leaves it to the helper
+    CHECK(sourceInTheWay(pc.folder / "apt").empty() == (::geteuid() != 0));
+}
+
+TEST_CASE("ubuntu helper: a full disk after the installation is no failure")
+{
+    Pc pc;
+    fs::create_directories(pc.folder / "state/left/x"); // it can't be removed
+    CHECK(pc.install(kNew, pc.sent(kNew, kBoth)));
+    CHECK(pc.installed.at("drivelink-cli") == kNew);
 }
 
 TEST_CASE("ubuntu helper: apt's settings come back when apt installs nothing")
@@ -522,7 +559,7 @@ struct Caller
     }
     AppRun run(const CancelCheck &cancelled = {}) const
     {
-        return runSetup({files, true, kNew, index, {"/bin/sh", (pc.folder / "helper.sh").string()}, {}, true, false, false}, cancelled);
+        return runSetup({files, true, kNew, index, {"/bin/sh", (pc.folder / "helper.sh").string()}, false, {}, true, false, false}, cancelled);
     }
     std::pair<std::string, std::string> failure(const CancelCheck &cancelled = {}) const
     {
@@ -560,6 +597,7 @@ TEST_CASE("ubuntu app: every way the helper can fail has its words")
     const auto denied = failure("echo 'Error executing command as another user: Not authorized' >&2\nexit 127\n");
     CHECK(denied.first == "denied");
     CHECK(denied.second.find("Not authorized") != std::string::npos);
+    CHECK(failure("echo '{\"phase\":\"install\"}'\nexit 127\n").first == "apt"); // "nothing was changed" would be wrong
     CHECK(failure("echo broken\nexit 3\n").second.find("exit code 3): broken") != std::string::npos);
 }
 
@@ -569,5 +607,18 @@ TEST_CASE("ubuntu app: it can be stopped until the helper has everything")
     CHECK(Caller("exec sleep 20\n").failure(stop).first == "cancelled"); // at the password prompt
     CHECK(Caller("echo '{\"phase\":\"ready\"}'\nexec sleep 20\n").failure(stop).first == "cancelled");
     CHECK(Caller("echo '{\"phase\":\"install\"}'\nsleep 0.3\necho '{\"ok\":true}'\n").failure(stop).first == "done");
+    // It had everything before it noticed.
+    CHECK(Caller("trap '' TERM\nsleep 0.3\necho '{\"phase\":\"install\"}'\nsleep 0.3\necho '{\"ok\":true}'\n").failure(stop).first == "done");
+}
+
+TEST_CASE("ubuntu app: a file that went away during the password prompt ends it")
+{
+    const std::string script = "echo '{\"phase\":\"ready\"}'\ncat > /dev/null\n"; // waits for the end of what it gets
+    Caller caller(script);
+    fs::resize_file(caller.pc.folder / "cli.deb", 3);
+    CHECK(caller.failure().first == "wrong_file");
+    fs::remove(caller.pc.folder / "cli.deb");
+    CHECK(caller.failure().first == "wrong_file");
+    CHECK(Caller(script + "echo '{\"ok\":true}'\n").failure().first == "done"); // the app says that nothing more comes
 }
 #endif

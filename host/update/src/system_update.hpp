@@ -15,7 +15,7 @@ struct SystemPlaces
     std::filesystem::path apt = "/etc/apt";
     std::filesystem::path state = "/var/lib/drivelink/update"; // also of drivelink-cli's postinst and postrm
     std::filesystem::path os_release = "/etc/os-release";
-    std::filesystem::path log = "/var/log/drivelink-update.log"; // what apt said, of the last run
+    std::filesystem::path log = "/var/lib/drivelink/update/apt.log"; // what apt said, of the last run. Only root can write in the folder
 };
 // The version before, as its package version, and the version that the user went back from.
 inline constexpr const char *kPreviousFile = "previous", *kLeftFile = "left";
