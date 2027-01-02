@@ -4,8 +4,9 @@ One row per hardware run, newest first, kept short: the date, the step, what ran
 
 | Date | Step | What was run | Result |
 |---|---|---|---|
+| 2027-01-02 | DU7a B1 | F411 (bare) in ROM DFU: `update_probe dfu-install` of the SPI package of `17aae824`, twice | pass on the second run (10.2 s, build `77ba165621c8096a` confirmed). The first wrote the same image, but compared the wrong build ID (D-DU7a-10). Evidence: `C:/hil/state/du7a-20270102/` (`b1-f411.log`) |
 | 2027-01-02 | DU7a B1 | H723 (bare): `update_probe dfu-install` of the package of `ff94171e` through its normal port, twice | pass (21.8 s and 21.6 s, build `082e09afb0d3b815` confirmed) after a fix: its port's USB serial number was missing on Windows. Evidence: `C:/hil/state/du7a-20270102/` (`b1-h723.log`) |
-| 2027-01-02 | DU7a B0 | H723 and F411 in ROM DFU: identity read by the update library, nothing written | pass (ROM ID bytes `0x93` and `0xD0`, 1024 KB on the H723). H723 back in its firmware. Evidence: `C:/hil/state/du7a-20270102/` (`b0-h723.log`), PR 630 |
+| 2027-01-02 | DU7a B0 | H723 and F411 in ROM DFU: identity read by the update library, nothing written | pass (ROM ID bytes `0x93` and `0xD0`, 1024 KB on the H723). H723 back in its firmware. Evidence: `C:/hil/state/du7a-20270102/` (`b0-*.log`) |
 | 2027-01-02 | DU1 B3 | Main S3 on COM3: `s3flash` writes the generic package of `cdfee4c8` over the CH343 at 921600 | pass (stub 10/10, ROM 1/1, device name kept). Normal image and layout restored. Evidence: `C:/hil/state/du1-part2-20270102/` (`b3-*`) |
 | 2027-01-02 | DU1 B2 | H723 and F411: ST's DFU package added back, `STM32_Programmer_CLI -l usb` | pass (driver list as before, both listed, libusb opens the H723). Both back in their firmware. Evidence: `C:/hil/state/du1-part2-20270102/` (`b2-*`) |
 | 2027-01-02 | DU1 B1 | H723 and F411 in ROM DFU: Windows' WinUSB assigned by a program, libusb reads | pass after one fix of the program (both open; F411 in `dfuERROR`, not idle). Evidence: `C:/hil/state/du1-part2-20270102/` (`b1-*`) |
