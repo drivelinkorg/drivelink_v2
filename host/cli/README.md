@@ -476,11 +476,12 @@ drivelink-cli --endpoint serial://COM3 firmware install --yes
 | Command | Does |
 |---|---|
 | `versions` | Lists the versions of a channel. With `--endpoint`, also what each means for that device |
-| `firmware find` | Lists the serial ports and the boards in a loader, and with `--endpoint` the device with its auxes |
+| `firmware find` | Lists the serial ports and the boards in a loader, and with `--endpoint` the device with its auxes. `--port PORT` resets the ESP32-S3 on that port and says what it is |
 | `firmware download` | Fills the cache, for the device or for each `--image NAME` |
 | `firmware check` | Prints the verdict and the plan |
 | `firmware install` | Runs the plan |
 | `firmware recover NODE` | Rewrites an aux's lost bootloader, then installs its app |
+| `firmware recover --port PORT` | Installs on an ESP32-S3, main or aux, over its serial port. See [below](#a-board-on-a-cable) |
 
 - **No command asks a question.** Without `--yes`, `install` and `recover` print the plan, change nothing and exit with 2 (`needs_yes`).
 - **The version** is the newest that fits, from the channel of this CLI's own build: a release takes Release, any other
@@ -503,13 +504,36 @@ drivelink-cli --endpoint serial://COM3 firmware install --yes
 |---|---|
 | 1 | `storage`, `backup`, `internal` (an error of this program) |
 | 2 | `usage`, `needs_yes`, `needs_trust` |
-| 3 | `network`, `server`, `connection` |
-| 4 | `timeout` |
-| 5 | `no_version`, `refused`, `needs_first`, `armed`, `other_device`, `no_group`, `rejected` |
-| 6 | The others: a list, package or image that isn't right, `held_back`, `cancelled`, `protocol` |
+| 3 | `network`, `server`, `connection`, `port` |
+| 4 | `timeout`, `no_board`, `no_answer` |
+| 5 | `no_version`, `refused`, `needs_first`, `armed`, `other_device`, `no_group`, `other_chip`, `secured`, `rejected` |
+| 6 | The others: a list, package or image that isn't right, `held_back`, `flash`, `cancelled`, `protocol` |
+
+### A board on a cable
+
+For an ESP32-S3 that is blank, whose firmware is broken, or that OTA can't update:
+
+```sh
+drivelink-cli firmware find --port COM3                            # resets the board and says what it is
+drivelink-cli firmware recover --port COM3                         # the plan; the board isn't touched
+drivelink-cli firmware recover --port COM3 --yes
+drivelink-cli firmware recover --port COM7 --image s3aux_spi --yes # an aux
+drivelink-cli --endpoint serial://COM3 firmware install --cable --yes
+```
+
+- **A board is reset only when you name its port:** by `find --port`, and by `recover --port` or `install --cable` with `--yes`.
+- **The image** is the one that is on the board. A blank board gets `esp32s3`, so an aux and a board with PSRAM need `--image`.
+- **The saved configuration stays.** `--erase-all` clears the whole flash, with the configuration and the name. `recover` makes no backup.
+- **`--board MAC`** refuses any other board than that one. `find --port` shows the MAC, which is also the device ID of a main.
+- **Buttons.** On a board without the reset circuit, and on the S3's own USB port, the CLI says which button to press and waits for 60 s. With `--json` the
+  text is in `ask` of a progress report.
+- **After a cut,** or when a part could not be written, run `recover --port` again: it goes on with the same version. `find --port` shows
+  it as `unfinished`. A file has to be named again.
+- **`install --cable`** writes the main over the serial port of its link, with the backup first. Without it, `install` takes the cable only when the device can't be
+  updated over its link. It works only on this computer, not through an agent.
 
 `drivelink-cli-test` is the same program for the tests. It reads the address of its list, its keys and the permission for plain HTTP from the
-environment, and is never installed (distribution/D-DU4b-1). `drivelink-cli` has no such option.
+environment, flashes over TCP too, and is never installed (distribution/D-DU4b-1). `drivelink-cli` has no such option.
 
 ## Aux updates
 

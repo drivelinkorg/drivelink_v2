@@ -199,7 +199,7 @@ a failure. The user picks the device and confirms. Nothing is flashed because it
 
 - esp-serial-flasher with our own port for Windows and Linux. This is the only code that moves DTR and RTS; opening a
   link still never does.
-- It checks the chip, flash size and security state, and reads the MAC as identity. A board with secure boot or flash encryption is refused
+- It checks the chip, flash size, PSRAM and security state, and reads the MAC as identity. A board with secure boot or flash encryption is refused
   (D-DU6-5). Without the reset circuit the app shows the button steps and waits for them (D-DU6-7).
 - **A board is reset only when the user asked for it** (D-DU6-2). Identifying one that doesn't answer needs a reset.
 - It writes the separate parts, so settings stay (F-11). Parts that are on the board already are skipped, the app goes first and `ota_data` last
@@ -231,8 +231,8 @@ a failure. The user picks the device and confirms. Nothing is flashed because it
   STM32CubeProgrammer's driver, which is WinUSB, it changes nothing. Each board needs the step once. A client clears the DFU error
   state before it reads or writes: the F411 starts in it.
 
-**After an interruption** the ROM loaders remain. The app keeps the plan, recognises the board in its loader and offers to
-start that plan again.
+**After an interruption** the ROM loaders remain. The library keeps the plan by the board's identity, from the first write to the end, and
+takes it up when it sees that board again. A file from the user has to be named again, and is never kept.
 
 ## 11. Through the agent
 
@@ -260,7 +260,7 @@ plan is printed and nothing changes (D-DU4b-5). The [CLI's README](../../host/cl
 | `firmware find` | Lists the connected device with its auxes, boards in a loader and the ports |
 | `firmware download` | Fills the cache |
 | `firmware check` | Gives the verdict and the plan, changes nothing |
-| `firmware install`, `firmware recover` | Runs the plan |
+| `firmware install`, `firmware recover` | Runs the plan. `recover --port` is for a board on a cable, `install --cable` for a device that answers |
 | `app check`, `app update`, `app rollback` | App updates (DU10a, DU10b) |
 
 - **Backup** (D-33): `firmware install` saves the configuration first, like the GUI. An option skips it.
