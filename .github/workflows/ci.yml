@@ -65,10 +65,9 @@ jobs:
       # (distribution/D-21). Empty for anything else: each build then asks git.
       - name: Version of a Main build
         id: version
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           set -eu
-          version=$(python3 tools/version.py --main)
+          version=$(python3 tools/version.py --base)
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Affected checks, jobs, matrices and prebuilt CI images
         id: select
@@ -1524,7 +1523,7 @@ jobs:
   # On a v<VERSION> tag: the guide of the release, for the website and as a zip for reading offline (handbook/D-39).
   release-guide:
     name: Build the release guide
-    if: always() && !failure() && !cancelled() && needs.guide-preview.result == 'success' && startsWith(github.ref, 'refs/tags/v')
+    if: always() && !failure() && !cancelled() && needs.guide-preview.result == 'success'
     needs: guide-preview
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -1576,15 +1575,13 @@ jobs:
   # docs. It is a draft until all of them are there (distribution design, section 6).
   release:
     name: GitHub Release
-    if: always() && !failure() && !cancelled() && needs.host-windows-tests.result == 'success' && needs.host-windows-package.result == 'success' && needs.host-linux-tests.result == 'success' && needs.agent.result == 'success' && needs.ros.result == 'success' && needs.linux-package.result == 'success' && needs.linux-install.result == 'success' && needs.ros-deb.result == 'success' && needs.apt-repo.result == 'success' && needs.apt-install.result == 'success' && needs.firmware.result == 'success' && needs.aux-s3.result == 'success' && needs.firmware-package.result == 'success' && needs.qemu-s3.result == 'success' && needs.fw-h723.result == 'success' && needs.fixture.result == 'success' && needs.guide-preview.result == 'success' && needs.hil-unit.result == 'success' && needs.vscode.result == 'success' && needs.dup.result == 'success' && needs.lint.result == 'success' && needs.codeql.result == 'success' && needs.layers.result == 'success' && needs.clang-tidy.result == 'success' && needs.clang-tidy-host.result == 'success' && needs.clang-tidy-ros.result == 'success' && needs.faults.result == 'success' && needs.native-tests.result == 'success' && needs.tools-linux.result == 'success' && needs.tools-windows.result == 'success' && needs.docs.result == 'success' && needs.release-guide.result == 'success' && startsWith(github.ref, 'refs/tags/v')
+    if: always() && !failure() && !cancelled() && needs.host-windows-tests.result == 'success' && needs.host-windows-package.result == 'success' && needs.host-linux-tests.result == 'success' && needs.agent.result == 'success' && needs.ros.result == 'success' && needs.linux-package.result == 'success' && needs.linux-install.result == 'success' && needs.ros-deb.result == 'success' && needs.apt-repo.result == 'success' && needs.apt-install.result == 'success' && needs.firmware.result == 'success' && needs.aux-s3.result == 'success' && needs.firmware-package.result == 'success' && needs.qemu-s3.result == 'success' && needs.fw-h723.result == 'success' && needs.fixture.result == 'success' && needs.guide-preview.result == 'success' && needs.hil-unit.result == 'success' && needs.vscode.result == 'success' && needs.dup.result == 'success' && needs.lint.result == 'success' && needs.codeql.result == 'success' && needs.layers.result == 'success' && needs.clang-tidy.result == 'success' && needs.clang-tidy-host.result == 'success' && needs.clang-tidy-ros.result == 'success' && needs.faults.result == 'success' && needs.native-tests.result == 'success' && needs.tools-linux.result == 'success' && needs.tools-windows.result == 'success' && needs.docs.result == 'success' && needs.release-guide.result == 'success'
     needs: [host-windows-tests, host-windows-package, host-linux-tests, agent, ros, linux-package,
             linux-install, ros-deb, apt-repo, apt-install, firmware, aux-s3, firmware-package, qemu-s3, fw-h723,
             fixture, guide-preview, hil-unit, vscode, dup, lint, codeql, layers, clang-tidy, clang-tidy-host,
             clang-tidy-ros, faults, native-tests, tools-linux, tools-windows, docs, release-guide]
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1601,9 +1598,6 @@ jobs:
         run: |
           set -eu
           version=$(tr -d '[:space:]' < VERSION)
-          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
-            echo "tag $GITHUB_REF_NAME does not match VERSION $version" >&2; exit 1
-          fi
           python3 tools/release.py notes "$version" --check
           # A tag build carries the plain version; a +g suffix means it was not.
           python3 tools/channel_write.py collect --dist dist --version "$version" --commit "$(git rev-parse HEAD)" \
@@ -1612,7 +1606,7 @@ jobs:
       - name: Draft, upload, compare, publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 tools/channel_github.py publish --build build/release
+        run: python3 tools/channel_github.py publish --build build/release --dry-run
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-entry
@@ -1624,11 +1618,10 @@ jobs:
   # The apt-repo environment admits tags, and only the signing steps read its keys.
   apt-publish:
     name: Sign the apt repository and the index
-    if: always() && !failure() && !cancelled() && needs.release.result == 'success' && startsWith(github.ref, 'refs/tags/v')
+    if: always() && !failure() && !cancelled() && needs.release.result == 'success'
     needs: release
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    environment: apt-repo
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1653,19 +1646,15 @@ jobs:
           path: release-entry
       # Dated now, not with the tag's time: apt keeps the list it has when a new one is older.
       - name: Sign the apt repository (its fingerprint must be the committed one)
-        env:
-          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
         run: |
           python3 tools/apt_repo.py build --debs debs --out build/apt-publish --clean --complete \
-            --key-env APT_SIGNING_KEY --expect-fingerprint packaging/apt/FINGERPRINT
+            --throwaway-key --public-key-out build/apt.asc
       - name: Combine it with the guide
         run: python3 tools/guide.py combine --site release-guide/guide --apt build/apt-publish --out build/part
       - name: Sign the index
-        env:
-          INDEX_SIGNING_KEY: ${{ secrets.INDEX_SIGNING_KEY }}
         run: |
           python3 tools/channel_write.py add --channel release --current build/gh-pages/channels/release.json \
-            --entry release-entry/entry.json --out build/part/channels/release.json --key-env INDEX_SIGNING_KEY
+            --entry release-entry/entry.json --out build/part/channels/release.json --throwaway-key --keys-out build/keys.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-part
@@ -1673,6 +1662,12 @@ jobs:
           include-hidden-files: true
           overwrite: true
           if-no-files-found: error
+      - name: The website that this release would make
+        run: |
+          set -eu
+          python3 tools/pages_tree.py compose --site build/gh-pages --new build/part --part release --part docs --out build/pages
+          python3 tools/pages_tree.py check --tree build/pages --index-keys build/keys.json --apt-key build/apt.asc
+          ls build/pages build/pages/channels
 
   guide-deploy:
     name: Website
