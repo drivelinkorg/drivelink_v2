@@ -4171,6 +4171,15 @@ groups:
     category: coincidental
     reason: "Two include lists and the start of a namespace."
   - kind: renamed
+    tokens: 52
+    files:
+      - host/agent/src/mdns.hpp
+      - host/update/src/rom_loader.hpp
+    keys:
+      - "e81171a63069e7a7"
+    category: coincidental
+    reason: "Include lists and the start of a namespace in two unrelated headers."
+  - kind: renamed
     tokens: 61
     files:
       - host/agent/test/test_config.cpp
@@ -6061,6 +6070,15 @@ groups:
       - "cd9c3ae75fcc7319"
     category: coincidental
     reason: "Small result records of different fixture replies."
+  - kind: exact
+    tokens: 52
+    files:
+      - host/test/cable_cli_integration.py
+      - host/test/firmware_cli_integration.py
+    keys:
+      - "ae278552c70a72c3"
+    category: test-arrange
+    reason: "The command-line options of two test programs that start the same built programs."
   - kind: renamed
     tokens: 50
     files:
@@ -6251,6 +6269,15 @@ groups:
     category: test-arrange
     reason: "Each fit is checked on its own capture; the plant and the capture are the case."
   - kind: renamed
+    tokens: 63
+    files:
+      - host/test/test_update_cable.cpp
+      - host/test/test_update_plan.cpp
+    keys:
+      - "d7d61a02e1a3740f"
+    category: test-arrange
+    reason: "The loop over a table of cases: each table has its own setup, and compares its own fields."
+  - kind: renamed
     tokens: 54
     files:
       - host/test/test_update_compatibility.cpp
@@ -6278,21 +6305,30 @@ groups:
     category: coincidental
     reason: "Lists of enumerators: the reasons of a compatibility verdict and the codes of an error name unrelated things."
   - kind: renamed
+    tokens: 66
+    files:
+      - host/update/include/drivelink/update/compatibility.hpp
+      - host/update/include/drivelink/update/error.hpp
+    keys:
+      - "051f0f9da19b33e0"
+    category: coincidental
+    reason: "Lists of enumerators: the reasons of a compatibility verdict and the codes of an error name unrelated things."
+  - kind: renamed
+    tokens: 54
+    files:
+      - host/update/include/drivelink/update/compatibility.hpp
+      - host/update/include/drivelink/update/error.hpp
+    keys:
+      - "6d8d7056b1212d83"
+    category: coincidental
+    reason: "Lists of enumerators: the reasons of a compatibility verdict and the codes of an error name unrelated things."
+  - kind: renamed
     tokens: 61
     files:
       - host/update/include/drivelink/update/compatibility.hpp
       - host/update/include/drivelink/update/error.hpp
     keys:
-      - "1216229e80f7547f"
-    category: coincidental
-    reason: "Lists of enumerators: the reasons of a compatibility verdict and the codes of an error name unrelated things."
-  - kind: renamed
-    tokens: 60
-    files:
-      - host/update/include/drivelink/update/compatibility.hpp
-      - host/update/include/drivelink/update/error.hpp
-    keys:
-      - "3f5df8baca607b55"
+      - "cda6140cdaaff867"
     category: coincidental
     reason: "Lists of enumerators: the reasons of a compatibility verdict and the codes of an error name unrelated things."
   - kind: renamed

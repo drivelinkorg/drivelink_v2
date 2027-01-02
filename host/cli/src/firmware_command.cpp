@@ -30,12 +30,17 @@ int exitCodeOf(Code code)
     switch (code)
     {
     case Code::Network:
-    case Code::Server: return 3;
+    case Code::Server:
+    case Code::Port: return 3;
+    case Code::NoBoard:
+    case Code::NoAnswer: return 4;
     case Code::NoVersion:
     case Code::Refused:
     case Code::NeedsFirst:
     case Code::Armed:
     case Code::OtherDevice:
+    case Code::OtherChip:
+    case Code::Secured:
     case Code::NoGroup: return 5;
     case Code::Storage:
     case Code::Backup: return 1;
@@ -81,6 +86,7 @@ struct Choice
 {
     std::optional<update::Channel> channel;
     std::string file, node, backup_file;
+    std::string port, board; // of a board without a link: its endpoint, and the FoundBoard::id that it must have
     std::vector<std::pair<std::string, std::string>> aux_files; // label or TYPE:INSTANCE, file
     std::vector<std::string> images;
     update::Request request;
@@ -98,6 +104,13 @@ update::Channel channelOption(const std::string &name)
     const auto channel = update::channelFromName(name);
     if (!channel || *channel == update::Channel::Dev) { usage("--channel is release or main"); }
     return *channel;
+}
+std::string portOption(const std::string &name) { return name.find("://") == std::string::npos ? "serial://" + name : name; }
+std::string boardOption(const std::string &text)
+{
+    const auto id = update::boardId(text);
+    if (id.empty()) { usage("--board is the MAC of a board, such as 34:85:18:AC:12:F0"); }
+    return id;
 }
 // Takes the options that `allowed` names, each at most once unless it makes a list.
 Choice parse(const std::vector<std::string> &args, size_t from, const std::vector<std::string_view> &allowed)
@@ -128,8 +141,14 @@ Choice parse(const std::vector<std::string> &args, size_t from, const std::vecto
         else if (name == "--allow-core-mismatch") { choice.request.allow_core_mismatch = true; }
         else if (name == "--trust-file") { choice.trust_file = true; }
         else if (name == "--yes") { choice.yes = true; }
+        else if (name == "--cable") { choice.request.cable = true; }
+        else if (name == "--erase-all") { choice.request.erase_all = true; }
+        else if (name == "--port") { choice.port = portOption(value()); }
+        else if (name == "--board") { choice.board = boardOption(value()); }
     }
     if (!choice.backup_file.empty() && !choice.request.backup) { usage("--backup and --no-backup exclude each other"); }
+    if (!choice.port.empty() && choice.images.size() > 1) { usage("a board takes one --image"); }
+    if (!choice.port.empty() && !choice.file.empty() && !choice.images.empty()) { usage("--file and --image exclude each other"); }
     if (!choice.file.empty() && !choice.request.version.empty()) { usage("--file and --version exclude each other"); }
     return choice;
 }
@@ -201,11 +220,30 @@ std::string textOf(const update::Plan &plan)
     return text;
 }
 
+Json toJson(const update::FoundBoard &board, const std::optional<update::KeptPlan> &kept)
+{
+    const auto &now = board.installed;
+    Json out{{"method", update::methodName(board.method)}, {"port", board.port}, {"text", board.text}, {"board", board.id},
+             {"blank", now.image.empty()}, {"image", now.image}, {"firmware_version", now.version}, {"aux", board.aux}};
+    if (now.flash_mb) { out["flash_mb"] = *now.flash_mb; }
+    if (now.psram) { out["psram"] = *now.psram; }
+    if (kept)
+    {
+        out["unfinished"] = {{"image", kept->image}, {"version", kept->version}, {"from_file", kept->from_file}, {"erase_all", kept->erase_all}};
+    }
+    return out;
+}
+
 // Each phase, and then every 5 %.
 class ProgressLines
 {
   public:
     ProgressLines(const update::Plan &plan, bool json) : m_plan(plan), m_json(json) {}
+    // What the user has to do is no progress of a percentage: it is shown in full.
+    static void ask(const std::string &text, bool json)
+    {
+        if (!json && !text.empty()) { std::cerr << text << '\n'; }
+    }
     void operator()(size_t step, const update::MethodProgress &progress)
     {
         const auto percent = progress.size == 0 ? 0 : 100U * progress.done / progress.size;
@@ -219,6 +257,7 @@ class ProgressLines
             Json out{{"step", step}, {"kind", update::stepName(now.kind)}, {"phase", progress.phase},
                      {"done", progress.done}, {"size", progress.size}};
             if (now.method) { out["method"] = update::methodName(*now.method); }
+            if (!progress.ask.empty()) { out["ask"] = progress.ask; }
             emit({{"progress", out}}, true);
             return;
         }
@@ -226,6 +265,7 @@ class ProgressLines
                   << progress.phase;
         if (progress.size != 0) { std::cerr << ' ' << percent << '%'; }
         std::cerr << '\n';
+        ask(progress.ask, m_json);
     }
 
   private:
@@ -239,7 +279,7 @@ class ProgressLines
 // --- The commands ---------------------------------------------------------------
 
 const std::vector<std::string_view> kCheckOptions{"--channel", "--version", "--file", "--aux", "--main-only",
-                                                  "--reinstall", "--allow-core-mismatch", "--no-backup"};
+                                                  "--reinstall", "--allow-core-mismatch", "--no-backup", "--cable"};
 std::vector<std::string_view> with(std::vector<std::string_view> options, std::initializer_list<std::string_view> more)
 {
     options.insert(options.end(), more);
@@ -394,6 +434,7 @@ class Firmware
             if (choice.file.empty() || error.code == Code::Cancelled) { throw; }
         }
         openFiles(choice);
+        choice.request.endpoint = m_link.endpoint;
         m_plan = updater().plan(m_device, choice.request, m_list ? &m_list->index : nullptr);
         showPlan();
     }
@@ -426,8 +467,18 @@ class Firmware
                        ". Or leave the auxes with --main-only: ARM is blocked until they fit.";
             }
             else if (!step->command.empty()) { next = "On the robot: " + step->command; }
+            if (step->kind == update::StepKind::UseCable && step->item) { next = cableNext(m_plan.items.at(*step->item)) + next; }
             throw Stop{{step->text, update::codeName(Code::NeedsFirst), next, exitCodeOf(Code::NeedsFirst)}};
         }
+    }
+
+    // How the firmware of a user's cable step gets onto its board. Empty for one that this program can't write.
+    static std::string cableNext(const update::Item &item)
+    {
+        const auto &record = item.firmware.record;
+        if (std::ranges::find(record.methods, update::Method::SerialRom) == record.methods.end()) { return {}; }
+        return "On the computer with the cable: firmware recover --port PORT --image " + record.target.image +
+               (item.firmware.local ? " --file FILE" : " --version " + record.version) + " --yes. ";
     }
 
     // Downloads and opens the firmware. An old list may name a build that is gone: then once more with the newest.
@@ -501,7 +552,9 @@ class Firmware
 
     void find()
     {
-        (void)parse(m_args, 2, {});
+        const auto choice = parse(m_args, 2, {"--port"});
+        if (!choice.port.empty() && hasDevice()) { usage("firmware find takes --port or --endpoint, not both"); }
+        const InterruptScope interrupt;
         auto ports = Json::array(), boards = Json::array();
         for (const auto &port : listSerialPorts())
         {
@@ -509,14 +562,18 @@ class Firmware
                              {"serial_number", port.serial_number}});
             say(port.endpoint + "  " + port.description + "\n");
         }
-        for (const auto &method : update::methods())
+        const auto add = [&](const update::FoundBoard &board)
         {
-            for (const auto &board : method->find())
+            const auto kept = updater().kept(board.id);
+            boards.push_back(toJson(board, kept));
+            say(board.port + "  " + board.text + "\n");
+            if (kept)
             {
-                boards.push_back({{"method", update::methodName(board.method)}, {"port", board.port}, {"text", board.text}});
-                say(board.port + "  " + board.text + "\n");
+                say("  An installation of " + kept->image + " " + kept->version + " didn't end well. firmware recover --port completes it.\n");
             }
-        }
+        };
+        for (const auto &method : update::methods()) { std::ranges::for_each(method->find(), add); }
+        if (!choice.port.empty()) { add(look(choice)); }
         m_data = {{"ports", ports}, {"boards_in_loader", boards}};
         if (!hasDevice()) { return; }
         if (!readDevice()) { return requireRunnable(); }
@@ -569,11 +626,103 @@ class Firmware
     void install() { runPlan(parse(m_args, 2, with(kCheckOptions, {"--trust-file", "--backup", "--yes"}))); }
     void recover()
     {
-        if (m_args.size() < 3 || m_args[2].starts_with("--")) { usage("firmware recover NODE; see --help"); }
+        if (m_args.size() >= 3 && m_args[2].starts_with("--")) { return recoverBoard(); }
+        if (m_args.size() < 3) { usage("firmware recover NODE, or firmware recover --port PORT; see --help"); }
         auto choice = parse(m_args, 3, {"--channel", "--version", "--file", "--trust-file", "--backup", "--no-backup", "--yes"});
         choice.node = m_args[2];
         runPlan(std::move(choice));
     }
+
+    // --- A board on a cable, without a link
+
+    // Resets the board, which the user asked for by naming its port.
+    update::FoundBoard look(const Choice &choice) const
+    {
+        std::string phase;
+        auto board = updater().look(choice.port,
+                                    [&](const update::MethodProgress &progress)
+                                    {
+                                        if (progress.phase == phase) { return; }
+                                        phase = progress.phase;
+                                        if (!m_json) { std::cerr << choice.port << ' ' << phase << '\n'; }
+                                        else
+                                        {
+                                            Json out{{"kind", "look"}, {"phase", phase}, {"done", 0}, {"size", 0}};
+                                            if (!progress.ask.empty()) { out["ask"] = progress.ask; }
+                                            emit({{"progress", out}}, true);
+                                        }
+                                        ProgressLines::ask(progress.ask, m_json);
+                                    },
+                                    [] { return interrupted != 0; });
+        if (!choice.board.empty() && board.id != choice.board)
+        {
+            throw UpdateError(Code::OtherDevice, "the board on " + choice.port + " is " + board.id + ", not " + choice.board);
+        }
+        return board;
+    }
+    // `board` is null before it was looked at.
+    void planBoard(Choice &choice, const update::FoundBoard *board)
+    {
+        try { (void)readList(choice); }
+        catch (const UpdateError &error)
+        {
+            if (choice.file.empty() || error.code == Code::Cancelled) { throw; }
+        }
+        auto &request = choice.request;
+        if (!choice.file.empty()) { request.main_file = open(choice.file); }
+        if (!choice.images.empty()) { request.image = choice.images.front(); }
+        m_plan = updater().planBoard(choice.port, board, choice.board, request, m_list ? &m_list->index : nullptr);
+        showPlan();
+    }
+    void recoverBoard()
+    {
+        auto choice = parse(m_args, 2, {"--port", "--image", "--erase-all", "--board", "--channel", "--version", "--file", "--trust-file", "--yes"});
+        if (choice.port.empty()) { usage("firmware recover needs an aux's NODE, or --port PORT"); }
+        if (hasDevice()) { usage("firmware recover --port takes no --endpoint: the board has no link"); }
+        const InterruptScope interrupt;
+        // Without --yes the board isn't touched, so the plan may say less (distribution/D-DU6-2).
+        if (!choice.yes)
+        {
+            planBoard(choice, nullptr);
+            requireRunnable(choice);
+            requireYes(choice);
+        }
+        requireTrust(choice, !choice.file.empty());
+        const auto board = look(choice);
+        m_data["board"] = toJson(board, updater().kept(board.id));
+        say(board.port + "  " + board.text + "\n");
+        const auto plan = [&]
+        {
+            planBoard(choice, &board);
+            requireRunnable(choice);
+        };
+        plan();
+        const auto firmware = load(plan);
+        runNow(choice, firmware, {choice.port, {}});
+    }
+
+    void requireYes(const Choice &choice) const
+    {
+        throw Stop{{"nothing was changed: this is only the plan", "needs_yes",
+                    m_plan.usesFiles() && !choice.trust_file ? "If you trust the source of the file, add --trust-file --yes to run it."
+                                                             : "Add --yes to run it.", 2}};
+    }
+    static void requireTrust(const Choice &choice, bool files)
+    {
+        if (files && !choice.trust_file)
+        {
+            throw Stop{{"a file isn't from DriveLink's list of versions", "needs_trust",
+                        "Nothing was changed. If you trust its source, add --trust-file.", 2}};
+        }
+    }
+    void runNow(const Choice &choice, const std::vector<update::FirmwarePackage> &firmware, const update::Link &link)
+    {
+        ProgressLines lines(m_plan, m_json);
+        show(updater().run(m_plan, firmware, link,
+                           {.backup_file = localPath(choice.backup_file), .progress = std::ref(lines),
+                            .cancelled = [] { return interrupted != 0; }}));
+    }
+
     void runPlan(Choice choice)
     {
         const InterruptScope interrupt;
@@ -585,29 +734,16 @@ class Firmware
         makePlan(choice);
         if (m_plan.upToDate()) { return; }
         requireRunnable(choice);
-        if (!choice.yes)
-        {
-            throw Stop{{"nothing was changed: this is only the plan", "needs_yes",
-                        m_plan.usesFiles() && !choice.trust_file ? "If you trust the source of the file, add --trust-file --yes to run it."
-                                                                 : "Add --yes to run it.", 2}};
-        }
+        if (!choice.yes) { requireYes(choice); }
         // The library looks again right before it writes; this saves the download.
         if (m_device.armed) { throw UpdateError(Code::Armed, "the device is armed"); }
-        if (m_plan.usesFiles() && !choice.trust_file)
-        {
-            throw Stop{{"a file isn't from DriveLink's list of versions", "needs_trust",
-                        "Nothing was changed. If you trust its source, add --trust-file.", 2}};
-        }
+        requireTrust(choice, m_plan.usesFiles());
         const auto firmware = load([&]
         {
             makePlan(choice);
             requireRunnable(choice);
         });
-        ProgressLines lines(m_plan, m_json);
-        const auto result = updater().run(m_plan, firmware, m_link,
-                                          {.backup_file = localPath(choice.backup_file), .progress = std::ref(lines),
-                                           .cancelled = [] { return interrupted != 0; }});
-        show(result);
+        runNow(choice, firmware, m_link);
     }
     void show(const update::RunResult &result)
     {

@@ -1,5 +1,6 @@
 // Of drivelink-cli-test alone: an index, keys and folders of a test, from its environment.
 #include "update_source.hpp"
+#include <chrono>
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
@@ -31,6 +32,9 @@ update::Updater makeUpdater(const std::string &version)
                           }};
     source.http.plain_http_to_this_pc = setting("DRIVELINK_TEST_PLAIN_HTTP") == "1";
     const std::filesystem::path folder(setting("DRIVELINK_TEST_FOLDER"));
-    return update::Updater(update::ownApp(version), source, {folder / "cache", folder / "state", folder / "backups"});
+    // An emulator or a fake loader is at a TCP port, and nobody presses its buttons for a minute.
+    const char *const patience = std::getenv("DRIVELINK_TEST_PATIENCE_S");
+    static const auto methods = update::makeMethods({.tcp = true, .patience = std::chrono::seconds(patience ? std::stoi(patience) : 60)});
+    return update::Updater(update::ownApp(version), source, {folder / "cache", folder / "state", folder / "backups"}, methods);
 }
 } // namespace cli

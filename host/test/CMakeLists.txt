@@ -60,6 +60,14 @@ add_test(NAME host-firmware-cli COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SO
   --cli $<TARGET_FILE:drivelink-cli> --test-cli $<TARGET_FILE:drivelink-cli-test> --vdev $<TARGET_FILE:drivelink-vdev>
   --probe $<TARGET_FILE:update_probe>)
 set_tests_properties(host-firmware-cli PROPERTIES TIMEOUT 120)
+add_test(NAME host-firmware-cable COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cable_cli_integration.py
+  --cli $<TARGET_FILE:drivelink-cli> --test-cli $<TARGET_FILE:drivelink-cli-test> --vdev $<TARGET_FILE:drivelink-vdev>)
+set_tests_properties(host-firmware-cable PROPERTIES TIMEOUT 120)
+add_test(NAME host-no-efuse-writer COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/no_efuse_writer.py
+  --nm ${CMAKE_NM} --flasher $<TARGET_FILE:drivelink-cli> $<TARGET_FILE:drivelink-cli-test> $<TARGET_FILE:drivelink-vdev>
+  $<$<TARGET_EXISTS:drivelink-agent>:$<TARGET_FILE:drivelink-agent>> $<$<TARGET_EXISTS:drivelink-gui>:$<TARGET_FILE:drivelink-gui>>
+  COMMAND_EXPAND_LISTS)
+set_tests_properties(host-no-efuse-writer PROPERTIES TIMEOUT 60)
 
 add_executable(model_probe model_probe.cpp)
 drivelink_warnings(model_probe)
@@ -91,7 +99,7 @@ add_test(NAME host-link COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR
 set_tests_properties(host-link PROPERTIES TIMEOUT 300 COST 100) # 23 s on Windows, which has no PTY part
 # host/update, in a program of its own: no other test links its HTTP and signature code.
 add_executable(update_tests test_update.cpp test_update_compatibility.cpp test_update_plan.cpp
-  test_update_method.cpp)
+  test_update_method.cpp test_update_cable.cpp)
 drivelink_warnings(update_tests)
 target_compile_definitions(update_tests PRIVATE DRIVELINK_CHANNELS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../packaging/channels")
 target_include_directories(update_tests PRIVATE ../update/src)
