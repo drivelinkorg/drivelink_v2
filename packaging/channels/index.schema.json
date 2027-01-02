@@ -6,7 +6,7 @@
   "required": ["schema", "channel", "sequence", "published", "versions"],
   "additionalProperties": false,
   "properties": {
-    "schema": {"type": "string", "pattern": "1\\.(0|[1-9][0-9]*)"},
+    "schema": {"type": "string", "pattern": "1\\.(0|[1-9][0-9]*)", "maxLength": 16},
     "channel": {"enum": ["release", "main"]},
     "sequence": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
     "published": {"$ref": "#/$defs/time"},
@@ -40,7 +40,7 @@
                   "type": "object",
                   "required": ["schema", "name"],
                   "properties": {
-                    "schema": {"type": "string", "pattern": "[1-9][0-9]*\\.(0|[1-9][0-9]*)"},
+                    "schema": {"type": "string", "pattern": "[1-9][0-9]*\\.(0|[1-9][0-9]*)", "maxLength": 16},
                     "name": {"type": "string", "minLength": 1}
                   }
                 },
@@ -59,8 +59,8 @@
       "required": ["name", "url", "size", "sha256"],
       "additionalProperties": false,
       "properties": {
-        "name": {"type": "string", "pattern": "[A-Za-z0-9][A-Za-z0-9._+~-]*"},
-        "url": {"type": "string", "pattern": "https://[!-~]+"},
+        "name": {"type": "string", "pattern": "[A-Za-z0-9][A-Za-z0-9._+~-]*", "maxLength": 255},
+        "url": {"type": "string", "pattern": "https://[!-~]+", "maxLength": 2048},
         "size": {"type": "integer", "minimum": 1, "maximum": 4294967295},
         "sha256": {"type": "string", "pattern": "[0-9a-f]{64}"}
       }

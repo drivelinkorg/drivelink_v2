@@ -20,6 +20,7 @@
 #include "drivelink/protocol/gen/type_bus_i2c.hpp"
 #include "drivelink/protocol/gen/type_fusion_mock.hpp"
 #include "drivelink/protocol/gen/type_link_aux.hpp"
+#include <charconv>
 #include <algorithm>
 #include <bit>
 #include <limits>
@@ -451,9 +452,10 @@ TEST_CASE("a BNO055 that v0.3.2 saved fails until it gets a bus, and keeps its s
         "0051000000000052000000000053000000000054000000000055000000000056000000803f57000000803f58000000803f59"
         "000000803f5a000000803f5b000000803f5c000000803f5d000000803f5e000000803f5f000000803f60000000803f610000"
         "00803f62000000803f63000000803f64000000803f65000000803fa52f1949";
-    std::vector<uint8_t> bytes;
-    for (size_t i = 0; i < kSaved.size(); i += 2) {
-        bytes.push_back(static_cast<uint8_t>(std::stoul(std::string(kSaved.substr(i, 2)), nullptr, 16)));
+    std::vector<uint8_t> bytes(kSaved.size() / 2);
+    for (size_t i = 0; i < bytes.size(); ++i) {
+        const auto digits = kSaved.substr(2 * i, 2);
+        std::from_chars(digits.data(), digits.data() + digits.size(), bytes[i], 16);
     }
     uint32_t generation = 0;
     std::vector<core::ParamPair> saved;

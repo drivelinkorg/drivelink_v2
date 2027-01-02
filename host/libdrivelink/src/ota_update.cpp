@@ -124,6 +124,9 @@ std::vector<OtaHold> otaHolds(const OtaHealth &before,const OtaHealth &after) {
     if (moduleFailed(before,after)) { holds.push_back(OtaHold::ModuleFailed); }
     return holds;
 }
+bool updatesCore(uint8_t core) {
+    return core==detail::currentCore().core||detail::findOlderCore(core)!=nullptr;
+}
 std::string otaOlderWarning(const DeviceInfo &info) {
     if (!info.update_only) { return {}; }
     return "the device has core v"+std::to_string(info.protocol_version)+

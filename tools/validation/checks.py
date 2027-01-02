@@ -30,7 +30,18 @@ SIM_INPUTS = ('aux_controller/common', 'aux_controller/bootloader', *IMU_FUSION_
 RAW_SMOKE_INPUTS = (':(glob)firmware/test/uart_comm/*.py',)
 # How the sanitizer builds are made and run.
 SANITIZER_INPUTS = ('cmake', 'tools/sanitizers.py', 'tools/setup_linux.sh', *VALIDATE_INPUTS)
+# What host/update is built from outside host/, and what its tests read besides: the vectors, and the Python
+# readers that they compare it with.
+UPDATE_LIBRARY_INPUTS = (
+    'packaging/channels/package.schema.json', 'packaging/channels/index.schema.json', 'packaging/channels/keys.json',
+    'vendor/monocypher', 'vendor/miniz',
+)
+UPDATE_TEST_INPUTS = (
+    *UPDATE_LIBRARY_INPUTS, 'packaging/channels', 'tools/channel_index.py', 'tools/ed25519.py', 'tools/package_record.py',
+    'tools/json_schema.py', 'tools/package_common.py', 'tools/version.py',
+)
 HOST_COMMON_INPUTS = (
+    *UPDATE_LIBRARY_INPUTS, 'host/update',
     'host/superbuild', 'host/cmake', 'host/libdrivelink', 'host/config_yaml', 'host/vdev', 'host/cli', 'host/test',
     'protocol', 'hwcaps', 'firmware/components', *SIM_INPUTS, *RAW_SMOKE_INPUTS,
     'firmware/test/native/third_party/doctest', 'cmake', 'VERSION', 'LICENSE', 'NOTICE', *VALIDATE_INPUTS,
@@ -49,6 +60,7 @@ FW_BENCH_BUILD = f'{config.FW_S3}/build_bench'  # bench_fw.py's folder of the ge
 QEMU_S3_INPUTS = (
     *FW_APP_INPUTS, 'tools/package_fw.py', 'tools/package_common.py', 'tools/bench_fw.py',
     'tools/qemu_s3.py', 'tools/qemu_s3.json', 'tools/qemu_s3_older.json', 'tools/emulator_run.py', 'tools/pinned_download.py',
+    'tools/setup_linux.sh',  # the packages that the CLI is built with
     'host/test/hardware_smoke.py', 'host/test/capture_smoke.py', 'host/test/motor_smoke.py',
     'host/test/older_core_smoke.py', 'host/test/ota_smoke.py', 'host/test/ota_fixture.py',
     *(f'host/test/bench/{module}.py' for module in (
@@ -145,7 +157,8 @@ CLANG_TIDY_INPUTS = (
 # fail when CMake misses one of those files.
 CLANG_TIDY_HOST_INPUTS = (
     'host', ':(exclude)host/ros', ':(exclude)host/test', ':(exclude)host/gui/tests', ':(exclude,glob)host/**/*.qml',
-    'protocol', 'hwcaps', 'firmware/components', *SIM_INPUTS, 'cmake', 'VERSION', 'LICENSE', 'NOTICE', *CLANG_TIDY_TOOL,
+    'protocol', 'hwcaps', 'firmware/components', *SIM_INPUTS, *UPDATE_LIBRARY_INPUTS, 'cmake', 'VERSION', 'LICENSE', 'NOTICE',
+    *CLANG_TIDY_TOOL,
 )
 CLANG_TIDY_ROS_INPUTS = (
     'host/ros', ':(exclude,glob)host/ros/*/test/**', 'host/libdrivelink', 'host/cmake', 'protocol', 'hwcaps', 'cmake',
@@ -300,7 +313,7 @@ CHECKS = [
                  plans.plan_faults('--changed'), inputs=FAULTS_INPUTS, locks=('linux-deps',), toolchain=FAULTS_TOOLS,
                  reusable=False),   # the commit it compares with and the rest of the builds count too
     config.Check('host-win', 'host build and tests, Qt MinGW', plans.plan_host_win, windows_only=True,
-                 inputs=('host', ':(exclude)host/ros', ':(exclude)host/agent', 'protocol', 'hwcaps',
+                 inputs=('host', ':(exclude)host/ros', ':(exclude)host/agent', *UPDATE_TEST_INPUTS, 'protocol', 'hwcaps',
                          'firmware/components', *SIM_INPUTS, *RAW_SMOKE_INPUTS,
                          'firmware/test/native/third_party/doctest',
                          'cmake', 'VERSION', 'LICENSE', 'NOTICE', 'tools/setup_windows.py', *VALIDATE_INPUTS),
@@ -308,13 +321,13 @@ CHECKS = [
     config.Check('installer', 'Release staging, self-contained smoke and Inno Setup installer',
                  plans.plan_installer, windows_only=True,
                  inputs=('host', ':(exclude)host/ros', ':(exclude)host/agent', ':(exclude)host/test',
-                         'protocol', 'hwcaps', 'firmware/components', *SIM_INPUTS, 'cmake',
+                         *UPDATE_LIBRARY_INPUTS, 'protocol', 'hwcaps', 'firmware/components', *SIM_INPUTS, 'cmake',
                          'VERSION', 'LICENSE', 'NOTICE',
                          'tools/package_win.py', *RECORD_INPUTS, 'tools/setup_windows.py',
                          'tools/version.py', *VALIDATE_INPUTS),
                  toolchain=QT_KIT),
     config.Check('host-linux', 'host build and tests, Linux (through WSL on Windows)', plans.plan_host_linux,
-                 inputs=('host', ':(exclude)host/ros', 'protocol', 'hwcaps', 'firmware/components',
+                 inputs=('host', ':(exclude)host/ros', *UPDATE_TEST_INPUTS, 'protocol', 'hwcaps', 'firmware/components',
                          *SIM_INPUTS, *RAW_SMOKE_INPUTS,
                          'firmware/test/native/third_party/doctest',
                          'cmake', 'VERSION', 'LICENSE', 'NOTICE', 'tools/setup_linux.sh', *VALIDATE_INPUTS),
@@ -323,14 +336,14 @@ CHECKS = [
                  inputs=(*HOST_COMMON_INPUTS, 'host/agent', 'tools/setup_linux.sh'),
                  locks=('linux-deps',)),
     config.Check('deb', 'Linux release, staged smoke and the .deb packages (through WSL on Windows)', plans.plan_deb,
-                 inputs=('host', ':(exclude)host/ros', ':(exclude)host/test', 'protocol', 'hwcaps',
+                 inputs=('host', ':(exclude)host/ros', ':(exclude)host/test', *UPDATE_LIBRARY_INPUTS, 'protocol', 'hwcaps',
                          'firmware/components', *SIM_INPUTS, 'cmake', 'VERSION', 'LICENSE', 'NOTICE',
                          'tools/package_linux.py', *RECORD_INPUTS,
                          'tools/setup_linux.sh', *VALIDATE_INPUTS),
                  locks=('linux-deps',), artifacts_dir='build/deb', artifacts_glob=('*.deb',)),
     config.Check('apt-repo', 'apt repository from the .deb packages, checked by apt (through WSL on Windows)',
                  plans.plan_apt_repo,
-                 inputs=('host', ':(exclude)host/ros', ':(exclude)host/test', 'protocol', 'hwcaps',
+                 inputs=('host', ':(exclude)host/ros', ':(exclude)host/test', *UPDATE_LIBRARY_INPUTS, 'protocol', 'hwcaps',
                          'firmware/components', *SIM_INPUTS, 'cmake', 'VERSION', 'LICENSE', 'NOTICE',
                          'packaging/apt', 'tools/package_linux.py', 'tools/package_common.py', 'tools/apt_repo.py',
                          'tools/version.py', 'tools/setup_linux.sh', *VALIDATE_INPUTS),
@@ -356,7 +369,7 @@ CHECKS = [
                  artifacts_dir='build/ros-debs', artifacts_glob=('**/*.deb',)),
     config.Check('ros-deb-install', 'install the signed ROS packages and run the packaged launch in Docker',
                  plans.plan_ros_deb_install,
-                 inputs=('host', 'protocol', 'hwcaps', 'firmware/components', *SIM_INPUTS, 'cmake',
+                 inputs=('host', *UPDATE_LIBRARY_INPUTS, 'protocol', 'hwcaps', 'firmware/components', *SIM_INPUTS, 'cmake',
                          'VERSION', 'LICENSE', 'NOTICE', 'packaging/apt',
                          'tools/package_linux.py', 'tools/package_ros.py', 'tools/ros_packages.py',
                          *RECORD_INPUTS, 'tools/apt_repo.py',
@@ -451,7 +464,7 @@ CHECKS = [
                          'vendor', 'tools/gen', 'tools/hwcaps', 'tools/genlib', 'VERSION', *SANITIZER_INPUTS)),
     config.Check('san-host', 'host and agent tests with the address and undefined-behaviour sanitizers '
                  '(through WSL on Windows)', plans.plan_san_host, nightly=True,
-                 inputs=(*HOST_COMMON_INPUTS, 'host/agent', 'host/data', *SANITIZER_INPUTS), locks=('linux-deps',)),
+                 inputs=(*HOST_COMMON_INPUTS, *UPDATE_TEST_INPUTS, 'host/agent', 'host/data', *SANITIZER_INPUTS), locks=('linux-deps',)),
     config.Check('san-thread', 'host library unit and concurrency tests with the thread sanitizer '
                  '(through WSL on Windows)', plans.plan_san_thread, nightly=True,
                  inputs=(*HOST_COMMON_INPUTS, 'host/data', *SANITIZER_INPUTS), locks=('linux-deps',)),

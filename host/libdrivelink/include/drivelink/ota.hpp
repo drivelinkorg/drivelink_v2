@@ -117,6 +117,10 @@ OtaConfirmation confirmOtaCandidate(Client &client, const OtaCandidate &candidat
                                     const std::function<bool()> &cancelled = {},
                                     bool allow_held = false);
 
+// Whether the library can update a main of this core version over its link: its own version, or an older
+// one that update mode knows (SessionOptions::update_mode).
+bool updatesCore(uint8_t core);
+
 // The whole synchronous workflow on its own sessions (the CLI's ota-upload):
 // upload and FINISH, REBOOT once, reconnect for `reconnect_window` plus the image's
 // otaInstallAllowance(), identity check, CONFIRM. Throws with the CLI's recovery messages. As the CLI always

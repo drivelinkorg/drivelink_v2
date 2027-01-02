@@ -66,7 +66,7 @@ auto types = client.types();
 - **`update_mode`** accepts a device of an older core version that the library can update
   ([list](../../docs/protocol/ota.md#devices-of-older-core-versions)). `info()` then returns with `update_only` set. Only
   GET_INFO, OTA, DISARM, REBOOT and REBOOT_TO_LOADER work, and anything else throws `Usage` unsent. Call `info()` first, and
-  again after a reboot, which can change the version. `otaUpdate()` sets it by itself.
+  again after a reboot, which can change the version. `otaUpdate()` sets it by itself. `updatesCore()` tells whether a version is one of them.
 - `detect_with_disarm` searches with DISARM instead, for a session opened to
   disarm: a device whose config task is starved answers only that. The answered
   probe has disarmed the device. A failed search that sent one sets

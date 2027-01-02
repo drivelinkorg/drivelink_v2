@@ -1,6 +1,7 @@
 #include "core_version.hpp"
 #include "doctest.h"
 #include "drivelink/client.hpp"
+#include "drivelink/ota.hpp"
 #include "drivelink/protocol/core_codec.hpp"
 #include "older_core_frames.hpp"
 #include "peer.hpp"
@@ -103,6 +104,7 @@ TEST_CASE("the table of older core versions is complete")
     // v12 is that of the first releases with updates. v15 is the first that is recorded in each package, and from
     // there on a raised core version needs the one before it: protocol/CLAUDE.md says what to add.
     CHECK(detail::findOlderCore(12) != nullptr);
+    CHECK(updatesCore(12));
     for (unsigned version = 15; version < p::core_wire::kVersion; ++version)
     {
         CAPTURE(version);
@@ -111,6 +113,7 @@ TEST_CASE("the table of older core versions is complete")
     for (const uint8_t never : {uint8_t{10}, uint8_t{13}, uint8_t{14}, p::core_wire::kVersion})
     {
         CHECK(detail::findOlderCore(never) == nullptr);
+        CHECK(updatesCore(never) == (never == p::core_wire::kVersion));
     }
 }
 

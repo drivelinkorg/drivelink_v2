@@ -274,6 +274,7 @@ over all of them.
 - [host/agent/README.md](../host/agent/README.md): `drivelink-agent`.
 - [host/config_yaml/README.md](../host/config_yaml/README.md):
   configuration files.
+- [host/update/README.md](../host/update/README.md): the update library.
 - [host/vdev/README.md](../host/vdev/README.md): the virtual device.
 - [host/gui/README.md](../host/gui/README.md): the desktop GUI.
 - [host/gui/design.md](../host/gui/design.md): the GUI design rules.

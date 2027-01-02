@@ -6,6 +6,7 @@ for system boundaries, and [README.md](README.md) for builds and usage.
 - The public `libdrivelink` API exposes typed C++ service results,
   descriptors, values and events.
 - The CLI owns its readable, JSON/NDJSON and CSV output and its exit codes.
+- Versions, compatibility and flashing belong in [host/update](update/README.md), never in the GUI, the CLI or the agent.
 
 ## Subsystem rules
 

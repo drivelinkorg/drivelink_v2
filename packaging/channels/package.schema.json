@@ -6,9 +6,9 @@
   "required": ["schema", "kind", "name", "version", "channel", "commit", "built", "public", "target", "files", "speaks"],
   "additionalProperties": false,
   "properties": {
-    "schema": {"type": "string", "pattern": "1\\.(0|[1-9][0-9]*)", "description": "major.minor. A reader refuses another major version and ignores fields it doesn't know of a later minor one."},
+    "schema": {"type": "string", "pattern": "1\\.(0|[1-9][0-9]*)", "maxLength": 16, "description": "major.minor. A reader refuses another major version and ignores fields it doesn't know of a later minor one."},
     "kind": {"enum": ["app", "firmware"]},
-    "name": {"type": "string", "pattern": "[a-z0-9][a-z0-9._-]*", "description": "The same in every version: a firmware image's name, or the app's system."},
+    "name": {"type": "string", "pattern": "[a-z0-9][a-z0-9._-]*", "maxLength": 64, "description": "The same in every version: a firmware image's name, or the app's system."},
     "version": {"type": "string", "pattern": "[0-9]+\\.[0-9]+\\.[0-9]+([+-][0-9A-Za-z.+]+)?", "maxLength": 31},
     "channel": {"enum": ["release", "main", "dev"]},
     "commit": {"type": "string", "pattern": "[0-9a-f]{40}"},
@@ -104,7 +104,7 @@
       "required": ["name", "role", "size", "sha256"],
       "additionalProperties": false,
       "properties": {
-        "name": {"type": "string", "pattern": "[A-Za-z0-9][A-Za-z0-9._+~-]*"},
+        "name": {"type": "string", "pattern": "[A-Za-z0-9][A-Za-z0-9._+~-]*", "maxLength": 255},
         "role": {"type": "string"},
         "address": {"type": "string", "pattern": "0x[0-9a-f]{8}"},
         "size": {"type": "integer", "minimum": 1, "maximum": 4294967295},
@@ -139,7 +139,7 @@
       "additionalProperties": false,
       "properties": {
         "id": {"type": "integer", "minimum": 1, "maximum": 65535},
-        "name": {"type": "string", "pattern": "[a-z0-9_]+"},
+        "name": {"type": "string", "pattern": "[a-z0-9_]+", "maxLength": 64},
         "title": {"type": "string", "minLength": 1}
       }
     },
@@ -149,7 +149,7 @@
       "additionalProperties": false,
       "properties": {
         "os": {"enum": ["windows", "ubuntu"]},
-        "release": {"type": "string", "pattern": "[0-9]+\\.[0-9]+"},
+        "release": {"type": "string", "pattern": "[0-9]+\\.[0-9]+", "maxLength": 16},
         "arch": {"enum": ["amd64", "arm64"]}
       },
       "allOf": [{"if": {"properties": {"os": {"const": "ubuntu"}}}, "then": {"required": ["release"]}}]
