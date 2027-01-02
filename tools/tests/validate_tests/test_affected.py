@@ -434,6 +434,17 @@ class AffectedTest(unittest.TestCase):
                 for check in ('aux-native', 'ros-deb', 'aux-s3', 'aux-f411', 'fixture'):
                     self.assertNotIn(check, selected)
 
+    def test_what_the_update_library_reads_selects_its_tests_and_the_packages(self):
+        # DU3 changes keys.json alone.
+        for path in ('packaging/channels/keys.json', 'packaging/channels/package.schema.json', 'vendor/miniz/miniz_zip.c',
+                     'vendor/monocypher/monocypher.c'):
+            selected_checks, _, _ = self.change(path)
+            self.assertLessEqual({'host-win', 'host-linux', 'installer', 'deb', 'agent', 'clang-tidy-host'},
+                                 set(selected_checks), path)
+        for path in ('packaging/channels/vectors/main.json', 'tools/channel_index.py', 'tools/package_record.py'):
+            selected_checks, _, _ = self.change(path)
+            self.assertLessEqual({'host-win', 'host-linux'}, set(selected_checks), path)
+
     def test_the_shared_warnings_select_every_check_that_compiles_cpp(self):
         selected, _, _ = self.change('cmake/DriveLinkWarnings.cmake')
         self.assertEqual([name for name in EVERYTHING if name not in selected],

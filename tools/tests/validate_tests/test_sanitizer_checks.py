@@ -104,8 +104,7 @@ class WorkflowTest(NightlyWorkflowTests, unittest.TestCase):
                 with mock.patch.object(toolchains, 'linux_probe', side_effect=probe):
                     check.plan('4')
                 self.assertEqual(images[cells[name]['image']].profile, cells[name]['profile'])
-                # `agent` and `base` are the same packages.
-                self.assertEqual(cells[name]['profile'], profiles[name].replace('agent', 'base'))
+                self.assertEqual(cells[name]['profile'], profiles[name])
 
 
 if __name__ == '__main__':
