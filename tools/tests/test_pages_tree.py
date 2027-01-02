@@ -69,6 +69,19 @@ class ComposeTest(TreeTest):
         self.assertEqual(self.compose({**release, **guide}, 'release', 'docs'),
                          {**without(*GUIDE, *apt('release', 'r1')), **release, **guide})
 
+    def test_a_guide_keeps_what_the_release_published(self):
+        shots = {f'images/screenshots/{name}.png': name for name in ('connect', 'device')}
+        site = {**self.site, **shots, 'flash/drivelink-merged.bin': 'v2'}
+        guide = {'index.html': 'new', 'flash/drivelink-merged.bin': 'v2', 'images/screenshots/connect.png': 'connect'}
+        self.assertNotIn('images/screenshots/device.png', self.compose(guide, 'docs', site=site))   # no longer used
+        for change in ({'flash/drivelink-merged.bin': 'v1'}, {'images/screenshots/connect.png': 'old'}):
+            with self.assertRaisesRegex(Failure, 'run docs.yml'):
+                self.compose({**guide, **change}, 'docs', site=site)
+        with self.assertRaisesRegex(Failure, 'run docs.yml'):
+            self.compose({'index.html': 'new'}, 'docs', site=site)
+        release = {**guide, **apt('release', 'r2'), 'flash/drivelink-merged.bin': 'v3'}
+        self.assertEqual(self.compose(release, 'docs', 'release', site=site)['flash/drivelink-merged.bin'], 'v3')
+
     def test_a_withdrawal_may_change_the_index_only(self):
         new = {'channels/main.json': index('main', 10, 11)}
         self.assertEqual(self.compose(new, 'main'), {**self.site, **new})

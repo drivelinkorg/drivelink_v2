@@ -82,6 +82,7 @@ jobs:
         with:
           name: main-build
           path: build/main
+          overwrite: true
           retention-days: 7
           if-no-files-found: error
 
@@ -132,6 +133,7 @@ jobs:
             build/part/channels/main.json
             build/main/entry.json
             build/keys.json
+          overwrite: true
           retention-days: 7
 
   release:

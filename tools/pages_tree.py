@@ -12,7 +12,8 @@ composes, checks, pushes and deploys.
 
 A part is a list of paths, below. `docs` is every path that no other part has. --new may hold only paths
 of the parts that are named.
-  - `docs` is replaced as a whole.
+  - `docs` is replaced as a whole. Without `release`, the guide was built with the web flasher image and the
+    screenshots of the last release, taken from gh-pages: they must still be the ones there.
   - Of another part, what --new holds is replaced, and the rest stays: a withdrawal may change only the index.
   - An index must have a higher sequence than the one it replaces, or be the same file. Otherwise another run
     has published meanwhile, and replacing its index would lose a version.
@@ -43,6 +44,8 @@ PARTS = {
     'main': ((*(f'dists/{suite}{apt_repo.MAIN_SUFFIX}' for suite in apt_repo.SUITES.values()),
               f'pool/{apt_repo.MAIN_POOL}', apt_repo.MAIN_KEYRING), ('channels/main.json',)),
 }
+FLASHER = 'flash/drivelink-merged.bin'
+SCREENSHOTS = 'images/screenshots/'
 AUTHOR = ('github-actions[bot]', '41898282+github-actions[bot]@users.noreply.github.com')
 
 
@@ -76,6 +79,12 @@ def _sequence(path):
     return json.loads(json.loads(path.read_text(encoding='utf-8'))['payload'])['sequence']
 
 
+def _old_guide(site, new):
+    """Whether a guide reuses files of a release that isn't the published one, or lost its flasher image."""
+    names = {name for name in files(site) if name == FLASHER or name.startswith(SCREENSHOTS) and (new / name).is_file()}
+    return any(not (new / name).is_file() or (new / name).read_bytes() != (site / name).read_bytes() for name in names)
+
+
 def compose(site, new, parts, out):
     """Write the website with the parts of `new` in place of those of `site`. Returns the files that changed."""
     site, new, out = Path(site), Path(new), Path(out)
@@ -89,6 +98,9 @@ def compose(site, new, parts, out):
         raise Failure(f'{new} is empty')
     if 'docs' in parts and not (new / 'index.html').is_file():
         raise Failure('the new guide has no index.html')
+    if 'docs' in parts and 'release' not in parts and _old_guide(site, new):
+        raise Failure('the guide was built without the flasher image or the screenshots of the published release. Build '
+                      'it again: run docs.yml')
     replaced = {path for _, path in incoming.values()}
     for part in parts:
         for group in PARTS.get(part, ()):

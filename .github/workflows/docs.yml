@@ -100,9 +100,10 @@ jobs:
         env:
           DRIVELINK_REQUIRE_NODE: '1'
         run: python3 -m unittest discover -s host/gui/theme -p 'test_*.py'
-      - name: Fetch existing gh-pages snapshot (if present)
+      # It holds the release's screenshots and web flasher image, which a deployed guide must keep.
+      - name: Fetch the published website
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        continue-on-error: true
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
         with:
           persist-credentials: false
           ref: gh-pages
