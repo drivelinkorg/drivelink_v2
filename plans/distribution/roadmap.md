@@ -256,8 +256,9 @@ update or safety code (D-25, with the exception D-31).
 
 ### DU10b — Ubuntu
 
-- **Scope:** the polkit helper with its actions (D-8, D-32), channels, adding the source, going back. About 1500 lines.
+- **Scope:** the polkit helper with its actions (D-8, D-32), channels, adding the source, going back. About 2500 lines.
 - **Depends on:** DU10a.
+- **Plan:** [phase-du10b.md](phase-du10b.md)
 - **Gate:** in containers of both Ubuntu releases: update, Main to Release, an older version, adding the source. The helper refuses every other
   action, a changed file, and a package that isn't DriveLink's. `ci:full`.
 - **Notes from earlier phases** (DU3): the Main suites are `noble-main` and `resolute-main`, component `main`, at the same address, signed with
