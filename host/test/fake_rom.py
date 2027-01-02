@@ -14,6 +14,7 @@ import threading
 MAC = '348518ac12f0'
 S3, C3 = 9, 5  # the chip IDs of GET_SECURITY_INFO
 SECTOR = 4096
+ROM_REACH = 16 << 20
 EFUSE = range(0x60007000, 0x60008000)
 SPI = range(0x60002000, 0x60003000)
 SPI_W0 = 0x60002058
@@ -44,12 +45,14 @@ class FakeBoard(socketserver.ThreadingTCPServer):
     ignored     How many SYNCs nobody answers, until the user has pressed the buttons.
     cut         (address, bytes): the cable is out once so much of that part was written. Once only.
     wrong       {address: times}: that part has a wrong byte after so many writes of it.
+    silent      Addresses: no answer once data for that part came, until the program goes away. Once for each.
+    lost_at_md5 The cable is out when the first part is compared. Once only.
     """
     allow_reuse_address = False
     daemon_threads = True
 
     def __init__(self, flash=None, *, flash_mb=16, psram='', mac=MAC, chip=S3, security=0, encryption=0, firmware=None, running=False,
-                 ignored=0, cut=None, wrong=None):
+                 ignored=0, cut=None, wrong=None, silent=(), lost_at_md5=False):
         super().__init__(('127.0.0.1', 0), Connection)
         self.endpoint = f'tcp://127.0.0.1:{self.server_address[1]}'
         self.flash = bytearray(b'\xff' * (flash_mb << 20))
@@ -57,12 +60,14 @@ class FakeBoard(socketserver.ThreadingTCPServer):
             self.flash[address:address + len(data)] = data
         self.chip, self.security, self.encryption = chip, security, encryption
         self.firmware, self.running, self.ignored, self.cut, self.wrong = firmware, running, ignored, cut, dict(wrong or {})
+        self.silent, self.lost_at_md5 = set(silent), lost_at_md5
         mac = bytes.fromhex(mac)
         self.registers = {EFUSE_BLOCK1: int.from_bytes(mac[2:], 'big'), EFUSE_BLOCK1 + 4: int.from_bytes(mac[:2], 'big'),
                           EFUSE_BLOCK1 + 16: PSRAM[psram] << 3, SPI_W0: (flash_mb << 20).bit_length() - 1 << 16 | 0x4020}
         self.begun = []      # the address of every FLASH_BEGIN with data
         self.erased = []     # (address, size) of every FLASH_BEGIN
         self.problems = []   # what a real chip would refuse, or not survive
+        self.rates = []      # (new, old) of every CHANGE_BAUD
         self.reached = {}    # address -> an Event that is set once data for it came
         self.written = False
         threading.Thread(target=self.serve_forever, kwargs={'poll_interval': .02}, daemon=True).start()
@@ -157,6 +162,8 @@ class Connection(socketserver.BaseRequestHandler):
         words = struct.unpack(f'<{len(body) // 4}I', body) if len(body) % 4 == 0 and command != FLASH_DATA else ()
         if command == SECURITY_INFO:
             return self.answer(command, data=struct.pack('<IB7xII', board.security, board.encryption, board.chip, 0))
+        if command == CHANGE_BAUD:
+            board.rates.append(words)
         if command in (SPI_PARAMS, SPI_ATTACH, CHANGE_BAUD):
             return self.answer(command)
         if command == READ_REG:
@@ -170,6 +177,10 @@ class Connection(socketserver.BaseRequestHandler):
             return self.answer(command, data=bytes(board.flash[address:address + length]))
         if command == FLASH_MD5:
             address, length = words[:2]
+            if board.lost_at_md5:
+                board.lost_at_md5 = False
+                self.request.close()
+                raise Gone
             return self.answer(command, data=hashlib.md5(board.flash[address:address + length]).hexdigest().encode())
         if command == FLASH_BEGIN:
             return self.begin(*words)
@@ -180,7 +191,7 @@ class Connection(socketserver.BaseRequestHandler):
 
     def begin(self, erase, blocks, block, offset, encrypted):
         board = self.server
-        if offset % SECTOR or offset + erase > len(board.flash) or encrypted:
+        if offset % SECTOR or offset + erase > min(len(board.flash), ROM_REACH) or encrypted:
             board.problems.append(f'FLASH_BEGIN at {offset:#x} with {erase:#x} bytes, encrypted {encrypted}')
             return self.answer(FLASH_BEGIN, error=6)
         end = (offset + erase + SECTOR - 1) & ~(SECTOR - 1)
@@ -217,4 +228,9 @@ class Connection(socketserver.BaseRequestHandler):
             raise Gone
         if offset in board.reached:
             board.reached[offset].set()
+        if offset in board.silent:
+            board.silent.discard(offset)
+            while self.request.recv(1 << 16):
+                pass
+            raise Gone
         return self.answer(FLASH_DATA)

@@ -26,6 +26,24 @@ uint32_t word(std::span<const uint8_t> bytes, size_t at)
            static_cast<uint32_t>(bytes[at + 3]) << 24U;
 }
 
+// The counter of a sector of `ota_data`, as ESP-IDF's bootloader accepts it. 0 for one that it passes over: blank, damaged, or of
+// an app that was given up.
+uint32_t counterOf(std::span<const uint8_t> sector)
+{
+    constexpr uint32_t kBlank = 0xFFFFFFFF, kInvalid = 3, kAborted = 4; // esp_ota_select_entry_t and esp_ota_img_states_t
+    constexpr size_t kState = 24, kCrc = 28;
+    uint32_t crc = 0;
+    for (const auto byte : sector.first(4)) {
+        crc ^= byte;
+        for (int i = 0; i < 8; ++i) {
+            crc = crc >> 1U ^ ((crc & 1U) != 0 ? 0xEDB88320U : 0U);
+        }
+    }
+    const auto counter = word(sector, 0);
+    const auto state = word(sector, kState);
+    return counter == kBlank || state == kInvalid || state == kAborted || word(sector, kCrc) != ~crc ? 0 : counter;
+}
+
 // The app partitions, the one that starts first.
 std::vector<uint32_t> appPartitions(const std::function<std::vector<uint8_t>(uint32_t, uint32_t)> &read)
 {
@@ -48,8 +66,7 @@ std::vector<uint32_t> appPartitions(const std::function<std::vector<uint8_t>(uin
         // Two sectors, each with a counter. The higher one says which slot starts: 1 for the first.
         uint32_t newest = 0;
         for (const uint32_t sector : {0U, 0x1000U}) {
-            const auto counter = word(read(*selection + sector, 4), 0);
-            newest = counter == 0xFFFFFFFFU ? newest : std::max(newest, counter);
+            newest = std::max(newest, counterOf(read(*selection + sector, kEntry)));
         }
         if (newest != 0) {
             const auto starts = static_cast<uint8_t>(kFirstSlot + (newest - 1) % static_cast<uint32_t>(ota));
@@ -72,7 +89,8 @@ struct Part
 {
     std::string role;
     uint32_t address = 0;
-    const FileBytes *content = nullptr;
+    std::span<const uint8_t> content;
+    std::optional<uint32_t> invalidates{}; // a sector that is erased before this is written
 };
 // The app first and the choice of the slot last (distribution/D-DU6-6).
 std::vector<Part> partsOf(const FirmwarePackage &firmware)
@@ -80,7 +98,7 @@ std::vector<Part> partsOf(const FirmwarePackage &firmware)
     std::vector<Part> parts;
     for (const auto &file : firmware.record.files) {
         if (file.address && file.role != "merged") { // `merged` is for a blank board and another tool: it covers the saved settings
-            parts.push_back({file.role, *file.address, &firmware.files.at(file.name)});
+            parts.push_back({file.role, *file.address, firmware.files.at(file.name)});
         }
     }
     const auto rank = [](const Part &part) { return part.role == "app" ? 0 : part.role == "ota_data" ? 2 : 1; };
@@ -89,6 +107,22 @@ std::vector<Part> partsOf(const FirmwarePackage &firmware)
         throw UpdateError(Code::Package, "the package " + firmware.record.name + " has no parts that say where they belong in the flash");
     }
     return parts;
+}
+
+// The start of the app is erased first and written last: a board whose app was cut has none, instead of one that looks complete.
+std::vector<Part> inWritingOrder(const std::vector<Part> &parts)
+{
+    constexpr uint32_t kSector = 4096;
+    std::vector<Part> order;
+    for (const auto &part : parts) {
+        if (part.role == "app" && part.content.size() > kSector) {
+            order.push_back({part.role, part.address + kSector, part.content.subspan(kSector), part.address});
+            order.push_back({part.role, part.address, part.content.first(kSector)});
+        } else {
+            order.push_back(part);
+        }
+    }
+    return order;
 }
 
 class SerialRom final : public UpdateMethod
@@ -108,7 +142,7 @@ class SerialRom final : public UpdateMethod
         connect(loader, port, progress);
         const Restart restart(loader);
         const auto chip = known(loader, port);
-        FoundBoard board{.method = id(), .port = port, .text = {}, .id = chip.id};
+        FoundBoard board{.method = id(), .port = port, .text = {}, .id = chip.id, .in_loader = !loader.automatic()};
         auto &installed = board.installed;
         installed.mcu = static_cast<uint16_t>(hwcaps::McuKind::Esp32s3);
         installed.flash_mb = chip.flash_mb;
@@ -149,6 +183,7 @@ class SerialRom final : public UpdateMethod
         const auto parts = partsOf(job.firmware);
         const auto &port = job.link.endpoint;
         bool automatic = false;
+        std::string rest;
         {
             RomLoader loader(port, job.cancelled);
             connect(loader, port, job.progress);
@@ -157,19 +192,22 @@ class SerialRom final : public UpdateMethod
             automatic = loader.automatic();
             const auto chip = known(loader, port);
             check(chip, item);
-            if (job.changes) {
-                job.changes(chip.id);
-            }
             loader.fast();
             install(loader, chip, parts, job);
+            if (job.complete) {
+                job.complete(chip.id);
+            }
+            if (item.erase_all && chip.flash_mb.value_or(0) > RomLoader::kReachMb) {
+                rest = " Its flash beyond " + std::to_string(RomLoader::kReachMb) + " MB wasn't erased: the chip's loader can't reach it.";
+            }
         }
         const auto &record = item.firmware.record;
-        const auto done = record.target.image + " " + record.version + " is on the board, and every part is checked.";
+        const auto done = record.target.image + " " + record.version + " is on the board, and every part is checked." + rest;
         if (record.target.aux || ownUsb(port)) {
             return done + (automatic ? "" : " Press RESET on the board to start it.") +
                    (record.target.aux ? " Its main controller shows whether it answers." : "");
         }
-        return done + " " + answer(job, *parts.front().content, automatic);
+        return done + " " + answer(job, parts.front().content, automatic);
     }
 
     std::string afterFailure(const Item &item) const override
@@ -254,28 +292,39 @@ class SerialRom final : public UpdateMethod
 
     static void install(RomLoader &loader, const RomChip &chip, std::vector<Part> parts, const Job &job)
     {
+        if (!job.item.erase_all) {
+            report(job.progress, {"compare", 0, 0});
+            std::erase_if(parts, [&loader](const Part &part) { return loader.holds(part.address, part.content); });
+            if (parts.empty()) {
+                return;
+            }
+        }
+        if (job.changes) {
+            job.changes(chip.id);
+        }
         if (job.item.erase_all) {
-            const uint32_t size = chip.flash_mb.value_or(4);
+            const uint32_t size = std::min(chip.flash_mb.value_or(4), RomLoader::kReachMb);
             for (uint32_t i = 0; i < size; ++i) {
                 report(job.progress, {"erase", i, size});
                 loader.erase(i * kMegabyte, kMegabyte);
             }
             report(job.progress, {"erase", size, size});
-        } else {
-            report(job.progress, {"compare", 0, 0});
-            std::erase_if(parts, [&loader](const Part &part) { return loader.holds(part.address, *part.content); });
         }
+        parts = inWritingOrder(parts);
         uint64_t size = 0;
         uint64_t before = 0;
         for (const auto &part : parts) {
-            size += part.content->size();
+            size += part.content.size();
         }
         for (const auto &part : parts) {
             const auto progress = [&](uint64_t done) { report(job.progress, {"write", before + done, size}); };
             for (int i = 1;; ++i) {
                 try {
                     progress(0);
-                    loader.write(part.address, *part.content, progress);
+                    if (part.invalidates) {
+                        loader.erase(*part.invalidates, static_cast<uint32_t>(part.address - *part.invalidates));
+                    }
+                    loader.write(part.address, part.content, progress);
                     break;
                 } catch (const UpdateError &error) {
                     if (error.code != Code::Flash) {
@@ -286,16 +335,16 @@ class SerialRom final : public UpdateMethod
                     }
                 }
             }
-            before += part.content->size();
+            before += part.content.size();
         }
     }
 
     // Waits until the board answers as the build that was written. Returns that as a sentence.
-    std::string answer(const Job &job, const FileBytes &app, bool automatic) const
+    std::string answer(const Job &job, std::span<const uint8_t> app, bool automatic) const
     {
         report(job.progress, {"restart", 0, 0, automatic ? "" : "Press RESET on the board to start the new firmware. Waiting up to " +
                                                                     std::to_string(m_settings.patience.count()) + " s."});
-        const auto expected = describeOtaImage(app).buildId();
+        const auto expected = describeOtaImage({app.begin(), app.end()}).buildId();
         auto options = job.link.options;
         options.baud = kBaudAuto; // the saved configuration has a rate of its own
         options.update_mode = true;
@@ -314,11 +363,14 @@ class SerialRom final : public UpdateMethod
                 }
                 last = "the board answers with the build " + info.build_id + " instead of " + expected;
             } catch (const Error &error) {
-                if (error.peer_version != 0) {
+                if (error.peer_version != 0 && error.peer_version != job.item.firmware.record.speaks.core) {
+                    last = "the board answers with core version " + std::to_string(error.peer_version) + ", which isn't that of the firmware";
+                } else if (error.peer_version != 0) {
                     return "The main controller answers. It speaks core version " + std::to_string(error.peer_version) +
                            ", which this DriveLink can't operate.";
+                } else {
+                    last = error.what();
                 }
-                last = error.what();
             }
             std::this_thread::sleep_for(200ms);
         }

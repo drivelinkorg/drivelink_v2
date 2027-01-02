@@ -19,6 +19,7 @@ struct FoundBoard
     // What was read from it. Its `core` is 0. No version, image and board when it is blank or has something else.
     InstalledMain installed{};
     bool aux = false; // it has an aux's firmware
+    bool in_loader = false; // it still waits there: only its button RESET starts the firmware
 };
 // An installation over a cable that began and didn't end well. It is kept for the board until one does.
 struct KeptPlan
@@ -76,6 +77,7 @@ enum class StepKind
     Backup,
     Install,
 };
+bool overCable(Method method) noexcept; // through the chip's own loader, without a link
 const char *stepName(StepKind kind) noexcept; // `update_app`, ...
 struct Step
 {

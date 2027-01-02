@@ -231,7 +231,7 @@ a failure. The user picks the device and confirms. Nothing is flashed because it
   STM32CubeProgrammer's driver, which is WinUSB, it changes nothing. Each board needs the step once. A client clears the DFU error
   state before it reads or writes: the F411 starts in it.
 
-**After an interruption** the ROM loaders remain. The library keeps the plan by the board's identity, from the first write to the end, and
+**After an interruption** the ROM loaders remain. The library keeps the plan by the board's identity, until every part is checked, and
 takes it up when it sees that board again. A file from the user has to be named again, and is never kept.
 
 ## 11. Through the agent

@@ -155,7 +155,10 @@ class SerialPort final : public StreamPort<asio::serial_port>
     {
 #ifdef _WIN32
         auto *const port = m_stream.native_handle();
-        const bool good = ::EscapeCommFunction(port, dtr ? SETDTR : CLRDTR) && ::EscapeCommFunction(port, rts ? SETRTS : CLRRTS);
+        // DTR once more: the driver usbser.sys passes RTS on only together with DTR.
+        const DWORD set_dtr = dtr ? SETDTR : CLRDTR;
+        const bool good = ::EscapeCommFunction(port, set_dtr) && ::EscapeCommFunction(port, rts ? SETRTS : CLRRTS) &&
+                          ::EscapeCommFunction(port, set_dtr);
         const auto code = static_cast<int>(::GetLastError());
 #else
         // In one step: one after the other can reset the board on the way.

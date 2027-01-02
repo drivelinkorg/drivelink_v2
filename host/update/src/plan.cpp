@@ -279,7 +279,7 @@ class Planner
         }
         for (const auto &method : m_methods) {
             const auto id = method->id();
-            const bool cable = id == Method::SerialRom || id == Method::Dfu;
+            const bool cable = overCable(id);
             // The port of the device is the main's: an aux has a cable of its own.
             if (id != Method::AuxRecover && has(possible, id) && (cable ? !aux && !m_device.agent && method->takes(m_request.endpoint) : !m_request.cable || aux)) {
                 return {method.get()};
@@ -367,7 +367,6 @@ class BoardPlanner
         // What the user names now counts more than what was cut.
         if (kept && m_request.version.empty() && m_request.image.empty() && !m_request.main_file) {
             m_request.image = kept->image;
-            m_request.erase_all = m_request.erase_all || kept->erase_all;
             m_kept = kept;
         }
     }
@@ -395,6 +394,10 @@ class BoardPlanner
             m_notes.push_back("An installation of " + m_kept->version + " began on this board and didn't end well. " + nameOf(*m_index) +
                               " has that version no longer.");
         }
+        if (m_kept && m_kept->erase_all && !m_request.erase_all) {
+            m_notes.emplace_back("It was to erase everything on the board, which this doesn't: what is there of the saved configuration stays. "
+                                 "Ask for the full erase again if you want it.");
+        }
         return m_request.version.empty() ? newest() : named();
     }
 
@@ -406,7 +409,8 @@ class BoardPlanner
         plan.steps = {lookStep(),
                       {.kind = StepKind::Install,
                        .text = "Install " + (m_request.version.empty() ? "the newest version" : m_request.version) +
-                               " of the image that it has, or of " + kGenericMain + " when it is blank or can't be read.",
+                               " of the image that it has, or of " + kGenericMain + " when it is blank or can't be read." +
+                               (m_request.version.empty() ? " If an installation was cut on this board, this completes it." : ""),
                        .erases = m_request.erase_all ? "Everything on the board, with its saved configuration and its name."
                                                      : "The firmware on the board. Its saved configuration stays.",
                        .method = Method::SerialRom}};
@@ -529,7 +533,7 @@ class BoardPlanner
         const auto &item = plan.items.front();
         const auto found = std::ranges::find_if(m_methods, [&](const auto &method) {
             const auto id = method->id();
-            return (id == Method::SerialRom || id == Method::Dfu) && has(item.firmware.record.methods, id) && method->takes(m_port);
+            return overCable(id) && has(item.firmware.record.methods, id) && method->takes(m_port);
         });
         if (found == m_methods.end()) {
             plan.steps.insert(plan.steps.begin(), {.kind = StepKind::UseCable,
@@ -552,6 +556,8 @@ class BoardPlanner
     std::vector<std::string> m_notes;
 };
 } // namespace
+
+bool overCable(Method method) noexcept { return method == Method::SerialRom || method == Method::Dfu; }
 
 const char *stepName(StepKind kind) noexcept
 {

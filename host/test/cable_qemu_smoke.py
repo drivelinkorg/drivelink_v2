@@ -185,7 +185,8 @@ def cut_and_complete(installer, role, blocks):
     """The cable is out after so many blocks of a part. What is kept of it lets another run complete the installation."""
     board = installer.board
     board.start(loader=True)
-    board.cut = (installer.parts[role][0], blocks)
+    # The start of the app is written last, on its own.
+    board.cut = (installer.parts[role][0] + (0x1000 if role == 'app' else 0), blocks)
     failed = installer.recover(code=3)
     assert failed['code'] == 'port' and board.cut is None, failed
     board.start(loader=True)    # the user plugs it in again

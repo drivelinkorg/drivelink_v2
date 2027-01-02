@@ -155,7 +155,9 @@ RunResult Updater::run(const Plan &plan, const std::vector<FirmwarePackage> &fir
         const size_t at = *step.item;
         const auto &item = plan.items.at(at);
         const auto *const method = methodOf(m_methods, *step.method);
-        std::string changed; // the board of a cable method, once it writes
+        const bool cable = overCable(*step.method);
+        bool changed = false; // by a cable method
+        bool complete = false;
         try {
             if (options.cancelled && options.cancelled()) {
                 throw UpdateError(Code::Cancelled, "cancelled");
@@ -170,15 +172,22 @@ RunResult Updater::run(const Plan &plan, const std::vector<FirmwarePackage> &fir
                           [&](const std::string &board) {
                               const auto &target = item.firmware.record;
                               m_kept.keep({board, target.target.image, target.version, item.firmware.local, item.erase_all});
-                              changed = board;
+                              changed = true;
+                          },
+                          [&](const std::string &board) {
+                              m_kept.drop(board);
+                              complete = true;
                           }};
             result.done.push_back({i, method->run(job)});
-            if (!changed.empty()) {
-                m_kept.drop(changed);
+            if (!cable && !item.aux) {
+                m_kept.drop(hex(plan.device)); // what was cut before is done another way
             }
         } catch (const UpdateError &error) {
             // Once it writes, what the board is left with matters more than the cause.
-            const auto next = changed.empty() ? nextStep(error.code) : std::string();
+            auto next = complete ? nextStep(Code::NoAnswer) : changed ? std::string() : nextStep(error.code);
+            if (next.empty() && cable && !changed) {
+                next = "Nothing was changed.";
+            }
             result.failure = {i, std::current_exception(), next.empty() ? method->afterFailure(item) : next};
             break;
         } catch (const Error &) {

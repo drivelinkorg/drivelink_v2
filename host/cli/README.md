@@ -528,11 +528,12 @@ drivelink-cli --endpoint serial://COM3 firmware install --cable --yes
 
 - **A board is reset only when you name its port:** by `find --port`, and by `recover --port` or `install --cable` with `--yes`.
 - **The image** is the one that is on the board. A blank board gets `esp32s3`, so an aux and a board with PSRAM need `--image`.
-- **The saved configuration stays.** `--erase-all` clears the whole flash, with the configuration and the name. `recover` makes no backup.
+- **The saved configuration stays.** `--erase-all` clears the whole flash, with the configuration and the name, or its first 16 MB if it is larger.
+  Only the command that has it erases: completing an installation that was cut doesn't. `recover` makes no backup.
 - **`--board MAC`** refuses any other board than that one. `find --port` shows the MAC, which is also the device ID of a main.
 - **Buttons.** On a board without the reset circuit, and on the S3's own USB port, the CLI says which button to press and waits for 60 s. With `--json` the
-  text is in `ask` of a progress report.
-- **After a cut,** or when a part could not be written, run `recover --port` again: it goes on with the same version. `find --port` shows
+  text is in `ask` of a progress report. After `find --port` such a board waits in its loader until you press RESET (`in_loader`).
+- **After a cut,** or when a part could not be written, run `recover --port` again: it goes on with the same image and version. `find --port` shows
   it as `unfinished`. A file has to be named again.
 - **`install --cable`** writes the main over the serial port of its link, with the backup first. Without it, `install` takes the cable only when the device can't be
   updated over its link. It works only on this computer, not through an agent.

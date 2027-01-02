@@ -82,6 +82,7 @@ struct RomLoader::State
     std::vector<uint8_t> out, in;
     size_t used = 0; // of `in`
     bool reset_now = false, automatic = false;
+    bool moved = false; // the reset lines, so the board may be in its loader because of this
     esp_loader_t loader{};
 
     State(std::string where, CancelCheck stop) : endpoint(std::move(where)), cancelled(std::move(stop))
@@ -135,6 +136,7 @@ struct RomLoader::State
         out.clear();
         (void)guarded([this] {
             if (reset_now) {
+                moved = true;
                 port->reset(true);
             }
             // What the board said before isn't an answer.
@@ -207,6 +209,18 @@ struct RomLoader::State
         // It answers, and the library doesn't know it: chip() says so.
         return result == ESP_LOADER_SUCCESS || result == ESP_LOADER_ERROR_INVALID_TARGET;
     }
+    // The board is in its loader already, and the reset circuit can't get it out: then it has none that works.
+    bool stuck()
+    {
+        constexpr int32_t kLook = 2;
+        if (!sync(false, kLook)) {
+            return false;
+        }
+        moved = true;
+        port->reset(false);
+        return sync(false, kLook);
+    }
+    void connect(bool reset, const std::function<void()> &ask_user, std::chrono::milliseconds patience);
 };
 
 RomLoader::RomLoader(std::string endpoint, CancelCheck cancelled)
@@ -219,35 +233,48 @@ bool RomLoader::automatic() const { return m->automatic; }
 
 void RomLoader::connect(bool reset, const std::function<void()> &ask_user, std::chrono::milliseconds patience)
 {
-    m->port = openBoardPort(m->endpoint);
-    const bool can = reset && m->port->hasLines();
+    try {
+        m->connect(reset, ask_user, patience);
+    } catch (...) {
+        restart(); // a reset may have worked without an answer
+        throw;
+    }
+}
+
+void RomLoader::State::connect(bool reset, const std::function<void()> &ask_user, std::chrono::milliseconds patience)
+{
+    port = openBoardPort(endpoint);
+    const bool can = reset && port->hasLines();
+    if (can && stuck()) {
+        return;
+    }
     for (int i = 0; i < (can ? kResets : 1); ++i) {
-        m->checkCancel();
-        if (m->sync(can, kSyncTries)) {
-            m->automatic = can;
+        checkCancel();
+        if (sync(can, kSyncTries)) {
+            automatic = can;
             return;
         }
     }
     ask_user();
     const auto end = Clock::now() + patience;
     while (Clock::now() < end) {
-        m->checkCancel();
+        checkCancel();
         try {
-            if (!m->port) {
-                m->port = openBoardPort(m->endpoint);
+            if (!port) {
+                port = openBoardPort(endpoint);
             }
-            if (m->sync(false, kSyncTries)) {
+            if (sync(false, kSyncTries)) {
                 return;
             }
-        } catch (const UpdateError &error) {
-            if (error.code != Code::Port) {
+        } catch (const UpdateError &lost) {
+            if (lost.code != Code::Port) {
                 throw;
             }
-            m->port.reset();
+            port.reset();
             std::this_thread::sleep_for(kCancelPoll);
         }
     }
-    throw UpdateError(Code::NoBoard, "no board in its loader answers on " + m->endpoint);
+    throw UpdateError(Code::NoBoard, "no board in its loader answers on " + endpoint);
 }
 
 RomChip RomLoader::chip()
@@ -337,7 +364,7 @@ void RomLoader::erase(uint32_t address, uint32_t size)
 
 void RomLoader::restart() noexcept
 {
-    if (m->automatic && m->port) {
+    if (m->moved && m->port) {
         m->error = nullptr;
         (void)m->guarded([this] {
             m->port->reset(false);

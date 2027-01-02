@@ -127,11 +127,15 @@ port (`board_port.cpp`). It is for a main and an aux.
 - **Refused before anything is written:** another chip, secure boot, flash encryption, secure download mode, too little flash, the wrong PSRAM.
 - **What is written:** the parts of the package, never `merged`, so the saved configuration stays. A part that is on the board already is
   skipped. The app goes first and `ota_data` last. Each part is checked by its MD5, and a wrong one is written once more.
-- **Full erase** (`Request::erase_all`) clears the configuration and the name too.
+- **The start of the app** is erased first and written last, so an app that was cut is none: the board isn't taken for one with the new version.
+- **Full erase** (`Request::erase_all`) clears the configuration and the name too. It is done only for a request that asks for it, never because
+  an earlier one did. The ROM loader reaches 16 MB: what a larger flash has beyond stays, and the result says so.
 - **The image** is the one that is on the board, or `esp32s3` for a blank one. An aux needs its own, by `Request::image`.
 - **Afterwards** a main has to answer with the build ID of the file. An aux, and a main on its own USB port, are checked by the MD5s only.
-- **After a cut** the ROM loader is still there. The plan is kept in `state/boards/<MAC>.json` from the first write to the end, and the next
-  `planBoard()` for that board takes it up. A file has to be named again.
+- **After a cut** the ROM loader is still there. The plan is kept in `state/boards/<MAC>.json` from the first change until every part is checked, or
+  until the device is updated over its link. The next `planBoard()` for that board takes up its image and version. A file has to be named again.
+- **Starting again.** The firmware starts after a look, a run and a failure if the reset circuit works. Else `FoundBoard::in_loader` says that the
+  user has to press RESET.
 - **eFuses can't be burned:** the library's sources for that aren't in `vendor/`, and `host-no-efuse-writer` looks for them in our programs.
 - **Another way in for tests:** a `tcp://` port works only with `MethodSettings::tcp`, which no shipped program sets.
 

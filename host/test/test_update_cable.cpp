@@ -2,6 +2,7 @@
 // flash, and the port. The CLI's cases with a fake loader are in cable_cli_integration.py.
 #include "doctest.h"
 
+#include <array>
 #include <chrono>
 #include <filesystem>
 #include <functional>
@@ -110,12 +111,13 @@ TEST_CASE("update cable: the plan for a board without a link")
         {"no PSRAM", [](Setup &s) { s.record(0, kS3).needs.psram = "octal"; s.record(1, kS3).needs.psram = "octal"; },
          "esp32s3 0.3.3 refused: ", ""},
         {"a cut installation", [&](Setup &s) { s.kept = cut; }, "esp32s3 0.3.2: download serial_rom", "This completes it"},
-        {"a cut one with a full erase", [&](Setup &s) { s.kept = cut; s.kept->erase_all = true; }, "esp32s3 0.3.2 erase: download serial_rom",
-         "This completes it"},
+        {"a cut one with a full erase", [&](Setup &s) { s.kept = cut; s.kept->erase_all = true; }, "esp32s3 0.3.2: download serial_rom",
+         "Ask for the full erase again"},
+        {"a cut one with a full erase, asked for again",
+         [&](Setup &s) { s.kept = cut; s.kept->erase_all = s.request.erase_all = true; }, "esp32s3 0.3.2 erase: download serial_rom", "This completes it"},
         {"a cut one whose version is gone", [&](Setup &s) { s.kept = cut; s.kept->version = "0.3.1"; }, "esp32s3 0.3.3: download serial_rom",
          "no longer"},
         {"the user's choice counts more", [&](Setup &s) { s.kept = cut; s.request.version = kNext; }, "esp32s3 0.3.3: download serial_rom", ""},
-        {"another port", [](Setup &) {}, "esp32s3 0.3.3: download serial_rom", ""},
     };
     for (const auto &test : cases) {
         CAPTURE(test.name);
@@ -216,10 +218,24 @@ TEST_CASE("update cable: the image that a board has is found in its flash")
     CHECK(found() == "esp32s3 " + kNow); // the only one
     app(0x20000, main, "esp32s3-r8-xip", kNext);
     CHECK(found() == "esp32s3-r8-xip " + kNext); // the first slot, when nothing is chosen
-    put(0xF000, {2, 0, 0, 0});
+    const auto choose = [&put](size_t at, std::array<uint8_t, 8> counter_and_crc, uint8_t state) {
+        const auto &c = counter_and_crc;
+        put(at, {c[0], c[1], c[2], c[3]});
+        put(at + 24, {state, 0, 0, 0, c[4], c[5], c[6], c[7]});
+    };
+    constexpr uint8_t kValid = 2, kInvalid = 3, kAborted = 4;
+    constexpr std::array<uint8_t, 8> kSecond{2, 0, 0, 0, 0x74, 0x37, 0xF6, 0x55}, kThird{3, 0, 0, 0, 0x11, 0x50, 0x4A, 0xED};
+    choose(0xF000, kSecond, kValid);
     CHECK(found() == "esp32s3 " + kNow);
-    put(0x10000, {3, 0, 0, 0});
+    choose(0x10000, kThird, kValid);
     CHECK(found() == "esp32s3-r8-xip " + kNext);
+    for (const auto given_up : {kInvalid, kAborted}) { // the device went back to the other one
+        choose(0x10000, kThird, given_up);
+        CHECK(found() == "esp32s3 " + kNow);
+    }
+    choose(0x10000, {3, 0, 0, 0, 1, 2, 3, 4}, kValid); // it was cut
+    CHECK(found() == "esp32s3 " + kNow);
+    choose(0x10000, kThird, kValid);
     flash[0x20000] = 0xFF; // it was cut, so the other one starts
     CHECK(found() == "esp32s3 " + kNow);
     app(0x210000, 0xEE, "esp32s3", kNow); // for a board that nobody knows

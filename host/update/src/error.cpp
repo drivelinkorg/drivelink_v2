@@ -51,10 +51,10 @@ std::string nextStep(Code code)
     case Code::NoBoard:
         return "Check the cable. Hold the button BOOT, press RESET, release BOOT, and run the command again.";
     case Code::OtherChip: return "Nothing was changed. Connect the board that the firmware is for.";
+    case Code::Flash: return "Nothing was changed. Check the cable, and run the command again.";
+    case Code::NoAnswer: return "Everything is on the board. Press RESET on it. If it still doesn't answer, install another version.";
     case Code::Secured: return "Nothing was changed. DriveLink has no firmware for a secured board.";
     case Code::Address:
-    case Code::Flash:
-    case Code::NoAnswer:
     case Code::Cancelled:
     case Code::NoVersion:
     case Code::Refused:

@@ -15,6 +15,7 @@ import subprocess
 import sys
 import threading
 import unittest
+import zlib
 
 from bench import Vdev
 from bench.cases import run_cases
@@ -24,7 +25,9 @@ from ota_fixture import ota_fixture
 from update_integration import package_record
 
 BOOTLOADER, TABLE, OTA_DATA, APP = 0x0, 0x8000, 0xF000, 0x20000
+APP_BODY = APP + 0x1000     # written before the start of the app
 SLOT_1 = 0x210000
+NVS = 0x9000
 OTHER_MAC = '348518ac12f1'
 
 
@@ -32,8 +35,13 @@ def entry(kind, subtype, offset, size, name):
     return struct.pack('<2sBBII16sI', b'\xaa\x50', kind, subtype, offset, size, name, 0)
 
 
+def chosen(counter):
+    """A sector of ota_data, as the firmware writes it after an update."""
+    return struct.pack('<I20sII', counter, b'\xff' * 20, 2, zlib.crc32(struct.pack('<I', counter), 0xFFFFFFFF))
+
+
 def partition_table():
-    return (entry(1, 2, 0x9000, 0x6000, b'nvs') + entry(1, 0, OTA_DATA, 0x2000, b'otadata')
+    return (entry(1, 2, NVS, 0x6000, b'nvs') + entry(1, 0, OTA_DATA, 0x2000, b'otadata')
             + entry(0, 0x10, APP, 0x1F0000, b'ota_0') + entry(0, 0x11, SLOT_1, 0x1F0000, b'ota_1')).ljust(0xC00, b'\xff')
 
 
@@ -123,7 +131,8 @@ def blank(args, folder):
         parts = site.parts[NEXT, 'esp32s3']
         assert on_board(board, parts) and not board.problems, board.problems
         # The parts that are 0xFF there already are skipped: ota_data.
-        assert board.begun == [APP, BOOTLOADER, TABLE], board.begun
+        assert board.begun == [APP_BODY, APP, BOOTLOADER, TABLE], board.begun
+        assert set(board.rates) == {(921600, 0)}, board.rates
         assert done['plan']['version'] == NEXT and any('blank' in note for note in done['plan']['notes']), done
         assert 'answers with the build' in done['done'][0]['verified'], done
         phases = [progress['phase'] for progress in cli.progress]
@@ -145,20 +154,63 @@ def update_and_erase(args, folder):
     """The saved settings stay, the other slot too, and --erase-all clears both."""
     with setting(args, folder) as (site, cli):
         saved, other = b'settings' * 64, b'an older app' * 200
-        old = {**site.parts[NOW, 'esp32s3'], 0x9000: saved, SLOT_1: other, OTA_DATA: struct.pack('<I', 1).ljust(32, b'\xff')}
+        old = {**site.parts[NOW, 'esp32s3'], NVS: saved, SLOT_1: other, OTA_DATA: chosen(1)}
         with FakeBoard(old, firmware=site.device) as board:
             found, = cli.last('firmware', 'find', '--port', board.endpoint)['boards_in_loader']
             assert (found['image'], found['firmware_version'], found['aux']) == ('esp32s3', NOW, False), found
             done = cli.last(*recover(board), '--yes')
-            assert board.begun == [APP, BOOTLOADER, OTA_DATA], 'the app first, the slot last, and the same table stays'
-            assert on_board(board, {**site.parts[NEXT, 'esp32s3'], 0x9000: saved, SLOT_1: other}), 'the settings stay'
+            assert board.begun == [APP_BODY, APP, BOOTLOADER, OTA_DATA], 'the app first, the slot last, and the same table stays'
+            assert on_board(board, {**site.parts[NEXT, 'esp32s3'], NVS: saved, SLOT_1: other}), 'the settings stay'
             assert 'stays' in done['plan']['steps'][-1]['erases'], done
 
             done = cli.last(*recover(board), '--erase-all', '--yes')
-            assert on_board(board, {**site.parts[NEXT, 'esp32s3'], 0x9000: b'\xff' * len(saved), SLOT_1: b'\xff' * len(other)})
+            assert on_board(board, {**site.parts[NEXT, 'esp32s3'], NVS: b'\xff' * len(saved), SLOT_1: b'\xff' * len(other)})
             assert 'name' in done['plan']['steps'][-1]['erases'], done
             assert [size for _, size in board.erased].count(1 << 20) == 16 and not board.problems, board.problems
+        # The ROM loader reaches 16 MB, which has every part.
+        with FakeBoard(old, firmware=site.device, flash_mb=32) as board:
+            board.flash[20 << 20] = 7
+            done = cli.last(*recover(board), '--erase-all', '--yes')
+            assert on_board(board, {**site.parts[NEXT, 'esp32s3'], NVS: b'\xff' * len(saved)}) and not board.problems, board.problems
+            assert "beyond 16 MB wasn't erased" in done['done'][0]['verified'] and board.flash[20 << 20] == 7, done
     return 'an update, and a full erase'
+
+
+def kept_erase(args, folder):
+    """A full erase is only done when it is asked for, whatever an installation before it was."""
+    with setting(args, folder) as (site, cli):
+        later = b'saved later' * 50
+        with FakeBoard() as board:      # nobody presses RESET in time
+            site.env['DRIVELINK_TEST_PATIENCE_S'] = '1'
+            failed = cli.last(*recover(board), '--erase-all', '--yes', code=4)
+            assert failed['code'] == 'no_answer' and 'Everything is on the board' in failed['next'], failed
+            site.env['DRIVELINK_TEST_PATIENCE_S'] = '20'
+            found, = cli.last('firmware', 'find', '--port', board.endpoint)['boards_in_loader']
+            assert 'unfinished' not in found and found['in_loader'], found
+            board.flash[NVS:NVS + len(later)] = later
+            board.firmware = site.device
+            board.running = True
+            cli.last(*recover(board), '--yes')
+            assert on_board(board, {NVS: later}), 'the configuration is still there'
+        with FakeBoard(firmware=site.device, cut=(APP_BODY, 1024)) as board:
+            cli.last(*recover(board), '--erase-all', '--yes', code=3)
+            board.flash[NVS:NVS + len(later)] = later
+            planned = cli.last(*recover(board), code=2)['data']['plan']
+            assert 'stays' in planned['steps'][-1]['erases'] and 'was cut on this board' in planned['steps'][-1]['text'], planned
+            erased = len(board.erased)
+            done = cli.last(*recover(board), '--yes')
+            assert any('Ask for the full erase again' in note for note in done['plan']['notes']), done
+            assert on_board(board, {**site.parts[NEXT, 'esp32s3'], NVS: later}) and 1 << 20 not in [size for _, size in board.erased[erased:]]
+    return 'a full erase that was cut'
+
+
+def cut_app(args, folder):
+    """An app that was cut is none, also for a program that doesn't know of the installation."""
+    with setting(args, folder) as (site, cli), FakeBoard(site.parts[NOW, 'esp32s3'], firmware=site.device, cut=(APP_BODY, 8192)) as board:
+        cli.last(*recover(board), '--yes', code=3)
+        found, = cli.last('firmware', 'find', '--port', board.endpoint)['boards_in_loader']
+        assert found['blank'] and found['firmware_version'] == '', found
+    return 'an app that was cut'
 
 
 def refused(args, folder):
@@ -204,7 +256,7 @@ def auxes(args, folder):
     """An S3 aux, which has no link: its MD5s are all that is checked."""
     with setting(args, folder, app=None) as (site, cli), FakeBoard() as board:
         done = cli.last(*recover(board), '--image', 's3aux_spi', '--version', NEXT, '--yes')
-        assert on_board(board, site.parts[NEXT, 's3aux_spi']) and board.begun[0] == APP and not board.problems, board.problems
+        assert on_board(board, site.parts[NEXT, 's3aux_spi']) and board.begun[0] == APP_BODY and not board.problems, board.problems
         assert 'main controller shows' in done['done'][0]['verified'], done
         found, = cli.last('firmware', 'find', '--port', board.endpoint)['boards_in_loader']
         assert found['aux'] and found['image'] == 's3aux_spi', found
@@ -234,14 +286,19 @@ def faults(args, folder):
         parts = site.parts[NEXT, 'esp32s3']
         with FakeBoard(firmware=site.device, wrong={APP: 1}) as board:
             cli.last(*recover(board), '--yes')
-            assert board.begun[:2] == [APP, APP] and on_board(board, parts), board.begun
+            assert board.begun[:3] == [APP_BODY, APP, APP] and on_board(board, parts), board.begun
         with FakeBoard(firmware=site.device, wrong={BOOTLOADER: 2}) as board:
             failed = cli.last(*recover(board), '--yes', code=6)
             assert failed['code'] == 'flash' and 'bootloader' in failed['error'] and 'install again' in failed['next'], failed
             assert board.begun.count(BOOTLOADER) == 2
             cli.last(*recover(board), '--yes')
             assert on_board(board, parts)
-        for address in (APP, BOOTLOADER, TABLE, OTA_DATA):
+        with FakeBoard(site.parts[NOW, 'esp32s3'], firmware=site.device, lost_at_md5=True) as board:
+            failed = cli.last(*recover(board), '--yes', code=3)
+            assert failed['code'] == 'port' and 'may not start' not in failed['next'] and not board.erased, failed
+            found, = cli.last('firmware', 'find', '--port', board.endpoint)['boards_in_loader']
+            assert 'unfinished' not in found and found['firmware_version'] == NOW, found
+        for address in (APP_BODY, APP, BOOTLOADER, TABLE, OTA_DATA):
             old = {**site.parts[NOW, 'esp32s3'], TABLE: b'another table'.ljust(0xC00, b'\0'), OTA_DATA: bytes(32)}
             with FakeBoard(old, firmware=site.device, cut=(address, 1024)) as board:
                 failed = cli.last(*recover(board, '--image', 'esp32s3', '--version', NEXT), '--yes', code=3)
@@ -262,9 +319,9 @@ def stopped(args, folder):
     """Ctrl+C in each part, or a program that is ended, on Windows: the plan is kept, and another run completes it."""
     with setting(args, folder) as (site, cli):
         parts = site.parts[NEXT, 'esp32s3']
-        for address in (APP, BOOTLOADER, TABLE, OTA_DATA):
+        for address in (APP_BODY, APP, BOOTLOADER, TABLE, OTA_DATA):
             old = {TABLE: b'another table'.ljust(0xC00, b'\0'), OTA_DATA: bytes(32)}
-            with FakeBoard(old, firmware=site.device) as board:
+            with FakeBoard(old, firmware=site.device, silent=(address,)) as board:
                 reached = board.on_data_for(address)
                 process = subprocess.Popen(cli.argv(*recover(board), '--yes'), env=site.env, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
                 assert reached.wait(60), 'the part is being written'
@@ -273,17 +330,26 @@ def stopped(args, folder):
                 else:
                     process.send_signal(signal.SIGINT)
                 out, _ = process.communicate(timeout=30)
-                if sys.platform != 'win32' and process.returncode:
+                assert process.returncode, 'it was stopped before the end'
+                if sys.platform != 'win32':
                     last = json.loads(out.splitlines()[-1])
                     assert process.returncode == 6 and last['code'] == 'cancelled' and 'install again' in last['next'], last
-                if process.returncode:
-                    found, = cli.last('firmware', 'find', '--port', board.endpoint)['boards_in_loader']
-                    assert found['unfinished']['version'] == NEXT, found
+                found, = cli.last('firmware', 'find', '--port', board.endpoint)['boards_in_loader']
+                assert found['unfinished']['version'] == NEXT, found
                 cli.last(*recover(board), '--yes')
                 assert on_board(board, parts) and not board.problems, board.problems
+        if sys.platform != 'win32':
+            with FakeBoard() as board:      # everything is written, and it waits for the firmware
+                process = subprocess.Popen(cli.argv(*recover(board), '--yes'), env=site.env, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                for line in process.stdout:
+                    if '"restart"' in line:
+                        process.send_signal(signal.SIGINT)
+                        break
+                last = json.loads(process.communicate(timeout=30)[0].splitlines()[-1])
+                assert last['code'] == 'cancelled' and 'Everything is on the board' in last['next'], last
         # A kept file has to be named again.
         package = site.folder / f'esp32s3-{NEXT}.zip'
-        with FakeBoard(firmware=site.device, cut=(APP, 1024)) as board:
+        with FakeBoard(firmware=site.device, cut=(APP_BODY, 1024)) as board:
             cli.last(*recover(board), '--file', package, '--trust-file', '--yes', code=3)
             failed = cli.last(*recover(board), '--yes', code=5)
             assert failed['code'] == 'no_version' and 'Name the file again' in failed['error'], failed
@@ -324,8 +390,11 @@ def pseudo_terminal(args, folder):
         fcntl.flock(other, fcntl.LOCK_EX)
         failed = cli.last('firmware', 'find', '--port', name, code=3)
         assert failed['code'] == 'port' and 'another program' in failed['error'], failed
+        rate = termios.tcgetattr(other)[4:6]
+        assert termios.B921600 not in rate, 'the session has another rate'
         refused = subprocess.run([args.cli, '--endpoint', f'serial://{name}', 'info'], capture_output=True, text=True, timeout=30)
         assert refused.returncode == 3 and 'busy' in refused.stderr, refused
+        assert termios.tcgetattr(other)[4:6] == rate, 'a session that is refused changes nothing at the port'
         disarm = subprocess.run([args.cli, '--endpoint', f'serial://{name}', '--timeout-ms', '300', 'disarm'], capture_output=True, text=True, timeout=30)
         assert 'busy' not in disarm.stderr, disarm
         os.close(other)
@@ -349,10 +418,12 @@ def pseudo_terminal(args, folder):
             threading.Thread(target=relay, args=ends, daemon=True).start()
         found, = cli.last('firmware', 'find', '--port', name)['boards_in_loader']
         assert found['board'] == MAC and found['port'] == f'serial://{name}', found
-        reached = board.on_data_for(APP)
+        assert termios.tcgetattr(device)[4] == termios.B115200, 'the rate of the ROM loader'
+        reached = board.on_data_for(APP_BODY)
         process = subprocess.Popen(cli.argv('firmware', 'recover', '--port', name, *CHANNEL, '--yes'), env=site.env, text=True,
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         assert reached.wait(60), 'the app is being written'
+        assert termios.tcgetattr(device)[4] == termios.B921600, 'the rate for writing'
         wire.shutdown(socket.SHUT_RDWR)
         os.close(device)
         os.close(host)
@@ -388,6 +459,12 @@ def over_its_link(args, folder):
             device = Cli(args.test_cli, board.endpoint, env=site.env)
             failed = device.last('firmware', 'install', *CHANNEL, '--cable', '--yes', '--no-backup', code=5)
             assert failed['code'] == 'other_device' and not board.erased, failed
+        # An update over the link makes an installation obsolete that was cut before.
+        with FakeBoard(mac=info['device_id'], cut=(APP_BODY, 1024)) as board:
+            cli.last(*recover(board), '--yes', code=3)
+            assert list(Path(folder).rglob(f'{info["device_id"]}.json'))
+            Cli(args.test_cli, old.endpoint, env=site.env).last('firmware', 'install', *CHANNEL, '--yes')
+            assert not list(Path(folder).rglob(f'{info["device_id"]}.json'))
     return 'a cable for a device that answers'
 
 
@@ -398,7 +475,8 @@ def main():
     parser.add_argument('--vdev', required=True)
     args = parser.parse_args()
     os.environ.pop('DRIVELINK_TEST_PATIENCE_S', None)
-    return run_cases((blank, update_and_erase, refused, auxes, damaged_table, faults, stopped, buttons, pseudo_terminal, over_its_link), args, 'drivelink-cable-')
+    return run_cases((blank, update_and_erase, kept_erase, cut_app, refused, auxes, damaged_table, faults, stopped, buttons, pseudo_terminal,
+                      over_its_link), args, 'drivelink-cable-')
 
 
 if __name__ == '__main__':

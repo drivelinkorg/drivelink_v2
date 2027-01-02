@@ -224,7 +224,7 @@ Json toJson(const update::FoundBoard &board, const std::optional<update::KeptPla
 {
     const auto &now = board.installed;
     Json out{{"method", update::methodName(board.method)}, {"port", board.port}, {"text", board.text}, {"board", board.id},
-             {"blank", now.image.empty()}, {"image", now.image}, {"firmware_version", now.version}, {"aux", board.aux}};
+             {"blank", now.image.empty()}, {"image", now.image}, {"firmware_version", now.version}, {"aux", board.aux}, {"in_loader", board.in_loader}};
     if (now.flash_mb) { out["flash_mb"] = *now.flash_mb; }
     if (now.psram) { out["psram"] = *now.psram; }
     if (kept)
@@ -233,6 +233,8 @@ Json toJson(const update::FoundBoard &board, const std::optional<update::KeptPla
     }
     return out;
 }
+
+constexpr std::string_view kInLoader = "It waits in its loader. Press RESET on it to start its firmware.";
 
 // Each phase, and then every 5 %.
 class ProgressLines
@@ -567,6 +569,7 @@ class Firmware
             const auto kept = updater().kept(board.id);
             boards.push_back(toJson(board, kept));
             say(board.port + "  " + board.text + "\n");
+            if (board.in_loader) { say("  " + std::string(kInLoader) + "\n"); }
             if (kept)
             {
                 say("  An installation of " + kept->image + " " + kept->version + " didn't end well. firmware recover --port completes it.\n");
@@ -696,8 +699,17 @@ class Firmware
             planBoard(choice, &board);
             requireRunnable(choice);
         };
-        plan();
-        const auto firmware = load(plan);
+        std::vector<update::FirmwarePackage> firmware;
+        try
+        {
+            plan();
+            firmware = load(plan);
+        }
+        catch (...)
+        {
+            if (board.in_loader && !m_json) { std::cerr << kInLoader << '\n'; }
+            throw;
+        }
         runNow(choice, firmware, {choice.port, {}});
     }
 

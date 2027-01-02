@@ -26,13 +26,16 @@ struct RomChip
 class RomLoader
 {
   public:
+    static constexpr uint8_t kReachMb = 16; // the ROM loader erases and writes no flash beyond that
+
     RomLoader(std::string endpoint, CancelCheck cancelled);
     ~RomLoader();
     RomLoader(const RomLoader &) = delete;
     RomLoader &operator=(const RomLoader &) = delete;
 
     // Gets the board into its loader. With `reset`, by the reset circuit if the board has one. Else it calls `ask_user` and waits
-    // up to `patience` for the buttons. The port may go away and come back meanwhile, as an S3's own USB port does.
+    // up to `patience` for the buttons. The port may go away and come back meanwhile, as an S3's own USB port does. A failure
+    // starts the firmware again, if the reset circuit can.
     void connect(bool reset, const std::function<void()> &ask_user, std::chrono::milliseconds patience);
     bool automatic() const; // the reset circuit brought it here, and can start the firmware too
 
@@ -44,7 +47,7 @@ class RomLoader
     // Erases what it covers, writes it and compares the MD5. Throws Flash when that isn't right.
     void write(uint32_t address, std::span<const uint8_t> content, const Progress &progress);
     void erase(uint32_t address, uint32_t size);
-    void restart() noexcept; // into the firmware, if automatic()
+    void restart() noexcept; // into the firmware, if the reset circuit was used
 
   private:
     struct State;

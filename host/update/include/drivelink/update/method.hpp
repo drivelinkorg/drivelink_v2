@@ -24,8 +24,9 @@ struct Job
     const Link &link;
     MethodReport progress{};
     CancelCheck cancelled{};
-    // Called once by a cable method, right before the first change to the board with this FoundBoard::id.
-    std::function<void(const std::string &board)> changes{};
+    // Called by a cable method with its FoundBoard::id: right before the first change to the board, if it has anything to
+    // change, and when everything is on the board and checked. Whether the firmware answers comes later.
+    std::function<void(const std::string &board)> changes{}, complete{};
 };
 
 class UpdateMethod
@@ -41,8 +42,8 @@ class UpdateMethod
     virtual std::vector<FoundBoard> find() const { return {}; }
     // Whether it can work with what is at this endpoint. The ways over a link take every one.
     virtual bool takes(std::string_view) const { return true; }
-    // Resets the board at a port into its loader, reads what it is, and lets it start again. Only for a board that the user
-    // named (distribution/D-DU6-2). Nothing for a way that has no such boards.
+    // Resets the board at a port into its loader, reads what it is, and lets it start again, or sets FoundBoard::in_loader.
+    // Only for a board that the user named (distribution/D-DU6-2). Nothing for a way that has no such boards.
     virtual std::optional<FoundBoard> look(const std::string & /*port*/, const MethodReport & /*progress*/, const CancelCheck & /*cancelled*/) const
     {
         return std::nullopt;

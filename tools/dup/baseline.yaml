@@ -6287,7 +6287,7 @@ groups:
       - host/test/test_update_cable.cpp
       - host/test/test_update_plan.cpp
     keys:
-      - "d7d61a02e1a3740f"
+      - "4c5ca0bd37313d38"
     category: test-arrange
     reason: "The loop over a table of cases: each table has its own setup, and compares its own fields."
   - kind: renamed
