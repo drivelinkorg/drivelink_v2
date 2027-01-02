@@ -313,6 +313,7 @@ class DownloadTest(Case):
         subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-config', config,
                         '-keyout', key, '-out', certificate], check=True, capture_output=True)
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
         context.load_cert_chain(certificate, key)
         server = Server(context)
         self.addCleanup(server.stop)
