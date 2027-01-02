@@ -12,7 +12,7 @@ not_agent_docs:
   - 'guide/**'
   - 'vendor/*/**'
   - 'tools/tests/**/data/**'
-  - 'packaging/releases/[0-9]*.md'   # texts for users
+  - 'packaging/releases/*.*.*.md'   # texts for users, named after their version
 
 # Frozen records: their links are not checked, because they never change
 # (handbook/D-23). They still need an index entry, through their folder.
