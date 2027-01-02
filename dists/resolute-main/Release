@@ -1,0 +1,14 @@
+Origin: DriveLink
+Label: DriveLink
+Suite: resolute-main
+Codename: resolute-main
+Version: 26.04
+Date: Sat, 02 Jan 2027 07:29:19 UTC
+Architectures: amd64 arm64
+Components: main
+Description: DriveLink Main channel packages for Ubuntu 26.04
+SHA256:
+ 7955a5d71dbb00040628813e6c6ab6bffbc6f1229e23fc79a55375a9cd3fd600             7051 main/binary-amd64/Packages
+ 78b40430d71693bfa9549441a3e96c87bc696a3aee87327f254d48472c5cbcee             1854 main/binary-amd64/Packages.gz
+ da68a63158904eeacea7fdea9f709e8b4b43cbb073880d69604f9d42103e6e11             7050 main/binary-arm64/Packages
+ 61e3810774ef0558a1668c5a908fbc0eee50486b1f9ef50a66733f5844295e70             1850 main/binary-arm64/Packages.gz

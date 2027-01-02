@@ -1,0 +1,725 @@
+<!DOCTYPE html><html lang="en" dir="ltr" data-theme="dark" data-has-toc data-has-sidebar class="astro-g5ptsecz"> <head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>CLI (drivelink-cli) | DriveLink</title><link rel="canonical" href="https://drivelinkorg.github.io/drivelink_v2/reference/cli/"/><link rel="sitemap" href="/drivelink_v2/sitemap-index.xml"/><link rel="shortcut icon" href="/drivelink_v2/favicon.png" type="image/png"/><meta name="generator" content="Astro v7.5.3"/><meta name="generator" content="Starlight v0.43.4"/><meta property="og:title" content="CLI (drivelink-cli)"/><meta property="og:type" content="article"/><meta property="og:url" content="https://drivelinkorg.github.io/drivelink_v2/reference/cli/"/><meta property="og:locale" content="en"/><meta property="og:description" content="Complete reference for drivelink-cli global options, subcommands, REF syntax, agent flags, JSON/NDJSON envelopes, and exit codes."/><meta property="og:site_name" content="DriveLink"/><meta name="twitter:card" content="summary_large_image"/><meta name="description" content="Complete reference for drivelink-cli global options, subcommands, REF syntax, agent flags, JSON/NDJSON envelopes, and exit codes."/> <script>
+	(() => {
+		const storedTheme =
+			typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
+		const theme =
+			storedTheme ||
+			(window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+		document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+	})();
+</script><link rel="stylesheet" href="/drivelink_v2/_astro/print.C9eyqPGL.css" media="print"><link rel="stylesheet" href="/drivelink_v2/_astro/common.DdM_5gRu.css"><style>@layer starlight.components.icon{svg:where(.astro-hkc32dio){color:var(--sl-icon-color);font-size:var(--sl-icon-size,1em);width:1em;height:1em;overflow:visible}}
+</style><script type="module" src="/drivelink_v2/_astro/page.Bqi_3Aqh.js"></script><style>@layer starlight.components{.card-grid:where(.astro-7qmvx3iy){grid-template-columns:100%;gap:1rem;display:grid}.card-grid:where(.astro-7qmvx3iy)>*{margin-top:0!important}@media (width>=50rem){.card-grid:where(.astro-7qmvx3iy){grid-template-columns:1fr 1fr;gap:1.5rem}.stagger:where(.astro-7qmvx3iy){--stagger-height:5rem;padding-bottom:var(--stagger-height)}.stagger:where(.astro-7qmvx3iy)>:nth-child(2n){transform:translateY(var(--stagger-height))}}.sl-link-card:where(.astro-zaaezwya){border:1px solid var(--sl-color-gray-5);box-shadow:var(--sl-shadow-sm);border-radius:.5rem;grid-template-columns:1fr auto;gap:.5rem;padding:1rem;display:grid;position:relative}a:where(.astro-zaaezwya){line-height:var(--sl-line-height-headings);text-decoration:none}a:where(.astro-zaaezwya):before{content:"";position:absolute;inset:0}.stack:where(.astro-zaaezwya){flex-direction:column;gap:.5rem}.title:where(.astro-zaaezwya){color:var(--sl-color-white);font-weight:600;font-size:var(--sl-text-lg)}.description:where(.astro-zaaezwya){color:var(--sl-color-gray-3);line-height:1.5}.icon:where(.astro-zaaezwya){color:var(--sl-color-gray-3)}.sl-link-card:where(.astro-zaaezwya):hover{background:var(--sl-color-gray-7,var(--sl-color-gray-6));border-color:var(--sl-color-gray-2)}.sl-link-card:where(.astro-zaaezwya):hover .icon:where(.astro-zaaezwya){color:var(--sl-color-white)}}
+</style><style>@layer starlight.components{.sl-steps{--bullet-size:calc(var(--sl-line-height) * 1rem);--bullet-margin:.375rem;counter-reset:steps-counter var(--sl-steps-start,0);padding-inline-start:0;list-style:none}.sl-steps>li{counter-increment:steps-counter;padding-inline-start:calc(var(--bullet-size) + 1rem);min-height:calc(var(--bullet-size) + var(--bullet-margin));padding-bottom:1px;position:relative}.sl-steps>li+li{margin-top:0}.sl-steps>li:before{content:counter(steps-counter);top:0;width:var(--bullet-size);height:var(--bullet-size);line-height:var(--bullet-size);font-size:var(--sl-text-xs);text-align:center;color:var(--sl-color-white);background-color:var(--sl-color-gray-6);box-shadow:inset 0 0 0 1px var(--sl-color-gray-5);border-radius:99rem;font-weight:600;position:absolute;inset-inline-start:0}.sl-steps>li:after{--guide-width:1px;content:"";top:calc(var(--bullet-size) + var(--bullet-margin));bottom:var(--bullet-margin);width:var(--guide-width);background-color:var(--sl-color-hairline-light);position:absolute;inset-inline-start:calc((var(--bullet-size) - var(--guide-width)) / 2)}}@layer starlight.content{.sl-steps>li>:first-child{--lh:calc(1em * var(--sl-line-height));--shift-y:calc(.5 * (var(--bullet-size) - var(--lh)));transform:translateY(var(--shift-y));margin-bottom:var(--shift-y)}.sl-steps>li>:first-child:where(h1,h2,h3,h4,h5,h6){--lh:calc(1em * var(--sl-line-height-headings))}@supports (--prop:1lh){.sl-steps>li>:first-child{--lh:1lh}}}
+</style><style>@layer starlight.components{starlight-tabs:where(.astro-scn3uvmv){display:block}.tablist-wrapper:where(.astro-scn3uvmv){overflow-x:auto}:where(.astro-scn3uvmv)[role=tablist]{border-bottom:2px solid var(--sl-color-gray-5);padding:0;list-style:none;display:flex}.tab:where(.astro-scn3uvmv){display:flex}.tab:where(.astro-scn3uvmv)>:where(.astro-scn3uvmv)[role=tab]{--sl-tab-color-border:var(--sl-color-gray-5);line-height:var(--sl-line-height-headings);box-shadow:0 2px 0 var(--sl-tab-color-border);color:var(--sl-color-gray-3);outline-offset:var(--sl-outline-offset-inside);overflow-wrap:initial;align-items:center;gap:.5rem;padding:.275rem 1.25rem;text-decoration:none;display:flex}.tab:where(.astro-scn3uvmv) :where(.astro-scn3uvmv)[role=tab][aria-selected=true]{--sl-tab-color-border:var(--sl-color-text-accent);color:var(--sl-color-white);font-weight:600}.tablist-wrapper:where(.astro-scn3uvmv)~[role=tabpanel]{margin-top:1rem}}
+</style></head> <body class="astro-g5ptsecz"> <a class="sl-skip-link astro-qb7clj6f" href="#_top">Skip to content</a> <div class="page sl-flex astro-yntsjkba"> <header class="header astro-yntsjkba"><div class="header astro-by6fddyj"> <div class="title-wrapper sl-flex astro-by6fddyj"><a href="/drivelink_v2/" class="site-title sl-flex astro-6rvad3va">  <img class="light:sl-hidden print:hidden astro-6rvad3va" alt="DriveLink" src="/drivelink_v2/_astro/drivelink-logo-dark.Cj3byBU3.png" width="191" height="150">  <img class="dark:sl-hidden print:block astro-6rvad3va" alt="DriveLink" src="/drivelink_v2/_astro/drivelink-logo-light.ptsC3fq-.png" width="191" height="150">  <span class="astro-6rvad3va" translate="no">DriveLink</span> </a></div> <div class="sl-flex print:hidden astro-by6fddyj"><site-search class="astro-by6fddyj astro-b5kgnn7o" data-translations="{&quot;placeholder&quot;:&quot;Search&quot;}"> <button data-open-modal disabled aria-label="Search" aria-keyshortcuts="Control+K" class="astro-b5kgnn7o"> <svg class="astro-b5kgnn7o astro-hkc32dio" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.71 20.29 18 16.61A9 9 0 1 0 16.61 18l3.68 3.68a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.39ZM11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z"/></svg> <span class="sl-hidden md:sl-block astro-b5kgnn7o" aria-hidden="true">Search</span> <kbd class="sl-hidden md:sl-flex astro-b5kgnn7o" style="display: none"> <kbd class="astro-b5kgnn7o">Ctrl</kbd><kbd class="astro-b5kgnn7o">K</kbd> </kbd> </button> <dialog style="padding: 0" aria-label="Search" class="astro-b5kgnn7o"> <div class="dialog-frame sl-flex astro-b5kgnn7o">  <button data-close-modal class="sl-flex md:sl-hidden astro-b5kgnn7o"> Cancel </button> <div class="search-container astro-b5kgnn7o"><div id="starlight__search" class="astro-b5kgnn7o"></div></div> </div> </dialog> </site-search>  <script>
+	(() => {
+		const openBtn = document.querySelector('button[data-open-modal]');
+		const shortcut = openBtn?.querySelector('kbd');
+		if (!openBtn || !(shortcut instanceof HTMLElement)) return;
+		const platformKey = shortcut.querySelector('kbd');
+		if (platformKey && /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform)) {
+			platformKey.textContent = '⌘';
+			openBtn.setAttribute('aria-keyshortcuts', 'Meta+K');
+		}
+		shortcut.style.display = '';
+	})();
+</script><script type="module" src="/drivelink_v2/_astro/Search.astro_astro_type_script_index_0_lang.0jlBVSAb.js"></script></div> <div class="sl-hidden md:sl-flex print:hidden right-group astro-by6fddyj"> <div class="sl-flex social-icons astro-by6fddyj"> <a href="https://github.com/drivelinkorg/drivelink_v2" rel="me" class="sl-flex astro-n2mnl6yq"> <span class="sr-only astro-n2mnl6yq">GitHub</span> <svg class="astro-n2mnl6yq astro-hkc32dio" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg> </a> </div> <starlight-theme-select class="astro-smhvfpqh">  <label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"> <span class="sr-only astro-2z5xp7gb">Select theme</span> <span class="icon label-icon astro-2z5xp7gb">  <svg class="sl-theme-icon-dark astro-smhvfpqh astro-hkc32dio" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg> <svg class="sl-theme-icon-light astro-smhvfpqh astro-hkc32dio" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg> <svg class="sl-theme-icon-auto astro-smhvfpqh astro-hkc32dio" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg>  </span> <select autocomplete="off" class="astro-2z5xp7gb"> <option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option> </select> <svg class="icon caret astro-2z5xp7gb astro-hkc32dio" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg> </label> </starlight-theme-select>  <script>(() => {
+		const theme = (typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme'));
+		if (theme) document.querySelectorAll('starlight-theme-select select').forEach((s) => { s.value = theme; });
+	})();</script><script type="module">var e=`starlight-theme`,t=e=>e===`auto`||e===`dark`||e===`light`?e:`auto`,n=()=>t(typeof localStorage<`u`&&localStorage.getItem(e)),r=()=>matchMedia(`(prefers-color-scheme: light)`).matches?`light`:`dark`;function i(t){document.querySelectorAll(`starlight-theme-select select`).forEach(e=>{e.value=t}),document.documentElement.dataset.theme=t===`auto`?r():t,function(t){typeof localStorage<`u`&&localStorage.setItem(e,t===`light`||t===`dark`?t:``)}(t)}matchMedia(`(prefers-color-scheme: light)`).addEventListener(`change`,()=>{n()===`auto`&&i(`auto`)});var a=class extends HTMLElement{constructor(){super(),i(n()),this.querySelector(`select`)?.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&i(t(e.currentTarget.value))})}};customElements.define(`starlight-theme-select`,a);</script> <script type="module">var e=class extends HTMLElement{constructor(){super();let e=this.querySelector(`select`);e&&(e.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&(window.location.pathname=e.currentTarget.value)}),window.addEventListener(`pageshow`,t=>{if(!t.persisted)return;let n=e.querySelector(`option[selected]`)?.index;n!==e.selectedIndex&&(e.selectedIndex=n??0)}))}};customElements.define(`starlight-lang-select`,e);</script> </div> </div></header> <nav class="sidebar print:hidden astro-yntsjkba" aria-label="Main"> <button popovertarget="starlight__sidebar" class="sl-menu-button sl-flex md:sl-hidden print:hidden astro-r2osgdlg"> <svg class="open-menu astro-r2osgdlg astro-hkc32dio" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M3 8h18a1 1 0 1 0 0-2H3a1 1 0 0 0 0 2Zm18 8H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Zm0-5H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Z"/></svg> <svg class="close-menu astro-r2osgdlg astro-hkc32dio" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="m13.41 12 6.3-6.29a1.004 1.004 0 1 0-1.42-1.42L12 10.59l-6.29-6.3a1.004 1.004 0 0 0-1.42 1.42l6.3 6.29-6.3 6.29a1 1 0 0 0 0 1.42.998.998 0 0 0 1.42 0l6.29-6.3 6.29 6.3a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.42L13.41 12Z"/></svg> <span class="sr-only astro-r2osgdlg">Menu</span> </button> <script type="module">var e=class extends HTMLElement{constructor(){super();let e=matchMedia(`(min-width: 50em)`),t=()=>{this.popover=e.matches?null:`auto`};t(),e.addEventListener(`change`,()=>t()),this.addEventListener(`toggle`,({newState:e})=>this.trapFocus(e===`open`))}trapFocus(e){document.querySelectorAll(`.main-frame, .sl-skip-link`).forEach(t=>{t.toggleAttribute(`inert`,e)})}};customElements.define(`sl-sidebar-pane`,e);</script> <sl-sidebar-pane popover id="starlight__sidebar" class="sidebar-pane astro-yntsjkba"> <div class="sidebar-content sl-flex astro-yntsjkba"><ul class="dl-sections astro-wv7whodv" aria-label="Documentation sections"> <li class="astro-wv7whodv"> <a href="/drivelink_v2/start/" aria-current="true" class="astro-wv7whodv">Guide</a> </li><li class="astro-wv7whodv"> <a href="/drivelink_v2/handbook/" class="astro-wv7whodv">Handbook</a> </li> </ul> <sl-sidebar-state-persist data-hash="1abylh3" class="astro-ipdry5cl"> <script aria-hidden="true">
+		(() => {
+			try {
+				if (!matchMedia('(min-width: 50em)').matches) return;
+				/** @type {HTMLElement | null} */
+				const target = document.querySelector('sl-sidebar-state-persist');
+				const state = JSON.parse(sessionStorage.getItem('sl-sidebar-state') || '0');
+				if (!target || !state || target.dataset.hash !== state.hash) return;
+				window._starlightScrollRestore = state.scroll;
+				customElements.define(
+					'sl-sidebar-restore',
+					class SidebarRestore extends HTMLElement {
+						connectedCallback() {
+							try {
+								const idx = parseInt(this.dataset.index || '');
+								const details = this.closest('details');
+								if (details && typeof state.open[idx] === 'boolean') details.open = state.open[idx];
+							} catch {}
+						}
+					}
+				);
+			} catch {}
+		})();
+	</script> <ul class="top-level astro-rmhv4bp6"> <li class="astro-rmhv4bp6"> <details open class="astro-rmhv4bp6"> <summary class="astro-rmhv4bp6"> <span class="group-label astro-rmhv4bp6"> <span class="large astro-rmhv4bp6">Get DriveLink</span>  </span> <svg class="caret astro-rmhv4bp6 astro-hkc32dio" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg> </summary> <sl-sidebar-restore data-index="0"></sl-sidebar-restore> <ul class="astro-rmhv4bp6"> <li class="astro-rmhv4bp6"> <a href="/drivelink_v2/start/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Start here</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/downloads/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Downloads</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/apt/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Install from apt</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/firmware-images/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Choose a firmware image</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/flash/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Flash in the browser</span>  </a> </li> </ul> </details> </li><li class="astro-rmhv4bp6"> <details open class="astro-rmhv4bp6"> <summary class="astro-rmhv4bp6"> <span class="group-label astro-rmhv4bp6"> <span class="large astro-rmhv4bp6">Concepts</span>  </span> <svg class="caret astro-rmhv4bp6 astro-hkc32dio" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg> </summary> <sl-sidebar-restore data-index="1"></sl-sidebar-restore> <ul class="astro-rmhv4bp6"> <li class="astro-rmhv4bp6"> <a href="/drivelink_v2/concepts/firmware/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Firmware and serial</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/concepts/modules/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Modules, instances, and loops</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/concepts/pins/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Pins, units, and planning</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/concepts/control/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Actuators, encoders, and controllers</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/concepts/imu/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">IMU</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/concepts/aux-controller/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Aux controller</span> <span class="sl-badge caution small  astro-rmhv4bp6 astro-f4zorn72">Incomplete</span> </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/concepts/safety/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Arming and faults</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/concepts/saving/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Saving and reverting</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/concepts/agent/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Agent, leases, and tokens</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/concepts/ros/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">ROS 2 in five minutes</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/concepts/protocol/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Wire protocol and self-description</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/concepts/glossary/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Glossary</span>  </a> </li> </ul> </details> </li><li class="astro-rmhv4bp6"> <details open class="astro-rmhv4bp6"> <summary class="astro-rmhv4bp6"> <span class="group-label astro-rmhv4bp6"> <span class="large astro-rmhv4bp6">PC Bench</span>  </span> <svg class="caret astro-rmhv4bp6 astro-hkc32dio" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg> </summary> <sl-sidebar-restore data-index="2"></sl-sidebar-restore> <ul class="astro-rmhv4bp6"> <li class="astro-rmhv4bp6"> <a href="/drivelink_v2/pc/install/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Install the app</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/pc/connect/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Connect and tour</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/pc/wire/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Wire the bench</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/pc/layout/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Build the layout</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/pc/settings/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Device settings</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/pc/config/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Configure from a file</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/pc/first-spin/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">First spin</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/pc/monitor/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Monitor</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/pc/tune/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Tune and identify</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/pc/imu/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Add and calibrate the IMU</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/pc/servo/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Add and calibrate an RC servo</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/pc/update/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Update firmware</span>  </a> </li> </ul> </details> </li><li class="astro-rmhv4bp6"> <details open class="astro-rmhv4bp6"> <summary class="astro-rmhv4bp6"> <span class="group-label astro-rmhv4bp6"> <span class="large astro-rmhv4bp6">Pi Robot</span>  </span> <svg class="caret astro-rmhv4bp6 astro-hkc32dio" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg> </summary> <sl-sidebar-restore data-index="3"></sl-sidebar-restore> <ul class="astro-rmhv4bp6"> <li class="astro-rmhv4bp6"> <a href="/drivelink_v2/pi/prepare/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Prepare the Raspberry Pi</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/pi/wire/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Wire the Pi to the ESP</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/pi/agent/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Install the agent and add the device</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/pi/connect/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Connect the desktop app over the LAN</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/pi/control/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Share the device safely</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/pi/maintenance/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Upgrade or remove the agent</span>  </a> </li> </ul> </details> </li><li class="astro-rmhv4bp6"> <details open class="astro-rmhv4bp6"> <summary class="astro-rmhv4bp6"> <span class="group-label astro-rmhv4bp6"> <span class="large astro-rmhv4bp6">ROS 2 Robot</span>  </span> <svg class="caret astro-rmhv4bp6 astro-hkc32dio" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg> </summary> <sl-sidebar-restore data-index="4"></sl-sidebar-restore> <ul class="astro-rmhv4bp6"> <li class="astro-rmhv4bp6"> <a href="/drivelink_v2/ros/install/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Install ROS 2 and DriveLink</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/ros/example/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Start the two-wheel example</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/ros/drive/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Drive with the keyboard</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/ros/robot/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Describe your own robot</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/ros/recover/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Diagnose and recover the ROS drive</span>  </a> </li> </ul> </details> </li><li class="astro-rmhv4bp6"> <details open class="astro-rmhv4bp6"> <summary class="astro-rmhv4bp6"> <span class="group-label astro-rmhv4bp6"> <span class="large astro-rmhv4bp6">Reference</span>  </span> <svg class="caret astro-rmhv4bp6 astro-hkc32dio" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg> </summary> <sl-sidebar-restore data-index="5"></sl-sidebar-restore> <ul class="astro-rmhv4bp6"> <li class="astro-rmhv4bp6"> <a href="/drivelink_v2/reference/bench/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Reference build</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/reference/boards/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Supported boards</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/reference/h723/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">STM32H723</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/reference/modules/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Module types and parameters</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/reference/codes/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Status, fault, and diagnostic codes</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/reference/diagnostics/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Diagnostics and crash records</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/reference/gui/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Desktop app screens</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/reference/agent/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Agent configuration, service, and network</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/reference/ros/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">ROS 2 hardware and launch reference</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/reference/cli/" aria-current="page" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">CLI (drivelink-cli)</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/reference/vdev/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Virtual device (drivelink-vdev)</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/reference/packages/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Packages, versions, and limits</span>  </a> </li> </ul> </details> </li><li class="astro-rmhv4bp6"> <details open class="astro-rmhv4bp6"> <summary class="astro-rmhv4bp6"> <span class="group-label astro-rmhv4bp6"> <span class="large astro-rmhv4bp6">Support</span>  </span> <svg class="caret astro-rmhv4bp6 astro-hkc32dio" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg> </summary> <sl-sidebar-restore data-index="6"></sl-sidebar-restore> <ul class="astro-rmhv4bp6"> <li class="astro-rmhv4bp6"> <a href="/drivelink_v2/troubleshooting/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">Troubleshooting and FAQ</span>  </a> </li><li class="astro-rmhv4bp6"> <a href="/drivelink_v2/about/" class="astro-rmhv4bp6"> <span class="astro-rmhv4bp6">About DriveLink</span>  </a> </li> </ul> </details> </li> </ul> <script aria-hidden="true">
+		(() => {
+			const scroller = document.getElementById('starlight__sidebar');
+			if (!window._starlightScrollRestore || !scroller) return;
+			scroller.scrollTop = window._starlightScrollRestore;
+			delete window._starlightScrollRestore;
+		})();
+	</script> </sl-sidebar-state-persist> <div class="md:sl-hidden"><div class="mobile-preferences sl-flex astro-p4azlveh"> <div class="social-icons astro-p4azlveh"> <a href="https://github.com/drivelinkorg/drivelink_v2" rel="me" class="sl-flex astro-n2mnl6yq"> <span class="sr-only astro-n2mnl6yq">GitHub</span> <svg class="astro-n2mnl6yq astro-hkc32dio" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg> </a> </div> <starlight-theme-select class="astro-smhvfpqh">  <label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"> <span class="sr-only astro-2z5xp7gb">Select theme</span> <span class="icon label-icon astro-2z5xp7gb">  <svg class="sl-theme-icon-dark astro-smhvfpqh astro-hkc32dio" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg> <svg class="sl-theme-icon-light astro-smhvfpqh astro-hkc32dio" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg> <svg class="sl-theme-icon-auto astro-smhvfpqh astro-hkc32dio" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg>  </span> <select autocomplete="off" class="astro-2z5xp7gb"> <option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option> </select> <svg class="icon caret astro-2z5xp7gb astro-hkc32dio" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg> </label> </starlight-theme-select>  <script>(() => {
+		const theme = (typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme'));
+		if (theme) document.querySelectorAll('starlight-theme-select select').forEach((s) => { s.value = theme; });
+	})();</script>  </div></div></div> </sl-sidebar-pane> </nav> <div class="main-frame astro-yntsjkba">  <script type="module">var e=document.getElementById(`starlight__sidebar`),t=e?.querySelector(`sl-sidebar-state-persist`),n=`sl-sidebar-state`,r=()=>{let r=[],i=t?.dataset.hash||``;try{let e=sessionStorage.getItem(n),t=JSON.parse(e||`{}`);Array.isArray(t.open)&&t.hash===i&&(r=t.open)}catch{}return{hash:i,open:r,scroll:e?.scrollTop||0}},i=e=>{try{sessionStorage.setItem(n,JSON.stringify(e))}catch{}},a=()=>i(r()),o=(e,t)=>{let n=r();n.open[t]=e,i(n)};t?.addEventListener(`click`,e=>{if(!(e.target instanceof Element))return;let t=e.target.closest(`summary`)?.closest(`details`);if(!t)return;let n=t.querySelector(`sl-sidebar-restore`),r=parseInt(n?.dataset.index||``);isNaN(r)||o(!t.open,r)}),addEventListener(`visibilitychange`,()=>{document.visibilityState===`hidden`&&a()});</script><div class="lg:sl-flex astro-lrzkfocr"> <aside class="right-sidebar-container print:hidden astro-lrzkfocr"> <div class="right-sidebar astro-lrzkfocr"> <div class="lg:sl-hidden astro-qok35upx"><mobile-starlight-toc data-min-h="2" data-max-h="3" class="astro-66cqc7ze"> <nav aria-labelledby="starlight__on-this-page--mobile" class="astro-66cqc7ze"> <details id="starlight__mobile-toc" class="astro-66cqc7ze"> <summary id="starlight__on-this-page--mobile" class="sl-flex astro-66cqc7ze"> <span class="toggle sl-flex astro-66cqc7ze"> On this page <svg class="caret astro-66cqc7ze astro-hkc32dio" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg> </span> <span class="display-current astro-66cqc7ze"></span> </summary> <div class="dropdown astro-66cqc7ze"><ul class="isMobile astro-jugkfwgx" style="--depth: 0;"> <li style="--depth: 0;" class="astro-jugkfwgx"> <a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a>  </li><li style="--depth: 0;" class="astro-jugkfwgx"> <a href="#where-to-find-it" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Where to find it</span></a>  </li><li style="--depth: 0;" class="astro-jugkfwgx"> <a href="#global-options" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Global options</span></a>  </li><li style="--depth: 0;" class="astro-jugkfwgx"> <a href="#reference-syntax-ref" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Reference syntax (REF)</span></a>  </li><li style="--depth: 0;" class="astro-jugkfwgx"> <a href="#command-groups" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Command groups</span></a> <ul class="isMobile astro-jugkfwgx" style="--depth: 1;"> <li style="--depth: 1;" class="astro-jugkfwgx"> <a href="#discovery-and-device-identity" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Discovery and device identity</span></a>  </li><li style="--depth: 1;" class="astro-jugkfwgx"> <a href="#layout-and-parameters" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Layout and parameters</span></a>  </li><li style="--depth: 1;" class="astro-jugkfwgx"> <a href="#declarative-configuration" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Declarative configuration</span></a>  </li><li style="--depth: 1;" class="astro-jugkfwgx"> <a href="#system-arming-and-safety" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">System, arming, and safety</span></a>  </li><li style="--depth: 1;" class="astro-jugkfwgx"> <a href="#status-diagnostics-and-events" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Status, diagnostics, and events</span></a>  </li><li style="--depth: 1;" class="astro-jugkfwgx"> <a href="#groups-streams-and-manual-commands" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Groups, streams, and manual commands</span></a>  </li><li style="--depth: 1;" class="astro-jugkfwgx"> <a href="#high-rate-capture-and-test-generator" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">High-rate capture and test generator</span></a>  </li><li style="--depth: 1;" class="astro-jugkfwgx"> <a href="#time-measurements-and-ota-updates" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Time measurements and OTA updates</span></a>  </li><li style="--depth: 1;" class="astro-jugkfwgx"> <a href="#aux-controller-updates" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Aux controller updates</span></a>  </li><li style="--depth: 1;" class="astro-jugkfwgx"> <a href="#agent-operations" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Agent operations</span></a>  </li> </ul> </li><li style="--depth: 0;" class="astro-jugkfwgx"> <a href="#json--ndjson-output-and-exit-codes" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">JSON / NDJSON output and exit codes</span></a>  </li><li style="--depth: 0;" class="astro-jugkfwgx"> <a href="#examples" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Examples</span></a> <ul class="isMobile astro-jugkfwgx" style="--depth: 1;"> <li style="--depth: 1;" class="astro-jugkfwgx"> <a href="#inspect-and-configure-a-local-virtual-device" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Inspect and configure a local virtual device</span></a>  </li><li style="--depth: 1;" class="astro-jugkfwgx"> <a href="#discover-and-query-an-agent-on-the-lan" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Discover and query an agent on the LAN</span></a>  </li> </ul> </li> </ul></div> </details> </nav> </mobile-starlight-toc><script type="module" src="/drivelink_v2/_astro/MobileTableOfContents.astro_astro_type_script_index_0_lang.Dzdv2VBQ.js"></script></div> <div class="right-sidebar-panel sl-hidden lg:sl-block astro-qok35upx"> <div class="sl-container astro-qok35upx"><starlight-toc data-min-h="2" data-max-h="3"> <nav aria-labelledby="starlight__on-this-page"> <h2 id="starlight__on-this-page">On this page</h2> <ul class="astro-jugkfwgx" style="--depth: 0;"> <li style="--depth: 0;" class="astro-jugkfwgx"> <a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a>  </li><li style="--depth: 0;" class="astro-jugkfwgx"> <a href="#where-to-find-it" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Where to find it</span></a>  </li><li style="--depth: 0;" class="astro-jugkfwgx"> <a href="#global-options" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Global options</span></a>  </li><li style="--depth: 0;" class="astro-jugkfwgx"> <a href="#reference-syntax-ref" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Reference syntax (REF)</span></a>  </li><li style="--depth: 0;" class="astro-jugkfwgx"> <a href="#command-groups" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Command groups</span></a> <ul class="astro-jugkfwgx" style="--depth: 1;"> <li style="--depth: 1;" class="astro-jugkfwgx"> <a href="#discovery-and-device-identity" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Discovery and device identity</span></a>  </li><li style="--depth: 1;" class="astro-jugkfwgx"> <a href="#layout-and-parameters" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Layout and parameters</span></a>  </li><li style="--depth: 1;" class="astro-jugkfwgx"> <a href="#declarative-configuration" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Declarative configuration</span></a>  </li><li style="--depth: 1;" class="astro-jugkfwgx"> <a href="#system-arming-and-safety" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">System, arming, and safety</span></a>  </li><li style="--depth: 1;" class="astro-jugkfwgx"> <a href="#status-diagnostics-and-events" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Status, diagnostics, and events</span></a>  </li><li style="--depth: 1;" class="astro-jugkfwgx"> <a href="#groups-streams-and-manual-commands" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Groups, streams, and manual commands</span></a>  </li><li style="--depth: 1;" class="astro-jugkfwgx"> <a href="#high-rate-capture-and-test-generator" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">High-rate capture and test generator</span></a>  </li><li style="--depth: 1;" class="astro-jugkfwgx"> <a href="#time-measurements-and-ota-updates" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Time measurements and OTA updates</span></a>  </li><li style="--depth: 1;" class="astro-jugkfwgx"> <a href="#aux-controller-updates" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Aux controller updates</span></a>  </li><li style="--depth: 1;" class="astro-jugkfwgx"> <a href="#agent-operations" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Agent operations</span></a>  </li> </ul> </li><li style="--depth: 0;" class="astro-jugkfwgx"> <a href="#json--ndjson-output-and-exit-codes" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">JSON / NDJSON output and exit codes</span></a>  </li><li style="--depth: 0;" class="astro-jugkfwgx"> <a href="#examples" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Examples</span></a> <ul class="astro-jugkfwgx" style="--depth: 1;"> <li style="--depth: 1;" class="astro-jugkfwgx"> <a href="#inspect-and-configure-a-local-virtual-device" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Inspect and configure a local virtual device</span></a>  </li><li style="--depth: 1;" class="astro-jugkfwgx"> <a href="#discover-and-query-an-agent-on-the-lan" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Discover and query an agent on the LAN</span></a>  </li> </ul> </li> </ul> </nav> </starlight-toc><script type="module" src="/drivelink_v2/_astro/TableOfContents.astro_astro_type_script_index_0_lang.BpJaGz7G.js"></script></div> </div> </div> </aside> <div class="main-pane astro-lrzkfocr">  <main data-pagefind-body class="astro-g5ptsecz" lang="en" dir="ltr">   <span hidden data-pagefind-meta="section:Guide" class="astro-uljtwisc"></span> <div class="sl-banner dl-preview-banner astro-uljtwisc" role="note">
+This guide describes the next DriveLink release, which is not out yet.
+    The <a href="/drivelink_v2/downloads/" class="astro-uljtwisc">v0.3.2 downloads</a> use an older protocol, so some steps here
+    won’t work with them. For v0.3.2, read <a href="https://github.com/drivelinkorg/drivelink_v2/tree/v0.3.2/guide/src/content/docs" class="astro-uljtwisc">its guide on GitHub</a>.
+</div>   <div class="content-panel astro-a7po4psb"> <div class="sl-container astro-a7po4psb">  <h1 id="_top" class="astro-bebwqqxs">CLI (drivelink-cli)</h1> </div> </div> <div class="content-panel astro-a7po4psb"> <div class="sl-container astro-a7po4psb"> <div class="sl-markdown-content"><p><code dir="auto">drivelink-cli</code> is DriveLink’s generic command-line client built on <code dir="auto">libdrivelink</code>. It talks directly to a board over serial (<code dir="auto">serial://...</code>), to a <a href="/drivelink_v2/reference/vdev/">virtual device</a> over TCP (<code dir="auto">tcp://...</code>), or through <a href="/drivelink_v2/concepts/agent/"><code dir="auto">drivelink-agent</code></a> using <code dir="auto">--device</code> and <code dir="auto">--token</code>. Because it discovers every module schema from the board at runtime, the same binary works with any firmware layout.</p>
+<div class="expressive-code"><link rel="stylesheet" href="/drivelink_v2/_astro/ec.w36nc.css"><script type="module" src="/drivelink_v2/_astro/ec.0vx5m.js"></script><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="sh"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">drivelink-cli</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">--endpoint</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">serial:///dev/ttyUSB0</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">info</span></div></div><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">drivelink-cli</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">--endpoint</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">tcp://127.0.0.1:8765</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">--json</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">types</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="drivelink-cli --endpoint serial:///dev/ttyUSB0 infodrivelink-cli --endpoint tcp://127.0.0.1:8765 --json types"><div></div></button></div></figure></div>
+<div class="sl-heading-wrapper level-h2"><h2 id="where-to-find-it">Where to find it</h2><a class="sl-anchor-link" href="#where-to-find-it"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Where to find it”</span></a></div>
+ <script>
+	(() => {
+		class StarlightTabsRestore extends HTMLElement {
+			connectedCallback() {
+				const starlightTabs = this.closest('starlight-tabs');
+				if (!(starlightTabs instanceof HTMLElement) || typeof localStorage === 'undefined') return;
+				const syncKey = starlightTabs.dataset.syncKey;
+				if (!syncKey) return;
+				const label = localStorage.getItem(`starlight-synced-tabs__${syncKey}`);
+				if (!label) return;
+				const tabs = [...starlightTabs?.querySelectorAll('[role="tab"]')];
+				const tabIndexToRestore = tabs.findIndex(
+					(tab) => tab instanceof HTMLAnchorElement && tab.textContent?.trim() === label
+				);
+				const panels = starlightTabs?.querySelectorAll(':scope > [role="tabpanel"]');
+				const newTab = tabs[tabIndexToRestore];
+				const newPanel = panels[tabIndexToRestore];
+				if (tabIndexToRestore < 1 || !newTab || !newPanel) return;
+				tabs[0]?.setAttribute('aria-selected', 'false');
+				tabs[0]?.setAttribute('tabindex', '-1');
+				panels?.[0]?.setAttribute('hidden', 'true');
+				newTab.removeAttribute('tabindex');
+				newTab.setAttribute('aria-selected', 'true');
+				newPanel.removeAttribute('hidden');
+			}
+		}
+		customElements.define('starlight-tabs-restore', StarlightTabsRestore);
+	})();
+</script> <starlight-tabs data-sync-key="os" class="astro-scn3uvmv"> <div class="tablist-wrapper not-content astro-scn3uvmv"> <ul role="tablist" class="astro-scn3uvmv"> <li role="presentation" class="tab astro-scn3uvmv"> <a role="tab" href="#tab-panel-0-0" id="tab-0-0" aria-selected="true" tabindex="0" class="astro-scn3uvmv">  Windows </a> </li><li role="presentation" class="tab astro-scn3uvmv"> <a role="tab" href="#tab-panel-0-1" id="tab-0-1" aria-selected="false" tabindex="-1" class="astro-scn3uvmv">  Ubuntu </a> </li> </ul> </div> <div id="tab-panel-0-0" aria-labelledby="tab-0-0" role="tabpanel"><p>The DriveLink setup installs <code dir="auto">drivelink-cli.exe</code> and <code dir="auto">drivelink-vdev.exe</code> next to the app, in the folder you installed to. Setup does not add that folder to <code dir="auto">PATH</code>, so run the CLI by its full path or from that folder. A current-user install goes to <code dir="auto">%LOCALAPPDATA%\Programs\DriveLink</code> by default, and an all-users install to <code dir="auto">C:\Program Files\DriveLink</code>. In PowerShell, for a current-user install:</p><div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="powershell"><code><div class="ec-line"><div class="code"><span style="--0:#7FDBCA;--1:#096E72">&#x26;</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#82AAFF;--1:#3B61B0">$env:LOCALAPPDATA</span><span style="--0:#ECC48D;--1:#984E4D">\Programs\DriveLink\drivelink-cli.exe</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#C792EA;--1:#8844AE">--</span><span style="--0:#D6DEEB;--1:#403F53">help</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="&#x26; &#x22;$env:LOCALAPPDATA\Programs\DriveLink\drivelink-cli.exe&#x22; --help"><div></div></button></div></figure></div><p>You should see the command list. The <code dir="auto">config plan</code> catalogue, <code dir="auto">planning.json</code>, sits in the same folder.</p></div><div id="tab-panel-0-1" aria-labelledby="tab-0-1" role="tabpanel" hidden><p>The <code dir="auto">drivelink-cli</code> package installs <code dir="auto">drivelink-cli</code> and <code dir="auto">drivelink-vdev</code> in <code dir="auto">/usr/bin</code>, so they are on your <code dir="auto">PATH</code>. The desktop app’s package depends on it, so installing the app installs the CLI too.</p><div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="sh"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">drivelink-cli</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">--help</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="drivelink-cli --help"><div></div></button></div></figure></div><p>You should see the command list.</p></div> <starlight-tabs-restore class="astro-scn3uvmv"></starlight-tabs-restore> </starlight-tabs><script type="module">var e=class e extends HTMLElement{static#e=new Map;tabs;panels;#t;#n=`starlight-synced-tabs__`;constructor(){super();let t=this.querySelector(`[role="tablist"]`);if(this.tabs=[...t.querySelectorAll(`[role="tab"]`)],this.panels=[...this.querySelectorAll(`:scope > [role="tabpanel"]`)],this.#t=this.dataset.syncKey,this.#t){let t=e.#e.get(this.#t)??[];t.push(this),e.#e.set(this.#t,t)}this.tabs.forEach((e,n)=>{e.addEventListener(`click`,e=>{e.preventDefault();let r=t.querySelector(`[aria-selected="true"]`);e.currentTarget!==r&&this.switchTab(e.currentTarget,n)}),e.addEventListener(`keydown`,e=>{let t=this.tabs.indexOf(e.currentTarget),n=e.key===`ArrowLeft`?t-1:e.key===`ArrowRight`?t+1:e.key===`Home`?0:e.key===`End`?this.tabs.length-1:null;n!==null&&this.tabs[n]&&(e.preventDefault(),this.switchTab(this.tabs[n],n))})})}switchTab(t,n,r=!0){if(!t)return;let i=r?this.getBoundingClientRect().top:0;this.tabs.forEach(e=>{e.setAttribute(`aria-selected`,`false`),e.setAttribute(`tabindex`,`-1`)}),this.panels.forEach(e=>{e.hidden=!0});let a=this.panels[n];a&&(a.hidden=!1),t.removeAttribute(`tabindex`),t.setAttribute(`aria-selected`,`true`),r&&(t.focus(),e.#i(this,t),window.scrollTo({top:window.scrollY+(this.getBoundingClientRect().top-i),behavior:`instant`}))}#r(e){this.#t&&typeof localStorage<`u`&&localStorage.setItem(this.#n+this.#t,e)}static#i(t,n){let r=t.#t,i=e.#a(n);if(!r||!i)return;let a=e.#e.get(r);if(a){for(let n of a){if(n===t)continue;let r=n.tabs.findIndex(t=>e.#a(t)===i);r!==-1&&n.switchTab(n.tabs[r],r,!1)}t.#r(i)}}static#a(e){return e.textContent?.trim()}};customElements.define(`starlight-tabs`,e);</script>
+<div class="sl-heading-wrapper level-h2"><h2 id="global-options">Global options</h2><a class="sl-anchor-link" href="#global-options"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Global options”</span></a></div>
+<p>All global options must appear <strong>before</strong> the command name (except <code dir="auto">--timeout-ms</code>, which may also follow <code dir="auto">agent-browse</code>).</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">--endpoint URI</code></td>
+<td>Required <em>(except <code dir="auto">agent-browse</code>)</em></td>
+<td>Target endpoint: <code dir="auto">serial://COM3</code>, <code dir="auto">serial:///dev/ttyUSB0</code>, or <code dir="auto">tcp://HOST:PORT</code>.</td>
+</tr>
+<tr>
+<td><code dir="auto">--json</code></td>
+<td>Off</td>
+<td>Emit machine-readable JSON envelopes (or one NDJSON envelope per line for streaming commands).</td>
+</tr>
+<tr>
+<td><code dir="auto">--baud RATE</code></td>
+<td><code dir="auto">auto</code></td>
+<td>Serial baud rate: <code dir="auto">auto</code> detects the board’s rate automatically, or pass a fixed rate (<code dir="auto">9600</code>–<code dir="auto">4000000</code>). Ignored for TCP endpoints.</td>
+</tr>
+<tr>
+<td><code dir="auto">--timeout-ms MS</code></td>
+<td><code dir="auto">1500</code></td>
+<td>Request or browse timeout in milliseconds (up to <code dir="auto">60000</code>).</td>
+</tr>
+<tr>
+<td><code dir="auto">--device ALIAS|ID</code></td>
+<td>None</td>
+<td>Connect through <code dir="auto">drivelink-agent</code> to a configured device alias or a device ID (2–32 lowercase hex digits, as <code dir="auto">info</code> prints it). Requires a <code dir="auto">tcp://</code> endpoint and a token.</td>
+</tr>
+<tr>
+<td><code dir="auto">--token TOKEN</code></td>
+<td><code dir="auto">DRIVELINK_AGENT_TOKEN</code></td>
+<td>Shared secret for <code dir="auto">drivelink-agent</code>. If omitted, the CLI falls back to the <code dir="auto">DRIVELINK_AGENT_TOKEN</code> environment variable.</td>
+</tr>
+<tr>
+<td><code dir="auto">--client-name NAME</code></td>
+<td><code dir="auto">drivelink-cli</code></td>
+<td>Client label shown in <code dir="auto">agent-clients</code> and lease status. The CLI always advertises client kind <code dir="auto">cli</code>.</td>
+</tr>
+<tr>
+<td><code dir="auto">--lease</code></td>
+<td>Off</td>
+<td>Take the control lease on the agent before executing the command (preempting any existing holder). Requires <code dir="auto">--device</code>. Not supported with <code dir="auto">ota-upload</code>; among the <code dir="auto">config</code> commands, only <code dir="auto">config apply</code> accepts it.</td>
+</tr>
+<tr>
+<td><code dir="auto">--help</code></td>
+<td>—</td>
+<td>Print usage and command list without opening any port.</td>
+</tr>
+</tbody>
+</table>
+<aside aria-label="Writes are never retried" class="starlight-aside starlight-aside--note"> <p class="starlight-aside__title" aria-hidden="true"> <svg class="starlight-aside__icon astro-hkc32dio" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M12 11a1 1 0 0 0-1 1v4a1 1 0 0 0 2 0v-4a1 1 0 0 0-1-1Zm.38-3.92a1 1 0 0 0-.76 0 1 1 0 0 0-.33.21 1.15 1.15 0 0 0-.21.33 1 1 0 0 0 .21 1.09c.097.088.209.16.33.21A1 1 0 0 0 13 8a1.05 1.05 0 0 0-.29-.71 1 1 0 0 0-.33-.21ZM12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 18a8 8 0 1 1 0-16.001A8 8 0 0 1 12 20Z"/></svg>Writes are never retried </p>  <div class="starlight-aside__content"><p><code dir="auto">drivelink-cli</code> reads <code dir="auto">info</code> and checks for core protocol v15 before any mutation, and never retries a write command automatically. Only <code dir="auto">disarm</code> skips this check: see <a href="#disarm-a-board-that-doesnt-answer">Disarm a board that doesn’t answer</a>. A board with other firmware fails with a message that names both versions, such as <code dir="auto">incompatible core protocol v14; expected v15</code>, and exit code <code dir="auto">6</code>. Update its firmware, or use tools from the same release as the firmware. A timeout on a write command has an unknown outcome; inspect device state (<code dir="auto">info</code>, <code dir="auto">instances</code>, <code dir="auto">get</code>) before retrying. With <code dir="auto">--json</code>, such an error carries <code dir="auto">"outcome_unknown": true</code>.</p></div> </aside>
+<div class="sl-heading-wrapper level-h2"><h2 id="reference-syntax-ref">Reference syntax (<code dir="auto">REF</code>)</h2><a class="sl-anchor-link" href="#reference-syntax-ref"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Reference syntax (REF)”</span></a></div>
+<p>Parameters, signals, inputs, and actions are addressed as <code dir="auto">TYPE:INSTANCE:ITEM</code>. Each component accepts decimal or <code dir="auto">0x</code>-prefixed hexadecimal (for example <code dir="auto">0:0:4</code> for <code dir="auto">system.watchdog_ms</code>, <code dir="auto">0:0:16</code> for <code dir="auto">limits.loops</code>, <code dir="auto">0:0:48</code> for <code dir="auto">link.baud</code>, or <code dir="auto">0x20:0:0x0100</code>). Values are parsed against the live device descriptors (<code dir="auto">true</code>/<code dir="auto">false</code>, integers, floats, or enum names).</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="command-groups">Command groups</h2><a class="sl-anchor-link" href="#command-groups"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Command groups”</span></a></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="discovery-and-device-identity">Discovery and device identity</h3><a class="sl-anchor-link" href="#discovery-and-device-identity"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Discovery and device identity”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Arguments</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">info</code></td>
+<td>—</td>
+<td>Read protocol/firmware version, build ID, descriptor hash, device ID, name, <code dir="auto">link_trial_ms</code>, flags, running loops, <code dir="auto">image</code>, <code dir="auto">closed_groups</code>, and the board identity. The device ID is 1–16 bytes, printed as two lowercase hex digits per byte: 6 bytes (12 digits) on an ESP32-S3, 12 bytes (24 digits) on the STM32H723. The board identity fields are numbers: <code dir="auto">mcu_kind</code> (<code dir="auto">1</code> ESP32-S3, <code dir="auto">3</code> STM32H723), <code dir="auto">core_count</code>, <code dir="auto">board_id</code> (<code dir="auto">1</code> ESP32-S3 DevKitC-1, <code dir="auto">4</code> WeAct MiniSTM32H723), <code dir="auto">hwcaps_hash</code> (the board’s pin table) and <code dir="auto">link_transport</code> (<code dir="auto">1</code> UART, <code dir="auto">2</code> USB). <code dir="auto">image</code> names the running firmware image, and <code dir="auto">closed_groups</code> is the bit mask of pin groups closed at boot (<code dir="auto">1</code> octal PSRAM data pins, <code dir="auto">2</code> PSRAM chip select); <code dir="auto">config plan</code> and <code dir="auto">config apply</code> treat those pins as reserved.</td>
+</tr>
+<tr>
+<td><code dir="auto">name</code></td>
+<td><code dir="auto">[TEXT]</code></td>
+<td>Read the device name, or set it live (0–16 UTF-8 bytes without C0/C1 control characters; <code dir="auto">name ""</code> clears). <code dir="auto">save</code> persists it; <code dir="auto">revert</code> restores it.</td>
+</tr>
+<tr>
+<td><code dir="auto">types</code></td>
+<td>—</td>
+<td>List all module types supported by the board (including built-in system <code dir="auto">0</code> and loop <code dir="auto">5</code>).</td>
+</tr>
+<tr>
+<td><code dir="auto">items</code></td>
+<td><code dir="auto">TYPE</code></td>
+<td>List every parameter, signal, input, and action descriptor for <code dir="auto">TYPE</code>.</td>
+</tr>
+<tr>
+<td><code dir="auto">enums</code></td>
+<td><code dir="auto">TYPE ITEM</code></td>
+<td>List allowed enum names and values for an enum item.</td>
+</tr>
+<tr>
+<td><code dir="auto">codes</code></td>
+<td>—</td>
+<td>List every diagnostic code, severity, kind, and safety flag advertised by the board.</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h3"><h3 id="layout-and-parameters">Layout and parameters</h3><a class="sl-anchor-link" href="#layout-and-parameters"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Layout and parameters”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Arguments</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">instances</code></td>
+<td><code dir="auto">[pending]</code></td>
+<td>List running/configured instances, or staged pending layout entries.</td>
+</tr>
+<tr>
+<td><code dir="auto">add</code></td>
+<td><code dir="auto">TYPE LABEL [LOOP]</code></td>
+<td>Stage a new module instance (or loop with <code dir="auto">TYPE=5</code>). Omitting <code dir="auto">LOOP</code> picks the lowest compatible loop. Pending until <code dir="auto">save</code> and <code dir="auto">reboot</code>.</td>
+</tr>
+<tr>
+<td><code dir="auto">remove</code></td>
+<td><code dir="auto">TYPE INSTANCE</code></td>
+<td>Stage removal of an instance or unreferenced loop.</td>
+</tr>
+<tr>
+<td><code dir="auto">label</code></td>
+<td><code dir="auto">TYPE INSTANCE LABEL</code></td>
+<td>Stage a label rename (1–16 UTF-8 bytes).</td>
+</tr>
+<tr>
+<td><code dir="auto">discard</code></td>
+<td>—</td>
+<td>Discard all staged pending layout edits.</td>
+</tr>
+<tr>
+<td><code dir="auto">get</code></td>
+<td><code dir="auto">REF...</code></td>
+<td>Batch-read up to 64 configured parameter shadows (returns both raw slot bits and typed values).</td>
+</tr>
+<tr>
+<td><code dir="auto">get-pending</code></td>
+<td><code dir="auto">REF...</code></td>
+<td>Batch-read up to 64 effective pending parameter values.</td>
+</tr>
+<tr>
+<td><code dir="auto">set</code></td>
+<td><code dir="auto">REF=VALUE...</code></td>
+<td>Atomically set up to 64 parameters. Pending writes return <code dir="auto">pending_reboot: true</code>. Source params (<code dir="auto">is_source: true</code>) take the packed value <code dir="auto">(type &#x3C;&#x3C; 24) | (instance &#x3C;&#x3C; 16) | item_id</code> (<code dir="auto">0</code> disconnects).</td>
+</tr>
+<tr>
+<td><code dir="auto">action</code></td>
+<td><code dir="auto">REF [ARG...] [--blob HEX]</code></td>
+<td>Invoke a module action with descriptor-typed scalar arguments and optional hex blob (up to 512 bytes).</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h3"><h3 id="declarative-configuration">Declarative configuration</h3><a class="sl-anchor-link" href="#declarative-configuration"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Declarative configuration”</span></a></div>
+<p>See <a href="/drivelink_v2/pc/config/">Configure from a file</a> for the workflow and editor setup.</p>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Arguments</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">config export</code></td>
+<td><code dir="auto">[FILE] [--pending] [--all-params] [--include-device-id] [--schema URI]</code></td>
+<td>Export YAML. With <code dir="auto">--json</code>, the envelope includes <code dir="auto">data.yaml</code> and <code dir="auto">data.config</code>.</td>
+</tr>
+<tr>
+<td><code dir="auto">config schema</code></td>
+<td><code dir="auto">[FILE] [--patch]</code></td>
+<td>Generate JSON Schema from the connected device. With <code dir="auto">--json</code>, find it in <code dir="auto">data.schema</code>.</td>
+</tr>
+<tr>
+<td><code dir="auto">config plan</code></td>
+<td><code dir="auto">FILE [--output FILE] [--patch [--expand]] [--board BOARD] [--aux-board LABEL=BOARD] [--baseline FILE] [--planning-data FILE] [--uart-link-pins TX,RX] [--reassign]</code></td>
+<td>Resolve explicit <code dir="auto">auto</code> fields. Omit the endpoint to plan offline. Exit 0 for a complete layout, 2 for infeasibility and 4 if the search runs out of work without a complete layout.</td>
+</tr>
+<tr>
+<td><code dir="auto">config validate</code></td>
+<td><code dir="auto">FILE [--patch]</code></td>
+<td>Check YAML or JSON against the device’s descriptors. Invalid input exits 2.</td>
+</tr>
+<tr>
+<td><code dir="auto">config diff</code></td>
+<td><code dir="auto">FILE [--patch] [--reset-defaults] [--force-device]</code></td>
+<td>Show changes and apply guards. A valid diff exits 0 even with changes.</td>
+</tr>
+<tr>
+<td><code dir="auto">config apply</code></td>
+<td><code dir="auto">FILE [--patch] [--reset-defaults] [--force-device] [--discard-pending] [--allow-safe-mode] [--no-save | --reboot [--wait [--wait-timeout-ms N]]]</code></td>
+<td>Apply and save. <code dir="auto">--reboot</code> only reboots when this apply saves reboot-required changes. <code dir="auto">--wait</code> verifies the rebooted device. The default reconnect window is 15 seconds.</td>
+</tr>
+</tbody>
+</table>
+<p><code dir="auto">config plan</code> fills in pins, units and timers marked <code dir="auto">auto</code> (<a href="/drivelink_v2/concepts/pins/">Pins, units, and planning</a> has a worked example):</p>
+<ul>
+<li>Offline, name the main board with <code dir="auto">--board</code> or <code dir="auto">planning.board</code>: <code dir="auto">esp32s3_devkit</code> or <code dir="auto">weact_mini_stm32h723</code>. Name each aux node’s board with <code dir="auto">--aux-board LABEL=BOARD</code> or <code dir="auto">planning.aux_boards</code>, using an aux id from <a href="/drivelink_v2/reference/boards/#boards">Boards</a>. Offline, the flags win over the file. Connected, a board you name must match the connected one.</li>
+<li>Offline, <code dir="auto">--patch</code> needs <code dir="auto">--baseline FILE</code>, a full earlier file whose assignments to keep. <code dir="auto">--baseline</code> and <code dir="auto">--uart-link-pins</code> work only offline, and <code dir="auto">--uart-link-pins</code> only on a UART-linked board. <code dir="auto">--expand</code> needs <code dir="auto">--patch</code> and writes the full merged file instead of a patch.</li>
+<li>An <code dir="auto">auto</code> field keeps its earlier value where it can. <code dir="auto">--reassign</code> drops that preference, so pins that are already wired may move. Fields without <code dir="auto">auto</code> stay fixed.</li>
+<li><code dir="auto">--output</code> must differ from the input, baseline and catalogue files. Without <code dir="auto">--planning-data</code>, the CLI uses the <code dir="auto">planning.json</code> installed beside it.</li>
+<li>The report gives a status (<code dir="auto">optimal</code>, <code dir="auto">feasible</code>, <code dir="auto">infeasible</code> or <code dir="auto">exhausted</code>), diagnostics and the resolved fields; with <code dir="auto">--json</code> they are <code dir="auto">data.status</code>, <code dir="auto">data.diagnostics</code> and <code dir="auto">data.assignments</code>. Connected planning cannot read an aux board’s identity yet: it warns <code dir="auto">auxiliary board declaration has no matching live identity</code>, so check the aux hardware yourself before relying on the plan.</li>
+</ul>
+<p>Full files replace the layout. Use <code dir="auto">--patch</code> to keep unlisted loops and instances. <code dir="auto">--discard-pending</code> discards unsaved layout edits and restores saved live values before planning. If planning fails after cleanup, those edits stay discarded and the file is unapplied. A live-only apply checks that instances that were running or received a parameter write are running afterward. <code dir="auto">--reboot --wait</code> checks every configured instance after reboot. Through an agent, <code dir="auto">config diff</code> shows the lease guard and <code dir="auto">config apply</code> accepts <code dir="auto">--lease</code>. Config files exclude <code dir="auto">link.*</code>. Finish any pending serial link change before using <code dir="auto">config apply --reboot</code>.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="system-arming-and-safety">System, arming, and safety</h3><a class="sl-anchor-link" href="#system-arming-and-safety"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “System, arming, and safety”</span></a></div>
+<aside aria-label="Safety" class="starlight-aside starlight-aside--danger"> <p class="starlight-aside__title" aria-hidden="true"> <svg class="starlight-aside__icon astro-hkc32dio" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M12 7a1 1 0 0 0-1 1v4a1 1 0 0 0 2 0V8a1 1 0 0 0-1-1Zm0 8a1 1 0 1 0 0 2 1 1 0 0 0 0-2Zm9.71-7.44-5.27-5.27a1.05 1.05 0 0 0-.71-.29H8.27a1.05 1.05 0 0 0-.71.29L2.29 7.56a1.05 1.05 0 0 0-.29.71v7.46c.004.265.107.518.29.71l5.27 5.27c.192.183.445.286.71.29h7.46a1.05 1.05 0 0 0 .71-.29l5.27-5.27a1.05 1.05 0 0 0 .29-.71V8.27a1.05 1.05 0 0 0-.29-.71ZM20 15.31 15.31 20H8.69L4 15.31V8.69L8.69 4h6.62L20 8.69v6.62Z"/></svg>Safety </p>  <div class="starlight-aside__content"><p>Before running <code dir="auto">arm</code>, <code dir="auto">cmd-run</code>, or <code dir="auto">testgen-run</code> against physical hardware, lift the wheels clear of the ground, use a current-limited supply, set a low duty cap, and keep one hand on the power switch.</p></div> </aside>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Arguments</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">arm</code></td>
+<td>—</td>
+<td>Request <code dir="auto">ARM</code>. Refusals exit with code <code dir="auto">5</code> and report the wire <code dir="auto">result</code> and <code dir="auto">detail</code>.</td>
+</tr>
+<tr>
+<td><code dir="auto">disarm</code></td>
+<td>—</td>
+<td>Send fast <code dir="auto">DISARM</code> (<code dir="auto">MSG_TYPE 0x03</code>) as the first request on the connection, with no check before it. The board handles it directly as it arrives. After any exit code other than <code dir="auto">0</code>, the board may still be armed.</td>
+</tr>
+<tr>
+<td><code dir="auto">ack-fault</code></td>
+<td>—</td>
+<td>Acknowledge a latched fault after its active condition has cleared while disarmed.</td>
+</tr>
+<tr>
+<td><code dir="auto">save</code></td>
+<td>—</td>
+<td>Commit live parameters, device name, and pending layout/system settings to flash.</td>
+</tr>
+<tr>
+<td><code dir="auto">revert</code></td>
+<td>—</td>
+<td>Revert live parameters and device name to the last saved configuration.</td>
+</tr>
+<tr>
+<td><code dir="auto">factory-reset</code></td>
+<td>—</td>
+<td>Erase saved configuration and reboot to the factory layout.</td>
+</tr>
+<tr>
+<td><code dir="auto">reboot</code></td>
+<td>—</td>
+<td>Reboot the board cleanly. When a serial link change is pending, prints the trial window and <code dir="auto">link-confirm</code> command.</td>
+</tr>
+<tr>
+<td><code dir="auto">reboot-to-loader</code></td>
+<td>—</td>
+<td>Reboot into the chip’s ROM loader for flashing (ROM download mode on the ESP32-S3, ROM DFU on the STM32H723). Refused while armed. The virtual device acknowledges the request and its process exits with code 87.</td>
+</tr>
+<tr>
+<td><code dir="auto">link-confirm</code></td>
+<td>—</td>
+<td>Confirm an active link trial (<code dir="auto">LINK_CONFIRM</code>) after changing <code dir="auto">link.baud</code>, <code dir="auto">link.tx_pin</code>, <code dir="auto">link.rx_pin</code> or <code dir="auto">link.transport</code> (see <a href="/drivelink_v2/pc/settings/">Device settings</a>). After a change of transport, run it on the new transport’s port. A board with no UART link refuses it, and any <code dir="auto">link.*</code> change, with <code dir="auto">UartSettingsUnavailable</code> (detail <code dir="auto">63</code>); a transport the board does not offer is refused with <code dir="auto">TransportUnavailable</code> (detail <code dir="auto">74</code>).</td>
+</tr>
+<tr>
+<td><code dir="auto">exit-safe-mode</code></td>
+<td>—</td>
+<td>Clear the crash counter and reboot out of safe mode.</td>
+</tr>
+<tr>
+<td><code dir="auto">bench-crash</code> / <code dir="auto">bench-stall</code></td>
+<td><em>(none)</em> / <code dir="auto">LOOP DURATION_MS</code></td>
+<td>Test hooks enabled only in <code dir="auto">CONFIG_CORE_BENCH_CRASH</code> firmware or <code dir="auto">drivelink-vdev --allow-crash</code>. Rejected by normal firmware. <code dir="auto">--help</code> lists only <code dir="auto">bench-stall</code>, but the CLI still accepts <code dir="auto">bench-crash</code>.</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h4"><h4 id="disarm-a-board-that-doesnt-answer">Disarm a board that doesn’t answer</h4><a class="sl-anchor-link" href="#disarm-a-board-that-doesnt-answer"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Disarm a board that doesn’t answer”</span></a></div>
+<p><code dir="auto">disarm</code> also reaches a board that is too busy or too stuck to answer anything else. With <code dir="auto">--baud auto</code> it tries <code dir="auto">DISARM</code> itself at each serial rate for up to 5 seconds, until a board answers.</p>
+<aside aria-label="Safety" class="starlight-aside starlight-aside--danger"> <p class="starlight-aside__title" aria-hidden="true"> <svg class="starlight-aside__icon astro-hkc32dio" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M12 7a1 1 0 0 0-1 1v4a1 1 0 0 0 2 0V8a1 1 0 0 0-1-1Zm0 8a1 1 0 1 0 0 2 1 1 0 0 0 0-2Zm9.71-7.44-5.27-5.27a1.05 1.05 0 0 0-.71-.29H8.27a1.05 1.05 0 0 0-.71.29L2.29 7.56a1.05 1.05 0 0 0-.29.71v7.46c.004.265.107.518.29.71l5.27 5.27c.192.183.445.286.71.29h7.46a1.05 1.05 0 0 0 .71-.29l5.27-5.27a1.05 1.05 0 0 0 .29-.71V8.27a1.05 1.05 0 0 0-.29-.71ZM20 15.31 15.31 20H8.69L4 15.31V8.69L8.69 4h6.62L20 8.69v6.62Z"/></svg>Safety </p>  <div class="starlight-aside__content"><p>After any exit code other than <code dir="auto">0</code>, the board may still be armed. Run <code dir="auto">disarm</code> again, or cut the motor supply. Don’t go near the machine before one of the two worked.</p></div> </aside>
+<table>
+<thead>
+<tr>
+<th>Exit code</th>
+<th>What happened to <code dir="auto">DISARM</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">3</code></td>
+<td>The connection failed. Usually nothing was sent. Check the port, and close other programs that use it.</td>
+</tr>
+<tr>
+<td><code dir="auto">4</code></td>
+<td>It was sent, but no answer came.</td>
+</tr>
+<tr>
+<td><code dir="auto">6</code></td>
+<td>Usually the board runs firmware of another protocol version and refused it. Cut the motor supply, or use the CLI that belongs to that firmware.</td>
+</tr>
+</tbody>
+</table>
+<p>The error message says whether <code dir="auto">DISARM</code> was sent.</p>
+<ul>
+<li>Name the rate with <code dir="auto">--baud 921600</code> if you know it. The command then doesn’t have to search.</li>
+<li>Leave out <code dir="auto">--lease</code>. Anyone may disarm without it, and taking it first costs time.</li>
+<li>Through an agent, the board must be online there.</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="status-diagnostics-and-events">Status, diagnostics, and events</h3><a class="sl-anchor-link" href="#status-diagnostics-and-events"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Status, diagnostics, and events”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Arguments</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">status</code></td>
+<td><code dir="auto">[COUNT]</code></td>
+<td>Stream periodic status frames (<code dir="auto">0x80</code>). Omit <code dir="auto">COUNT</code> to watch until <code dir="auto">Ctrl+C</code>.</td>
+</tr>
+<tr>
+<td><code dir="auto">events</code></td>
+<td><code dir="auto">[COUNT]</code></td>
+<td>Watch diagnostic (<code dir="auto">0xC0</code>) and core (<code dir="auto">0xC1</code>) events. Each diagnostic record carries an <code dir="auto">error_category</code> and the raw platform <code dir="auto">error</code> (see <a href="/drivelink_v2/reference/codes/#diagnostic-codes">Diagnostic codes</a>). To collect startup records over serial, pass the device’s current rate as <code dir="auto">--baud RATE</code>.</td>
+</tr>
+<tr>
+<td><code dir="auto">diag-info</code></td>
+<td>—</td>
+<td>Read diagnostic uptime, reset reason, instance counts, safe-mode flag, and drop counters.</td>
+</tr>
+<tr>
+<td><code dir="auto">diag-entries</code></td>
+<td>—</td>
+<td>List all allocated diagnostic slots with <code dir="auto">occurred</code>/<code dir="auto">active</code> state and counts.</td>
+</tr>
+<tr>
+<td><code dir="auto">diag-clear</code></td>
+<td>—</td>
+<td>Clear <code dir="auto">occurred</code> bits and zero diagnostic counts (does not clear active faults or acknowledge <code dir="auto">Fault</code>).</td>
+</tr>
+<tr>
+<td><code dir="auto">task-stats</code></td>
+<td>—</td>
+<td>List the board’s tasks, one row each: <code dir="auto">name</code>, <code dir="auto">free_bytes</code> of stack, and core placement (<code dir="auto">requested</code>, <code dir="auto">initial</code>, <code dir="auto">initial_cpu</code>, <code dir="auto">effective</code>, <code dir="auto">cpu</code>). Names are <code dir="auto">main</code>, <code dir="auto">link_rx</code>, <code dir="auto">link_tx</code>, <code dir="auto">diag</code>, <code dir="auto">timer</code>, <code dir="auto">core_cfg</code>, <code dir="auto">usb_service</code>, <code dir="auto">watchdog</code> and <code dir="auto">core_loop_N</code>; only the STM32H723 reports <code dir="auto">usb_service</code> and <code dir="auto">watchdog</code>. A placement of <code dir="auto">-1</code> is no core affinity and <code dir="auto">-2</code> is unavailable.</td>
+</tr>
+<tr>
+<td><code dir="auto">heap-stats</code></td>
+<td>—</td>
+<td>Read the task heap: <code dir="auto">free_bytes</code>, <code dir="auto">min_free_bytes</code> (lowest since boot) and <code dir="auto">largest_free_bytes</code>. Only the STM32H723 reports values; the ESP32-S3 and the virtual device report zeros (unavailable).</td>
+</tr>
+<tr>
+<td><code dir="auto">crash-record</code></td>
+<td>—</td>
+<td>Read the last reset: <code dir="auto">reset_reason</code> and <code dir="auto">kind</code> (<code dir="auto">0</code> reset only, <code dir="auto">1</code> panic, <code dir="auto">2</code> watchdog). A panic or watchdog record adds <code dir="auto">cpu</code>, <code dir="auto">pc</code>, <code dir="auto">cause</code>, <code dir="auto">address</code>, <code dir="auto">task</code> and <code dir="auto">elf_sha256</code>, the build that crashed, so you can match addresses to the right firmware.</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h3"><h3 id="groups-streams-and-manual-commands">Groups, streams, and manual commands</h3><a class="sl-anchor-link" href="#groups-streams-and-manual-commands"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Groups, streams, and manual commands”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Arguments</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">groups</code></td>
+<td>—</td>
+<td>List all subscription and command group slots and firmware capacities.</td>
+</tr>
+<tr>
+<td><code dir="auto">sub-config</code></td>
+<td><code dir="auto">GROUP LOOP DIVIDER [REF...]</code></td>
+<td>Configure and enable a subscription group (<code dir="auto">0..30</code>).</td>
+</tr>
+<tr>
+<td><code dir="auto">sub-enable</code></td>
+<td><code dir="auto">GROUP true|false</code></td>
+<td>Enable or pause a configured subscription group.</td>
+</tr>
+<tr>
+<td><code dir="auto">sub-clear</code></td>
+<td><code dir="auto">GROUP</code></td>
+<td>Clear a subscription group slot.</td>
+</tr>
+<tr>
+<td><code dir="auto">sub-stream</code></td>
+<td><code dir="auto">GROUP [COUNT]</code></td>
+<td>Stream typed samples (filters stale epochs; NDJSON with <code dir="auto">--json</code>).</td>
+</tr>
+<tr>
+<td><code dir="auto">sub-csv</code></td>
+<td><code dir="auto">GROUP COUNT</code></td>
+<td>Write <code dir="auto">COUNT</code> samples as CSV (<code dir="auto">timestamp_us</code>, <code dir="auto">counter</code>, values) to stdout. Omit <code dir="auto">--json</code>.</td>
+</tr>
+<tr>
+<td><code dir="auto">cmd-config</code></td>
+<td><code dir="auto">GROUP LOOP [REF...]</code></td>
+<td>Configure a command group (<code dir="auto">0..31</code>) while disarmed. Zero refs creates a keepalive-only group.</td>
+</tr>
+<tr>
+<td><code dir="auto">cmd-clear</code></td>
+<td><code dir="auto">GROUP</code></td>
+<td>Clear a command group while disarmed.</td>
+</tr>
+<tr>
+<td><code dir="auto">cmd-send</code></td>
+<td><code dir="auto">GROUP COUNTER [VALUE...]</code></td>
+<td>Send one command frame (or prefix-only keepalive with no values) and drain with <code dir="auto">GET_INFO</code>.</td>
+</tr>
+<tr>
+<td><code dir="auto">cmd-run</code></td>
+<td><code dir="auto">GROUP PERIOD_MS COUNT [VALUE...]</code></td>
+<td>Validate values, arm, stream <code dir="auto">COUNT</code> frames every <code dir="auto">PERIOD_MS</code> (&#x3C; half <code dir="auto">watchdog_ms</code>), and disarm on completion or <code dir="auto">SIGINT</code>.</td>
+</tr>
+<tr>
+<td><code dir="auto">keepalive</code></td>
+<td><code dir="auto">GROUP PERIOD_MS COUNT</code></td>
+<td>Send prefix-only keepalive frames without arming or disarming.</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h3"><h3 id="high-rate-capture-and-test-generator">High-rate capture and test generator</h3><a class="sl-anchor-link" href="#high-rate-capture-and-test-generator"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “High-rate capture and test generator”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Arguments</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">capture-config</code></td>
+<td><code dir="auto">LOOP DIVIDER SAMPLES PRE_TRIGGER TRIGGER REF...</code></td>
+<td>Configure the ring buffer. <code dir="auto">TRIGGER</code> is <code dir="auto">manual</code>, <code dir="auto">testgen_start</code>, <code dir="auto">value_change REF</code>, or <code dir="auto">threshold REF rising|falling VALUE</code>.</td>
+</tr>
+<tr>
+<td><code dir="auto">capture-arm</code> / <code dir="auto">capture-trigger</code> / <code dir="auto">capture-abort</code> / <code dir="auto">capture-status</code></td>
+<td>—</td>
+<td>Control and inspect the capture state machine (<code dir="auto">Idle</code>, <code dir="auto">Armed</code>, <code dir="auto">Triggered</code>, <code dir="auto">Done</code>).</td>
+</tr>
+<tr>
+<td><code dir="auto">capture-wait</code></td>
+<td><code dir="auto">[TIMEOUT_MS]</code></td>
+<td>Wait for a capture to finish and return <code dir="auto">CaptureDone</code> + <code dir="auto">STATUS</code>.</td>
+</tr>
+<tr>
+<td><code dir="auto">capture-read</code></td>
+<td><code dir="auto">[--csv]</code></td>
+<td>Page out all samples of a completed capture. With <code dir="auto">--csv</code>, outputs <code dir="auto">index,time_us,REF...</code> relative to the trigger sample.</td>
+</tr>
+<tr>
+<td><code dir="auto">testgen-start</code></td>
+<td><code dir="auto">LOOP REF WAVE OFFSET AMPLITUDE F0 F1 DURATION_MS REPEAT</code></td>
+<td>Start an on-device waveform (<code dir="auto">step</code>, <code dir="auto">square</code>, <code dir="auto">ramp</code>, <code dir="auto">sine</code>, <code dir="auto">chirp_linear</code>, <code dir="auto">chirp_log</code>) on an already-armed board. Use <code dir="auto">0</code> for unused frequencies; <code dir="auto">REPEAT=0</code> runs until stopped.</td>
+</tr>
+<tr>
+<td><code dir="auto">testgen-stop</code> / <code dir="auto">testgen-status</code> / <code dir="auto">testgen-wait</code></td>
+<td><code dir="auto">LOOP</code> <em>(+ <code dir="auto">[TIMEOUT_MS]</code> for wait)</em></td>
+<td>Stop, inspect, or wait for a test generator run.</td>
+</tr>
+<tr>
+<td><code dir="auto">testgen-run</code></td>
+<td><code dir="auto">GROUP PERIOD_MS TIMEOUT_MS LOOP REF WAVE OFFSET AMPLITUDE F0 F1 DURATION_MS REPEAT</code></td>
+<td>End-to-end helper: arm, feed keepalives, start generation, wait, and disarm on completion, error, or <code dir="auto">SIGINT</code>.</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h3"><h3 id="time-measurements-and-ota-updates">Time measurements and OTA updates</h3><a class="sl-anchor-link" href="#time-measurements-and-ota-updates"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Time measurements and OTA updates”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Arguments</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">time-ping</code></td>
+<td>—</td>
+<td>Perform one 4-timestamp time ping (<code dir="auto">time v1</code>).</td>
+</tr>
+<tr>
+<td><code dir="auto">time-sync</code></td>
+<td><code dir="auto">[DURATION_S]</code></td>
+<td>Sample clock offset and drift (default <code dir="auto">180</code> s, range <code dir="auto">1–3600</code> s; 100 ms warmup for 5 s, then 1 s).</td>
+</tr>
+<tr>
+<td><code dir="auto">ota-status</code> / <code dir="auto">ota-abort</code> / <code dir="auto">ota-confirm</code></td>
+<td>—</td>
+<td>Query OTA state, abort an in-progress upload, or confirm a booted image.</td>
+</tr>
+<tr>
+<td><code dir="auto">ota-upload</code></td>
+<td><code dir="auto">IMAGE [--upload-only | --no-confirm] [--window 1..4]</code></td>
+<td>Upload an application <code dir="auto">.bin</code> image, verify SHA-256, reboot, reconnect, and confirm (unless <code dir="auto">--upload-only</code> or <code dir="auto">--no-confirm</code> is passed). It waits up to 30 seconds for the board to come back, and up to 90 seconds for an STM32H723, whose loader first copies the new firmware into place. When the file’s image name differs from the device’s (for example <code dir="auto">esp32s3-r2-xip</code> on an <code dir="auto">esp32s3-r8-xip</code> board), prints a warning to stderr, adds <code dir="auto">image_warning</code> to the JSON result, and still uploads so an incompatible image fails at boot and rolls back.</td>
+</tr>
+<tr>
+<td><code dir="auto">ota-begin</code> / <code dir="auto">ota-write</code> / <code dir="auto">ota-finish</code></td>
+<td><code dir="auto">SIZE SHA256_HEX</code> / <code dir="auto">OFFSET CHUNK_HEX</code> / —</td>
+<td>Low-level OTA protocol operations.</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h3"><h3 id="aux-controller-updates">Aux controller updates</h3><a class="sl-anchor-link" href="#aux-controller-updates"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Aux controller updates”</span></a></div>
+<p>These update an <a href="/drivelink_v2/concepts/aux-controller/#update-the-aux-firmware">aux controller</a> through its main board. Disarm first. The main board doesn’t reboot.</p>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Arguments</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">aux-update</code></td>
+<td><code dir="auto">NODE IMAGE [--allow-version-mismatch]</code></td>
+<td>Install the aux application <code dir="auto">IMAGE</code> (<code dir="auto">.bin</code>) on <code dir="auto">NODE</code>, the <code dir="auto">link.aux</code> instance’s label or <code dir="auto">TYPE:INSTANCE</code>. An image of another version than the main board’s exits <code dir="auto">2</code> unless you allow it. <code dir="auto">Ctrl+C</code> or an error aborts the update. Run the same command again to go on where it stopped.</td>
+</tr>
+<tr>
+<td><code dir="auto">aux-recover</code></td>
+<td><code dir="auto">NODE BOOT_IMAGE [APP_IMAGE] [--allow-version-mismatch]</code></td>
+<td>Write a lost bootloader back to a Black Pill aux, then install <code dir="auto">APP_IMAGE</code> if you give one. Needs <code dir="auto">boot0</code> on the bus and <code dir="auto">nrst</code> on every aux of it. The other auxes are held in reset meanwhile. After <code dir="auto">Ctrl+C</code> or an error, run it again: it starts over. See <a href="/drivelink_v2/concepts/aux-controller/#recover-a-lost-bootloader">Recover a lost bootloader</a>.</td>
+</tr>
+<tr>
+<td><code dir="auto">aux-update-status</code></td>
+<td>—</td>
+<td>Show the current or last update or recovery: <code dir="auto">kind</code>, <code dir="auto">state</code>, <code dir="auto">error</code> with a <code dir="auto">problem</code> in words, and the byte counts.</td>
+</tr>
+<tr>
+<td><code dir="auto">aux-update-abort</code></td>
+<td>—</td>
+<td>End an update or a recovery that another client left behind.</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h3"><h3 id="agent-operations">Agent operations</h3><a class="sl-anchor-link" href="#agent-operations"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Agent operations”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Arguments</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">agent-browse</code></td>
+<td><code dir="auto">[--timeout-ms N]</code></td>
+<td>Discover LAN agents over mDNS (<code dir="auto">_drivelink._tcp</code>, default <code dir="auto">1500</code> ms, range <code dir="auto">100–10000</code> ms). Takes no <code dir="auto">--endpoint</code>, <code dir="auto">--device</code>, <code dir="auto">--token</code>, or <code dir="auto">--lease</code>.</td>
+</tr>
+<tr>
+<td><code dir="auto">agent-devices</code></td>
+<td>—</td>
+<td>List all configured devices, online status, and lease holders on an agent (requires <code dir="auto">--endpoint tcp://...</code> and token; omit <code dir="auto">--device</code>). Each line reads <code dir="auto">ALIAS online|offline ID NAME ENDPOINT clients=N</code>, plus <code dir="auto">holder=CLIENT_ID:NAME (KIND)</code> when a client holds the lease.</td>
+</tr>
+<tr>
+<td><code dir="auto">agent-clients</code></td>
+<td>—</td>
+<td>List all clients connected to <code dir="auto">--device</code> as <code dir="auto">CLIENT_ID NAME (KIND)</code>, with <code dir="auto">[holder]</code> on the current lease holder.</td>
+</tr>
+</tbody>
+</table>
+<aside aria-label="Agent lease lifetime for CLI processes" class="starlight-aside starlight-aside--caution"> <p class="starlight-aside__title" aria-hidden="true"> <svg class="starlight-aside__icon astro-hkc32dio" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M12 16a1 1 0 1 0 0 2 1 1 0 0 0 0-2Zm10.67 1.47-8.05-14a3 3 0 0 0-5.24 0l-8 14A3 3 0 0 0 3.94 22h16.12a3 3 0 0 0 2.61-4.53Zm-1.73 2a1 1 0 0 1-.88.51H3.94a1 1 0 0 1-.88-.51 1 1 0 0 1 0-1l8-14a1 1 0 0 1 1.78 0l8.05 14a1 1 0 0 1 .05 1.02v-.02ZM12 8a1 1 0 0 0-1 1v4a1 1 0 0 0 2 0V9a1 1 0 0 0-1-1Z"/></svg>Agent lease lifetime for CLI processes </p>  <div class="starlight-aside__content"><p>Each <code dir="auto">drivelink-cli</code> invocation is a separate agent client. When a CLI process exits, <code dir="auto">drivelink-agent</code> ends its lease (disarming the board) and clears its group slots. Running <code dir="auto">--lease arm</code> on its own disarms immediately when the command returns; use <code dir="auto">cmd-run</code>, <code dir="auto">testgen-run</code>, the desktop app, or ROS 2 for sustained armed sessions.</p></div> </aside>
+<div class="sl-heading-wrapper level-h2"><h2 id="json--ndjson-output-and-exit-codes">JSON / NDJSON output and exit codes</h2><a class="sl-anchor-link" href="#json--ndjson-output-and-exit-codes"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “JSON / NDJSON output and exit codes”</span></a></div>
+<p>With <code dir="auto">--json</code>, stdout contains only JSON envelopes:</p>
+<ul>
+<li><strong>Success:</strong> <code dir="auto">{"ok":true,"data":...}</code></li>
+<li><strong>Failure:</strong> <code dir="auto">{"ok":false,"error":"...","exit_code":5,"result":...,"detail":...}</code>. It also has <code dir="auto">"outcome_unknown":true</code> when a write was sent and may have taken effect.</li>
+<li><strong>Streaming commands (<code dir="auto">status</code>, <code dir="auto">events</code>, <code dir="auto">sub-stream</code>):</strong> one JSON envelope per line (NDJSON).</li>
+<li><strong>Diagnostics:</strong> if the board reports diagnostic records while a command runs, the envelope adds them as <code dir="auto">"diag"</code>, up to 32, in the <code dir="auto">events</code> format. After a refusal or a timeout the CLI waits another 250 ms for them. A failed <code dir="auto">save</code> thus shows the flash error behind it. Without <code dir="auto">--json</code> they appear on stderr as <code dir="auto">diag:</code> lines.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Exit code</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">0</code></td>
+<td>Success</td>
+</tr>
+<tr>
+<td><code dir="auto">1</code></td>
+<td>Internal or unexpected host failure</td>
+</tr>
+<tr>
+<td><code dir="auto">2</code></td>
+<td>Usage error (bad flags, argument count, or invalid value)</td>
+</tr>
+<tr>
+<td><code dir="auto">3</code></td>
+<td>Connection error (serial port unavailable, TCP refused, disconnect)</td>
+</tr>
+<tr>
+<td><code dir="auto">4</code></td>
+<td>Timeout waiting for a response or event</td>
+</tr>
+<tr>
+<td><code dir="auto">5</code></td>
+<td>Device or agent rejection (wire <code dir="auto">result</code> / <code dir="auto">detail</code> included)</td>
+</tr>
+<tr>
+<td><code dir="auto">6</code></td>
+<td>Malformed or incompatible wire protocol, or a cancelled operation</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h2"><h2 id="examples">Examples</h2><a class="sl-anchor-link" href="#examples"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Examples”</span></a></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="inspect-and-configure-a-local-virtual-device">Inspect and configure a local virtual device</h3><a class="sl-anchor-link" href="#inspect-and-configure-a-local-virtual-device"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Inspect and configure a local virtual device”</span></a></div>
+<div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="sh"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">drivelink-cli</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">--endpoint</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">tcp://127.0.0.1:8765</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">info</span></div></div><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">drivelink-cli</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">--endpoint</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">tcp://127.0.0.1:8765</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">add</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#F78C6C;--1:#AA0982">112</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">motor</span></div></div><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">drivelink-cli</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">--endpoint</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">tcp://127.0.0.1:8765</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">set</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">112:0:1=</span><span style="--0:#F78C6C;--1:#AA0982">0.2</span></div></div><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">drivelink-cli</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">--endpoint</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">tcp://127.0.0.1:8765</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">save</span></div></div><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">drivelink-cli</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">--endpoint</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">tcp://127.0.0.1:8765</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">reboot</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="drivelink-cli --endpoint tcp://127.0.0.1:8765 infodrivelink-cli --endpoint tcp://127.0.0.1:8765 add 112 motordrivelink-cli --endpoint tcp://127.0.0.1:8765 set 112:0:1=0.2drivelink-cli --endpoint tcp://127.0.0.1:8765 savedrivelink-cli --endpoint tcp://127.0.0.1:8765 reboot"><div></div></button></div></figure></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="discover-and-query-an-agent-on-the-lan">Discover and query an agent on the LAN</h3><a class="sl-anchor-link" href="#discover-and-query-an-agent-on-the-lan"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Discover and query an agent on the LAN”</span></a></div>
+<div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="sh"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">drivelink-cli</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">agent-browse</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C792EA;--1:#8844AE">export</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#C5E478;--1:#3B61B0">DRIVELINK_AGENT_TOKEN</span><span style="--0:#C792EA;--1:#8844AE">=</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">your-agent-token</span><span style="--0:#D9F5DD;--1:#111111">"</span></div></div><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">drivelink-cli</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">--endpoint</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">tcp://192.168.1.50:47620</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">agent-devices</span></div></div><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">drivelink-cli</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">--endpoint</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">tcp://192.168.1.50:47620</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">--device</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">base</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">--json</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">info</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="drivelink-cli agent-browseexport DRIVELINK_AGENT_TOKEN=&#x22;your-agent-token&#x22;drivelink-cli --endpoint tcp://192.168.1.50:47620 agent-devicesdrivelink-cli --endpoint tcp://192.168.1.50:47620 --device base --json info"><div></div></button></div></figure></div>
+<p>To learn how this works inside, read <a href="/drivelink_v2/handbook/host/cli/">The command line tool</a> and <a href="/drivelink_v2/handbook/host/lost-answers/">When an answer is lost</a> in the Engineering Handbook.</p></div>  <footer class="sl-flex astro-ddtxxk7k"> <div class="meta sl-flex astro-ddtxxk7k"> <a href="https://github.com/drivelinkorg/drivelink_v2/edit/main/guide/src/content/docs/reference/cli.mdx" class="sl-flex print:hidden astro-qlekgd3o"> <svg class="astro-qlekgd3o astro-hkc32dio" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.2em;"><path d="M22 7.24a1 1 0 0 0-.29-.71l-4.24-4.24a1 1 0 0 0-1.1-.22 1 1 0 0 0-.32.22l-2.83 2.83L2.29 16.05a1 1 0 0 0-.29.71V21a1 1 0 0 0 1 1h4.24a1 1 0 0 0 .76-.29l10.87-10.93L21.71 8c.1-.1.17-.2.22-.33a1 1 0 0 0 0-.24v-.14l.07-.05ZM6.83 20H4v-2.83l9.93-9.93 2.83 2.83L6.83 20ZM18.17 8.66l-2.83-2.83 1.42-1.41 2.82 2.82-1.41 1.42Z"/></svg> Edit page </a>  </div> <div class="pagination-links print:hidden astro-b5raizh3" dir="ltr"> <a href="/drivelink_v2/reference/ros/" rel="prev" class="astro-b5raizh3"> <svg class="astro-b5raizh3 astro-hkc32dio" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17 11H9.41l3.3-3.29a1.004 1.004 0 1 0-1.42-1.42l-5 5a1 1 0 0 0-.21.33 1 1 0 0 0 0 .76 1 1 0 0 0 .21.33l5 5a1.002 1.002 0 0 0 1.639-.325 1 1 0 0 0-.219-1.095L9.41 13H17a1 1 0 0 0 0-2Z"/></svg> <span class="astro-b5raizh3"> Previous <br class="astro-b5raizh3"> <span class="link-title astro-b5raizh3">ROS 2 hardware and launch reference</span> </span> </a> <a href="/drivelink_v2/reference/vdev/" rel="next" class="astro-b5raizh3"> <svg class="astro-b5raizh3 astro-hkc32dio" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17.92 11.62a1.001 1.001 0 0 0-.21-.33l-5-5a1.003 1.003 0 1 0-1.42 1.42l3.3 3.29H7a1 1 0 0 0 0 2h7.59l-3.3 3.29a1.002 1.002 0 0 0 .325 1.639 1 1 0 0 0 1.095-.219l5-5a1 1 0 0 0 .21-.33 1 1 0 0 0 0-.76Z"/></svg> <span class="astro-b5raizh3"> Next <br class="astro-b5raizh3"> <span class="link-title astro-b5raizh3">Virtual device (drivelink-vdev)</span> </span> </a> </div>  </footer> <dialog class="dl-lightbox not-content" aria-modal="true" aria-label="Enlarged figure"> <button type="button" class="dl-lightbox__close" aria-label="Close enlarged figure"> <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"> <path d="M5 5l10 10M15 5L5 15"></path> </svg> </button> <div class="dl-lightbox__stage" data-zoomed="false" data-dragging="false"> <div class="dl-lightbox__media"></div> </div> <div class="dl-lightbox__caption" hidden></div> </dialog><script type="module" src="/drivelink_v2/_astro/FigureLightbox.astro_astro_type_script_index_0_lang.Czt_cpzr.js"></script><script type="module">var e=document.querySelectorAll(`.sl-markdown-content :is(table, pre)`),t=e=>{e.scrollWidth>e.clientWidth||e.scrollHeight>e.clientHeight?e.tabIndex=0:e.removeAttribute(`tabindex`)},n=new ResizeObserver(e=>e.forEach(e=>t(e.target)));e.forEach(e=>n.observe(e));</script> </div> </div>  </main> </div> </div> </div> </div> </body> </html>

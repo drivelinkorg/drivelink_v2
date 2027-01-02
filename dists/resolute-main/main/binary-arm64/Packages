@@ -1,0 +1,123 @@
+Package: drivelink
+Version: 0.3.3~main.3029+gc27c097~ubuntu26.04
+Architecture: arm64
+Maintainer: DriveLink maintainers <taruntom1@users.noreply.github.com>
+Installed-Size: 6858
+Depends: libc6 (>= 2.42), libgcc-s1 (>= 3.0), libqt6core6t64 (>= 6.10.2), libqt6gui6 (>= 6.6.0), libqt6qml6 (>= 6.6.0), libqt6quick6 (>= 6.6.0), libqt6svg6 (>= 6.6.0), libstdc++6 (>= 14), drivelink-cli (= 0.3.3~main.3029+gc27c097~ubuntu26.04), qml6-module-qtqml, qml6-module-qtqml-models, qml6-module-qtqml-workerscript, qml6-module-qtquick, qml6-module-qtquick-controls, qml6-module-qtquick-templates, qml6-module-qtquick-layouts, qml6-module-qtquick-window
+Recommends: qt6-wayland
+Section: electronics
+Priority: optional
+Homepage: https://github.com/drivelinkorg/drivelink_v2
+Description: DriveLink GUI for an ESP32-S3 motion controller
+ drivelink-gui configures, tunes and monitors a DriveLink device over USB
+ serial, TCP or a drivelink-agent. The command line client and the virtual
+ device are in drivelink-cli.
+Filename: pool/main-channel/d/drivelink/drivelink_0.3.3~main.3029+gc27c097~ubuntu26.04_arm64.deb
+Size: 2488746
+SHA256: 483f0eedf8ce32e16ed7e04e4db1a01b58d352164accfd6e4e53fee46230bea2
+
+Package: drivelink-agent
+Version: 0.3.3~main.3029+gc27c097~ubuntu26.04
+Architecture: arm64
+Maintainer: DriveLink maintainers <taruntom1@users.noreply.github.com>
+Installed-Size: 1129
+Depends: libc6 (>= 2.42), libgcc-s1 (>= 3.0), libstdc++6 (>= 14), passwd
+Recommends: drivelink-cli
+Section: electronics
+Priority: optional
+Homepage: https://github.com/drivelinkorg/drivelink_v2
+Description: DriveLink agent: shares DriveLink devices over TCP
+ drivelink-agent owns the serial ports of DriveLink devices (ESP32-S3 motion
+ controllers) and shares them with the GUI, the CLI and ROS 2, with access
+ control and a control lease. It runs as the drivelink-agent service on
+ 127.0.0.1 with a generated token until /etc/drivelink/agent.json lists
+ devices; an upgrade never restarts the running agent.
+Filename: pool/main-channel/d/drivelink-agent/drivelink-agent_0.3.3~main.3029+gc27c097~ubuntu26.04_arm64.deb
+Size: 479096
+SHA256: 30ec41eed880c5642c88301c30099a1ac133247c4422270909e2d3fad3dbac51
+
+Package: drivelink-cli
+Version: 0.3.3~main.3029+gc27c097~ubuntu26.04
+Architecture: arm64
+Maintainer: DriveLink maintainers <taruntom1@users.noreply.github.com>
+Installed-Size: 3877
+Depends: libc6 (>= 2.43), libgcc-s1 (>= 3.0), libstdc++6 (>= 14)
+Replaces: drivelink
+Section: electronics
+Priority: optional
+Homepage: https://github.com/drivelinkorg/drivelink_v2
+Description: DriveLink command line client and virtual device
+ drivelink-cli configures, monitors and scripts a DriveLink device (an ESP32-S3
+ motion controller) over serial, TCP or a drivelink-agent. drivelink-vdev is a
+ virtual device for trying it without hardware.
+Filename: pool/main-channel/d/drivelink-cli/drivelink-cli_0.3.3~main.3029+gc27c097~ubuntu26.04_arm64.deb
+Size: 1446082
+SHA256: 866d1a8cfe1be3e1f89ef89823fde76fd8a8350c5ebb2b3e2d63ceccef7647d6
+
+Package: ros-lyrical-drivelink
+Version: 0.3.3~main.3029+gc27c097~ubuntu26.04
+Architecture: arm64
+Maintainer: "DriveLink maintainers" <taruntom1@users.noreply.github.com>
+Installed-Size: 3263
+Depends: ros-lyrical-drivelink-hwcaps (= 0.3.3~main.3029+gc27c097~ubuntu26.04), ros-lyrical-drivelink-protocol (= 0.3.3~main.3029+gc27c097~ubuntu26.04)
+Section: misc
+Priority: optional
+Homepage: https://index.ros.org/p/drivelink/#lyrical
+Description: DriveLink C++ host session and core services.
+Filename: pool/main-channel/r/ros-lyrical-drivelink/ros-lyrical-drivelink_0.3.3~main.3029+gc27c097~ubuntu26.04_arm64.deb
+Size: 659228
+SHA256: b7afd779dd950425502c3351ca5365a24c5ac8e1ea21151c3d4cbe446ed255d8
+
+Package: ros-lyrical-drivelink-bringup
+Version: 0.3.3~main.3029+gc27c097~ubuntu26.04
+Architecture: arm64
+Maintainer: "DriveLink maintainers" <taruntom1@users.noreply.github.com>
+Installed-Size: 1051
+Depends: libc6 (>= 2.42), libgcc-s1 (>= 3.3.1), libstdc++6 (>= 14), python3-yaml, ros-lyrical-ament-index-python, ros-lyrical-controller-manager, ros-lyrical-controller-manager-msgs, ros-lyrical-diagnostic-msgs, ros-lyrical-diff-drive-controller, ros-lyrical-drivelink (= 0.3.3~main.3029+gc27c097~ubuntu26.04), ros-lyrical-drivelink-hardware (= 0.3.3~main.3029+gc27c097~ubuntu26.04), ros-lyrical-imu-sensor-broadcaster, ros-lyrical-joint-state-broadcaster, ros-lyrical-launch, ros-lyrical-launch-ros, ros-lyrical-lifecycle-msgs, ros-lyrical-rclcpp, ros-lyrical-robot-state-publisher, ros-lyrical-ros2controlcli, ros-lyrical-ros2launch, ros-lyrical-std-srvs, ros-lyrical-xacro
+Section: misc
+Priority: optional
+Homepage: https://index.ros.org/p/drivelink_bringup/#lyrical
+Description: DriveLink ROS 2 example robot, diagnostics and operator recovery.
+Filename: pool/main-channel/r/ros-lyrical-drivelink-bringup/ros-lyrical-drivelink-bringup_0.3.3~main.3029+gc27c097~ubuntu26.04_arm64.deb
+Size: 314314
+SHA256: 6158628df107e5e11ac00c9c5de90823255f704fc7b3ffa7b5393c8c922a1b04
+
+Package: ros-lyrical-drivelink-hardware
+Version: 0.3.3~main.3029+gc27c097~ubuntu26.04
+Architecture: arm64
+Maintainer: "DriveLink maintainers" <taruntom1@users.noreply.github.com>
+Installed-Size: 951
+Depends: libc6 (>= 2.42), libconsole-bridge1.0 (>= 1.0.1+dfsg2), libfmt10 (>= 10.1.1+ds1), libgcc-s1 (>= 3.3.1), libstdc++6 (>= 14), ros-lyrical-drivelink (= 0.3.3~main.3029+gc27c097~ubuntu26.04), ros-lyrical-hardware-interface, ros-lyrical-pluginlib, ros-lyrical-rclcpp, ros-lyrical-rclcpp-lifecycle
+Section: misc
+Priority: optional
+Homepage: https://index.ros.org/p/drivelink_hardware/#lyrical
+Description: ros2_control SystemInterface for a DriveLink device, reached through drivelink-agent.
+Filename: pool/main-channel/r/ros-lyrical-drivelink-hardware/ros-lyrical-drivelink-hardware_0.3.3~main.3029+gc27c097~ubuntu26.04_arm64.deb
+Size: 345782
+SHA256: bd626574906b56f50ac886ba28ced56180d0a18b072fda833c632607deed518d
+
+Package: ros-lyrical-drivelink-hwcaps
+Version: 0.3.3~main.3029+gc27c097~ubuntu26.04
+Architecture: arm64
+Maintainer: "DriveLink maintainers" <taruntom1@users.noreply.github.com>
+Installed-Size: 171
+Section: misc
+Priority: optional
+Homepage: https://index.ros.org/p/drivelink_hwcaps/#lyrical
+Description: DriveLink hardware capabilities: MCU and board pin tables and the resource checker.
+Filename: pool/main-channel/r/ros-lyrical-drivelink-hwcaps/ros-lyrical-drivelink-hwcaps_0.3.3~main.3029+gc27c097~ubuntu26.04_arm64.deb
+Size: 36016
+SHA256: 967a9838d3c95d28a50ffc2662cf9de50acc7725b6fe20e6519b915cedf8c9e4
+
+Package: ros-lyrical-drivelink-protocol
+Version: 0.3.3~main.3029+gc27c097~ubuntu26.04
+Architecture: arm64
+Maintainer: "DriveLink maintainers" <taruntom1@users.noreply.github.com>
+Installed-Size: 598
+Section: misc
+Priority: optional
+Homepage: https://index.ros.org/p/drivelink_protocol/#lyrical
+Description: DriveLink shared wire protocol.
+Filename: pool/main-channel/r/ros-lyrical-drivelink-protocol/ros-lyrical-drivelink-protocol_0.3.3~main.3029+gc27c097~ubuntu26.04_arm64.deb
+Size: 85608
+SHA256: 69523e3440968da6625ab7723fbb3e290517786313c2fade4e051ad3c8b4767a

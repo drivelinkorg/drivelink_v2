@@ -1,0 +1,24 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA512
+
+Origin: DriveLink
+Label: DriveLink
+Suite: noble-main
+Codename: noble-main
+Version: 24.04
+Date: Sat, 02 Jan 2027 07:29:19 UTC
+Architectures: amd64 arm64
+Components: main
+Description: DriveLink Main channel packages for Ubuntu 24.04
+SHA256:
+ bcee9a4740edcd6eb474be66a32c856bbd16f88f0e8675eba60c958c94521f4f             5786 main/binary-amd64/Packages
+ f36176824719561e17d15c2e15c9c9ead6aa3d9be6e499e135ad0ea3e113b7b4             1612 main/binary-amd64/Packages.gz
+ 8d540235c6cc1973d1f8ba34f92b6a9129afbd310d6ac9ac0044573a578b3531             5786 main/binary-arm64/Packages
+ 1730555c1a55fea86524363cb056207134cec2ab157fdd2832ef6a7ff5df5e78             1612 main/binary-arm64/Packages.gz
+-----BEGIN PGP SIGNATURE-----
+
+iHUEARYKAB0WIQRw2Tk90x8G+q+PgNhMEOt3MmFGjAUCazinTwAKCRBMEOt3MmFG
+jCvbAQCg+oJhOJx/7cyCQZe67qw3ZoeNXbvImv1YvWDSTetmDgEAkbmUzvaT/2mP
+xDOzCEzFcu6FpPWq2H7uU7AepybkdAU=
+=xNwK
+-----END PGP SIGNATURE-----
