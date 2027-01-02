@@ -231,13 +231,22 @@ class ProgramTest(PinnedProgram, Folder):
                          '-global driver=ssi_psram,property=is_octal,value=true '
                          '-drive file=flash.bin,if=mtd,format=raw -serial tcp:127.0.0.1:5555,server,nowait')
 
+    def test_a_start_in_the_loader_has_its_own_efuses_in_a_file(self):
+        fuses = self.root / 'fuses.bin'
+        self.assertEqual(' '.join(qemu_s3.loader_options(fuses)),
+                         f'-global driver=esp32s3.gpio,property=strap_mode,value=0x00 -drive file={fuses},if=none,format=raw,id=efuse '
+                         '-global driver=nvram.esp32s3.efuse,property=drive,value=efuse')
+        content = fuses.read_bytes()
+        self.assertEqual((len(content), {at: value for at, value in enumerate(content) if value}), (1024, {16: 0x10, 19: 0x80}))
+
 
 class TestsTest(unittest.TestCase):
     """The table of the smoke tests."""
 
     def test_the_arguments_of_each_script(self):
         images = {name: qemu_s3.Image(name, Path(name), ((0x20000, f'{name}-app.bin'),)) for name in ('release', 'bench', 'older')}
-        found = {test.name: (test.script, test.image, test.link, test.arguments('cli', 'device', images)) for test in qemu_s3.TESTS}
+        found = {test.name: (test.script, test.image, test.link, test.arguments(Path('cli'), 'device', images)) for test in qemu_s3.TESTS}
+        found = {name: (*rest, [str(word) if word == Path('cli') else word for word in words]) for name, (*rest, words) in found.items()}
         self.assertEqual(found, {
             'hardware': ('host/test/hardware_smoke.py', 'release', 'tcp', ['--cli', 'cli', '--port', 'device']),
             'capture': ('host/test/capture_smoke.py', 'release', 'tcp', ['--cli', 'cli', '--endpoint', 'device', '--expect-psram']),
@@ -245,6 +254,9 @@ class TestsTest(unittest.TestCase):
                                                                'release-app.bin', '--candidate', 'bench-app.bin']),
             'safe-mode': ('firmware/test/uart_comm/smoke_core_firmware.py', 'bench', 'pty', ['--port', 'device', '--safe-mode']),
             'older': ('host/test/older_core_smoke.py', 'older', 'tcp', ['--cli', 'cli', '--endpoint', 'device', '--candidate', 'release-app.bin']),
+            **{f'cable-{case}': ('host/test/cable_qemu_smoke.py', image, 'own',
+                                 [case, '--cli', Path('drivelink-cli-test'), '--package', Path('release.zip')])
+               for case, image in (('blank', 'blank'), ('parts', 'release'), ('settings', 'bench'), ('erase', 'release'))},
         })
 
     def test_no_bench_setting_reaches_a_smoke_test(self):
@@ -307,6 +319,26 @@ class RunTest(EmulatorRuns, Folder):
         self.assertRegex(seen['pty_three.py.seen'], r'\A/dev/')
         self.assertEqual(list(self.out.iterdir()), [])
         self.assert_nothing_is_left(3)
+
+    def test_a_test_can_start_qemu_itself_on_an_erased_flash(self):
+        script = '''
+            import json, subprocess, sys
+            options = dict(zip(sys.argv[4::2], sys.argv[5::2]))
+            assert sys.argv[1:3] == ['case', '--package'], sys.argv
+            assert open(options['--flash'], 'rb').read() == bytes([255]) * (4 << 20)
+            words = json.loads(options['--qemu'])
+            assert words[-1] == f'tcp:127.0.0.1:{options["--port"]},server,nowait' and '0x00' in json.loads(options['--loader'])[1]
+            subprocess.Popen(words)     # and leaves it behind
+        '''
+        package = self.root / 'release.zip'
+        tests = (qemu_s3.Test('own', str(self.script('own.py', script)), 'blank', 'own', 30,
+                              lambda cli, device, images: ['case', '--package', images['release'].package]),)
+        code, output = self.run_main(tests)
+        self.assertEqual(code, 2)
+        self.assertIn('release.zip not found: the cable tests need the zip', output)
+        package.write_bytes(b'zip')
+        code, output = self.run_main(tests)
+        self.assertEqual(code, 0, output)
 
     def test_a_failure_is_not_repeated_keeps_its_files_and_the_others_still_run(self):
         count = self.root / 'count'

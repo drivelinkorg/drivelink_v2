@@ -491,8 +491,8 @@ def plan_agent(jobs):
     return [*steps, inside('test', 'ctest', '--test-dir', build, '--output-on-failure', '-L', 'agent', '--no-tests=error')]
 
 
-def emulator_build(jobs, runner):
-    """What the runner of an emulator needs: (steps that build the CLI, its build folder, inside, python), on Windows in
+def emulator_build(jobs, runner, *programs):
+    """What the runner of an emulator needs: (steps that build the CLI and `programs`, its build folder, inside, python), on Windows in
     WSL. Unavailable when the runner's --check says that the system can't run it."""
     if config.WINDOWS:
         probe, python = toolchains.linux_probe('agent'), 'python3'
@@ -506,12 +506,12 @@ def emulator_build(jobs, runner):
                             capture_output=True, text=True, errors='replace')
     if system.returncode:
         raise config.Unavailable(('in WSL: ' if config.WINDOWS else '') + (system.stderr or system.stdout).strip())
-    return *no_gui_build(jobs, probe, 'drivelink-cli'), python
+    return *no_gui_build(jobs, probe, 'drivelink-cli', *programs), python
 
 
 def plan_qemu_s3(jobs):
     """The CLI, then the smoke tests in QEMU on the images of fw-s3-package and fw-s3-bench (tools/qemu_s3.py)."""
-    steps, build, inside, python = emulator_build(jobs, 'tools/qemu_s3.py')
+    steps, build, inside, python = emulator_build(jobs, 'tools/qemu_s3.py', 'drivelink-cli-test')
     return [*steps, inside('smoke tests in QEMU', python, 'tools/qemu_s3.py', '--cli', f'{build}/cli/drivelink-cli')]
 
 

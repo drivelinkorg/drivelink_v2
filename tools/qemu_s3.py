@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Run five smoke tests on the real ESP32-S3 images in Espressif's QEMU: the check `qemu-s3`.
+"""Run nine smoke tests on the real ESP32-S3 images in Espressif's QEMU: the check `qemu-s3`.
 
-    python3 tools/qemu_s3.py --cli PATH                    # all five
+    python3 tools/qemu_s3.py --cli PATH                    # all nine
     python3 tools/qemu_s3.py --cli PATH --only capture ota
     python3 tools/qemu_s3.py --cli PATH --release DIR --bench DIR --jobs 1
     python3 tools/qemu_s3.py --check                       # only whether this system can run them
@@ -11,11 +11,14 @@
     ota         host/test/ota_smoke.py                          release image, then the bench image as its update
     safe-mode   firmware/test/uart_comm/smoke_core_firmware.py  generic bench image
     older       host/test/older_core_smoke.py                   the released v0.3.2, then the release image as its update
+    cable-*     host/test/cable_qemu_smoke.py                   the release package through the ROM's serial loader
 
 The release image is the newest package that `fw-s3-package` left in build/firmware, the
 bench image the build of `fw-s3-bench`. The program's version and hash are in
 tools/qemu_s3.json: the first run downloads it to ~/.cache/drivelink/qemu-xtensa, and no
 other QEMU is ever started. v0.3.2 comes the same way from its release, by tools/qemu_s3_older.json.
+
+The cable tests take drivelink-cli-test, which is built beside the CLI: the shipped one opens no TCP port for a cable.
 
 Each test gets its own QEMU with its own copy of the flash. No test is repeated. Of a failed
 one, its output, the CLI transcript and QEMU's messages stay in build/qemu-s3/<test>/.
@@ -75,6 +78,11 @@ class Image:
     def app(self):
         """The app, which is the last part: its OTA slots follow everything else."""
         return self.parts[-1][1]
+
+    @property
+    def package(self):
+        """The zip of a release package, which the build leaves beside its folder."""
+        return self.folder.with_name(f'{self.folder.name}.zip')
 
 
 def read_image(name, folder, flash_bytes=FLASH_BYTES):
@@ -137,9 +145,9 @@ def newest_package(folder=None):
 class Test:
     name: str
     script: str
-    image: str          # the one in the flash at the start
-    link: str           # 'tcp', or 'pty' for a script that opens a serial port
-    limit_s: int        # far above what it takes on CI's machine: 104 s for ota, 8, 24 and 7 s for the others
+    image: str          # the one in the flash at the start; 'blank' is an erased flash
+    link: str           # 'tcp', 'pty' for a script that opens a serial port, or 'own' for one that starts QEMU by itself
+    limit_s: int        # far above what it takes on CI's machine: 104 s for ota, about a minute for a cable test, 8, 24 and 7 s for the others
     arguments: object   # (the CLI, where the device answers, {name: Image}) -> the script's arguments
 
 
@@ -155,6 +163,9 @@ TESTS = (
         '--port', device, '--safe-mode']),
     Test('older', 'host/test/older_core_smoke.py', 'older', 'tcp', 360, lambda cli, device, images: [
         '--cli', cli, '--endpoint', device, '--candidate', images['release'].app]),
+    *(Test(f'cable-{case}', 'host/test/cable_qemu_smoke.py', image, 'own', 360, lambda cli, device, images, case=case: [
+        case, '--cli', cli.with_name('drivelink-cli-test'), '--package', images['release'].package])
+      for case, image in (('parts', 'release'), ('blank', 'blank'), ('settings', 'bench'), ('erase', 'release'))),
 )   # the longest first, so that it doesn't run alone at the end
 
 
@@ -219,6 +230,18 @@ def command_line(qemu, flash, serial):
             '-drive', f'file={flash},if=mtd,format=raw', '-serial', serial]
 
 
+def loader_options(fuses):
+    """What makes a start with command_line() one with BOOT held: the ROM waits for a flashing tool.
+
+    `fuses` is a file for the emulated eFuses. Bits 132 and 159 switch the download over USB off, which QEMU doesn't have:
+    the ROM waits for it too, and crashes in most starts (distribution/DU1). Only a file of QEMU: never on a board."""
+    content = bytearray(1024)
+    content[16], content[19] = 0x10, 0x80
+    fuses.write_bytes(content)
+    return ['-global', 'driver=esp32s3.gpio,property=strap_mode,value=0x00',
+            '-drive', f'file={fuses},if=none,format=raw,id=efuse', '-global', 'driver=nvram.esp32s3.efuse,property=drive,value=efuse']
+
+
 def started(argv, output, **options):
     return emulator_run.started(argv, output, STOP_LIMIT_S, **options)
 
@@ -271,30 +294,40 @@ def smoke_env(folder):
 def run_test(run, test, flash):
     """Run one test in a QEMU of its own. Failed says why it didn't pass."""
     folder = run.out / test.name
-    messages, output = folder / 'qemu.txt', folder / 'output.txt'
+    messages = folder / 'qemu.txt'
     with tempfile.TemporaryDirectory(prefix=f'drivelink-qemu-{test.name}-') as scratch, reserved_port() as port:
         copy = Path(scratch) / 'flash.bin'
         copy.write_bytes(flash)
         serial = 'pty' if test.link == 'pty' else f'tcp:127.0.0.1:{port},server,nowait'
+        if test.link == 'own':
+            own = ['--flash', copy, '--port', port, '--qemu', json.dumps(command_line(run.qemu, copy, serial)),
+                   '--loader', json.dumps(loader_options(Path(scratch) / 'fuses.bin'))]
+            return play(run, test, folder, None, own)
         with started(command_line(run.qemu, copy, serial), messages) as qemu:
             device = pty_of(run, qemu, messages) if test.link == 'pty' else f'tcp://127.0.0.1:{port}'
             wait_for_answer(run, qemu, f'serial://{device}' if test.link == 'pty' else device, folder)
-            argv = [sys.executable, ROOT / test.script, *test.arguments(run.cli, device, run.images)]
-            with started(argv, output, cwd=ROOT, env=smoke_env(folder)) as smoke:
-                code = run.wait(smoke, test.limit_s)
-            if code == 0:
-                return
-            reason = f'over its limit of {test.limit_s} s' if code is None else last_line(output)
-            if qemu.poll() is not None:
-                reason += f'; QEMU ended with {qemu.returncode}'
-            raise Failed(reason)
+            return play(run, test, folder, device, qemu=qemu)
+
+
+def play(run, test, folder, device, more=(), qemu=None):
+    """Run the script of one test. Failed says why it didn't pass."""
+    output = folder / 'output.txt'
+    argv = [sys.executable, ROOT / test.script, *test.arguments(run.cli, device, run.images), *more]
+    with started(argv, output, cwd=ROOT, env=smoke_env(folder)) as smoke:
+        code = run.wait(smoke, test.limit_s)
+    if code == 0:
+        return
+    reason = f'over its limit of {test.limit_s} s' if code is None else last_line(output)
+    if qemu and qemu.poll() is not None:
+        reason += f'; QEMU ended with {qemu.returncode}'
+    raise Failed(reason)
 
 
 # --- The run -------------------------------------------------------------------
 
 def run_all(run, tests, jobs):
     """Run every test, also after a failure. Returns the names of those that failed."""
-    flash = {name: flash_image(run.images[name]) for name in {test.image for test in tests}}
+    flash = {name: b'\xff' * FLASH_BYTES if name == 'blank' else flash_image(run.images[name]) for name in {test.image for test in tests}}
     return run.run_all(tests, jobs, lambda test: run_test(run, test, flash[test.image]),
                        lambda test: f'{test.name:<10} {Path(test.script).name:<24}', ('output.txt', 'probe.txt'))
 
@@ -322,6 +355,9 @@ def main(argv=None):
                   'bench': read_image('bench', args.bench.resolve())}
         if any(test.image == 'older' for test in tests):
             images['older'] = older_image()
+        for needed in {argument for test in tests if test.link == 'own' for argument in test.arguments(cli, None, images)[2::2]}:
+            if not needed.is_file():
+                raise Missing(f'{needed} not found: the cable tests need the zip of the release package, and drivelink-cli-test')
         qemu = program()
         check_program(qemu)
         emulator_run.end_on_signals()

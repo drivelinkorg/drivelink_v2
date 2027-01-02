@@ -58,7 +58,7 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(system.call_args.args[0], [config.python(), 'tools/qemu_s3.py', '--check'])
         need.assert_called_once_with('cmake', 'ninja', 'g++')
         self.assertEqual(configure.argv, ['cmake', '--preset', 'linux-no-gui', '-DFETCHCONTENT_BASE_DIR=/deps'])
-        self.assertEqual(build.argv[-4:], ['--parallel', '3', '--target', 'drivelink-cli'])
+        self.assertEqual(build.argv[-5:], ['--parallel', '3', '--target', 'drivelink-cli', 'drivelink-cli-test'])
         folder = build.argv[build.argv.index('--build') + 1]
         self.assertEqual(run.argv, [config.python(), 'tools/qemu_s3.py', '--cli', f'{folder}/cli/drivelink-cli'])
         self.assertEqual((run.cwd, run.kind), (config.ROOT, 'test'))
@@ -72,7 +72,7 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(system.call_args.args[0], ['wsl.exe', '--cd', str(config.ROOT), '--exec', 'python3', 'tools/qemu_s3.py',
                                                     '--check'])
         self.assertEqual(steps[0].argv, agent[0].argv)
-        self.assertEqual(steps[1].argv, [*agent[1].argv, '--target', 'drivelink-cli'])
+        self.assertEqual(steps[1].argv, [*agent[1].argv, '--target', 'drivelink-cli', 'drivelink-cli-test'])
         self.assertEqual(steps[2].argv, ['wsl.exe', '--cd', str(config.ROOT), '--exec', 'python3', 'tools/qemu_s3.py', '--cli',
                                          '/home/x/.cache/drivelink/key/agent/cli/drivelink-cli'])
 
@@ -115,6 +115,13 @@ class SelectionTest(unittest.TestCase):
             for draft in (False, True):
                 with self.subTest(path, draft=draft):
                     self.assertLessEqual({'qemu-s3', 'firmware', 'firmware-package'}, self.jobs(path, draft=draft))
+
+    def test_the_code_that_flashes_over_a_cable_selects_it_and_the_rest_of_its_library_does_not(self):
+        for path in ('host/update/src/rom_loader.cpp', 'host/update/src/serial_rom.cpp', 'host/update/src/board_port.hpp',
+                     'host/update/esp_serial_flasher/serial_only.c', 'vendor/esp_serial_flasher/src/esp_loader.c'):
+            with self.subTest(path):
+                self.assertLessEqual({'qemu-s3', 'firmware', 'firmware-package'}, self.jobs(path))
+        self.assertNotIn('qemu-s3', self.jobs('host/update/src/plan.cpp'))
 
     def test_a_local_run_builds_the_images_too(self):
         for path in (qemu_s3.TESTS[0].script, 'tools/qemu_s3.py', 'tools/package_fw.py'):
