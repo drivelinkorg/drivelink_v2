@@ -100,6 +100,13 @@ Cache::Cache(fs::path folder, CacheOptions options) : m_folder(std::move(folder)
     }
 }
 
+// Files are found by their hash, whatever they are called. A setup keeps its .exe: without it, Inno Setup can't start it
+// again as administrator.
+fs::path Cache::pathOf(const Download &download) const
+{
+    return m_folder / (hex(download.sha256) + (download.name.ends_with(".exe") ? ".exe" : ""));
+}
+
 // One of 256 lock files, so that they don't pile up. Two files that share one wait for each other.
 fs::path Cache::lockOf(const std::string &name) const
 {
@@ -110,7 +117,7 @@ fs::path Cache::lockOf(const std::string &name) const
 
 std::optional<fs::path> Cache::find(const Download &download, const CancelCheck &cancelled) const
 {
-    auto path = m_folder / hex(download.sha256);
+    auto path = pathOf(download);
     std::error_code error;
     if (!fs::exists(path, error)) {
         return std::nullopt;
@@ -200,11 +207,10 @@ void Cache::load(const Download &download, const fs::path &part, const DownloadP
 fs::path Cache::fetch(const Download &download, const DownloadProgress &progress, const CancelCheck &cancelled) const
 {
     makeFolder(m_folder);
-    const auto name = hex(download.sha256);
-    const auto path = m_folder / name;
+    const auto path = pathOf(download);
     {
         // Another program may be loading the same file: then this waits, and finds it.
-        const FileLock lock(lockOf(name), cancelled);
+        const FileLock lock(lockOf(hex(download.sha256)), cancelled);
         if (auto found = find(download, cancelled)) {
             return *found;
         }
@@ -232,7 +238,7 @@ fs::path Cache::fetch(const Download &download, const DownloadProgress &progress
 
 std::vector<uint8_t> Cache::read(const Download &download) const
 {
-    const auto path = m_folder / hex(download.sha256);
+    const auto path = pathOf(download);
     auto text = readText(path, download.size);
     std::vector<uint8_t> bytes;
     if (text) {

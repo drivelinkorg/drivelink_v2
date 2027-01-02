@@ -56,7 +56,8 @@ if (candidate && answer.verdict != Verdict::Refused) {
   in a row.
 - **What a reader remembers,** the last sequence and a spare key that it saw, lies with the index in the `state` folder. Without it an old
   index would pass as new. A damaged state file counts as none, and one that can't be read is an error. The `cache` folder can be
-  deleted at any time.
+  deleted at any time. A file in it is named by its hash, and a setup keeps its `.exe`: Inno Setup refuses to start again as
+  administrator from any other name.
 - **No option lifts a check,** except `allow_core_mismatch` for another core version (distribution/D-15).
 
 ## Updates of DriveLink itself

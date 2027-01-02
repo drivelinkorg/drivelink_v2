@@ -51,6 +51,9 @@ std::wstring quoted(const fs::path &path) { return L"\"" + path.wstring() + L"\"
 
 void runSetup(const SetupCall &call, const CancelCheck &cancelled)
 {
+    if (call.setup.extension() != ".exe") {
+        throw UpdateError(Code::Setup, "the setup " + shown(call.setup) + " needs a name that ends with .exe"); // as pathOf() in cache.cpp
+    }
     // Others may read it, and nobody can write, replace, rename or delete it, nor move its folder. An all-users setup
     // starts again as administrator from this path, so the file must still be the one that was checked.
     Handle file(CreateFileW(call.setup.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL,
