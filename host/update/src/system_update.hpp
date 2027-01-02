@@ -23,8 +23,7 @@ inline constexpr const char *kPreviousFile = "previous", *kLeftFile = "left";
 struct SystemSource
 {
     Keys keys = builtInKeys();
-    std::string address = debian::kAptAddress; // of the apt repository
-    std::string release_key, main_key;         // its public keys
+    std::string release_key, main_key; // of the apt repository
 };
 
 // A file that would be read by apt besides ours and has DriveLink's source too, or one of ours with something else in it.

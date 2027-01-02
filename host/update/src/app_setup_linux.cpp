@@ -4,10 +4,12 @@
 #include <array>
 #include <cerrno>
 #include <csignal>
+#include <cstdlib>
 #include <fcntl.h>
 #include <fstream>
 #include <poll.h>
 #include <sys/socket.h>
+#include <termios.h>
 #include <unistd.h>
 
 #include "debian.hpp"
@@ -22,7 +24,9 @@ namespace fs = std::filesystem;
 namespace {
 constexpr const char *kHelper = "/usr/libexec/drivelink-update-helper";
 constexpr const char *kPkexec = "/usr/bin/pkexec";
+constexpr const char *kPrompt = "/usr/bin/pkttyagent"; // of polkitd, which pkexec needs
 constexpr int kPollMs = 50;
+constexpr int kPromptMs = 5000; // how long its start may take
 constexpr int kEndPolls = 40; // how long a cancelled helper may take to end
 
 const debian::Release *release() { return debian::releaseOf(readText(SystemPlaces().os_release, 65536).value_or("")); }
@@ -47,11 +51,51 @@ class File
     int m_file;
 };
 
+// The password prompt in a terminal without a desktop, such as SSH. The one that pkexec has built in refuses every
+// password there ("No session for cookie", on 24.04 and 26.04), so polkit's own program asks. On a desktop its window does.
+class TerminalPrompt
+{
+  public:
+    explicit TerminalPrompt(const std::string &program)
+    {
+        if (program != kPkexec || std::getenv("DISPLAY") || std::getenv("WAYLAND_DISPLAY")) {
+            return;
+        }
+        m_terminal.emplace(::open("/dev/tty", O_RDWR | O_CLOEXEC));
+        std::array<int, 2> ends{};
+        if (m_terminal->get() < 0 || ::tcgetattr(m_terminal->get(), &m_settings) != 0 || ::pipe2(ends.data(), O_CLOEXEC) != 0) {
+            return;
+        }
+        const File started(ends[0]);
+        File notify(ends[1]);
+        // It closes the file, here its standard input, as soon as polkit knows it.
+        m_process = startProgram({kPrompt, "--process", std::to_string(::getpid()), "--notify-fd", "0"}, notify.get(), m_terminal->get(), false);
+        notify.close();
+        pollfd poll{started.get(), POLLIN, 0};
+        (void)::poll(&poll, 1, kPromptMs);
+    }
+    ~TerminalPrompt()
+    {
+        if (m_process > 0) {
+            (void)::kill(m_process, SIGTERM);
+            (void)exitOf(m_process);
+            (void)::tcsetattr(m_terminal->get(), TCSANOW, &m_settings); // stopped at the prompt, it leaves the echo off
+        }
+    }
+    TerminalPrompt(const TerminalPrompt &) = delete;
+    TerminalPrompt &operator=(const TerminalPrompt &) = delete;
+
+  private:
+    std::optional<File> m_terminal;
+    termios m_settings{};
+    int m_process = -1;
+};
+
 // A run of the helper: what it says, and what it is sent.
 class Helper
 {
   public:
-    Helper(const std::vector<std::string> &command, const CancelCheck &cancelled) : m_cancelled(cancelled)
+    Helper(const std::vector<std::string> &command, const CancelCheck &cancelled) : m_cancelled(cancelled), m_prompt(command.front())
     {
         std::array<int, 2> in{}, out{};
         if (::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, in.data()) != 0) {
@@ -64,7 +108,7 @@ class Helper
         }
         m_out.emplace(out[0]);
         const File its_out(out[1]);
-        // In this terminal's session, where pkexec can ask for the password.
+        // In the same session, so that pkexec finds the prompt of this desktop or process.
         m_process = startProgram(command, its_in.get(), its_out.get(), false);
         if (m_process < 0) {
             throw UpdateError(Code::Setup, command.front() == kPkexec ? "pkexec is missing. Install it with: sudo apt install pkexec"
@@ -173,6 +217,7 @@ class Helper
     }
 
     const CancelCheck &m_cancelled;
+    TerminalPrompt m_prompt;
     std::optional<File> m_in, m_out;
     int m_process = -1;
     bool m_committed = false, m_gone = false;

@@ -27,9 +27,11 @@ import select
 import shutil
 import signal
 import socket
+import ssl
 import subprocess
 import sys
 import tempfile
+import termios
 import threading
 import time
 from urllib.parse import quote
@@ -51,7 +53,8 @@ SOURCE = Path('/etc/apt/sources.list.d/drivelink.sources')
 BLOCK = Path('/etc/apt/preferences.d/drivelink-version-left')
 CONF = Path('/etc/drivelink/agent.json')
 USER, PASSWORD = 'tester', 'a password for this container'
-SITE = 'https://test.invalid'
+SITE = 'drivelinkorg.github.io'  # of the apt repository, as host/update/src/debian.hpp has it
+FILES = 'https://test.invalid'  # drivelink-cli-test gets these from this PC
 
 
 def passed(text):
@@ -75,9 +78,26 @@ class Publisher:
         self.key = sh('gpg', '--armor', '--export').stdout
         handler = functools.partial(SimpleHTTPRequestHandler, directory=folder)
         SimpleHTTPRequestHandler.log_message = lambda *_: None
+        SimpleHTTPRequestHandler.protocol_version = 'HTTP/1.1'  # apt wants an orderly end of a TLS connection
         self.server = ThreadingHTTPServer(('127.0.0.1', 0), handler)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.base = f'http://127.0.0.1:{self.server.server_port}'
+        self.serve_apt()
+
+    def serve_apt(self):
+        """The repository at its real address, which this container takes for its own."""
+        certificate, key = self.folder / 'certificate.pem', self.folder / 'key.pem'
+        sh('openssl', 'req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-days', '2',
+           '-subj', f'/CN={SITE}', '-addext', f'subjectAltName=DNS:{SITE}', '-keyout', key, '-out', certificate)
+        certificate.chmod(0o644)
+        Path('/etc/apt/apt.conf.d/99drivelink-test').write_text(f'Acquire::https::{SITE}::CaInfo "{certificate}";\n', 'utf-8')
+        with Path('/etc/hosts').open('a', encoding='utf-8') as hosts:
+            hosts.write(f'127.0.0.1 {SITE}\n')
+        server = ThreadingHTTPServer(('127.0.0.1', 443), functools.partial(SimpleHTTPRequestHandler, directory=self.folder / 'site'))
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(certificate, key)
+        server.socket = context.wrap_socket(server.socket, server_side=True)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
 
     def package_version(self, full):
         return f'{full.replace("-", "~")}~ubuntu{self.release["VERSION_ID"]}'
@@ -110,14 +130,14 @@ class Publisher:
 
     def entry(self, full, without_ros):
         debs = [deb for deb in self.debs[full] if not deb.name.startswith('ros-')]
+        os.environ['DRIVELINK_COMMIT'] = (full.partition('+g')[2] + 40 * '0')[:40]  # for the record
         record = package_record.app(full, system='ubuntu', release=self.release['VERSION_ID'], arch=self.arch,
                                     files=[package_record.file_entry(deb, 'deb') for deb in debs])
-        record['commit'] = (full.partition('+g')[2] + 40 * '0')[:40]
 
         def download(deb):
             entry = package_record.file_entry(deb, 'deb')
             entry.pop('role')
-            return {**entry, 'url': f'{SITE}/files/{quote(full)}/{quote(deb.name)}'}
+            return {**entry, 'url': f'{FILES}/files/{quote(full)}/{quote(deb.name)}'}
         entry = {'version': full, 'commit': record['commit'], 'published': '2027-01-01T12:00:00Z', 'changelog': f'- {full}',
                  'packages': [{'record': record, 'downloads': [download(deb) for deb in debs]}]}
         return entry if without_ros else {**entry, 'ros': [download(deb) for deb in self.debs[full] if deb.name.startswith('ros-')]}
@@ -129,16 +149,16 @@ class Publisher:
                            'published': '2027-01-01T12:00:00Z', 'versions': [self.entry(full, without_ros) for full in versions]})
         secret = channel_index.SECRETS[channel]
         data = channel_index.envelope(text, ed25519.public_key(secret), ed25519.sign(secret, text.encode('utf-8')))
-        keys = {name: {kind: bytes.fromhex(key) for kind, key in pair.items()} for name, pair in channel_index.vector_keys().items()}
-        channel_index.read(data, channel, keys)
+        channel_index.read(data, channel, channel_index.vector_keys())
         (self.folder / f'{channel}.json').write_bytes(data)
         suite = self.release['VERSION_CODENAME'] + ('-main' if channel == 'main' else '')
-        pool = self.folder / 'apt/pool' / channel
+        root = self.folder / 'site/drivelink_v2'
+        pool = root / 'pool' / channel
         shutil.rmtree(pool, ignore_errors=True)
         shutil.copytree(self.folder / 'files' / versions[0], pool)
-        lists = self.folder / 'apt/dists' / suite / f'main/binary-{self.arch}'
+        lists = root / 'dists' / suite / f'main/binary-{self.arch}'
         lists.mkdir(parents=True, exist_ok=True)
-        run = functools.partial(subprocess.run, cwd=self.folder / 'apt', check=True, capture_output=True, text=True)
+        run = functools.partial(subprocess.run, cwd=root, check=True, capture_output=True, text=True)
         (lists / 'Packages').write_text(run(['apt-ftparchive', 'packages', f'pool/{channel}']).stdout, 'utf-8')
         top = lists.parents[1]
         for stale in ('Release', 'InRelease'):
@@ -161,7 +181,6 @@ class Pc:
         keys = work / 'keys.json'
         keys.write_text(json.dumps(channel_index.vector_keys()), 'utf-8')
         shutil.copy(keys, settings)
-        (settings / 'address').write_text(f'{publisher.base}/apt', 'utf-8')
         for name in ('release.asc', 'main.asc'):
             (settings / name).write_text(publisher.key, 'utf-8')
         self.env = {**ENV, 'DRIVELINK_TEST_INDEX': publisher.base, 'DRIVELINK_TEST_KEYS': str(settings / 'keys.json'),
@@ -219,7 +238,7 @@ def updates(pc):
     expect(service_calls(calls()) == [], 'nobody restarts the agent')
     expect(CONF.read_text('utf-8') == changed, "the agent's configuration stays")
     expect(pc.suite() == '-main' and not BLOCK.exists() and not (STATE / 'incoming').exists(), 'the source is set', suite=pc.suite())
-    expect(pc.candidate() == version(NEW) and '127.0.0.1' in sh('apt-cache', 'policy', 'drivelink-cli').stdout,
+    expect(pc.candidate() == version(NEW) and SITE in sh('apt-cache', 'policy', 'drivelink-cli').stdout,
            'apt trusts the source', policy=sh('apt-cache', 'policy', 'drivelink-cli').stdout)
     passed('an update replaces all packages at once, sets the source and leaves the agent alone')
 
@@ -352,7 +371,9 @@ def at_terminal(pc, work, answer, *words):
     else:
         os.kill(process, signal.SIGKILL)
     os.waitpid(process, 0)
+    echo = termios.tcgetattr(terminal)[3] & termios.ECHO
     os.close(terminal)
+    expect(echo, 'the terminal shows again what is typed')
     shutil.copy(user.pw_dir + '/out.json', out)
     expect(typed, 'polkit asked for a password in the terminal', seen=seen)
     return pc.result(out.read_text('utf-8'), seen), seen
@@ -386,7 +407,7 @@ def main():
         print('ubuntu_update_smoke: run it as root in a throwaway container', file=sys.stderr)
         return 2
     sh('apt-get', 'update')
-    sh('apt-get', 'install', '-y', '--no-install-recommends', 'pkexec', 'polkitd', 'dbus', 'gnupg', 'apt-utils')
+    sh('apt-get', 'install', '-y', '--no-install-recommends', 'pkexec', 'polkitd', 'dbus', 'gnupg', 'apt-utils', 'openssl')
     try:
         with tempfile.TemporaryDirectory(prefix='drivelink-ubuntu-') as scratch:
             work = Path(scratch)

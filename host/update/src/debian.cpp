@@ -290,10 +290,10 @@ bool namesUs(std::string_view file_name, std::string_view text)
     return found;
 }
 
-std::string sourceText(Channel channel, const Release &release, std::string_view address, std::string_view keyring)
+std::string sourceText(Channel channel, const Release &release, std::string_view keyring)
 {
     std::string text = "Types: deb\nURIs: ";
-    text.append(address).append("\nSuites: ").append(release.codename).append(channel == Channel::Main ? "-main" : "");
+    text.append(kAptAddress).append("\nSuites: ").append(release.codename).append(channel == Channel::Main ? "-main" : "");
     return text.append("\nComponents: main\nSigned-By: ").append(keyring).append("\n");
 }
 

@@ -97,7 +97,8 @@ On Windows the [setup](../gui/installer/README.md) does the work; its README has
 
 The app downloads, and `/usr/libexec/drivelink-update-helper` checks and installs as administrator (distribution/D-DU10b-1). Package
 `drivelink-cli` has it, with the [polkit actions](../cli/deploy/io.github.drivelinkorg.drivelink.policy) for its two commands. polkit asks for the
-password of an administrator each time, in the desktop's window or in the terminal.
+password of an administrator each time, in the desktop's window. In a terminal without a desktop the library starts polkit's `pkttyagent` for it, because
+pkexec's own prompt refuses every password there. With `sudo` nothing is asked.
 
 | Command | What |
 |---|---|
@@ -117,7 +118,7 @@ password of an administrator each time, in the desktop's window or in the termin
 - **It can be cancelled** until the helper has everything. From then on it goes to its end, also when the app is gone.
 - **The agent isn't restarted,** because that disarms every device (distribution/D-DU10b-6). `AppRun::restart_agent` says that it still runs the version before. The
   agent's package also keeps [needrestart](../agent/README.md) from doing it.
-- **`drivelink-update-helper-test`** is the same program with the keys, address and apt keys in `/etc/drivelink-update-test/`. It is never packaged.
+- **`drivelink-update-helper-test`** is the same program with the keys in `/etc/drivelink-update-test/`. It is never packaged.
 
 `debian.cpp` has the names, versions and files that both sides know, `system_update.cpp` what the helper does, `app_setup_linux.cpp` the app's side.
 The app and the helper speak lines of text:

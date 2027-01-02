@@ -57,7 +57,7 @@ struct SourceFile
 SourceFile readSource(std::string_view text);
 // Whether apt reads DriveLink's packages through another file with this name and text.
 bool namesUs(std::string_view file_name, std::string_view text);
-std::string sourceText(Channel channel, const Release &release, std::string_view address, std::string_view keyring);
+std::string sourceText(Channel channel, const Release &release, std::string_view keyring);
 // Keeps apt from one version, and from no other.
 std::string blockText(std::string_view package_version);
 

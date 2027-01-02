@@ -68,7 +68,7 @@ TEST_CASE("ubuntu: which packages are DriveLink's")
 
 TEST_CASE("ubuntu: apt's source is changed only when nothing else is in it")
 {
-    const auto text = debian::sourceText(Channel::Main, noble(), debian::kAptAddress, "/etc/apt/keyrings/x.asc");
+    const auto text = debian::sourceText(Channel::Main, noble(), "/etc/apt/keyrings/x.asc");
     CHECK(text == "Types: deb\nURIs: https://drivelinkorg.github.io/drivelink_v2\nSuites: noble-main\nComponents: main\n"
                   "Signed-By: /etc/apt/keyrings/x.asc\n");
     CHECK(debian::readSource(text).ours);
@@ -80,7 +80,7 @@ TEST_CASE("ubuntu: apt's source is changed only when nothing else is in it")
     const auto off = debian::readSource("Enabled: no\n" + text);
     CHECK(off.ours);
     CHECK_FALSE(off.channel);
-    CHECK_FALSE(debian::readSource(text + "\n" + debian::sourceText(Channel::Release, noble(), debian::kAptAddress, "k")).channel);
+    CHECK_FALSE(debian::readSource(text + "\n" + debian::sourceText(Channel::Release, noble(), "k")).channel);
     const std::string other = "Types: deb\nURIs: https://example.org/apt\nSuites: noble\nComponents: main\n";
     for (const auto &foreign : {text + "\n" + other, other, text + "Trusted: yes\n", std::string("deb https://drivelinkorg.github.io/drivelink_v2 noble main\n"),
                                 std::string("URIs: https://drivelinkorg.github.io/drivelink_v2 https://example.org\nSuites: noble\n"), std::string(" x\n")}) {
@@ -272,7 +272,7 @@ struct Pc
         Keys keys;
         keys.main.current = keys.release.current = key;
         return {{folder / "apt", folder / "state", folder / "os-release", folder / "log"},
-                {keys, debian::kAptAddress, "release key", "main key"},
+                {keys, "release key", "main key"},
                 [this](const auto &arguments, const fs::path &log) { return run(arguments, log); }};
     }
     bool install(const std::string &version, std::string input)
@@ -337,7 +337,7 @@ TEST_CASE("ubuntu helper: a version is installed with one run of apt, and the wa
 TEST_CASE("ubuntu helper: an older release of the other channel isn't a step back")
 {
     Pc pc;
-    pc.write(kSource, debian::sourceText(Channel::Main, noble(), debian::kAptAddress, "k"));
+    pc.write(kSource, debian::sourceText(Channel::Main, noble(), "k"));
     pc.install("0.3.2", pc.sent("0.3.2", kBoth));
     CHECK(pc.read(kSource).find("Suites: noble\n") != std::string::npos);
     CHECK(pc.read("apt/keyrings/drivelink-archive-keyring.asc") == "release key");
@@ -450,7 +450,7 @@ TEST_CASE("ubuntu helper: nothing changes for what isn't signed, listed or compl
 TEST_CASE("ubuntu helper: apt's settings come back when apt installs nothing")
 {
     Pc pc;
-    const auto before = debian::sourceText(Channel::Release, noble(), debian::kAptAddress, "k");
+    const auto before = debian::sourceText(Channel::Release, noble(), "k");
     pc.write(kSource, before);
     pc.write(kBlock, "a block\n");
     pc.apt_works = false;

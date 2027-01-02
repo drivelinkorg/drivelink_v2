@@ -274,7 +274,7 @@ void SystemUpdate::writeSource(Channel channel, Changes &changes) const
     const auto keyring = m_places.apt / "keyrings" / debian::keyringName(channel);
     changes.write(keyring, channel == Channel::Main ? m_source.main_key : m_source.release_key);
     changes.write(m_places.apt / "sources.list.d" / kSourceFile,
-                  debian::sourceText(channel, release(), m_source.address, shown(keyring)));
+                  debian::sourceText(channel, release(), shown(keyring)));
 }
 
 // Only for what comes later, and for the packages of Ubuntu that a version needs: without a network it goes on.
