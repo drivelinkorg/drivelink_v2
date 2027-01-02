@@ -3,6 +3,7 @@
 #include "app_updater.hpp"
 #include "connection.hpp"
 #include "drivelink/update/error.hpp"
+#include <algorithm>
 #include <chrono>
 #include <exception>
 
@@ -170,7 +171,8 @@ void FirmwareUpdater::fetch(bool now)
         answered.failure = answered.none ? UpdateFailure{} : outcome.failure;
         if (outcome.value || answered.none) {
             answered.listing = std::move(outcome.value);
-            answered.at = m_now();
+            // The kept list of before is no answer: asked again as soon as the page opens.
+            answered.at = answered.listing && !answered.listing->offline.empty() ? QDateTime() : m_now();
         }
         rebuild();
     });
@@ -467,7 +469,7 @@ void FirmwareUpdater::install()
     job.before = QString::fromStdString(m_device->info.firmware_version);
     job.older = m_device->info.update_only;
     job.progress.phase = "download";
-    m_job = std::move(job);
+    m_job = std::make_unique<FirmwareJob>(std::move(job));
     m_progress = std::make_shared<Progress>();
     m_progress->now.phase = "download";
     m_stopped.clear();
@@ -535,6 +537,14 @@ void FirmwareUpdater::startRun()
             return;
         }
         m_job->result = std::move(*outcome.value);
+        const auto &steps = m_job->plan.steps;
+        // An aux that failed afterwards changes nothing about the main.
+        const bool updated = std::ranges::any_of(m_job->result.done, [&](const up::StepResult &done) {
+            return steps.at(done.step).kind == up::StepKind::Install && !steps.at(done.step).aux;
+        });
+        if (updated) {
+            noteUpdate(false);
+        }
         if (!m_job->result.failure) {
             endJob(State::Done);
             return;
@@ -545,6 +555,7 @@ void FirmwareUpdater::startRun()
         m_job->step = m_job->result.failure->step;
         if (failure.code == up::Code::HeldBack) {
             m_job->failure = std::move(failure);
+            noteUpdate(false);
             endJob(State::HeldBack);
         } else {
             failJob(std::move(failure));
@@ -560,6 +571,12 @@ void FirmwareUpdater::failJob(UpdateFailure failure)
     }
     m_job->failure = std::move(failure);
     endJob(cancelled ? State::Cancelled : State::Failed);
+}
+
+void FirmwareUpdater::noteUpdate(bool wentBack)
+{
+    const auto id = QString::fromStdString(hex(m_job->plan.device));
+    m_connection.noteUpdate(id, m_job->before, QString::fromStdString(m_job->plan.version), wentBack);
 }
 
 void FirmwareUpdater::endJob(State state)
@@ -606,19 +623,24 @@ void FirmwareUpdater::followJob()
         m_progress->cancelled = true;
         return;
     }
-    if (m_job->state != State::HeldBack || !m_connection.ready()) {
+    if (m_job->state != State::HeldBack) {
         return;
     }
+    const auto snapshot = m_connection.ready() ? m_connection.snapshot() : nullptr;
     const auto status = m_connection.otaStatus();
-    const auto &info = m_connection.snapshot()->info;
-    if (!status || info.device_id != m_job->plan.device) {
-        return;
+    auto why = m_connection.linkLost() ? tr("The connection was lost. Close this, then connect again.") : tr("Wait until the device is connected again.");
+    if (snapshot && status && snapshot->info.device_id == m_job->plan.device) {
+        why = m_connection.firmware()["confirmBlocked"].toString();
+        if (!status->pending_confirm) {
+            // A restart meanwhile went back by itself.
+            const bool back = QString::fromStdString(snapshot->info.firmware_version) == m_job->before;
+            m_job->state = back ? State::WentBack : State::Kept;
+            if (back) {
+                noteUpdate(true);
+            }
+        }
     }
-    const auto why = m_connection.firmware()["confirmBlocked"].toString();
-    if (!status->pending_confirm) {
-        // A restart meanwhile went back by itself.
-        m_job->state = QString::fromStdString(info.firmware_version) == m_job->before ? State::WentBack : State::Kept;
-    } else if (why == m_confirmBlocked) {
+    if (m_job->state == State::HeldBack && why == m_confirmBlocked) {
         return;
     }
     m_confirmBlocked = why;
@@ -636,6 +658,7 @@ void FirmwareUpdater::goBack()
 {
     if (m_job && m_job->state == State::HeldBack && m_confirmBlocked.isEmpty()) {
         m_connection.rollBackFirmware();
+        noteUpdate(true);
         closeJob(); // the shell shows the restart
     }
 }

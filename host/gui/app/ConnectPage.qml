@@ -24,6 +24,9 @@ Item {
         {label: "2000000", value: 2000000},
         {label: "3000000", value: 3000000}
     ]
+    // While the Firmware page reads an older device it has the port.
+    readonly property bool canConnect: !backend.closing && !backend.handingOver
+    readonly property string handingOverText: qsTr("The Firmware page is reading a device")
     property alias tcpField: tcp
     property alias baudBox: baud
 
@@ -259,13 +262,16 @@ Item {
                     visible: page.tab === 2
                     backend: page.backend
                 }
-                DLButton {
-                    objectName: "connectButton"
+                DLReasonHover {
                     visible: page.tab < 2
-                    kind: DLButton.Primary
-                    text: qsTr("Connect")
-                    enabled: !page.backend.closing && (page.tab === 1 ? tcp.text.length > 0 : page.selectedPort.length > 0)
-                    onClicked: page.connectSelected()
+                    reason: page.backend.handingOver ? page.handingOverText : ""
+                    DLButton {
+                        objectName: "connectButton"
+                        kind: DLButton.Primary
+                        text: qsTr("Connect")
+                        enabled: page.canConnect && (page.tab === 1 ? tcp.text.length > 0 : page.selectedPort.length > 0)
+                        onClicked: page.connectSelected()
+                    }
                 }
                 Text {
                     objectName: "connectError"
@@ -324,7 +330,7 @@ Item {
                             id: recentMouse
                             anchors.fill: parent
                             hoverEnabled: true
-                            enabled: !page.backend.closing
+                            enabled: page.canConnect
                             onClicked: page.connectRecent(recentRow.modelData)
                         }
                         DLIconButton {

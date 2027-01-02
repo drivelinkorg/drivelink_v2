@@ -10,3 +10,4 @@ Taken with the user in the planning of [DU9a](../phase-du9a.md).
 | D-DU9a-4 | 2027-01-02 | Channel | The page opens on the channel chosen in Settings. Its own tabs change only what the page lists and aren't stored. Chosen over a second setting. |
 | D-DU9a-5 | 2027-01-02 | Install | The backup is a checkbox, on by default: a device whose configuration can't be saved must still be updatable. "Update only the main controller" shows when an aux has no package, with the warning that ARM stays blocked. |
 | D-DU9a-6 | 2027-01-02 | Network | Opening the page gets the list, at most once an hour; Refresh gets it at once. Render runs never do. |
+| D-DU9a-7 | 2027-01-02 | Fault | **The page installs nothing while a fault is latched, and says so.** The firmware would allow it, as the old image dialog does. Whether a board with a fault that can't be acknowledged may be updated is open for DU9c. |

@@ -21,6 +21,10 @@ QString when(const QDateTime &time) { return time.toLocalTime().toString(QString
 void Connection::copyToClipboard(const QString &text) const {
     if(auto *clipboard=QGuiApplication::clipboard()) {clipboard->setText(text);}
 }
+void LocalConnection::noteUpdate(const QString &id,const QString &before,const QString &version,bool wentBack) {
+    const auto at=when(QDateTime::currentDateTimeUtc());
+    m_recent.recordUpdate(id,wentBack?tr("%1 · %2 rolled back to %3").arg(at,version,before):tr("%1 · %2 → %3").arg(at,before,version));
+}
 QVariantMap LocalConnection::ota() const {
     if(!m_ota) {return {};}
     return otaView(*m_ota,m_snapshot?QString::fromStdString(m_snapshot->info.firmware_version):QString());
@@ -316,7 +320,7 @@ void LocalConnection::otaConfirm(bool explicitRequest) {
             switch(verdict) {
             case OtaBoot::Confirmed:
                 j.holds.clear();
-                self->m_recent.recordUpdate(id,tr("%1 · %2 → %3").arg(when(QDateTime::currentDateTimeUtc()),j.previousVersion,version));
+                self->noteUpdate(id,j.previousVersion,version,false);
                 self->otaStop(Phase::Confirmed,{});break;
             case OtaBoot::Confirmable:
                 j.holds.clear();
@@ -327,7 +331,7 @@ void LocalConnection::otaConfirm(bool explicitRequest) {
                 break;
             case OtaBoot::RolledBack:
                 j.holds.clear();
-                self->m_recent.recordUpdate(id,tr("%1 · %2 rolled back to %3").arg(when(QDateTime::currentDateTimeUtc()),version,j.previousVersion));
+                self->noteUpdate(id,j.previousVersion,version,true);
                 self->otaStop(Phase::RolledBack,{});break;
             case OtaBoot::NotCommitted:
             case OtaBoot::Mismatch:

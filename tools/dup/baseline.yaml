@@ -5538,16 +5538,7 @@ groups:
     keys:
       - "2a69f1baad23fd28"
     category: test-arrange
-    reason: "Steps of a test read in order"
-  - kind: renamed
-    tokens: 69
-    files:
-      - host/gui/tests/test_firmware_page.cpp
-      - host/gui/tests/test_firmware_page.cpp
-    keys:
-      - "8d757c1bc1cd83fd"
-    category: test-arrange
-    reason: "An older device: once through the model, once through the shell"
+    reason: "Wait and check statements of two tests: one decides after a lost configuration, the other watches a whole installation in the shell; they share no setup."
   - kind: renamed
     tokens: 59
     files:

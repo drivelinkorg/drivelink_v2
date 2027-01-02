@@ -37,7 +37,8 @@ struct AuxFixture : Fixture {
     uint8_t bus=0,link=0;
     QString key;
     std::string version;
-    explicit AuxFixture(const std::function<void(Client &,AuxFixture &)> &more={}) {
+    explicit AuxFixture(const std::function<void(Client &,AuxFixture &)> &more={},const char *board=nullptr) :
+        Fixture(false,false,false,0,nullptr,board) {
         try {configure([&](Client &c) {
             bus=c.add(kBusSim,"aux_bus",0).instance;link=c.add(kLinkAux,"left_aux",0).instance;
             setParams(c,{{{kLinkAux,link,1},defs::wiringRef(kBusSim,bus)},{{kLinkAux,link,2},0},{{kLinkAux,link,4},500}});setParams(c,{{{5,0,1},1000}});

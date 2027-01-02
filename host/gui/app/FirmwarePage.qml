@@ -125,6 +125,7 @@ Flickable {
                     Caption {
                         objectName: "firmwareDeviceState"
                         text: page.device.state === "none" ? qsTr("No device is connected. Connect one to see which versions fit it.")
+                            : page.device.state === "waiting" && page.backend.armState === 2 ? qsTr("A fault is latched. The boards are read once it is acknowledged.")
                             : page.device.state === "waiting" ? qsTr("The boards are read once the device is disarmed and idle.")
                             : page.device.state === "reading" ? qsTr("Reading the boards…") : ""
                     }

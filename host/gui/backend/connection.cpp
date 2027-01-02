@@ -352,6 +352,8 @@ void LocalConnection::recordDevice() {
     }
     emit recentDevicesChanged();
     if(first && (m_reconnecting || m_afterLoss)) {settleReconnect();}
+    // It restarted while this window had no link, as for an installation: the changes are gone.
+    if(first && m_snapshot->status && !(m_snapshot->status->flags&8)) {forgetChanges(deviceId());}
 }
 void LocalConnection::settleReconnect() {
     // A reconnect after a requested reboot, or a Retry that finds the

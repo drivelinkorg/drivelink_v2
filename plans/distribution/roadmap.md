@@ -202,6 +202,9 @@ update or safety code (D-25, with the exception D-31).
 - **Scope:** firmware files of this PC on the Firmware page, for the main and the auxes, through the embedded picker; restoring a backup, which
   shows its differences first and is never automatic (D-14); the removal of the two old image dialogs on the Device and Aux pages.
 - **Depends on:** DU9a.
+- **Notes from earlier phases** (DU9a): **decide with the user how a device with a latched fault is updated** before the old image dialogs go (D-DU9a-7). They
+  allow it, and the firmware refuses only while armed, but `host/update` takes every state except disarmed as armed (`readDevice()`, `check()` in
+  `updater.cpp`, and the CLI, which then says "the device is armed"). A board with a lasting fault could otherwise only be updated by cable.
 - **Gate:** GUI tests on vdev for both. Screenshots of the new states, light and dark.
 
 ## DU10 — App updates

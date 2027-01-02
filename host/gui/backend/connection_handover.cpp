@@ -26,7 +26,10 @@ bool LocalConnection::olderDevice() const {
     return !m_context && !m_closing && m_mismatch.value("updatable").toBool();
 }
 QString LocalConnection::handOverBlocked() const {
-    return olderDevice() && m_handOver==HandOver::None?QString():updateBlocked();
+    if(olderDevice() && m_handOver==HandOver::None) {return {};}
+    // host/update installs only on a disarmed device, and a fault isn't that.
+    if(ready() && armState()==2) {return tr("A fault is latched: acknowledge it first");}
+    return updateBlocked();
 }
 bool LocalConnection::prepareHandOver() {
     if(m_handOver!=HandOver::None || !handOverBlocked().isEmpty()) {return false;}
@@ -41,6 +44,7 @@ bool LocalConnection::handOver() {
     if(!handOverBlocked().isEmpty()) {emit changed();return false;}
     m_handOverAgent=m_agent;
     if(olderDevice()) {m_handOver=HandOver::Gone;linkIsFree();return true;}
+    m_candidates.remove(deviceId()); // an image of before says nothing about the build that comes
     m_handOver=HandOver::Leaving;
     disconnectDevice(); // finishClose() goes on
     return true;

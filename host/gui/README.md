@@ -145,11 +145,13 @@ the Device and Aux pages until DU9c.
 
 - **Without a device** the page lists the versions and their changes. With one, every version gets its verdict, and the selected one its steps.
 - **The list** is loaded when the page opens and the last answer is over an hour old, and by Refresh. Never in a render run. Without a
-  network the last good list stays, with its date.
+  network the last good list stays, with its date, and the next opening asks again.
 - **The channel** starts as in Settings (`updateChannel()`). The page's own tabs aren't stored (distribution/D-DU9a-4).
 - **Reading the device** needs it disarmed: an aux's version is a signal, so `readDevice()` borrows a subscription group for a moment. It runs in
   one job of the session's service executor, where it can't meet a group change of this window. It is read again when the page opens, after
   a restart and after an installation.
+- **In a fault** the page reads and installs nothing, and says to acknowledge it first: `host/update` installs only on a disarmed device
+  (distribution/D-DU9a-7).
 - **An installation** downloads first, while the window is still connected and nothing arms. Then the window gives its link away:
 
 | State (`HandOver`) | What holds |
@@ -162,7 +164,8 @@ the Device and Aux pages until DU9c.
 - **A device of an older version** has no connection in this window. The mismatch card leads to the page (`mismatch().updatable`), which reads it
   and installs in update mode. There is no backup, and its auxes show only afterwards. This doesn't work through an agent.
 - **A confirmation that was held back,** because the configuration was lost in the update: the dialog, and a note on the page after it is closed,
-  offer Keep and Go back. After Keep a button opens Auto-assign all in Layout.
+  offer Keep and Go back while the device is connected. After Keep a button opens Auto-assign all in Layout.
+- **The Device page** shows the installation as its last update, and drops the unsaved changes that the restart lost.
 - **The window** doesn't close during an installation, and DriveLink itself isn't updated.
 - **An agent of another version** refuses the connection. The Agent tab shows what to do, with a copy button for the command on the robot.
 

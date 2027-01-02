@@ -383,6 +383,7 @@ private:
 
 class LocalConnection final : public Connection {
     Q_OBJECT
+    Q_PROPERTY(bool handingOver READ handingOver NOTIFY changed)
 public:
     explicit LocalConnection(QObject *parent=nullptr);
     ~LocalConnection() override;
@@ -574,6 +575,8 @@ public:
     // Closes the connection; handedOver() follows. False, and nothing is prepared any more, when it is blocked by now.
     bool handOver();
     bool handingOver() const {return m_handOver!=HandOver::None;}
+    // What the Device page tells as the last update of this device.
+    void noteUpdate(const QString &id,const QString &before,const QString &version,bool wentBack);
     update::Link handOverLink() const;
     // Ends it from any state. `connect` opens a link that was given away again, for as long as a reboot may take.
     void takeBack(bool connect);

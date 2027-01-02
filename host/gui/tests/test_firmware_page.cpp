@@ -178,6 +178,10 @@ struct Rig {
         return planned(next) ? next : std::string();
     }
     QString title() const { return firmware->job()["title"].toString(); }
+    bool writes() const
+    {
+        return waitFor([&] { return firmware->job()["progressLabel"].toString() == "Writing" && firmware->job()["percent"].toInt() > 0; }, 20000);
+    }
     bool ended() const { return waitFor([&] { return !firmware->installing(); }, 60000); }
     QString told() const { return title() + " / " + firmware->job()["headline"].toString() + " / " + firmware->job()["explanation"].toString(); }
 };
@@ -240,6 +244,19 @@ struct LostConfiguration : FirmwareShell {
         }
         firmware->install();
         return ended() && firmware->job()["heldBack"].toBool();
+    }
+};
+
+// The shell with the card of a device that speaks an older core version.
+struct Mismatch : FirmwareShell {
+    Fixture fixture{false, false, false, 0, nullptr, nullptr, {"--core-version", "12"}};
+    bool refused()
+    {
+        if (!load()) {
+            return false;
+        }
+        connection.connectTo(fixture.endpoint);
+        return waitFor([&] { return item("mismatchUpdate") != nullptr; }, 15000);
     }
 };
 } // namespace
@@ -405,6 +422,9 @@ private slots:
         page.setShown(true);
         QVERIFY(waitFor([&] { return rig.state() == "ready"; }));
         QCOMPARE(page.list()["offline"].toString(), QString("there is no connection"));
+        page.setShown(false);
+        page.setShown(true); // nor is the list of before
+        QVERIFY(waitFor([&] { return rig.site->listed() == 2 && rig.state() == "ready"; }));
         rig.site->locked([&] { rig.site->listFailure = "the server can't be reached"; });
         page.refresh();
         QVERIFY(waitFor([&] { return rig.state() == "failed"; }));
@@ -412,7 +432,7 @@ private slots:
         QCOMPARE(page.versions().size(), 1);
         page.setShown(false);
         page.setShown(true); // a failure isn't an answer
-        QVERIFY(waitFor([&] { return rig.site->listed() == 3; }));
+        QVERIFY(waitFor([&] { return rig.site->listed() == 4; }));
     }
     void theChannelOfSettings()
     {
@@ -425,12 +445,14 @@ private slots:
         if (updateChannel(rig.path(), "0.3.2") == up::Channel::Main) { // no updates of DriveLink on this system otherwise
             page.setShown(true);
             QCOMPARE(page.channel(), QString("main"));
+            QVERIFY(waitFor([&] { return rig.state() == "none"; }));
         }
+        const int listed = rig.site->listed();
         auto &render = rig.open("0.3.2", false);
         render.setShown(true);
         render.refresh();
         QTest::qWait(50);
-        QCOMPARE(rig.site->listed(), rig.site->listed());
+        QCOMPARE(rig.site->listed(), listed);
         QCOMPARE(rig.state(), QString());
     }
 
@@ -467,6 +489,31 @@ private slots:
         c.takeBack(true);
         QVERIFY(waitFor([&] { return c.armEnabled(); }, 20000));
         QVERIFY(!c.handingOver());
+    }
+    // The list on the Device page follows the device: what its restart lost isn't unsaved any more.
+    void unsavedChangesAreKeptOnlyWithoutARestart()
+    {
+        Fixture fixture;
+        Rig rig;
+        auto &c = rig.connection;
+        QSignalSpy free(&c, &LocalConnection::handedOver);
+        QVERIFY(rig.connectTo(fixture.endpoint));
+        c.rename("bench");
+        QVERIFY(waitFor([&] { return c.unsaved() && !c.configBusy() && c.armEnabled(); }));
+        QCOMPARE(c.unsavedChanges().size(), 1);
+        for (const bool restart : {false, true}) {
+            QVERIFY(c.prepareHandOver() && c.handOver());
+            QVERIFY(waitFor([&] { return free.size() == 1; }));
+            free.clear();
+            if (restart) {
+                Session other(fixture.endpoint.toStdString());
+                Client(other).system(5);
+            }
+            c.takeBack(true);
+            QVERIFY(waitFor([&] { return c.armEnabled(); }, 20000));
+            QCOMPARE(c.unsaved(), !restart);
+            QCOMPARE(c.unsavedChanges().size(), restart ? 0 : 1);
+        }
     }
     void anArmedDeviceKeepsTheLink()
     {
@@ -540,6 +587,9 @@ private slots:
         QVERIFY2(rig.title() == "Installed " + QString::fromStdString(next), qPrintable(rig.told()));
         QCOMPARE(gone.size(), 1);
         QCOMPARE(rig.site->backups(), 1);
+        const auto told = QStringLiteral("%1 → %2").arg(QString::fromStdString(now), QString::fromStdString(next));
+        QVERIFY(waitFor([&] { return rig.connection.ready(); }, 20000));
+        QVERIFY2(rig.connection.firmware()["lastUpdate"].toString().endsWith(told), qPrintable(rig.connection.firmware()["lastUpdate"].toString()));
         for (const auto &step : page.job()["steps"].toList()) {
             QCOMPARE(step.toMap()["state"].toString(), QString("pass"));
         }
@@ -554,7 +604,7 @@ private slots:
     }
     void theOtherMain()
     {
-        Fixture fixture(false, false, false, 0, nullptr, "weact_mini_stm32h723");
+        AuxFixture fixture({}, "weact_mini_stm32h723");
         Rig rig;
         DeviceInfo info;
         {
@@ -563,8 +613,9 @@ private slots:
         }
         const auto next = nextOf(info.firmware_version);
         rig.site->add(next, update_fixture::kH723, h723OtaFixture(info.platform.board_id, info.platform.hwcaps_hash, 60'000, 11, next));
+        rig.site->add(next, kSimAux, imageBytes(20'000, next.c_str()));
         auto &page = rig.open();
-        QVERIFY(rig.connectTo(fixture.endpoint));
+        QVERIFY(rig.connectTo(fixture.endpoint) && settled(rig.connection));
         page.setShown(true);
         QVERIFY2(rig.planned(next), qPrintable(page.blocked() + page.plan()["error"].toString()));
         page.setBackup(false);
@@ -572,7 +623,8 @@ private slots:
         QVERIFY(rig.ended());
         QVERIFY2(rig.title().startsWith("Installed"), qPrintable(rig.told()));
         QCOMPARE(rig.site->backups(), 0);
-        QVERIFY(waitFor([&] { return rig.connection.armEnabled(); }, 20000));
+        QVERIFY(waitFor([&] { return rig.connection.ready() && rig.device() == "ready"; }, 20000));
+        QCOMPARE(page.device()["boards"].toList()[1].toMap()["version"].toString().toStdString(), next);
     }
     void onlyTheMain()
     {
@@ -645,7 +697,41 @@ private slots:
             page.goBack();
             QVERIFY(page.job().isEmpty());
             QVERIFY(waitFor([&] { return rig.connection.ready() && rig.connection.snapshot()->info.firmware_version == now; }, 20000));
+            QVERIFY(rig.connection.firmware()["lastUpdate"].toString().contains("rolled back"));
         }
+    }
+    // An image that the other dialog installed earlier says nothing about this build.
+    void keptAfterAnEarlierImage()
+    {
+        Fixture fixture(false, false, false, 0, nullptr, nullptr, {"--update-loses-config"});
+        fixture.configure([](Client &c) { c.add(112, "driven", 0); c.system(5); });
+        Rig rig;
+        auto &c = rig.connection;
+        const auto now = versionAt(fixture.endpoint);
+        const auto next = nextOf(now);
+        rig.site->add(next, update_fixture::kS3, mainImage(next));
+        QVERIFY(rig.connectTo(fixture.endpoint));
+        QFile image(rig.dir.filePath("earlier.bin"));
+        const auto bytes = otaFixture(4096, 78, 1, kOtaFixtureHwcapsHash, "esp32s3", "0.3.0"); // another build
+        QVERIFY(image.open(QIODevice::WriteOnly));
+        image.write(reinterpret_cast<const char *>(bytes.data()), qint64(bytes.size()));
+        image.close();
+        QVERIFY(inspected(c, image.fileName())["ok"].toBool());
+        c.startUpdate(false);
+        QVERIFY(waitFor([&] { return c.ota()["phase"] == "unconfirmed"; }, 30000));
+        c.closeUpdate();
+        c.rollBackFirmware();
+        QVERIFY(waitFor([&] { return c.armEnabled() && c.snapshot()->info.firmware_version == now; }, 30000));
+
+        auto &page = rig.open();
+        page.setShown(true);
+        QVERIFY2(rig.planned(next), qPrintable(page.blocked()));
+        page.install();
+        QVERIFY(rig.ended());
+        QVERIFY2(page.job()["heldBack"].toBool(), qPrintable(rig.told()));
+        QVERIFY(waitFor([&] { return page.job()["confirmBlocked"].toString().isEmpty(); }, 20000));
+        page.keep();
+        QVERIFY2(waitFor([&] { return page.job()["canComplete"].toBool(); }), qPrintable(c.lastError()["text"].toString()));
     }
     void nothingIsInstalled()
     {
@@ -698,7 +784,7 @@ private slots:
         rig.connection.setReconnectWindow(1500);
         auto &page = *rig.firmware;
         page.install();
-        QVERIFY(waitFor([&] { return page.job()["progressLabel"].toString() == "Writing" && page.job()["percent"].toInt() > 0; }, 20000));
+        QVERIFY(rig.writes());
         fixture.reset();
         QVERIFY(rig.ended());
         QCOMPARE(rig.title(), QString("Installation failed"));
@@ -785,15 +871,110 @@ private slots:
         QVERIFY(waitFor([&] { return h.item("firmwareDialog") == nullptr; }));
         QVERIFY(h.shot("up-to-date"));
     }
+    // Each way in which nothing, or not everything, is installed.
+    void installationsThatEndEarly()
+    {
+        auto fixture = std::make_unique<Fixture>();
+        FirmwareShell h;
+        QVERIFY(h.load());
+        const auto next = h.prepare(fixture->endpoint, 900'000);
+        QVERIFY(!next.empty());
+        QVERIFY(h.click("navFirmware"));
+        h.site->held = true;
+        h.firmware->install();
+        QVERIFY(waitFor([&] { return h.firmware->job()["percent"].toInt() == 25; }));
+        // The window still has the link, and with it DISARM.
+        QVERIFY(h.connection.reason() != disarmReasonText(1));
+        QVERIFY(h.enabled("disarmButton") && h.click("disarmButton"));
+        QVERIFY(waitFor([&] { return h.connection.reason() == disarmReasonText(1); }));
+        QVERIFY(h.firmware->installing());
+        h.firmware->abort();
+        QVERIFY(h.ended());
+        QCOMPARE(h.title(), QString("Cancelled"));
+        QVERIFY(h.shot("cancelled"));
+        QVERIFY(h.click("firmwareJobClose"));
+
+        h.site->held = false;
+        h.connection.setReconnectWindow(1500);
+        QVERIFY(h.planned(next));
+        h.firmware->install();
+        QVERIFY(h.writes());
+        fixture.reset();
+        QVERIFY(h.ended());
+        QCOMPARE(h.title(), QString("Installation failed"));
+        QVERIFY(h.shot("failed"));
+    }
+    void versionsThatDoNotFit()
+    {
+        Fixture fixture;
+        FirmwareShell h;
+        QVERIFY(h.load());
+        h.site->add("0.3.0", update_fixture::kS3, mainImage("0.3.0"));
+        h.site->add("0.3.1", update_fixture::kS3, mainImage("0.3.1"));
+        auto &versions = h.site->lists[up::Channel::Release].versions;
+        versions[0].withdrawn = "Motors start at full speed.";
+        versions[1].packages[0].record->speaks.core = update_fixture::kOlderCore;
+        const auto next = h.prepare(fixture.endpoint);
+        QVERIFY(!next.empty());
+        QVERIFY(h.click("navFirmware"));
+        QVERIFY(h.click("version-0.3.1"));
+        QVERIFY(waitFor([&] { return h.text("firmwareBadge") == "Withdrawn"; }));
+        QVERIFY(h.shot("withdrawn"));
+        QVERIFY(h.click("version-0.3.0"));
+        QVERIFY(waitFor([&] { return h.text("firmwareBadge") == "Doesn't fit"; }));
+        QVERIFY(!h.enabled("firmwareInstall"));
+        QVERIFY(h.shot("refused"));
+    }
+    void aLatchedFault()
+    {
+        Fixture fixture;
+        FirmwareShell h;
+        h.site->add("0.3.3", update_fixture::kS3, mainImage("0.3.3"));
+        QVERIFY(h.load());
+        QVERIFY(h.connectTo(fixture.endpoint));
+        h.connection.arm();
+        QVERIFY(waitFor([&] { return h.connection.armState() == 1; }));
+        fixture.command("fault");
+        QVERIFY(waitFor([&] { return h.connection.armState() == 2; }));
+        QVERIFY(h.connection.handOverBlocked().contains("fault"));
+        QVERIFY(!h.connection.prepareHandOver());
+        QVERIFY(h.click("navFirmware"));
+        QVERIFY(waitFor([&] { return h.text("firmwareDeviceState").contains("fault is latched"); }));
+        QVERIFY(h.shot("fault"));
+        fixture.command("fault-clear");
+        QVERIFY(waitFor([&] { return h.connection.ackEnabled(); }));
+        h.connection.acknowledge();
+        QVERIFY(waitFor([&] { return h.device() == "ready"; }, 20000));
+    }
+    void anOlderDeviceThatDoesNotAnswer()
+    {
+        Mismatch h;
+        QVERIFY(h.refused());
+        h.fixture.command("stall");
+        QVERIFY(h.click("mismatchUpdate"));
+        QVERIFY(waitFor([&] { return h.device() == "reading"; }));
+        QVERIFY(h.shot("reading"));
+        // Nothing else opens the port meanwhile, and Connect says so.
+        QVERIFY(h.click("firmwareClose"));
+        QVERIFY(waitFor([&] { return h.item("connectPage") != nullptr; }));
+        h.item("connectPage")->setProperty("tab", 1);
+        QVERIFY(waitFor([&] { return h.item("connectButton") != nullptr; }));
+        QVERIFY(h.connection.handingOver() && !h.enabled("connectButton"));
+        QVERIFY(waitFor([&] { return h.device() == "failed"; }, 30000));
+        QVERIFY(waitFor([&] { return h.enabled("connectButton"); }));
+        QVERIFY(h.click("navFirmware"));
+        QVERIFY(waitFor([&] { return h.device() == "failed" && h.item("firmwareReadAgain") != nullptr; }, 30000));
+        QVERIFY(h.shot("not-read"));
+        h.fixture.command("resume");
+        QVERIFY(h.click("firmwareReadAgain"));
+        QVERIFY(waitFor([&] { return h.device() == "ready"; }, 20000));
+    }
     void fromTheMismatch()
     {
-        Fixture fixture(false, false, false, 0, nullptr, nullptr, {"--core-version", "12"});
-        FirmwareShell h;
+        Mismatch h;
         const auto next = nextOf(appVersion().toStdString());
         h.site->add(next, update_fixture::kS3, mainImage(next));
-        QVERIFY(h.load());
-        h.connection.connectTo(fixture.endpoint);
-        QVERIFY(waitFor([&] { return h.item("mismatchUpdate") != nullptr; }, 15000));
+        QVERIFY(h.refused());
         QVERIFY(h.shot("mismatch"));
         QVERIFY(h.click("mismatchUpdate"));
         QVERIFY(h.planned(next));
@@ -815,6 +996,20 @@ private slots:
         QVERIFY(h.shot("kept"));
         QVERIFY(h.click("firmwareAssign"));
         QVERIFY(waitFor([&] { return h.window->property("page").toInt() == 1 && h.item("firmwareDialog") == nullptr; }));
+    }
+    void heldBackWithoutALink()
+    {
+        LostConfiguration h;
+        QVERIFY(h.install());
+        QVERIFY(waitFor([&] { return h.enabled("firmwareKeep"); }, 20000));
+        h.fixture.process.kill();
+        QVERIFY(waitFor([&] { return h.connection.linkLost(); }, 20000));
+        QVERIFY(!h.enabled("firmwareKeep") && !h.enabled("firmwareGoBack"));
+        QVERIFY(h.firmware->job()["confirmBlocked"].toString().contains("connection was lost"));
+        h.firmware->goBack();
+        QVERIFY(h.firmware->job()["heldBack"].toBool());
+        QVERIFY(h.click("firmwareJobClose"));
+        QVERIFY(waitFor([&] { return h.item("linkLostOverlay") != nullptr; }));
     }
     void afterTheDialogIsClosed()
     {

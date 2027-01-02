@@ -456,12 +456,12 @@ Column {
                         text: deviceRow.modelData.online ? qsTr("Online") : qsTr("Offline")
                     }
                     DLReasonHover {
-                        reason: qsTr("Offline")
+                        reason: deviceRow.modelData.online && tab.backend.handingOver ? qsTr("The Firmware page is reading a device") : qsTr("Offline")
                         DLButton {
                             objectName: "agentConnect_" + deviceRow.modelData.alias
                             kind: DLButton.Primary
                             text: qsTr("Connect")
-                            enabled: deviceRow.modelData.online && !tab.backend.closing
+                            enabled: deviceRow.modelData.online && !tab.backend.closing && !tab.backend.handingOver
                             onClicked: tab.connectDevice(tab.listing.address || address.text.trim(), deviceRow.modelData.alias)
                         }
                     }

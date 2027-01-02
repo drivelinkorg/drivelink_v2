@@ -110,6 +110,7 @@ private:
     void followJob();
     void endJob(FirmwareJob::State state);
     void failJob(UpdateFailure failure);
+    void noteUpdate(bool wentBack); // for the Device page
     update::RunOptions runOptions() const;
     const update::Index *index() const;
 
@@ -137,7 +138,7 @@ private:
     QString m_blocked, m_confirmBlocked;
     bool m_backup = true, m_mainOnly = false;
 
-    std::optional<FirmwareJob> m_job;
+    std::unique_ptr<FirmwareJob> m_job;
     std::shared_ptr<const std::vector<update::FirmwarePackage>> m_firmware;
     std::shared_ptr<Progress> m_progress;
     QString m_stopped; // why the download ended, when it wasn't the user
