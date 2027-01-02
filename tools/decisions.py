@@ -1,30 +1,9 @@
 #!/usr/bin/env python3
-"""DriveLink's decision logs and their index (handbook/D-20, handbook/D-35 and handbook/D-36).
+"""Validate decision logs and citations, or generate the local decision index.
 
-The logs are `plans/*/decisions.md` (live) and `docs/decisions/*.md` other than
-README.md (frozen, restored from finished initiatives). A log's initiative is
-its folder or file name. A row is a table row whose first cell is an ID,
-`D-<n>` with an optional letter after the number; its columns are read by
-header name (Id, Date, Area, Decision), and a table without a Date column takes
-the date from the heading above it. A row is superseded when its text says
-"superseded by D-<n>", partly so when it says "in part", "in the part" or
-"partly" or names the part that went ("*Timer superseded by D-<n> and
-D-<m>*").
-
-Outside `plans/`, a decision is cited by its qualified ID
-`<initiative>/D-<n>` (`multi_controller/D-169`). The citations are read from
-every text file outside the scan exclusions in tools/agent_docs.yaml, new files
-that git doesn't track yet included (not the ignored ones).
-The generated index docs/decisions/README.md lists every row of every log
-with the files that cite it (handbook/D-20, handbook/D-35 and handbook/D-36).
-
-Usage:
-  python tools/decisions.py           write docs/decisions/README.md
-  python tools/decisions.py --check   exit 1 when it is stale; write nothing
-
-tools/agent_docs.py (resolution and staleness) and tools/guide.py prepare
-(the site's `decisions` and `initiatives` sections) import this module.
-Needs PyYAML.
+Read legacy and initiative-wide logs from `plans/*/decisions.md` and
+`docs/decisions/*.md`, and phase logs from `plans/*/decisions/<phase>.md`
+and `docs/decisions/*/<phase>.md`. See docs/agent-workflow.md for the format.
 """
 
 from __future__ import annotations
@@ -42,15 +21,21 @@ import phases
 
 ROOT = Path(__file__).resolve().parents[1]
 INDEX_DIR = 'docs/decisions'
-INDEX = f'{INDEX_DIR}/README.md'
+INDEX = f'{INDEX_DIR}/index.generated.md'
 COMMAND = 'python tools/decisions.py'
 
-ROW_ID = re.compile(r'D-\d+[a-z]?')
-QUALIFIED = re.compile(r'(?<![\w/.-])([a-z][a-z0-9_]*)/(D-\d+[a-z]?)\b')
+LEGACY_ID = r'D-\d+[a-z]?'
+PHASE = r'[A-Z]+[0-9]*[a-z]?'
+PHASE_ID = rf'D-{PHASE}-[1-9][0-9]*'
+ROW_ID = re.compile(rf'{LEGACY_ID}|{PHASE_ID}')
+QUALIFIED = re.compile(rf'(?<![\w/.-])([a-z][a-z0-9_]*)/({ROW_ID.pattern})(?![\w-]|\.\d)')
+BARE_ID = re.compile(rf'(?<![\w-])(?:{ROW_ID.pattern})(?![\w-]|\.\d)')
 ISO_DATES = re.compile(r'\d{4}-\d{2}-\d{2}(?: and \d{4}-\d{2}-\d{2})*')
 SUPERSEDED = re.compile(r'superseded( in part| partly)? by (D-\d+[a-z]?(?:(?:,\s*|,?\s+and\s+)D-\d+[a-z]?)*)',
                         re.IGNORECASE)
 PARTLY = re.compile(r'\b(in part|in the part|partly)\b', re.IGNORECASE)
+REPLACES = re.compile(rf'(?:^|[.!?]\s+)(?i:(Partly )?Supersedes )({ROW_ID.pattern})(?![\w-]|\.\d)')
+TABLE_RULE = re.compile(r':?-+:?')
 INLINE_LINK = re.compile(r'(\[([^\]]*)\]\()([^)\s]+)(\))')
 SCHEME = re.compile(r'^[a-zA-Z][a-zA-Z0-9+.-]*:|^#')
 
@@ -99,11 +84,25 @@ class Log:
         return None
 
 
+class DecisionLogError(ValueError):
+    def __init__(self, path: str, line: int, message: str):
+        self.problem = agent_docs.Problem(path, line, message)
+        super().__init__(str(self.problem))
+
+
 # --- Reading the logs ---------------------------------------------------------
 
 def split_cells(line: str) -> list:
-    """The cells of a Markdown table row, stripped; escaped pipes stay in their cell."""
+    """Accept Markdown rows with or without outer pipes."""
+    if not line.startswith('|'):
+        line = '|' + line
+    if not line.endswith('|') or line.endswith('\\|'):
+        line += '|'
     return phases.split_cells(line)
+
+
+def decision_phase(ident: str) -> str:
+    return '' if re.fullmatch(LEGACY_ID, ident) else ident[2:].rsplit('-', 1)[0]
 
 
 def supersessions(initiative: str, text: str) -> list:
@@ -116,17 +115,18 @@ def supersessions(initiative: str, text: str) -> list:
         sentence_end = re.search(r'[.;!?](\s|$)', text[match.end():])
         after = text[match.end():match.end() + sentence_end.start()] if sentence_end else text[match.end():]
         partial = bool(match.group(1) or PARTLY.search(after) or PARTLY.search(clause) or clause.strip())
-        for ident in ROW_ID.findall(match.group(2)):
+        for ident in re.findall(LEGACY_ID, match.group(2)):
             entry = Supersession(f'{initiative}/{ident}', partial)
             if entry not in found:
                 found.append(entry)
     return found
 
 
-def parse_log(initiative: str, path: str, text: str, frozen: bool) -> Log:
+def parse_log(initiative: str, path: str, text: str, frozen: bool, phase: str = '') -> Log:
     """The rows of every table in a log whose first column is Id."""
     log = Log(initiative, path, frozen)
     columns, heading_date = None, ''
+    first_lines = {}
     for number, line in enumerate(text.splitlines(), 1):
         stripped = line.strip()
         if stripped.startswith('#'):
@@ -134,7 +134,7 @@ def parse_log(initiative: str, path: str, text: str, frozen: bool) -> Log:
             heading_date = dates.group(0) if dates else ''
             columns = None
             continue
-        if not stripped.startswith('|'):
+        if '|' not in stripped:
             columns = None
             continue
         cells = split_cells(stripped)
@@ -142,39 +142,71 @@ def parse_log(initiative: str, path: str, text: str, frozen: bool) -> Log:
             names = [cell.lower() for cell in cells]
             columns = {name: i for i, name in enumerate(names)} if names and names[0] == 'id' else {}
             continue
-        if not columns or not cells or not ROW_ID.fullmatch(cells[0]):
+        if not columns or not cells or TABLE_RULE.fullmatch(cells[0]):
             continue
+        ident = cells[0]
+        if not ROW_ID.fullmatch(ident):
+            if phase:
+                raise DecisionLogError(path, number, f'invalid decision ID {ident!r}; use D-{phase}-<n>')
+            continue
+        if decision_phase(ident) != phase:
+            raise DecisionLogError(path, number, f'decision ID {ident} belongs in a different log')
 
         def cell(name, columns=columns, cells=cells):
             index = columns.get(name)
             return cells[index] if index is not None and index < len(cells) else ''
 
-        row = Row(initiative, cells[0], cell('date') or ('' if 'date' in columns else heading_date),
+        row = Row(initiative, ident, cell('date') or ('' if 'date' in columns else heading_date),
                   cell('area'), cell('decision'), number)
+        if row.id in first_lines:
+            raise DecisionLogError(path, number, f'duplicate decision ID {row.qualified} '
+                                                 f'(first defined on line {first_lines[row.id]})')
+        first_lines[row.id] = number
         row.superseded_by = supersessions(initiative, row.text)
         log.rows.append(row)
     return log
 
 
 def log_paths(root: Path = ROOT) -> list:
-    """(initiative, path, frozen) of every log, sorted by initiative."""
+    """(initiative, phase or empty string, path, frozen) for each source log."""
     found = []
     for path in sorted((root / 'plans').glob('*/decisions.md')):
-        found.append((path.parent.name, path.relative_to(root).as_posix(), False))
+        found.append((path.parent.name, '', path.relative_to(root).as_posix(), False))
+    for path in sorted((root / 'plans').glob('*/decisions/*.md')):
+        found.append((path.parent.parent.name, path.stem, path.relative_to(root).as_posix(), False))
     for path in sorted((root / INDEX_DIR).glob('*.md')):
-        if path.name != 'README.md':
-            found.append((path.stem, path.relative_to(root).as_posix(), True))
+        if path.name not in ('README.md', PurePosixPath(INDEX).name):
+            found.append((path.stem, '', path.relative_to(root).as_posix(), True))
+    for path in sorted((root / INDEX_DIR).glob('*/*.md')):
+        found.append((path.parent.name, path.stem, path.relative_to(root).as_posix(), True))
     return sorted(found)
 
 
 def load_logs(root: Path = ROOT) -> dict:
-    """{initiative: Log} for every log under plans/ and docs/decisions/."""
+    """{(initiative, phase or empty string): Log}, with supersessions resolved."""
     logs = {}
-    for initiative, path, frozen in log_paths(root):
-        if initiative in logs:
-            raise ValueError(f'two decision logs for {initiative}: {logs[initiative].path} and {path}')
+    for initiative, phase, path, frozen in log_paths(root):
+        key = initiative, phase
+        if phase and not re.fullmatch(PHASE, phase):
+            raise DecisionLogError(path, 0, f'invalid phase name {phase!r}')
+        if key in logs:
+            scope = f'{initiative}/{phase}' if phase else initiative
+            raise DecisionLogError(path, 0, f'two decision logs for {scope}; also in {logs[key].path}')
         text = driver.read_text(root / path)
-        logs[initiative] = parse_log(initiative, path, text, frozen)
+        logs[key] = parse_log(initiative, path, text, frozen, phase)
+    for (initiative, phase), log in logs.items():
+        if not phase:
+            continue
+        for row in log.rows:
+            for match in REPLACES.finditer(row.text):
+                ident = match.group(2)
+                replaced_log = logs.get((initiative, decision_phase(ident)))
+                replaced = replaced_log.row(ident) if replaced_log else None
+                if replaced is None or replaced is row:
+                    raise DecisionLogError(log.path, row.line, f'{row.qualified} supersedes invalid target {ident}')
+                entry = Supersession(row.qualified, bool(match.group(1)))
+                if entry not in replaced.superseded_by:
+                    replaced.superseded_by.append(entry)
     return logs
 
 
@@ -208,6 +240,37 @@ def find_citations(text: str):
             yield number, match.group(1), match.group(2)
 
 
+def citation_problems(repo: agent_docs.Repo, config: dict, logs: dict):
+    """Report missing namespaces and rows, and bare IDs that need qualification."""
+    initiatives = {initiative for initiative, _ in logs}
+    logs_with = {}
+    for (initiative, _), log in logs.items():
+        for row in log.rows:
+            logs_with.setdefault(row.id, []).append(initiative)
+    for path, text in scan_files(repo, config):
+        for number, line in enumerate(text.splitlines(), 1):
+            qualified = {match.start(2) for match in QUALIFIED.finditer(line)}
+            for match in BARE_ID.finditer(line):
+                ident = match.group(0)
+                found = logs_with.get(ident)
+                if match.start() in qualified:
+                    continue
+                where = f'in {", ".join(found)}' if found else 'in no log'
+                yield agent_docs.Problem(path, number, f'bare decision ID {ident} ({where}): '
+                                                       f'cite it as <initiative>/{ident}')
+        for number, initiative, ident in find_citations(text):
+            log = logs.get((initiative, decision_phase(ident)))
+            if initiative not in initiatives:
+                message = f'no decision log for {initiative}'
+            elif log is None:
+                message = f'no decision log for phase {decision_phase(ident)}'
+            elif log.row(ident) is None:
+                message = f'no row {ident} in {log.path}'
+            else:
+                continue
+            yield agent_docs.Problem(path, number, f'{initiative}/{ident}: {message}')
+
+
 def citations(root: Path = ROOT, repo=None, config=None) -> dict:
     """{qualified ID: sorted list of files that cite it} over the scanned files."""
     repo = repo or agent_docs.Repo.load(root)
@@ -226,8 +289,8 @@ def relative(path: str, start: str) -> str:
     return posixpath.relpath('/' + path, '/' + start)
 
 
-def rebase_links(text: str, log: Log) -> str:
-    """The row text with its relative links rewritten from the log's folder to the index's.
+def rebase_links(text: str, log: Log, destination: str = INDEX_DIR) -> str:
+    """The row text with its relative links rewritten from the log's folder.
 
     A frozen log's relative links named files of its deleted plans/ folder, so they
     become their plain text.
@@ -241,31 +304,27 @@ def rebase_links(text: str, log: Log) -> str:
         if log.frozen:
             return match.group(2)
         path, sep, anchor = target.partition('#')
-        moved = relative(posixpath.normpath(f'{log_dir}/{path}'), INDEX_DIR)
+        moved = relative(posixpath.normpath(f'{log_dir}/{path}'), destination)
         return f'{match.group(1)}{moved}{sep}{anchor}{match.group(4)}'
 
     return INLINE_LINK.sub(rebase, text)
 
 
 def index_markdown(logs: dict, cited: dict) -> str:
-    """The text of docs/decisions/README.md."""
+    """The text of the local decision index."""
     out = [
         '# Decision index',
         '',
         f'<!-- Generated by `{COMMAND}` from the decision logs; do not edit. -->',
         '',
-        'Every row of every decision log, with the files that cite it. Outside',
-        '`plans/`, cite a decision by its qualified ID `<initiative>/D-<n>`',
-        '(`multi_controller/D-169`); inside an initiative\'s own folder the bare',
-        '`D-<n>` stays. A PR that adds or removes a citation runs',
-        f'`{COMMAND}`; the `docs` check fails when this file is stale. A live',
-        'log is in its initiative\'s `plans/` folder; when the initiative finishes,',
-        'its log moves here, frozen (docs/agent-workflow.md).',
+        'Every decision and the files that cite it. See the',
+        '[decision citation rules](../agent-workflow.md#decision-citations).',
         '',
     ]
-    for initiative, log in logs.items():
+    for (initiative, phase), log in logs.items():
         kind = 'frozen' if log.frozen else 'live'
-        out += [f'## {initiative}', '',
+        title = f'{initiative} / {phase}' if phase else initiative
+        out += [f'## {title}', '',
                 f'Log: [{log.path}]({relative(log.path, INDEX_DIR)}) ({kind}).', '']
         if not log.rows:
             out += ['No numbered decisions.', '']
@@ -282,24 +341,28 @@ def index_markdown(logs: dict, cited: dict) -> str:
 # --- The site data (tools/guide.py prepare) -----------------------------------
 
 def site_decisions(root: Path = ROOT, logs=None, cited=None) -> list:
-    """The `decisions` section of guide/src/data/generated.json: one entry per log."""
+    """The guide's `decisions` section, with one entry per initiative."""
     logs = logs if logs is not None else load_logs(root)
     cited = cited if cited is not None else citations(root)
-    return [{
-        'initiative': log.initiative,
-        'path': log.path,
-        'frozen': log.frozen,
-        'rows': [{
-            'id': row.qualified,
-            'date': row.date,
-            'area': row.area,
-            'text': row.text,
-            'status': 'superseded' if any(not s.partial for s in row.superseded_by)
-                      else 'partly superseded' if row.superseded_by else 'active',
-            'superseded_by': [{'id': s.by, 'partial': s.partial} for s in row.superseded_by],
-            'cited_by': cited.get(row.qualified, []),
-        } for row in log.rows],
-    } for log in logs.values()]
+    grouped = {}
+    for log in logs.values():
+        entry = grouped.setdefault(log.initiative, {
+            'initiative': log.initiative, 'path': log.path, 'frozen': log.frozen, 'rows': [],
+        })
+        destination = PurePosixPath(entry['path']).parent.as_posix()
+        for row in log.rows:
+            entry['rows'].append({
+                'id': row.qualified,
+                'date': row.date,
+                'area': row.area,
+                'text': row.text if log.frozen or log.path == entry['path']
+                        else rebase_links(row.text, log, destination),
+                'status': 'superseded' if any(not s.partial for s in row.superseded_by)
+                          else 'partly superseded' if row.superseded_by else 'active',
+                'superseded_by': [{'id': s.by, 'partial': s.partial} for s in row.superseded_by],
+                'cited_by': cited.get(row.qualified, []),
+            })
+    return list(grouped.values())
 
 
 def site_initiatives(root: Path = ROOT) -> list:
@@ -331,17 +394,31 @@ def site_initiatives(root: Path = ROOT) -> list:
 
 # --- Command line -------------------------------------------------------------
 
-def outputs(root: Path = ROOT) -> dict:
-    return {'README.md': index_markdown(load_logs(root), citations(root))}
+def check(repo: agent_docs.Repo, config: dict) -> list:
+    try:
+        logs = load_logs(repo.root)
+    except DecisionLogError as error:
+        return [error.problem]
+    return list(citation_problems(repo, config, logs))
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0],
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--check', action='store_true', help='fail if the index is stale; write nothing')
+    parser.add_argument('--check', action='store_true', help='validate logs and citations without writing the index')
     parser.add_argument('--root', type=Path, default=ROOT, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
-    return driver.sync(outputs(args.root), args.root / INDEX_DIR, (), args.check, COMMAND)
+    if args.check:
+        problems = check(agent_docs.Repo.load(args.root), agent_docs.load_config(args.root))
+        for problem in problems:
+            print(problem, file=sys.stderr)
+        return int(bool(problems))
+    try:
+        output = index_markdown(load_logs(args.root), citations(args.root))
+    except DecisionLogError as error:
+        print(error, file=sys.stderr)
+        return 1
+    return driver.sync({PurePosixPath(INDEX).name: output}, args.root / INDEX_DIR, (), False, COMMAND)
 
 
 if __name__ == '__main__':

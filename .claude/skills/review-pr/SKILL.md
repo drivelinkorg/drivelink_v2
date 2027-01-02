@@ -47,7 +47,7 @@ a finding you can't show.
   `docs/protocol/` together; one `VERSION`; new components have a README and
   affected READMEs and docs changed; pure logic has native tests; nothing
   named `aux`; no retired legacy names; safety and wire changes were asked
-  about (decisions.md names them).
+  about (the initiative or phase decision log records them).
 - **Checks.** Every selected CI job passed: `CI passed` on a ready PR into
   `main`. `Draft checks` covers only the quick jobs. The description
   names which tests ran locally. `ci:full` is set where the rules or workflow.md say so.

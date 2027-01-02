@@ -113,11 +113,13 @@ class AffectedTest(unittest.TestCase):
                 self.assertIn('docs', selected_checks)
                 self.assertTrue(jobs['docs'])
 
-    def test_the_decision_index_selects_gen_docs_and_the_guide(self):
+    def test_decision_logs_select_the_guide_build(self):
         # The guide's generated data has a decisions section (docs.yml builds it on a PR).
-        selected_checks, jobs, _ = self.change('docs/decisions/README.md')
-        self.assertEqual(selected_checks, ['gen', 'docs', 'guide'])
-        self.assertEqual(running(jobs), {'native-tests', 'docs'})
+        for path in ('docs/decisions/example.md', 'plans/example/decisions.md', 'plans/example/decisions/T9b.md'):
+            with self.subTest(path=path):
+                selected_checks, jobs, _ = self.change(path)
+                self.assertIn('guide', selected_checks)
+                self.assertTrue(jobs['docs'])
 
     def test_code_selects_the_duplication_gate_and_docs_do_not(self):
         # Docs, YAML definitions and vendored code (which jscpd.json ignores) don't.
@@ -859,6 +861,7 @@ class CiJobsTest(unittest.TestCase):
             if path in checks.VALIDATE_INPUTS:  # selects every job, guide-preview included
                 continue
             with self.subTest(path):
+                path = path.removeprefix(':(glob)')
                 self.assertTrue(path in paths or f'{path}/**' in paths, path)
 
     def test_a_job_s_own_inputs_are_what_its_steps_run(self):

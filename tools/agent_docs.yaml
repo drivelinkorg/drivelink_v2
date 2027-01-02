@@ -20,9 +20,9 @@ frozen:
   - 'plans/*/handoffs.md'
   - 'plans/*/phase-*.md'
   - 'docs/decisions/*.md'
+  - 'docs/decisions/*/*.md'
 
-# Generated beside the frozen logs, but link-checked: the decision index
-# (tools/decisions.py) links every log and every citing file.
+# The decision log README is maintained alongside the historical records.
 not_frozen:
   - 'docs/decisions/README.md'
 
@@ -72,8 +72,7 @@ pending: {}
 # Files the decision tools do not scan for decision IDs (handbook/D-34):
 # plans/, where an initiative's own bare IDs stay; vendored libraries; the
 # guide's human content (handbook/D-28) and its generated data (which repeats
-# every row of the index); and the decision logs and their index. Read by tools/decisions.py
-# (citations) and tools/agent_docs.py (the bare-ID rule).
+# every row of the index); and the archived decision logs. Read by tools/decisions.py.
 decision_scan_exclude:
   - 'plans/**'
   - 'vendor/*/**'
@@ -82,3 +81,4 @@ decision_scan_exclude:
   - 'guide/screenshots.json'
   - 'guide/src/data/generated.json'
   - 'docs/decisions/*.md'
+  - 'docs/decisions/*/*.md'

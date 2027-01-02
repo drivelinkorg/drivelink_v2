@@ -46,7 +46,8 @@ These hold in every skill.
   first, at most 4 questions per round, each standing on its own
   (AskUserQuestion in Claude Code, otherwise in chat). Show what the code
   says in the question. A decision that changes the design goes into the
-  initiative's `design.md` and `decisions.md` (next free D-n) in the same PR.
+  initiative's `design.md` and the [decision log for that work](#decision-citations)
+  in the same PR.
 - **Ask first** before changing the wire protocol or a safety rule, and
   before a run on a wired harness that the user hasn't confirmed, wiring one or toggling reset lines on a
   board ([approvals](bench.md#approvals)). If the design turns out wrong
@@ -86,7 +87,8 @@ An initiative lives in `plans/<name>/` (snake case, the branch prefix):
 |---|---|---|
 | `workflow.md` | This initiative's settings and rules beyond this file ([format](#workflowmd)) | When the initiative's way of working changes |
 | `design.md` | What gets built | With a design decision, in the PR that takes it |
-| `decisions.md` | Every decision as a row `D-<n>` (Id, Date, Area, Decision), in the order taken | Append only; a change adds a row and marks the old one "superseded by D-n" |
+| `decisions.md` | Initiative planning and historical decisions with `D-<n>` IDs | Keep existing IDs |
+| `decisions/<phase>.md` | Phase decisions with `D-<phase>-<n>` IDs | Append rows to the phase's own file |
 | `roadmap.md` | One section per phase ([format](#roadmap-sections)) | Scopes of later phases, notes for them, plan links |
 | `status.md` | The phase table only ([format](#statusmd)) | Two row edits per phase |
 | `phase-<id>.md` | The agreed plan of one phase, written once | Only when the user agrees a change to the plan |
@@ -187,21 +189,27 @@ A row changes only in commits that carry other work:
 
 ### Decision citations
 
-Inside `plans/<initiative>/` a decision is cited by its bare ID, `D-<n>`.
-Everywhere else (code and YAML comments, READMEs, `docs/`, skills, tests)
-it is cited by its qualified ID, `<initiative>/D-<n>`
-(`multi_controller/D-169`), which names the log. The `docs` check refuses
-a bare ID there and a qualified ID with no row, and fails when the index
-[docs/decisions/README.md](decisions/README.md) is stale: a PR that adds
-or removes such a citation, or changes a `decisions.md`, runs
-`python tools/decisions.py` and commits the index.
+Record decisions made during initiative planning in `plans/<initiative>/decisions.md`
+with `D-<n>` IDs. For decisions made during a phase, use
+`plans/<initiative>/decisions/<phase>.md` and number that phase's decisions from
+1 as `D-<phase>-<n>`. Use the phase ID as written in `status.md`, including its
+case and any sub-phase suffix. Each table starts with `Id | Date | Area | Decision`.
+Existing IDs remain valid. When a phase decision replaces an earlier one, add a
+sentence `Supersedes <id>.` or `Partly supersedes <id>.` to the new row for each
+affected decision in the same initiative. This records the change in the new log.
 
-When an initiative finishes, its `decisions.md` moves to
-`docs/decisions/<initiative>.md` before its folder is deleted: unchanged,
-below a short frozen header like the one in
-[docs/decisions/multi_controller.md](decisions/multi_controller.md) (where
-the log came from, that it is never edited, how to cite it). Then the index
-is regenerated. A frozen log is never edited again.
+Use a bare ID inside its own initiative folder. Everywhere else, qualify it
+as `<initiative>/D-<n>` or `<initiative>/D-<phase>-<n>`. The `docs` check
+validates ID uniqueness, phase log placement and citations outside its scan
+exclusions. Run `python tools/decisions.py --check` to check the decision sources,
+or `python tools/decisions.py` to generate a local index with citing files.
+
+When an initiative finishes, archive `decisions.md` as
+`docs/decisions/<initiative>.md` and each phase log as
+`docs/decisions/<initiative>/<phase>.md` before deleting its plans folder.
+Keep the rows and IDs unchanged under a short frozen header like the one in
+[the multi-controller log](decisions/multi_controller.md). A frozen log is
+never edited again.
 
 ## Branches
 

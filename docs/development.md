@@ -206,13 +206,11 @@ PyYAML, which the IDF Python env has. `--check` is what CI runs.
 | `protocol/defs/` | `python tools/gen/gen.py` ([README](../tools/gen/README.md)) |
 | `hwcaps/defs/` | `python tools/hwcaps/gen.py` ([README](../tools/hwcaps/README.md)) |
 | `vendor/MANIFEST` or a vendored file | `python tools/vendor.py --check` verifies the files against the manifest |
-| A citation `<initiative>/D-<n>` outside `plans/`, or a decision log | `python tools/decisions.py` ([how to cite](agent-workflow.md#decision-citations)) |
 | Parameter definitions, first-party Kconfig, S3 release image fragments, board capabilities, a target's module list or shared platform limits | `python tools/handbook/reference.py` ([README](../tools/handbook/README.md)) |
 
 ```bash
 python tools/gen/gen.py --check
 python tools/hwcaps/gen.py --check
-python tools/decisions.py --check
 python tools/handbook/reference.py --check
 python tools/unit_tests.py                      # the tests of every script and generator (the tools check)
 python tools/unit_tests.py tools/gen            # those whose path contains this
@@ -232,6 +230,7 @@ without staging guide assets. Guide preparation uses the same reference builders
 ```bash
 python tools/agent_docs.py check
 python tools/agent_docs.py compare origin/main firmware/components
+python tools/decisions.py --check
 ```
 
 `check` is part of the `docs` check. `compare` shows what a documentation
@@ -599,7 +598,7 @@ skill has its stub.
   libraries and test data, and every `CLAUDE.md`) relative links and `#anchors`
   resolve, and `blob/main` / `tree/main` links to this repository exist. Frozen
   records (`handoffs.md`, `phase-*.md`, the logs in `docs/decisions/` but not
-  its generated index) are not link-checked.
+  the directory README) are not link-checked.
 - **Structure:** every `CLAUDE.md` has its `AGENTS.md` symlink; every component
   directory has a README or is exempt or pending in `tools/agent_docs.yaml`; the
   index [docs/README.md](README.md) lists every agent doc.
@@ -609,16 +608,15 @@ skill has its stub.
 - **Decision IDs:** in every text file outside `decision_scan_exclude`
   (`plans/`, vendored libraries, the guide's human content and data, the
   decision logs), code and YAML comments included, every decision ID is cited as
-  `<initiative>/D-<n>` (no bare `D-<n>`, none after another `/`) and names a row
-  of a log. The [decision index](decisions/README.md) is current.
+  `<initiative>/D-<n>` or `<initiative>/D-<phase>-<n>` and names a row of a log.
+  The check also validates decision ID uniqueness and phase log placement.
 - **New files** count before their `git add`, unless git ignores them, here and in
   `tools/decisions.py`. What the docs need (a link's target, a README, an
   `AGENTS.md`, an index) must be in git: `not in git yet` names the file to add. A file
-  deleted on disk is gone before the deletion is staged. The
-  index links every file that cites a decision, so add a new one before `quick`.
+  deleted on disk is gone before the deletion is staged.
 - **Selected by** any agent doc (`plans/` included), any file of the skills
   (`.claude/`, `.agents/`), `.github/`, the MCP files, and the tools it runs. A code-only
-  change doesn't select it: `gen` checks the decision IDs and the index then, so a
+  change doesn't select it: `gen` checks the decision IDs then, so a
   cached `docs` pass can stand beside a failing `gen`.
 
 #### The `guide` check
@@ -913,7 +911,8 @@ cells.
 
 **What CI selects.** `python tools/validate.py --affected origin/main` prints it for
 the commits of the branch. A change only in `plans/` or the skills selects just
-`docs` (and `dup`, `lint` and `codeql`, for code there). Otherwise `gen` always runs, and `native` too, unless the change is only
+`docs` (and `dup`, `lint` and `codeql`, for code there). Decision-log changes
+under `plans/` also select `guide`. Otherwise `gen` always runs, and `native` too, unless the change is only
 docs or guide. `tools` runs on Linux and Windows for a change to `tools/`,
 `.github/` or another file its tests read, this page and [setup.md](setup.md)
 among them. `dup` runs for any change to code
