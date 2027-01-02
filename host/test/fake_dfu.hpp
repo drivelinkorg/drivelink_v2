@@ -112,7 +112,14 @@ class FakeStm32 final : public DfuBus, public RunningBoards
     bool has(uint32_t address, const Data &bytes) const { return std::equal(bytes.begin(), bytes.end(), flash.begin() + (address - chip.begin())); }
 
     // DfuBus
-    std::vector<DfuBoard> list() const override { return in_loader ? std::vector{DfuBoard{serial, text, block, problem}} : std::vector<DfuBoard>{}; }
+    std::vector<DfuBoard> list() const override
+    {
+        std::vector<DfuBoard> found;
+        if (in_loader) {
+            found.push_back({serial, text, block, problem});
+        }
+        return found;
+    }
     std::unique_ptr<DfuPort> open(const std::string &wanted) const override;
     // RunningBoards
     std::optional<std::string> build(const DfuChip &, const std::string &wanted, const Link &) const override
