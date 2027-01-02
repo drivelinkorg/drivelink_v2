@@ -34,7 +34,7 @@ SANITIZER_INPUTS = ('cmake', 'tools/sanitizers.py', 'tools/setup_linux.sh', *VAL
 # readers that they compare it with.
 UPDATE_LIBRARY_INPUTS = (
     'packaging/channels/package.schema.json', 'packaging/channels/index.schema.json', 'packaging/channels/keys.json',
-    'vendor/monocypher', 'vendor/miniz',
+    'vendor/monocypher', 'vendor/miniz', 'vendor/esp_serial_flasher',
 )
 UPDATE_TEST_INPUTS = (
     *UPDATE_LIBRARY_INPUTS, 'packaging/channels', 'tools/channel_index.py', 'tools/ed25519.py', 'tools/package_record.py',
