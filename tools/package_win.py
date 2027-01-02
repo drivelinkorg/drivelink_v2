@@ -158,6 +158,10 @@ def stage(out, build_dir=BUILD):
             raise Failure(f'missing build output {source}; build first (omit --skip-build)')
         shutil.copy2(source, target / exe)
     shutil.copy2(build_dir / 'cli/planning.json', target / 'planning.json')
+    libusb = build_dir / 'cli/libusb-1.0.dll'  # host/cmake/Libusb.cmake puts it beside the CLI
+    if not libusb.is_file():
+        raise Failure(f'missing build output {libusb}; build first (omit --skip-build)')
+    shutil.copy2(libusb, target / libusb.name)
     qt_root, tool_dirs = qt()
     command = [qt_root / 'bin/windeployqt.exe', '--release', '--compiler-runtime',
                '--no-translations', '--no-system-d3d-compiler', '--no-system-dxc-compiler',

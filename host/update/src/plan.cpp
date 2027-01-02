@@ -276,7 +276,8 @@ class Planner
             return !recover ? std::vector<const UpdateMethod *>{} : update ? std::vector{recover, update} : std::vector{recover};
         }
         for (const auto &method : m_methods) {
-            if (method->id() != Method::AuxRecover && has(possible, method->id())) {
+            // DFU needs a board in its loader, which a plan can't name before DU7b.
+            if (method->id() != Method::AuxRecover && method->id() != Method::Dfu && has(possible, method->id())) {
                 return {method.get()};
             }
         }

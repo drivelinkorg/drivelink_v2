@@ -270,8 +270,9 @@ def agent_flow(cli_new, agent_new, work):
     done = sh('systemd-analyze', 'verify', '/usr/lib/systemd/system/drivelink-agent.service', check=False)
     expect(done.returncode == 0 and not done.stderr.strip(), 'systemd-analyze verify is clean',
            stdout=done.stdout, stderr=done.stderr)
-    done = sh('udevadm', 'verify', '/usr/lib/udev/rules.d/70-drivelink.rules', check=False)
-    expect(done.returncode == 0, 'udevadm verify accepts the rules', stdout=done.stdout, stderr=done.stderr)
+    for rules in ('70-drivelink.rules', '71-drivelink-usb.rules'):
+        done = sh('udevadm', 'verify', f'/usr/lib/udev/rules.d/{rules}', check=False)
+        expect(done.returncode == 0, f'udevadm verify accepts {rules}', stdout=done.stdout, stderr=done.stderr)
     done = sh('/usr/bin/drivelink-agent', '--list-ports', check=False)
     expect(done.returncode in (0, 1), 'drivelink-agent --list-ports runs', code=done.returncode, stderr=done.stderr)
     print('PASS systemd-analyze verify and udevadm verify', flush=True)

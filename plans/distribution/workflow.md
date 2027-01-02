@@ -53,7 +53,7 @@ Phases run with `/phase distribution [id]` under the rules in
 
 ## Gate
 
-- `ci:full` for DU2, DU3, DU4a, DU7, DU8, DU10a and DU10b, which change packages on every architecture. Otherwise the affected
+- `ci:full` for DU2, DU3, DU4a, DU7a, DU8, DU10a and DU10b, which change packages on every architecture. Otherwise the affected
   jobs.
 - Each phase that adds tests names in its PR what they add to the CI time, against design §15.
 

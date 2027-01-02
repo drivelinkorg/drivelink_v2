@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+#include "text.hpp"
+
 namespace drivelink::update {
 namespace {
 
@@ -13,15 +15,6 @@ std::string takeNumber(std::string_view &text)
     std::string number(text.begin(), end);
     text.remove_prefix(number.size());
     return number;
-}
-
-bool take(std::string_view &text, std::string_view prefix)
-{
-    if (!text.starts_with(prefix)) {
-        return false;
-    }
-    text.remove_prefix(prefix.size());
-    return true;
 }
 
 // 0, or digits without a leading zero.
