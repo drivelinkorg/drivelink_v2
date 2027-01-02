@@ -8,8 +8,46 @@ const char *codeName(Code code) noexcept
     static constexpr std::array names{"envelope", "newer",    "no_key",  "unknown_key", "old_key",
                                       "signature", "schema",  "channel", "sequence",    "content",
                                       "record",    "package", "image",   "address",     "network",
-                                      "server",    "too_large", "wrong_file", "storage", "cancelled"};
+                                      "server",    "too_large", "wrong_file", "storage",   "cancelled",
+                                      "no_version", "refused", "needs_first", "armed", "other_device",
+                                      "backup",    "held_back"};
+    static_assert(names.size() == static_cast<size_t>(Code::HeldBack) + 1);
     const auto i = static_cast<size_t>(code);
     return i < names.size() ? names[i] : "unknown";
+}
+
+std::string nextStep(Code code)
+{
+    switch (code) {
+    case Code::Newer: return "Update DriveLink first.";
+    case Code::NoKey:
+    case Code::UnknownKey:
+    case Code::OldKey: return "Update DriveLink, which brings the current keys.";
+    case Code::Envelope:
+    case Code::Signature:
+    case Code::Schema:
+    case Code::Channel:
+    case Code::Sequence:
+    case Code::Content: return "Nothing was used from this list. Try again later, and report it if it stays.";
+    case Code::Network: return "Check the connection to the internet and try again. A cut download goes on where it stopped.";
+    case Code::Server:
+    case Code::TooLarge:
+    case Code::WrongFile: return "Try again later.";
+    case Code::Storage: return "Check the free space and the rights of the folder.";
+    case Code::Record:
+    case Code::Package:
+    case Code::Image: return "Use a firmware package or image of DriveLink.";
+    case Code::Armed: return "Disarm the device and try again.";
+    case Code::OtherDevice: return "Look at the new plan before you install.";
+    case Code::Backup: return "Nothing was installed. Repair the configuration, or go on without a backup.";
+    case Code::HeldBack:
+        return "Look at the device. Then confirm the new firmware, or restart the device to go back to the old one.";
+    case Code::Address:
+    case Code::Cancelled:
+    case Code::NoVersion:
+    case Code::Refused:
+    case Code::NeedsFirst: break;
+    }
+    return {};
 }
 } // namespace drivelink::update

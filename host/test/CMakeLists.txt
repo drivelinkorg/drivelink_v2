@@ -85,7 +85,7 @@ target_link_libraries(link_probe PRIVATE drivelink)
 add_test(NAME host-link COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/link_integration.py --probe $<TARGET_FILE:link_probe> --cli $<TARGET_FILE:drivelink-cli> --vdev $<TARGET_FILE:drivelink-vdev>)
 set_tests_properties(host-link PROPERTIES TIMEOUT 300 COST 100) # 23 s on Windows, which has no PTY part
 # host/update, in a program of its own: no other test links its HTTP and signature code.
-add_executable(update_tests test_update.cpp test_update_compatibility.cpp)
+add_executable(update_tests test_update.cpp test_update_compatibility.cpp test_update_plan.cpp)
 drivelink_warnings(update_tests)
 target_compile_definitions(update_tests PRIVATE DRIVELINK_CHANNELS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../packaging/channels")
 target_include_directories(update_tests PRIVATE ../update/src)

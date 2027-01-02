@@ -27,9 +27,19 @@ enum class Code
     WrongFile, // the download isn't the file that the index names
     Storage,   // the disk is full, or a file can't be written
     Cancelled,
+    // Of a plan and its run
+    NoVersion,   // the index has no version, or no firmware, for what was asked
+    Refused,     // the firmware doesn't fit; see the plan's assessment
+    NeedsFirst,  // the user has to do something before it
+    Armed,       // the device is armed
+    OtherDevice, // the plan was made for another device, or for its state before a change
+    Backup,      // the configuration couldn't be saved, so nothing was installed
+    HeldBack,    // the new firmware runs unconfirmed, because something was lost in the update (distribution/D-42)
 };
 // The fixed name of a code: `envelope`, `newer`, `no_key`, ... as in the README and in JSON output.
 const char *codeName(Code code) noexcept;
+// What the user can do about it, in a sentence; empty when the message says it all.
+std::string nextStep(Code code);
 
 class UpdateError : public std::runtime_error
 {

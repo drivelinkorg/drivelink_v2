@@ -310,7 +310,7 @@ class Assessor
         const auto link = m_installed.main ? auxLinkOf(*m_installed.main) : std::nullopt;
         const bool other_link = link && main.speaks.aux_link && *link != *main.speaks.aux_link;
         if (aux.version.empty() || !sameNumbers(aux.version, main.version) || other_link) {
-            add(Verdict::NeedsFirst, Reason::UpdateAux,
+            add(m_options.keep_auxes ? Verdict::FitsWithNote : Verdict::NeedsFirst, Reason::UpdateAux,
                 "Aux " + number(aux.instance) + " has to be updated to " + main.version + " too: ARM is blocked until it is.",
                 aux.instance, main.version);
         } else if (!aux.exact_version ? channelOf(main.version) != Channel::Release : aux.version != main.version) {

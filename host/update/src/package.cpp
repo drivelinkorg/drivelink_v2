@@ -12,6 +12,7 @@
 #include "drivelink/protocol/diag_codec.hpp"
 #include "drivelink/protocol/ota_image.hpp"
 #include "drivelink/update/error.hpp"
+#include "files.hpp"
 #include "miniz.h"
 
 namespace drivelink::update {
@@ -221,5 +222,21 @@ FirmwareImage openImage(FileBytes bytes, const KnownBuilds &known)
     }
     image.bytes = std::move(bytes);
     return image;
+}
+
+FirmwarePackage openFile(const std::filesystem::path &path, const KnownBuilds &known)
+{
+    const auto text = readText(path, kMaxPackageBytes);
+    if (!text) {
+        throw UpdateError(Code::Package, shown(path) + " isn't there, or is too large for firmware");
+    }
+    const std::span bytes(reinterpret_cast<const uint8_t *>(text->data()), text->size());
+    if (text->starts_with("PK")) {
+        return openPackage(bytes);
+    }
+    auto image = openImage({bytes.begin(), bytes.end()}, known);
+    FirmwarePackage package{std::move(image.record), {}};
+    package.files.emplace(package.record.files.at(0).name, std::move(image.bytes));
+    return package;
 }
 } // namespace drivelink::update

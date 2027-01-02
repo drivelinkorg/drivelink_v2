@@ -137,6 +137,9 @@ struct AssessOptions
     const Index *index = nullptr;
     // Lifts the refusal for another core version, and no other one (distribution/D-15).
     bool allow_core_mismatch = false;
+    // The auxes that aren't part of it stay as they are, also when that blocks ARM: a note in place of a step
+    // (distribution/D-DU4b-2).
+    bool keep_auxes = false;
 };
 
 // Throws std::invalid_argument when a package is in the wrong place: an app, or an aux's as the main's.
