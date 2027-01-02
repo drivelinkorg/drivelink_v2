@@ -63,6 +63,7 @@ update or safety code (D-25, with the exception D-31).
   suites for Main, one reusable workflow for the three writers of Pages, the release as a draft first, the text for users in
   `tools/release.py`, withdrawing a version. The script that creates the keys, and the public keys in their file. About 2500 lines.
 - **Depends on:** DU2.
+- **Plan:** [phase-du3.md](phase-du3.md)
 - **Gate:** a dry-run on the PR with a throwaway key: index, pre-release contents and apt tree are right, and the release and docs parts
   of Pages survive. The user creates the keys before the merge, because the public ones are part of the PR. After the merge the
   user starts the first publish by hand, and its result is added to the PR.
