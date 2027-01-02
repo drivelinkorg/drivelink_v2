@@ -173,16 +173,19 @@ the Device and Aux pages until DU9c.
 
 ## Updates of DriveLink itself
 
-`host/update` finds, downloads and installs; `AppUpdater` runs it on a job thread and remembers the user's choices. On Ubuntu there is no card
-and no check before DU10b (distribution/D-DU10a-2).
+`host/update` finds, downloads and installs; `AppUpdater` runs it on a job thread and remembers the user's choices.
 
 - **When it checks:** at the start of a window and once a day. Never by itself in a development build, and never in a render run. A check that
   failed is made up for within an hour, and the last good list stays in use.
 - **What it tells:** a dot on Settings, and one toast per version, which waits while the device is armed or arming. A version that the user
   skipped or went back from isn't offered by itself again; Check now shows it.
-- **Installing:** refused while a device is armed, while an update of a controller runs and while another DriveLink window is open. The shell
-  disconnects first (with the warnings of Disconnect), because Windows can ask for an administrator for any time, and then starts the setup. The app
-  closes only when the setup runs; if it doesn't, Settings says why and nothing has changed.
+- **Installing:** refused while a device is armed, while an update of a controller runs and, on Windows, while another DriveLink window is open. The
+  shell disconnects first (with the warnings of Disconnect), because the system can ask for an administrator for any time.
+  - **Windows:** the app closes only when the setup runs; if it doesn't, Settings says why and nothing has changed.
+  - **Ubuntu:** the window stays until the [packages are installed](../update/README.md#on-ubuntu), and then `main()` starts it again with the same
+    options. Other windows go on with the version they have. If the agent on this PC still runs the version before, the next start says how to restart it.
+- **apt's channel** (Ubuntu): the card shows it, and can set it to the chosen channel without installing anything. The question before an
+  installation says which one it will be.
 - **Every window holds `AppWindowMark`,** also one without a device: no setup replaces the files under it.
 - **The next start** says once what the update did.
 

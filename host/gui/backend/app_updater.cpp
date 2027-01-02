@@ -39,6 +39,7 @@ public:
         }
     }
     bool supported() const override { return up::appSystem().has_value(); }
+    bool ubuntu() const override { const auto system = up::appSystem(); return system && system->os == "ubuntu"; }
     std::optional<up::AppCopy> copy() const override { return up::ownAppCopy(); }
     std::optional<up::AppOffer> known(up::Channel channel) const override
     {
@@ -51,17 +52,21 @@ public:
     }
     bool downloaded(const up::AppOffer &offer, const up::CancelCheck &cancelled) const override
     {
-        return cache().find(offer.setup, cancelled).has_value();
+        const auto own = copy();
+        return own && up::AppInstaller(*own).fetched(offer, cancelled);
     }
     void download(const up::AppOffer &offer, const up::DownloadProgress &progress, const up::CancelCheck &cancelled) const override
     {
-        cache().fetch(offer.setup, progress, cancelled);
+        installer().fetch(offer, progress, cancelled);
     }
-    void install(const up::AppOffer &offer) const override
+    up::AppRun install(const up::AppOffer &offer) const override
     {
-        installer().install(offer, cache().fetch(offer.setup), true);
+        const auto own = installer();
+        return own.install(offer, own.fetch(offer), true);
     }
-    void goBack() const override { installer().goBack(true); }
+    up::AppRun goBack() const override { return installer().goBack(true); }
+    std::optional<up::AptSource> aptSource() const override { return up::aptSource(); }
+    void setAptSource(up::Channel channel, const up::CancelCheck &cancelled) const override { up::setAptSource(channel, {}, cancelled); }
     bool othersOpen() override { return m_mark && m_mark->othersOpen(); }
     std::optional<up::AppUpdateResult> takeResult() override
     {
@@ -69,19 +74,20 @@ public:
     }
 
 private:
-    static up::Cache cache() { return up::Cache(up::userFolders().cache); }
     std::optional<up::AppOffer> newest(const up::Index &index) const
     {
         const auto system = up::appSystem();
-        return system ? up::newestApp(index, {{m_version, up::ownSpeaks(), *system}, {}, {}, {}}) : std::nullopt;
+        const auto own = copy();
+        return system ? up::newestApp(index, {{m_version, up::ownSpeaks(), *system}, {}, {}, {}}, own ? own->packages : std::vector<std::string>())
+                      : std::nullopt;
     }
     up::AppInstaller installer() const
     {
         auto own = copy();
         if (!own) {
-            throw up::UpdateError(up::Code::Setup, "this copy of DriveLink wasn't installed by its setup");
+            throw up::UpdateError(up::Code::Setup, "this copy of DriveLink can't update itself");
         }
-        return {std::move(*own), up::userFolders().state};
+        return up::AppInstaller(std::move(*own));
     }
 
     const std::string m_version;
@@ -113,6 +119,7 @@ AppUpdater::AppUpdater(QString settingsPath, QString version, std::shared_ptr<Ap
     }
     try {
         m_copy = m_updates->copy();
+        m_apt = m_updates->aptSource();
     } catch (const up::UpdateError &error) {
         qWarning("The installed copy can't be read: %s", error.what());
     }
@@ -143,6 +150,10 @@ void AppUpdater::start()
             const auto from = text(result->from), to = text(result->to);
             if (result->done) {
                 addNews(tr("DriveLink was changed from %1 to %2.").arg(from, to), kOk);
+                if (result->restart_agent) {
+                    addNews(tr("The agent on this PC still runs the version before, because a restart disarms its devices. "
+                               "When that is safe: sudo systemctl restart drivelink-agent"), kInfo);
+                }
             } else {
                 addNews(tr("DriveLink %1 was not installed: its setup stopped. This is still %2.").arg(to, m_version), kFault);
             }
@@ -176,7 +187,7 @@ QString AppUpdater::channel() const
 void AppUpdater::setChannel(const QString &channel)
 {
     const auto wanted = up::channelFromName(channel.toStdString());
-    if (!wanted || *wanted == up::Channel::Dev || *wanted == m_channel || m_phase == Phase::Starting) {
+    if (!wanted || *wanted == up::Channel::Dev || *wanted == m_channel || m_phase == Phase::Starting || m_phase == Phase::Source) {
         return;
     }
     m_channel = *wanted;
@@ -220,6 +231,7 @@ QString AppUpdater::phase() const
     case Phase::Checking: return QStringLiteral("checking");
     case Phase::Downloading: return QStringLiteral("downloading");
     case Phase::Starting: return QStringLiteral("starting");
+    case Phase::Source: return QStringLiteral("source");
     case Phase::Idle: break;
     }
     return {};
@@ -242,7 +254,7 @@ QVariantMap AppUpdater::offer() const
     return {{"version", offered()},
             {"published", text(m_found.offer->published)},
             {"changelog", text(m_found.offer->changelog)},
-            {"size", QVariant::fromValue(qulonglong(m_found.offer->setup.size))},
+            {"size", QVariant::fromValue(qulonglong(m_found.offer->size()))},
             {"older", m_found.offer->older},
             {"downloaded", m_found.downloaded},
             {"notes", notes}};
@@ -299,7 +311,7 @@ void AppUpdater::checkNow()
 
 void AppUpdater::check(bool asked)
 {
-    if (!m_supported || m_phase == Phase::Starting) {
+    if (!m_supported || m_phase == Phase::Starting || m_phase == Phase::Source) {
         return;
     }
     m_progressTimer.stop();
@@ -410,18 +422,42 @@ void AppUpdater::install(bool back)
         return;
     }
     run(Phase::Starting, [updates = m_updates, back, offer = m_found.offer](const picker::Stopped & /*stopped*/) {
-        if (back) {
-            updates->goBack();
-        } else {
-            updates->install(*offer);
-        }
-        return true;
+        return back ? updates->goBack() : updates->install(*offer);
     }, [this](const auto &outcome) {
         if (outcome.error.isEmpty()) {
-            emit quitRequested(); // stays Starting: the setup waits for this process to end
+            if (outcome.value.done) {
+                m_restart = QString::fromStdString((m_copy->folder / "drivelink-gui").generic_string());
+            }
+            emit quitRequested(); // stays Starting until the process ends
             return;
         }
-        finish(tr("Nothing was installed: %1").arg(outcome.error));
+        finish(tr("The installation failed: %1").arg(outcome.error));
+    });
+}
+
+QString AppUpdater::aptChannel() const
+{
+    return m_apt && m_apt->channel ? nameOf(*m_apt->channel) : QString();
+}
+
+QString AppUpdater::channelOf(const QString &version)
+{
+    return nameOf(up::channelOf(version.toStdString()));
+}
+
+void AppUpdater::setAptSource()
+{
+    if (!m_apt || m_phase != Phase::Idle || m_jobs.holds(kJob)) {
+        return;
+    }
+    run(Phase::Source, [updates = m_updates, channel = m_channel](const picker::Stopped &stopped) {
+        updates->setAptSource(channel, stopped);
+        return updates->aptSource();
+    }, [this](const auto &outcome) {
+        if (outcome.error.isEmpty()) {
+            m_apt = outcome.value;
+        }
+        finish(outcome.error.isEmpty() ? QString() : tr("apt's source is as before: %1").arg(outcome.error));
     });
 }
 

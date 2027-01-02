@@ -64,7 +64,7 @@ Basic.ApplicationWindow {
     // "install" or "back" while the device is disconnected for it.
     property string appUpdateWanted
     property bool leavingForUpdate: false
-    // The device is disconnected before the setup starts, because Windows can ask for an administrator for any time.
+    // The device is disconnected before the setup starts, because the system can ask for an administrator for any time.
     function installAppUpdate(back) {
         if (appUpdateBlocked !== "") return
         const reason = updater.installBlocked(back)
@@ -786,16 +786,20 @@ Basic.ApplicationWindow {
             }
             DLButton { objectName: "stopReconnectButton"; text: qsTr("Stop and disconnect"); onClicked: connection.disconnectDevice() }
         }
-        // Until the setup runs: Windows can ask for an administrator meanwhile. Then the app closes.
+        // Until the setup runs, or the packages are installed: the system can ask for an administrator meanwhile. Then the app
+        // closes.
         Card {
             objectName: "appUpdateOverlay"
             anchors.centerIn: parent
             width: 560
             visible: shell.appUpdateStarting
-            title: qsTr("Starting the setup")
+            readonly property bool ubuntu: shell.updater !== null && shell.updater.ubuntu
+            title: ubuntu ? qsTr("Installing") : qsTr("Starting the setup")
             Text {
                 width: parent.width; wrapMode: Text.Wrap
-                text: qsTr("DriveLink closes as soon as the setup runs, and starts again when it is done. Windows may ask for your permission first.")
+                text: parent.parent.ubuntu
+                    ? qsTr("Ubuntu asks for the password of an administrator, and then installs the packages. DriveLink starts again when they are installed. Other DriveLink windows go on with the version they have.")
+                    : qsTr("DriveLink closes as soon as the setup runs, and starts again when it is done. Windows may ask for your permission first.")
                 font: Theme.fontBodyDefault; color: Theme.textSecondary
             }
             DLProgressBar { width: parent.width; indeterminate: true }
