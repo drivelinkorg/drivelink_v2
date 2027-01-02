@@ -28,7 +28,9 @@ struct Device
     const AuxNode *aux(std::string_view name) const;
     const AuxNode *aux(uint8_t instance) const;
 };
-// Only reads. Open the session with SessionOptions::update_mode, so that it takes an older device too.
+// Changes nothing that lasts: for each aux it borrows a free subscription group for a moment, because an aux's version
+// is a signal. Without a free one it throws Error(Usage). Open the session with SessionOptions::update_mode, so that it
+// takes an older device too.
 Device readDevice(Client &client);
 
 // The agent that refused a connection because it has another version than this program, from that error.

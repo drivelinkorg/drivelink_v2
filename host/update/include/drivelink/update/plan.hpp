@@ -79,6 +79,9 @@ struct Plan
 
 // `index` may be null for files alone. Throws UpdateError(NoVersion) when it doesn't have what is asked for.
 Plan makePlan(const InstalledApp &app, const Device &device, const Request &request, const Index *index, Methods methods);
+// Downloads these packages of a version, or of the newest without one, for no device in particular. Throws
+// UpdateError(NoVersion).
+Plan planDownload(const Index &index, const std::string &version, const std::vector<std::string> &images);
 // For a device that can't be reached, because its agent has another version.
 Plan planForAgent(const InstalledApp &app, const InstalledAgent &agent);
 } // namespace drivelink::update

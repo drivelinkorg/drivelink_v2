@@ -12,6 +12,9 @@ struct Source
     Keys keys = builtInKeys();
     HttpOptions http{};
     std::function<std::string(Channel)> address = indexAddress;
+    // Where a file is instead of at its address in the index, for a test's server without a certificate. No shipped
+    // program sets it. The file's size and SHA-256 are checked all the same.
+    std::function<std::string(const std::string &url)> moved{};
 };
 struct Listing
 {

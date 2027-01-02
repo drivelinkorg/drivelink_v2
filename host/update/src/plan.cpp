@@ -28,6 +28,39 @@ bool fits(const std::optional<AuxBus> &wired, const PackageRecord &record)
     return wired && built && wired->i2c == built->i2c && (built->clock_hz == 0 || built->clock_hz == wired->clock_hz);
 }
 
+std::string nameOf(const Index &index) { return "the channel " + std::string(channelName(index.channel)); }
+
+// Throws UpdateError(NoVersion).
+const IndexVersion &versionOf(const Index &index, const std::string &version)
+{
+    const auto *const entry = index.version(version);
+    if (!entry) {
+        throw UpdateError(Code::NoVersion, nameOf(index) + " has no version " + version);
+    }
+    return *entry;
+}
+
+Item itemOf(const IndexVersion &entry, const IndexPackage &package)
+{
+    // The index's own rule: a firmware package has one download.
+    return {std::nullopt, {}, Candidate{*package.record, false, entry.withdrawn}, package.downloads.at(0), nullptr};
+}
+Item itemOf(const std::shared_ptr<const FirmwarePackage> &file)
+{
+    return {std::nullopt, {}, Candidate{file->record, true, std::nullopt}, std::nullopt, file};
+}
+
+void addDownload(Plan &plan)
+{
+    uint64_t size = 0;
+    for (const auto &item : plan.items) {
+        size += item.download ? item.download->size : 0;
+    }
+    if (size != 0) {
+        plan.steps.push_back({.kind = StepKind::Download, .text = "Download " + std::to_string((size + 1023) / 1024) + " KB and check it."});
+    }
+}
+
 class Planner
 {
   public:
@@ -54,14 +87,11 @@ class Planner
   private:
     Plan named(const std::string &version) const
     {
-        const auto *const entry = m_index->version(version);
-        if (!entry) {
-            throw UpdateError(Code::NoVersion, "the channel " + std::string(channelName(m_index->channel)) + " has no version " + version);
-        }
-        if (!offers(*entry)) {
+        const auto &entry = versionOf(*m_index, version);
+        if (!offers(entry)) {
             throw UpdateError(Code::NoVersion, version + " has no firmware for this board");
         }
-        return finish(entry);
+        return finish(&entry);
     }
 
     // The newest that this program can operate (distribution/D-DU4b-3). Without one, the plan for the newest says why.
@@ -79,8 +109,7 @@ class Planner
             }
         }
         if (!first) {
-            throw UpdateError(Code::NoVersion, "the channel " + std::string(channelName(m_index->channel)) +
-                                                   " has no firmware for this board");
+            throw UpdateError(Code::NoVersion, nameOf(*m_index) + " has no firmware for this board");
         }
         return finish(first);
     }
@@ -134,16 +163,6 @@ class Planner
                                : m_request.recover && has(record->methods, Method::AuxRecover));
         });
         return found == entry.packages.end() ? nullptr : &*found;
-    }
-
-    static Item itemOf(const IndexVersion &entry, const IndexPackage &package)
-    {
-        // The index's own rule: a firmware package has one download.
-        return {std::nullopt, {}, Candidate{*package.record, false, entry.withdrawn}, package.downloads.at(0), nullptr};
-    }
-    static Item itemOf(const std::shared_ptr<const FirmwarePackage> &file)
-    {
-        return {std::nullopt, {}, Candidate{file->record, true, std::nullopt}, std::nullopt, file};
     }
 
     std::vector<Item> itemsOf(const IndexVersion *entry) const
@@ -273,13 +292,7 @@ class Planner
                 installs.push_back(std::move(step));
             }
         }
-        uint64_t size = 0;
-        for (const auto &item : plan.items) {
-            size += item.download ? item.download->size : 0;
-        }
-        if (size != 0) {
-            plan.steps.push_back({.kind = StepKind::Download, .text = "Download " + std::to_string((size + 1023) / 1024) + " KB and check it."});
-        }
+        addDownload(plan);
         plan.backup = m_request.backup && !m_device.info.update_only;
         if (plan.backup) {
             plan.steps.push_back({.kind = StepKind::Backup, .text = "Save the configuration of the device to a file."});
@@ -340,6 +353,26 @@ bool Plan::usesFiles() const
 Plan makePlan(const InstalledApp &app, const Device &device, const Request &request, const Index *index, Methods methods)
 {
     return Planner(app, device, request, index, methods).make();
+}
+
+Plan planDownload(const Index &index, const std::string &version, const std::vector<std::string> &images)
+{
+    const auto newest = std::ranges::find_if(index.versions, [](const IndexVersion &entry) { return !entry.withdrawn; });
+    if (version.empty() && newest == index.versions.end()) {
+        throw UpdateError(Code::NoVersion, nameOf(index) + " has no version");
+    }
+    const auto &entry = version.empty() ? *newest : versionOf(index, version);
+    Plan plan;
+    plan.version = entry.version;
+    for (const auto &image : images) {
+        const auto *const package = entry.package(image);
+        if (!package || !package->record || package->record->kind != Kind::Firmware) {
+            throw UpdateError(Code::NoVersion, entry.version + " has no firmware image " + image);
+        }
+        plan.items.push_back(itemOf(entry, *package));
+    }
+    addDownload(plan);
+    return plan;
 }
 
 Plan planForAgent(const InstalledApp &app, const InstalledAgent &agent)

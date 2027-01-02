@@ -1,9 +1,13 @@
 #include "drivelink/update/device.hpp"
 
 #include <algorithm>
+#include <array>
+#include <chrono>
 #include <fstream>
+#include <thread>
 
 #include "drivelink/agent.hpp"
+#include "drivelink/buffers.hpp"
 #include "drivelink/protocol/core_codec.hpp"
 #include "drivelink/protocol/gen/type_bus_i2c.hpp"
 #include "drivelink/protocol/gen/type_bus_sim.hpp"
@@ -18,17 +22,14 @@ namespace bus_i2c = protocol::defs::bus_i2c;
 namespace bus_sim = protocol::defs::bus_sim;
 
 constexpr uint8_t kDisarmed = 0, kUnsaved = 8; // StatusFrame: arm_state, and the bit nvs_dirty of flags (core.md)
+constexpr uint8_t kRunning = 0;                // Instance::state
 constexpr uint32_t kI2c = 2, kBootloader = 1;  // link.aux: transport, program
 
-// Values of one instance. Nothing when the device refuses them, as for an instance that failed to start.
-std::optional<std::vector<uint32_t>> values(Client &client, uint8_t type, uint8_t instance, std::initializer_list<uint16_t> items)
+// A parameter of a bus. Nothing when the device refuses it, as for a bus that isn't there.
+std::optional<uint32_t> parameter(Client &client, const Ref &ref)
 {
-    std::vector<Ref> refs;
-    for (const auto item : items) {
-        refs.push_back({type, instance, item});
-    }
     try {
-        return client.get(refs).values;
+        return client.get(std::array{ref}).values.at(0);
     } catch (const Error &error) {
         if (error.kind != ErrorKind::Rejected) {
             throw;
@@ -46,35 +47,99 @@ std::optional<AuxBus> busOf(Client &client, uint32_t ref)
         return AuxBus{};
     }
     if (type == bus_i2c::kTypeId) {
-        const auto clock = values(client, type, instance, {bus_i2c::kClockHz});
-        return clock ? std::optional(AuxBus{true, clock->at(0)}) : std::nullopt;
+        const auto clock = parameter(client, {type, instance, bus_i2c::kClockHz});
+        return clock ? std::optional(AuxBus{true, *clock}) : std::nullopt;
     }
     if (type == bus_sim::kTypeId) { // vdev's
-        const auto transport = values(client, type, instance, {bus_sim::kTransport});
-        return transport ? std::optional(transport->at(0) == kI2c ? AuxBus{true, 400'000} : AuxBus{}) : std::nullopt;
+        const auto transport = parameter(client, {type, instance, bus_sim::kTransport});
+        return transport ? std::optional(*transport == kI2c ? AuxBus{true, 400'000} : AuxBus{}) : std::nullopt;
     }
     return std::nullopt;
 }
+
+// What the aux said of itself in HELLO. These are signals, which the device only streams: this borrows a free
+// subscription group for a moment.
+class Hello
+{
+  public:
+    enum : size_t { LinkVersion, Version, Mcu, Program, Board, Count };
+
+    Hello(Client &client, const Instance &aux_instance) : m_client(client), m_group(freeGroup(client))
+    {
+        std::array<Ref, Count> refs;
+        for (size_t i = 0; i < Count; ++i) {
+            constexpr std::array items{aux::kLinkVersion, aux::kFwVersion, aux::kMcu, aux::kProgram, aux::kBoardId};
+            refs[i] = {aux_instance.type, aux_instance.instance, items[i]};
+        }
+        // It sends from here on. Another mutation would change the epoch.
+        const auto set = client.subConfigure(m_group, aux_instance.loop, 1, refs);
+        try {
+            const auto buffer = client.session().subscribeBuffer(m_group, set.epoch, Count, 8, set.generation);
+            wait(*buffer);
+        } catch (...) {
+            giveBack();
+            throw;
+        }
+        giveBack();
+    }
+    uint32_t operator[](size_t i) const { return m_sample.values[i]; }
+
+  private:
+    static uint8_t freeGroup(Client &client)
+    {
+        for (const auto &group : client.groups().groups) {
+            if (group.kind == GroupKind::Subscription && !group.configured) {
+                return group.id;
+            }
+        }
+        throw Error(ErrorKind::Usage, "the auxes can't be read: every subscription group of the device is in use. Close "
+                                      "another program that shows its values, or clear one with sub-clear");
+    }
+    void wait(const GroupBuffer &buffer)
+    {
+        const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+        while (!buffer.latest(m_sample)) {
+            if (std::chrono::steady_clock::now() > end) {
+                throw Error(ErrorKind::Timeout, "the device sent no values of its auxes");
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+    }
+    void giveBack() noexcept
+    {
+        try {
+            m_client.session().removeBuffer(m_group);
+            (void)m_client.groupClear(m_group, false);
+        } catch (const std::exception &) { // the link is gone; the group ends with the device's next start
+        }
+    }
+
+    Client &m_client;
+    uint8_t m_group;
+    GroupSample m_sample;
+};
 
 AuxNode readAux(Client &client, const Instance &instance)
 {
     AuxNode node;
     node.label = instance.label;
     node.installed.instance = instance.instance;
-    if (const auto wiring = values(client, aux::kTypeId, instance.instance, {aux::kBus})) {
-        node.bus = busOf(client, wiring->at(0));
+    if (const auto wiring = parameter(client, {aux::kTypeId, instance.instance, aux::kBus})) {
+        node.bus = busOf(client, *wiring);
     }
-    const auto hello = values(client, aux::kTypeId, instance.instance,
-                              {aux::kLinkVersion, aux::kFwVersion, aux::kMcu, aux::kProgram, aux::kBoardId});
-    if (!hello || hello->at(0) == 0) {
+    if (instance.state != kRunning) {
         return node;
     }
-    const auto version = hello->at(1);
+    const Hello hello(client, instance);
+    if (hello[Hello::LinkVersion] == 0) {
+        return node;
+    }
+    const auto version = hello[Hello::Version];
     node.installed.version = std::to_string(version >> 16U) + "." + std::to_string((version >> 8U) & 0xFFU) + "." +
                              std::to_string(version & 0xFFU);
-    node.installed.mcu = static_cast<uint16_t>(hello->at(2));
-    node.installed.board = static_cast<uint16_t>(hello->at(4));
-    node.bootloader = hello->at(3) == kBootloader;
+    node.installed.mcu = static_cast<uint16_t>(hello[Hello::Mcu]);
+    node.installed.board = static_cast<uint16_t>(hello[Hello::Board]);
+    node.bootloader = hello[Hello::Program] == kBootloader;
     return node;
 }
 
