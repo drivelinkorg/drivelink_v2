@@ -481,12 +481,13 @@ drivelink-cli --endpoint serial://COM3 firmware install --yes
 | Command | Does |
 |---|---|
 | `versions` | Lists the versions of a channel. With `--endpoint`, also what each means for that device |
-| `firmware find` | Lists the serial ports and the boards in a loader (an STM32 in DFU, with the reason if this PC can't open it), and with `--endpoint` the device with its auxes. `--port PORT` resets the ESP32-S3 on that port and says what it is |
+| `firmware find` | Lists the serial ports and the boards in a loader (an STM32 in DFU, with the reason if this PC can't open it), and with `--endpoint` the device with its auxes. `--port PORT` says what the board there is, for which it resets an ESP32-S3 |
 | `firmware download` | Fills the cache, for the device or for each `--image NAME` |
 | `firmware check` | Prints the verdict and the plan |
 | `firmware install` | Runs the plan |
 | `firmware recover NODE` | Rewrites an aux's lost bootloader, then installs its app |
-| `firmware recover --port PORT` | Installs on an ESP32-S3, main or aux, over its serial port. See [below](#a-board-on-a-cable) |
+| `firmware recover --port PORT` | Installs on a board on a cable, main or aux. See [below](#a-board-on-a-cable) |
+| `firmware driver --port dfu://SERIAL` | Gives a board in DFU its USB driver on Windows |
 
 - **On Ubuntu** the package gives the user who is logged in at the PC the boards on USB: STM32 chips in DFU and DriveLink's serial ports
   (`71-drivelink-usb.rules`). Over SSH the ports need the group `dialout`.
@@ -513,12 +514,12 @@ drivelink-cli --endpoint serial://COM3 firmware install --yes
 | 2 | `usage`, `needs_yes`, `needs_trust` |
 | 3 | `network`, `server`, `connection`, `port` |
 | 4 | `timeout`, `no_board` |
-| 5 | `no_version`, `refused`, `needs_first`, `armed`, `other_device`, `no_group`, `other_chip`, `secured`, `rejected` |
+| 5 | `driver`, `no_version`, `refused`, `needs_first`, `armed`, `other_device`, `no_group`, `other_chip`, `secured`, `rejected` |
 | 6 | The others: a list, package or image that isn't right, `held_back`, `unverified`, `flash`, `cancelled`, `protocol` |
 
 ### A board on a cable
 
-For an ESP32-S3 that is blank, whose firmware is broken, or that OTA can't update:
+For a board that is blank, whose firmware is broken, or that OTA can't update. First an ESP32-S3 on its serial port:
 
 ```sh
 drivelink-cli firmware find --port COM3                            # resets the board and says what it is
@@ -528,16 +529,32 @@ drivelink-cli firmware recover --port COM7 --image s3aux_spi --yes # an aux
 drivelink-cli --endpoint serial://COM3 firmware install --cable --yes
 ```
 
-- **A board is reset only when you name its port:** by `find --port`, and by `recover --port` or `install --cable` with `--yes`.
-- **The image** is the one that is on the board. A blank board gets `esp32s3`, so an aux and a board with PSRAM need `--image`.
+And an STM32 in the USB loader of its chip (DFU). Hold BOOT0 while you press and release NRST:
+
+```sh
+drivelink-cli firmware find                                            # lists it as dfu://SERIAL, with what it has
+drivelink-cli firmware recover --port dfu --yes                        # the only one in DFU, with the image that it has
+drivelink-cli firmware recover --port dfu://357334493035 --image stm32h723 --yes # a blank one
+```
+
+The published versions have no STM32 images yet: use `--file PACKAGE --trust-file`.
+
+- **A board is reset only when you name its port:** by `find --port`, and by `recover --port` or `install --cable` with `--yes`. One in DFU is
+  only read, so its plan is complete without `--yes`.
+- **The image** is the one that is on the board. A blank ESP32-S3 gets `esp32s3`, so an aux and a board with PSRAM need `--image`. A blank
+  STM32 always needs it, and the error lists the images for its chip.
 - **The saved configuration stays.** `--erase-all` clears the whole flash, with the configuration and the name, or its first 16 MB if it is larger.
-  Only the command that has it erases: completing an installation that was cut doesn't. `recover` makes no backup.
-- **`--board MAC`** refuses any other board than that one. `find --port` shows the MAC, which is also the device ID of a main.
+  Only the command that has it erases: completing an installation that was cut doesn't. DFU doesn't reach an STM32 board's configuration, so
+  `--erase-all` is refused there. `recover` makes no backup.
+- **`--board ID`** refuses any other board than that one: the MAC of an ESP32-S3, which is also the device ID of a main, or the DFU serial of an STM32. `find` shows both.
 - **Buttons.** On a board without the reset circuit, and on the S3's own USB port, the CLI says which button to press and waits for 60 s. With `--json` the
   text is in `ask` of a progress report. After `find --port` such a board waits in its loader until you press RESET (`in_loader`).
+- **The driver on Windows.** Windows has none for a new STM32 in DFU. With `--yes`, `recover` and `install --cable` give it the one that Windows brings along, once for each
+  board, and Windows asks for administrator rights. If you decline, nothing has changed (`driver`). `firmware driver --port dfu --yes` does only
+  that step. In a terminal without a desktop, run it as an administrator. `--no-prompt` fails instead of asking.
 - **After a cut,** or when a part could not be written, run `recover --port` again: it goes on with the same image and version. `find --port` shows
   it as `unfinished`. A file has to be named again.
-- **`install --cable`** writes the main over the serial port of its link, with the backup first. Without it, `install` takes the cable only when the device can't be
+- **`install --cable`** writes the main over its cable, an H723 over DFU, which it enters by itself, with the backup first. Without it, `install` takes the cable only when the device can't be
   updated over its link. It works only on this computer, not through an agent.
 
 `drivelink-cli-test` is the same program for the tests. It reads the address of its list, its keys and the permission for plain HTTP from the

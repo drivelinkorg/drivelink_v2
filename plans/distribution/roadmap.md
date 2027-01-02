@@ -193,6 +193,8 @@ update or safety code (D-25, with the exception D-31).
 - **Notes from earlier phases** (DU6): `Planner::ways()` refuses the cable for a device behind an agent, and `SerialRom` opens the port itself, so the agent has to
   close its session first, as `Updater::run()` does. A run takes about a minute on a board and blocks its thread. The kept plan lies in the state folder of whoever
   runs the library, so the agent has its own. `MethodProgress::ask` has to reach the client.
+- **Notes from earlier phases** (DU7b): a board in DFU is named `dfu://SERIAL`, which `Updater::shown()` and `look()` take, and it has no arm state either. An H723 behind the
+  agent goes into DFU over its link, so `Planner::ways()` needs the same change as for `serial_rom`. The driver step is for Windows only.
 - **Gate:** the user has agreed to the messages, the setting, and what replaces lease and disarmed check for a blank board, before they are written. Agent tests with fake loaders: setting
   off, lease lost, client gone, agent stopped during a write, two devices, a package without its signed index. `ci:full`.
 
@@ -228,6 +230,10 @@ update or safety code (D-25, with the exception D-31).
 - **Notes from earlier phases** (DU6): `Updater::look()` resets the board, so it belongs behind a click that says so. Show `FoundBoard::text`, the kept plan from
   `Updater::kept()`, `MethodProgress::ask` while it is set, and the erase warning of the step (`Step::erases`). `host/test/fake_rom.py` stands for a board, and
   `makeMethods({.tcp = true})` lets a test use it.
+- **Notes from earlier phases** (DU7b): list boards in DFU with `UpdateMethod::find()`. `look(port, false)` reads one without a reset, so it needs no click. With
+  `FoundBoard::needs_driver` the plan has the step `driver`: only a confirmed `look(port, true)` or a run may ask Windows for administrator rights, through the `drivelink-cli`
+  beside the app. A blank STM32 throws `no_version`, so offer the images of the index for `installed.mcu` first. `host/test/fake_dfu_board.hpp` is a board for the
+  GUI's tests.
 
 ### DU9c — Local files and restoring
 
@@ -294,7 +300,7 @@ update or safety code (D-25, with the exception D-31).
 - **Notes from earlier phases** (DU10a): also update a DriveLink for all users from a standard Windows account, with the password of another
   account at the administrator prompt. DU10a tested the prompt only from an administrator's account.
 - **Notes from earlier phases** (DU7a): only fake boards showed a write-protected sector, an unfinished update in the H723's journal and old data behind
-  its app, and DFU ran on a board only from Windows. Add those cases.
+  its app, and DFU ran on a board only from Windows. Add those cases. (DU7b) The file [stm32-dfu-cli.md](../hardware-checks/stm32-dfu-cli.md) has what was left open of the CLI.
 - **Plan note:** when the check of the S3 aux descriptor has passed, its packages become public (D-37).
 - **Notes from earlier phases** (DU4b): a main can't update an aux that speaks another aux link version (`UpdateDriver` refuses it with
   `LinkVersion`). So the first release that changes that version cuts off every aux once its main is updated. No release did so yet. Before one does,

@@ -25,9 +25,9 @@ The headers are in `include/drivelink/update/`, the namespace is `drivelink::upd
 | `app_update.hpp` | Updates of DriveLink itself: `newestApp()`, `AppCopy`, `AppInstaller` ([below](#updates-of-drivelink-itself)) |
 | `device.hpp` | `readDevice()`: the main, its auxes and the agent between, as they are now |
 | `plan.hpp` | `makePlan()`: the ordered steps from what is installed to what is wanted. `planBoard()`: the same for a board on a cable, without a link. Pure |
-| `kept_plan.hpp` | `KeptPlans`: what was being installed on a board when it was cut, by the board's MAC |
+| `kept_plan.hpp` | `KeptPlans`: what was being installed on a board when it was cut, by the board's MAC or DFU serial |
 | `method.hpp` | `UpdateMethod`: one way to get firmware onto a controller. `methods()` lists those of this build |
-| `dfu.hpp` | STM32 boards in the USB loader of their ROM: `usbDfuBus()` lists and opens them, `dfuSerial()` names a board by its unique ID |
+| `dfu.hpp` | STM32 boards in the USB loader of their ROM: `usbDfuBus()` lists and opens them, `dfuSerial()` names a board by its unique ID, `assignDfuDriver()` gives one its driver on Windows |
 | `backup.hpp` | The configuration of a device in a file, before its firmware changes |
 | `updater.hpp` | `Updater`: the whole way, `list()`, `plan()`, `load()` and `run()` |
 | `error.hpp` | `UpdateError`, whose code has a fixed name, and `nextStep()` for it in words |
@@ -56,8 +56,9 @@ if (!plan.refused() && !plan.usersStep()) {                 // show plan.steps, 
 - **Auxes.** An aux's version is a signal of its `link.aux` instance, so `readDevice()` borrows a free subscription group for each aux and
   gives it back; without a free one it fails with `no_group`. The main keeps what an aux said after the aux is gone, so the time since
   its last reply decides whether it answers. HELLO has only the numbers of a version, so a build of Main installs every aux again.
-- **A board on a cable** that doesn't answer has a port instead of a `Device`. `look(port)` resets it and says what it is, `planBoard()` makes its
-  plan, and `load()` and `run()` are the same. Without a `FoundBoard` the plan has the step `look` and may say less.
+- **A board on a cable** that doesn't answer has a port instead of a `Device`. `look(port)` says what it is, for which it resets an ESP32-S3, `planBoard()` makes its
+  plan, and `load()` and `run()` are the same. Without a `FoundBoard` the plan has the step `look` and may say less. `shown(port)` is a board in
+  DFU as the PC sees it, without opening it.
 - **A new method** implements `UpdateMethod` and joins `methods()`. The plan then uses it instead of sending the user to the cable, and the suite
   in `test_update_method.cpp` covers it.
 
@@ -142,9 +143,16 @@ port (`board_port.cpp`). It is for a main and an aux.
 
 ## DFU
 
-The method `dfu` writes an H723 or an F411 through the USB loader in its ROM. Its endpoint is `dfu://SERIAL`; an H723 with a normal
-endpoint is sent into its loader first. Plans don't use it before phase DU7b and go on sending the user to the cable.
+The method `dfu` writes an H723 or an F411 through the USB loader in its ROM. Its endpoint is `dfu://SERIAL`, or `dfu://` for the only board
+there. An H723 with a normal endpoint is sent into its loader first, and its plan uses `dfu` when `Request::cable` asks for it or OTA can't do it.
+An F411 has no way into its loader but its buttons, so the plan of a main sends the user to the aux's own cable.
 
+- **A look** changes nothing, so it needs no consent: it reads the chip and the app's descriptor. A board whose app was cut counts as blank. It waits 60 s for
+  a board that the user still has to put into its loader.
+- **The image** is the one that the board has. A blank STM32 doesn't say which board it is, so it always needs `Request::image` (distribution/D-DU7b-1).
+- **The Windows driver.** Windows has no driver of its own for ST's loader. `dfu_driver_windows.cpp` assigns Windows' "WinUsb Device" to the one board with the
+  serial, with no package or certificate of ours. That needs an administrator: a program without those rights starts the `drivelink-cli` beside
+  it, which does only this step (distribution/D-DU7b-6). `look()` does it only with `give_driver`, a run always, and the plan says so first.
 - **Only the internal flash.** `DfuClient::send()` is the one place that sends data, and it refuses whatever isn't a sector or an address of that flash.
   Only the ID byte in the ROM can be read besides. There is no code for option bytes, a mass erase or "read unprotect". Don't add any.
 - **The chip** has to fit the package, by the loader's text and the ID byte of its ROM. Otherwise nothing is erased. An H723 with the loader V9.1 is refused,
@@ -155,8 +163,10 @@ endpoint is sent into its loader first. Plans don't use it before phase DU7b and
   the descriptor's. An unfinished update in the H723's journal
   costs a second write. A board that doesn't show the build gives `unverified`.
 - **A cancel** works between two sectors of the app and while it waits for the board, never in the loader or bootloader.
+- **After a cut** the plan is kept as for an ESP32-S3, by the board's serial.
 
-`dfu_client.cpp` has the protocol (ST's AN3156), `dfu_usb.cpp` libusb, `dfu_method.cpp` the steps, `dfu_boards.cpp` the boards once they run.
+`dfu_client.cpp` has the protocol (ST's AN3156), `dfu_usb.cpp` libusb, `dfu_method.cpp` the steps, `dfu_boards.cpp` the boards once they run,
+`dfu_driver_windows.cpp` the driver.
 
 ## Dependencies
 
@@ -176,8 +186,8 @@ libusb and `ca-certificates`. On Windows a program that links the library needs 
 
 ## Tests
 
-`host-update-unit`, `host-update`, `host-firmware-cli` and `host-firmware-cable`; see [host/test](../test/README.md). The second one runs `update_probe` against a
-server on this PC, the third one installs on vdev, and the last one on a fake ROM loader. The [QEMU job](../../docs/qemu.md) flashes the real image through the real
+`host-update-unit`, `host-update`, `host-firmware-cli`, `host-firmware-cable` and `host-firmware-dfu`; see [host/test](../test/README.md). The second one runs `update_probe` against a
+server on this PC, the third one installs on vdev, and the last two on fake ROM loaders. The [QEMU job](../../docs/qemu.md) flashes the real image through the real
 ROM. `Source` gives a test its own keys, index address and plain HTTP, and no shipped program sets it.
 `fake_dfu.hpp` is an STM32 with its ROM loader, and an H723 there runs the real engine of its own loader. `update_probe dfu-install` writes a real board.
 Over HTTPS it tests only that a certificate nobody trusts is refused: a download that succeeds needs a trusted one, so that was

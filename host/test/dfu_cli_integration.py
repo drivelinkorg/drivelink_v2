@@ -3,18 +3,15 @@
 drivelink-cli-test has a fake board in place of USB (fake_dfu_board.cpp), whose flash and state lie in a folder. vdev stands for an
 H723 that runs. What they don't show, USB, the chips' own ROM and the driver of Windows, is in plans/hardware-checks/.
 """
-import argparse
 import contextlib
 import json
-import os
 from pathlib import Path
 import struct
 import subprocess
 import sys
 
 from bench import Vdev
-from bench.cases import run_cases
-from cable_cli_integration import Shell
+from cable_cli_integration import Shell, run
 from firmware_cli_integration import CHANNEL, NEXT, NOW, Cli, Site, kinds
 from package_f411 import installed_record
 from update_integration import package_record
@@ -269,15 +266,5 @@ def over_its_link(args, folder):
     return 'an H723 from its running firmware'
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument('--cli', required=True)
-    parser.add_argument('--test-cli', required=True)
-    parser.add_argument('--vdev', required=True)
-    args = parser.parse_args()
-    os.environ.pop('DRIVELINK_TEST_PATIENCE_S', None)
-    return run_cases((blank, update, cut, refused, driver, over_its_link), args, 'drivelink-dfu-')
-
-
 if __name__ == '__main__':
-    sys.exit(main())
+    sys.exit(run((blank, update, cut, refused, driver, over_its_link), __doc__, 'drivelink-dfu-'))

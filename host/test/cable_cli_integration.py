@@ -475,16 +475,16 @@ def over_its_link(args, folder):
     return 'a cable for a device that answers'
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+def run(cases, about, prefix):
+    parser = argparse.ArgumentParser(description=about.splitlines()[0])
     parser.add_argument('--cli', required=True)
     parser.add_argument('--test-cli', required=True)
     parser.add_argument('--vdev', required=True)
     args = parser.parse_args()
     os.environ.pop('DRIVELINK_TEST_PATIENCE_S', None)
-    return run_cases((blank, update_and_erase, kept_erase, cut_app, refused, auxes, damaged_table, faults, stopped, buttons, pseudo_terminal,
-                      over_its_link), args, 'drivelink-cable-')
+    return run_cases(cases, args, prefix)
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    sys.exit(run((blank, update_and_erase, kept_erase, cut_app, refused, auxes, damaged_table, faults, stopped, buttons, pseudo_terminal,
+                  over_its_link), __doc__, 'drivelink-cable-'))

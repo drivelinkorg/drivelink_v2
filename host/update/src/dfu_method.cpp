@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdio>
 #include <thread>
+#include <type_traits>
 
 #include "drivelink/protocol/app_descriptor.hpp"
 #include "drivelink/update/kept_plan.hpp"
@@ -343,14 +344,9 @@ class Dfu final : public UpdateMethod
     std::optional<FoundBoard> look(const std::string &port, bool give_driver, const MethodReport &progress, const CancelCheck &cancelled) const override
     {
         const auto board = boardAt(port, give_driver, progress, cancelled);
-        return withCodes([&] {
-            // A text that fits none of them may still be that of an H723's first loader, so its refusal is the one to show.
-            const auto &chip = dfuChip(sectorsOf(board.memory) == dfuChip(McuKind::Stm32f411).sectors ? McuKind::Stm32f411 : McuKind::Stm32h723);
-            const auto open = m_bus.open(board.serial);
-            DfuClient client(*open, chip, board.block);
-            if (const auto problem = chipProblem(board, chip, client); !problem.empty()) {
-                throw UpdateError(Code::OtherChip, problem);
-            }
+        // A text that fits none of them may still be that of an H723's first loader, so its refusal is the one to show.
+        const auto &chip = dfuChip(sectorsOf(board.memory) == dfuChip(McuKind::Stm32f411).sectors ? McuKind::Stm32f411 : McuKind::Stm32h723);
+        return withBoard(board, chip, [&](DfuClient &client) {
             FoundBoard found;
             found.method = Method::Dfu;
             found.port = std::string(kDfuScheme) + board.serial;
@@ -468,16 +464,24 @@ class Dfu final : public UpdateMethod
         }
     }
 
-    void write(const Job &job, const DfuChip &chip, const Parts &parts, const std::string &serial) const
+    // Works with the opened board once it is sure that it has this chip.
+    template <typename Work>
+    std::invoke_result_t<Work, DfuClient &> withBoard(const DfuBoard &board, const DfuChip &chip, const Work &work) const
     {
-        Reporter{job}("loader", 0, 0);
-        const auto board = inLoader(job, serial);
-        withCodes([&] {
-            const auto port = m_bus.open(serial);
+        return withCodes([&] {
+            const auto port = m_bus.open(board.serial);
             DfuClient client(*port, chip, board.block);
             if (const auto problem = chipProblem(board, chip, client); !problem.empty()) {
                 throw UpdateError(Code::OtherChip, problem);
             }
+            return work(client);
+        });
+    }
+    void write(const Job &job, const DfuChip &chip, const Parts &parts, const std::string &serial) const
+    {
+        Reporter{job}("loader", 0, 0);
+        const auto board = inLoader(job, serial);
+        withBoard(board, chip, [&](DfuClient &client) {
             Writer(client, chip, job, boardId(serial), parts.boot.bytes.size() + parts.body.bytes.size() + parts.seal.bytes.size()).all(parts);
             client.start();
         });

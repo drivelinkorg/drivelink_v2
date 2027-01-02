@@ -87,6 +87,22 @@ struct Case
     std::string expected;
     std::string note; // part of one
 };
+void checkPlans(const std::vector<Case> &cases)
+{
+    for (const auto &test : cases) {
+        CAPTURE(test.name);
+        Setup setup;
+        test.change(setup);
+        const auto plan = setup.plan();
+        CHECK(told(plan) == test.expected);
+        CHECK(plan.port == setup.port);
+        CHECK(plan.usersStep() == nullptr);
+        if (!plan.items.empty()) {
+            CHECK(plan.items[0].board == (setup.looked && !setup.board.needs_driver ? kMac : ""));
+        }
+        CHECK((test.note.empty() || std::ranges::any_of(plan.notes, [&](const auto &note) { return note.contains(test.note); })));
+    }
+}
 } // namespace
 
 TEST_CASE("update cable: the plan for a board without a link")
@@ -120,18 +136,7 @@ TEST_CASE("update cable: the plan for a board without a link")
          "no longer"},
         {"the user's choice counts more", [&](Setup &s) { s.kept = cut; s.request.version = kNext; }, "esp32s3 0.3.3: download serial_rom", ""},
     };
-    for (const auto &test : cases) {
-        CAPTURE(test.name);
-        Setup setup;
-        test.change(setup);
-        const auto plan = setup.plan();
-        CHECK(told(plan) == test.expected);
-        CHECK(plan.port == kPort);
-        if (!plan.items.empty()) {
-            CHECK(plan.items[0].board == (setup.looked ? kMac : ""));
-        }
-        CHECK((test.note.empty() || std::ranges::any_of(plan.notes, [&](const auto &note) { return note.contains(test.note); })));
-    }
+    checkPlans(cases);
 }
 
 TEST_CASE("update cable: the plan for an STM32 in its USB loader")
@@ -151,16 +156,7 @@ TEST_CASE("update cable: the plan for an STM32 in its USB loader")
         {"a cut installation on a blank board", [](Setup &s) { s.inDfu(kH723, ""); s.kept = KeptPlan{kMac, "stm32h723", kNow, false, false}; },
          "stm32h723 0.3.2: download dfu", "This completes it"},
     };
-    for (const auto &test : cases) {
-        CAPTURE(test.name);
-        Setup setup;
-        test.change(setup);
-        const auto plan = setup.plan();
-        CHECK(told(plan) == test.expected);
-        CHECK(plan.port == setup.port);
-        CHECK(plan.usersStep() == nullptr);
-        CHECK((test.note.empty() || std::ranges::any_of(plan.notes, [&](const auto &note) { return note.contains(test.note); })));
-    }
+    checkPlans(cases);
     // A blank STM32 doesn't say which board it is, so the message names the images for its chip.
     for (const auto *controller : {&kH723, &kF411}) {
         Setup setup;
