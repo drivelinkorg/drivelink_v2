@@ -66,7 +66,7 @@ struct Index
     std::chrono::sys_seconds publishedAt() const;
 };
 
-inline constexpr size_t kMaxIndexBytes = 8 * 1024 * 1024;
+inline constexpr size_t kMaxIndexBytes = size_t{8} * 1024 * 1024;
 
 // Checks the bytes of an index file in the order of the README, and reads it. Throws UpdateError with
 // one of the first ten codes. Nothing in the list is looked at before its signature is right.

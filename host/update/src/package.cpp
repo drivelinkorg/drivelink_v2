@@ -18,7 +18,7 @@ namespace drivelink::update {
 namespace {
 
 constexpr char kRecordName[] = "package.json";
-constexpr size_t kMaxRecordBytes = 256 * 1024;
+constexpr size_t kMaxRecordBytes = size_t{256} * 1024;
 constexpr unsigned kMaxEntries = 64;
 
 [[noreturn]] void damaged(const std::string &why) { throw UpdateError(Code::Package, "the package is damaged: " + why); }
@@ -29,7 +29,6 @@ class Zip
   public:
     explicit Zip(std::span<const uint8_t> bytes)
     {
-        mz_zip_zero_struct(&m_zip);
         if (mz_zip_reader_init_mem(&m_zip, bytes.data(), bytes.size(), 0) == MZ_FALSE) {
             damaged("it isn't a zip file");
         }
@@ -85,7 +84,7 @@ class Zip
         }
     }
 
-    mz_zip_archive m_zip;
+    mz_zip_archive m_zip{};
     std::map<std::string, Entry> m_entries;
 };
 

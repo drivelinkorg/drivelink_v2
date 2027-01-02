@@ -56,7 +56,7 @@ class Assessor
         if (main) {
             besideMain(wanted.instance, record, main->record.version, main->record.speaks.aux_link);
         } else if (m_installed.main) {
-            besideMain(wanted.instance, record, m_installed.main->version, installedAuxLink());
+            besideMain(wanted.instance, record, m_installed.main->version, auxLinkOf(*m_installed.main));
         }
         result.aux_methods.push_back(methods(record, std::nullopt, wanted.instance));
     }
@@ -253,9 +253,9 @@ class Assessor
         return package && package->record ? &*package->record : nullptr;
     }
 
-    std::optional<uint8_t> installedAuxLink() const
+    std::optional<uint8_t> auxLinkOf(const InstalledMain &now) const
     {
-        const auto *const running = runningRecord(*m_installed.main);
+        const auto *const running = runningRecord(now);
         return running ? running->speaks.aux_link : std::nullopt;
     }
 

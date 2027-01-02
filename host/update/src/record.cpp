@@ -109,23 +109,27 @@ std::string_view hashIn(std::string_view version)
 
 void checkFiles(const PackageRecord &record, std::vector<std::string> &found)
 {
+    struct Span
+    {
+        uint64_t begin, end;
+        std::string_view name;
+    };
     std::vector<std::string_view> names;
-    std::vector<const RecordFile *> placed;
+    std::vector<Span> spans;
     for (const auto &file : record.files) {
         names.push_back(file.name);
         if (file.address && file.role != "merged") {
-            placed.push_back(&file);
+            spans.push_back({*file.address, uint64_t{*file.address} + file.size, file.name});
         }
     }
     std::ranges::sort(names);
     if (const auto twice = std::ranges::adjacent_find(names); twice != names.end()) {
         found.push_back("record.files: " + std::string(*twice) + " is listed twice");
     }
-    std::ranges::sort(placed, {}, [](const RecordFile *file) { return std::pair(*file->address, file->size); });
-    for (size_t i = 1; i < placed.size(); ++i) {
-        const auto &before = *placed[i - 1];
-        if (*placed[i]->address < uint64_t{*before.address} + before.size) {
-            found.push_back("record.files: " + placed[i]->name + " overlaps " + before.name);
+    std::ranges::sort(spans, {}, [](const Span &span) { return std::pair(span.begin, span.end); });
+    for (size_t i = 1; i < spans.size(); ++i) {
+        if (spans[i].begin < spans[i - 1].end) {
+            found.push_back("record.files: " + std::string(spans[i].name) + " overlaps " + std::string(spans[i - 1].name));
         }
     }
 }

@@ -20,7 +20,8 @@ namespace fs = std::filesystem;
 namespace {
 
 constexpr auto kInUse = std::chrono::hours(1);
-constexpr uint64_t kSpareBytes = 16 * 1024 * 1024; // left free on the disk
+constexpr uint64_t kMegabyte = uint64_t{1024} * 1024;
+constexpr uint64_t kSpareBytes = 16 * kMegabyte; // left free on the disk
 
 #ifndef _WIN32
 // An XDG folder: the variable if it is an absolute path, as the specification wants, or one below $HOME.
@@ -126,7 +127,7 @@ void Cache::needSpace(uint64_t bytes) const
 {
     if (m_options.free_space(m_folder) < bytes + kSpareBytes) {
         throw UpdateError(Code::Storage, "the disk of " + shown(m_folder) + " is full: the download needs " +
-                                             std::to_string((bytes + kSpareBytes) / (1024 * 1024)) + " MB");
+                                             std::to_string((bytes + kSpareBytes) / kMegabyte) + " MB");
     }
 }
 

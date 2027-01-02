@@ -144,9 +144,9 @@ bool sameFiles(const std::vector<RecordFile> &files, const std::vector<Download>
 }
 
 // What is wrong with a package that we can read.
-std::vector<std::string> packageProblems(const IndexVersion &entry, const IndexPackage &package)
+std::vector<std::string> packageProblems(const IndexVersion &entry, const PackageRecord &record,
+                                         const std::vector<Download> &downloads)
 {
-    const auto &record = *package.record;
     std::vector<std::string> found;
     if (record.version != entry.version || record.commit != entry.commit) {
         found.emplace_back("its record is of another version or commit");
@@ -155,11 +155,11 @@ std::vector<std::string> packageProblems(const IndexVersion &entry, const IndexP
         found.push_back("not for a public channel: " + record.not_public_reason);
     }
     if (record.kind == Kind::App) {
-        if (!sameFiles(record.files, package.downloads)) {
+        if (!sameFiles(record.files, downloads)) {
             found.emplace_back("its downloads are not the files of its record");
         }
-    } else if (package.downloads.size() != 1 ||
-               package.downloads[0].name != "drivelink-firmware-" + record.version + "-" + record.name + ".zip") {
+    } else if (downloads.size() != 1 ||
+               downloads[0].name != "drivelink-firmware-" + record.version + "-" + record.name + ".zip") {
         found.emplace_back("its download is not its zip");
     }
     return found;
@@ -181,7 +181,7 @@ IndexVersion versionOf(const Json &json, std::vector<std::string> &found)
         std::ranges::transform(item["downloads"], std::back_inserter(package.downloads), downloadOf);
         auto read = readRecord(item["record"]);
         package.record = std::move(read.record);
-        auto problems = package.record ? packageProblems(entry, package) : std::move(read.problems);
+        auto problems = package.record ? packageProblems(entry, *package.record, package.downloads) : std::move(read.problems);
         for (const auto &problem : problems) {
             found.push_back(entry.version + " " + package.name + ": " + problem);
         }

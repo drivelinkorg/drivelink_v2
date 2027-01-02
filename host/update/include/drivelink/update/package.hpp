@@ -17,7 +17,7 @@ struct FirmwarePackage
     std::map<std::string, FileBytes, std::less<>> files; // the record's files, by name
     const FileBytes *file(std::string_view role) const;  // the first with this role, or nullptr
 };
-inline constexpr size_t kMaxPackageBytes = 64 * 1024 * 1024; // the zip, and all its files unpacked
+inline constexpr size_t kMaxPackageBytes = size_t{64} * 1024 * 1024; // the zip, and all its files unpacked
 
 // Reads the zip of a package. With `expected`, the index's record, the one in the zip must be the same.
 // Throws UpdateError: Package for a damaged or wrong zip, Record or Newer for its record.
