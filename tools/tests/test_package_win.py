@@ -215,6 +215,27 @@ class InstallerTest(unittest.TestCase):
             self.assertEqual(record['target'], {'os': 'windows', 'arch': 'amd64'})
 
 
+class FileListTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.stage = Path(folder.name)
+
+    def test_it_names_every_file_and_itself(self):
+        (self.stage / 'qml/QtQuick').mkdir(parents=True)
+        (self.stage / 'qml/QtQuick/a.dll').touch()
+        (self.stage / 'drivelink-gui.exe').touch()
+        for _ in range(2):  # the second time the list is there already
+            package_win.write_file_list(self.stage)
+            self.assertEqual((self.stage / 'installed-files.txt').read_bytes(),
+                             b'drivelink-gui.exe\r\ninstalled-files.txt\r\nqml\\QtQuick\\a.dll\r\n')
+
+    def test_a_name_that_the_setup_would_misread_is_refused(self):
+        (self.stage / 'f\u00fcr.txt').touch()
+        with self.assertRaises(package_win.Failure):
+            package_win.write_file_list(self.stage)
+
+
 class SplitModeCliTest(unittest.TestCase):
     def test_no_smoke_and_no_installer_skips_smoke_and_iscc(self):
         with tempfile.TemporaryDirectory() as folder:

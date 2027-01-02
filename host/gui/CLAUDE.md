@@ -137,6 +137,13 @@ For changes to Tune, follow the README's contracts for [runs](README.md#tune),
 - An active update blocks ARM and configuration actions; an unknown or Ready
   OTA state blocks reboots.
 
+## Updates of DriveLink itself
+
+- `host/update` decides what is offered and installs it. The GUI adds no rule about versions.
+- Never close the app for an update before the setup runs, and never start a setup while a device is connected.
+- Nothing checks or downloads by itself in a render run, a test or a development build.
+- New settings keys: see `kSettingsFormat` ([README](README.md#updates-of-drivelink-itself)).
+
 ## Aux updates
 
 - The library runs the update (`drivelink/aux_update.hpp`). The GUI never

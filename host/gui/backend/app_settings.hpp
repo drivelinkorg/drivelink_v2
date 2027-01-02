@@ -6,6 +6,8 @@
 
 namespace drivelink::gui {
 
+QString appVersion(); // the full version of this build
+
 // GUI-wide settings and the About facts (H2g). The theme is kept in the GUI's
 // INI file (the recent devices' file, so --settings isolates it too) under
 // appearance/theme. Nothing here touches a device.

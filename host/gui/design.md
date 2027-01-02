@@ -60,6 +60,7 @@ design system and the screens, and
 | Modals and DISARM | Dialogs and overlays dim the page with a scrim (`color/bg/scrim`, dark in both modes) that starts under the status bar, so the status bar and DISARM stay live above every modal |
 | Arm blocked by the layout | Shown as ArmButton "Arm disabled" with the reason in the status bar, not as Fault |
 | Save and Revert | While `nvs_dirty` is set, the status bar shows an Unsaved badge followed by small Save and Revert buttons: one click from any screen, disabled with a tooltip while armed |
+| App updates | A newer DriveLink shows as a dot on the rail's Settings item and as one toast, never as a banner. The toast waits while the device is armed (user decision 2027-01-02) |
 | Banners | Page-wide banners (safe mode, pending reboot, ROS driving, first boot) sit full width under the status bar, on every screen they apply to |
 | Faults panel | A right-side drawer that opens from the status bar on every screen and leaves the page visible |
 | Link lost | A modal over the dimmed, frozen page: the device stopped answering, the reason, Retry and Disconnect. The app doesn't retry by itself. The StateChip shows Offline |
@@ -240,6 +241,15 @@ reference (user decisions 2026-11-13).
 - **Lease and arming.** A calibration level of 3 is not an ARM permission. Remote
   calibration actions need the lease (decided 2026-11-14), not inferred from
   live-param permission.
+
+## Settings
+
+- **Updates** is the first card (user decision 2027-01-02; it has no Figma frame, and doesn't exist where DriveLink can't update itself). It shows the
+  installed version, the last check, the channel, the newest version with its changes, and the way back. It has no list of older versions.
+- **One step at a time:** Download, then Install and restart, which asks in the card, never in a dialog. While a device is armed the button is
+  disabled and says why.
+- The text of a new version comes from the network, so it is always plain text.
+- Appearance, Connection and About follow.
 
 ## State inventory
 

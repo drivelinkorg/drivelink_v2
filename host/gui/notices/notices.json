@@ -651,7 +651,7 @@
       "license_files": [
         "licenses/BSD-2-Clause.txt"
       ],
-      "note": "Checks the signature of the list of versions, compiled into drivelink-cli. Dual-licensed BSD-2-Clause or CC0-1.0; DriveLink uses the first.",
+      "note": "Checks the signature of the list of versions, compiled into drivelink-gui and drivelink-cli. Dual-licensed BSD-2-Clause or CC0-1.0; DriveLink uses the first.",
       "dll_patterns": []
     },
     {
@@ -663,7 +663,7 @@
       "license_files": [
         "licenses/MIT.txt"
       ],
-      "note": "Reads the zips of firmware packages, compiled into drivelink-cli.",
+      "note": "Reads the zips of firmware packages, compiled into drivelink-gui and drivelink-cli.",
       "dll_patterns": []
     }
   ]

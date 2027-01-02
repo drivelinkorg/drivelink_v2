@@ -91,7 +91,7 @@ update or safety code (D-25, with the exception D-31).
 ### DU4b — Plans, methods, backup, CLI
 
 - **Scope:** the plans, the common interface of the methods with OTA and both aux methods behind it, the backup step (D-33), the
-  CLI of design §12. The plan step for an agent that still runs its old version. The interface that DU6 and DU7 fill.
+  CLI of design §12 without its `app` commands, which DU10a adds (D-DU10a-1). The plan step for an agent that still runs its old version. The interface that DU6 and DU7 fill.
   About 3000 lines.
 - **Depends on:** DU4a.
 - **Gate:** the CLI finds, downloads, checks, backs up and installs over OTA on vdev from a test index, on Windows and Linux. No command
@@ -179,6 +179,9 @@ update or safety code (D-25, with the exception D-31).
   update, such as the planner that assigns units. For the mismatch card,
   open the session with `update_mode`; `otaOlderWarning()` has the text for the user. `DeviceModel` needs the current core, so the page
   works from `Client::info()` and `otaStatus()`.
+- **Notes from earlier phases** (DU10a): `AppUpdater` shows how the GUI runs library calls: an interface that tests replace, jobs on `FileJobs`, the keys
+  `update/*` in the settings file. The app's channel (`update/channel`) is the user's choice for DriveLink itself: decide whether the page shares it.
+  On Ubuntu the GUI makes no request yet, so its package `drivelink` doesn't name `ca-certificates`, as `drivelink-cli` does.
 - **Notes from earlier phases** (DU4b): `Updater` in [host/update](../../host/update/README.md#use) does the whole way, and the page shows `Plan::steps`, `StepResult::verified`
   and `RunFailure::next`. `run()` opens the device itself, so the app has to close its session first. `readDevice()` borrows a free
   subscription group for each aux: with all groups in use, take the aux versions that the app already has.
@@ -197,8 +200,9 @@ update or safety code (D-25, with the exception D-31).
 ### DU10a — Windows, and the shared parts
 
 - **Scope:** design §14: the check at start and once a day, the notice, the card in Settings with automatic download and no checks, the
-  settings file's format and copy, installing and going back on Windows. About 2500 lines.
+  settings file's format and copy, installing and going back on Windows, the CLI's `app` commands. About 3000 lines.
 - **Depends on:** DU3, DU4a.
+- **Plan:** [phase-du10a.md](phase-du10a.md)
 - **Gate:** CI on Windows builds an installer with an older version number, updates it to the PR's build and goes back. An interrupted
   install, settings kept. `ci:full`.
 - **Plan note:** v0.3.2 has no updater, so its users install the next release by hand once.
@@ -216,6 +220,9 @@ update or safety code (D-25, with the exception D-31).
 - **Notes from earlier phases** (DU3): the Main suites are `noble-main` and `resolute-main`, component `main`, at the same address, signed with
   `drivelink-main-archive-keyring.asc`. They hold the ROS packages too (D-45), so a change of channel has to cover those that are installed. The index
   doesn't list them: for another version they come from the GitHub release, checked with its `SHA256SUMS`.
+- **Notes from earlier phases** (DU10a): on Ubuntu the card, the check and the notice are hidden and `app update` and `app rollback` refuse
+  (D-DU10a-2). The place to fill in is `host/update/src/app_setup_other.cpp`: once `readAppCopy()` finds the installed package, the GUI shows the card.
+  `AppWindowMark` does nothing on Linux yet.
 
 ## DU11 — winget and code signing
 
@@ -228,6 +235,9 @@ update or safety code (D-25, with the exception D-31).
   click, so the CI check can hang there. Limit its time, and plan how it gets past that without a signature. winget never installed
   the app completely in DU1. No rule asks for a signature. (DU3) The job `release` publishes the release last, so the manifest PR comes after it, and
   a signature has to be made before `channel_write.py collect`, which records the installer's hash. Check what `winget upgrade --all` does to an installed Main version.
+- **Notes from earlier phases** (DU10a): the setup refuses with exit code 7 while DriveLink runs or has a window open (D-DU10a-3), so the manifest can name that
+  code (`ExpectedReturnCodes`, `packageInUse`). A signature changes the setup that the installed copy keeps for going back: it is run from
+  `{app}\setup`, and its hash isn't compared there.
 
 ## DU12 — Hardware acceptance
 
@@ -237,6 +247,8 @@ update or safety code (D-25, with the exception D-31).
   cable with its 16 MB partition table, updated over OTA (so far only in QEMU). STM32 packages come from a test index as long as the public channels leave them out. Fixes go into the same PR. The deferred checks of earlier phases, and the
   [open checks](../hardware-checks/README.md) that the same runs prove.
 - **Depends on:** DU8, DU9b, DU10b.
+- **Notes from earlier phases** (DU10a): also update a DriveLink for all users from a standard Windows account, with the password of another
+  account at the administrator prompt. DU10a tested the prompt only from an administrator's account.
 - **Plan note:** when the check of the S3 aux descriptor has passed, its packages become public (D-37).
 - **Notes from earlier phases** (DU4b): a main can't update an aux that speaks another aux link version (`UpdateDriver` refuses it with
   `LinkVersion`). So the first release that changes that version cuts off every aux once its main is updated. No release did so yet. Before one does,

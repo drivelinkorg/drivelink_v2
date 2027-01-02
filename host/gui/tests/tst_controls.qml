@@ -368,6 +368,9 @@ TestCase {
         verify(findChild(item, "indicator").visible)
         mouseClick(item)
         verify(item.checked, "a nav item never toggles itself")
+        verify(!findChild(item, "mark").visible)
+        item.marked = true
+        verify(findChild(item, "mark").visible)
     }
 
     function test_nav_rail_is_controlled() {
