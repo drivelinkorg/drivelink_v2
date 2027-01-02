@@ -15,7 +15,8 @@ class ChannelStore
     // `folder` is userFolders().state.
     explicit ChannelStore(std::filesystem::path folder, Keys keys = builtInKeys(), HttpOptions http = {});
 
-    // The last index that was accepted, checked again. Nothing when there is none, or when this build has other keys.
+    // The last index that was accepted, checked again. Nothing when there is none, or when this build has other
+    // keys. Throws UpdateError(Storage) when its file can't be read, as the others do.
     std::optional<Index> last(Channel channel) const;
     // Downloads the index, checks it against what is remembered and keeps it. A refused index changes
     // nothing. Throws UpdateError; for a channel without a key NoKey, before any download.

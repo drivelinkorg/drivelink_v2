@@ -6254,7 +6254,7 @@ groups:
     keys:
       - "0ae6c14a9fa2cbb5"
     category: coincidental
-    reason: "Lists of enumerators: the reasons of a compatibility verdict and the codes of an error name unrelated things."
+    reason: "One list of enumerators, the reasons of a compatibility verdict, matches itself one line further on."
   - kind: renamed
     tokens: 52
     files:

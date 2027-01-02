@@ -36,8 +36,9 @@ class Assessor
         const auto &now = m_installed.main;
         common(candidate, now ? &*now : nullptr, std::nullopt);
         core(record);
+        memory(record, now ? *now : InstalledMain{});
         if (now) {
-            memory(record, *now);
+            loader(record, *now);
             settings(record, *now);
         }
         for (const auto &aux : m_installed.auxes) {
@@ -45,7 +46,8 @@ class Assessor
                 keptAux(aux, record);
             }
         }
-        result.main_methods = methods(record, record.speaks.core, std::nullopt);
+        const bool link = now && speaks(now->core);
+        result.main_methods = methods(record, link, now ? std::optional(now->core) : std::nullopt, std::nullopt);
     }
 
     void aux(const WantedAux &wanted, const std::optional<Candidate> &main)
@@ -58,7 +60,10 @@ class Assessor
         } else if (m_installed.main) {
             besideMain(wanted.instance, record, m_installed.main->version, auxLinkOf(*m_installed.main));
         }
-        result.aux_methods.push_back(methods(record, std::nullopt, wanted.instance));
+        // An aux comes after the main, so the main that is installed first decides whether it can be reached.
+        const auto core = main ? main->record.speaks.core.value_or(appCore())
+                               : m_installed.main ? std::optional(m_installed.main->core) : std::nullopt;
+        result.aux_methods.push_back(methods(record, core && speaks(*core), core, wanted.instance));
     }
 
     void app(const Candidate &candidate)
@@ -118,14 +123,16 @@ class Assessor
         const auto &record = candidate.record;
         const auto &target = record.target;
         source(candidate, aux);
-        if (!now || now->mcu == 0 || now->board == 0) {
+        if (now && now->mcu != 0 && target.mcu.id != now->mcu) {
+            add(Verdict::Refused, Reason::OtherMcu, "This firmware is for another microcontroller (" + target.mcu.name + ").", aux);
+            return;
+        }
+        if (!now || now->board == 0) {
             add(Verdict::FitsWithNote, Reason::ConfirmBoard,
                 "The board can't be identified. Check that it is: " + boardNames(target) + ".", aux);
             return;
         }
-        if (target.mcu.id != now->mcu) {
-            add(Verdict::Refused, Reason::OtherMcu, "This firmware is for another microcontroller (" + target.mcu.name + ").", aux);
-        } else if (std::ranges::find(target.boards, now->board, &NamedId::id) == target.boards.end()) {
+        if (std::ranges::find(target.boards, now->board, &NamedId::id) == target.boards.end()) {
             add(Verdict::Refused, Reason::OtherBoard, "This firmware is for another board: " + boardNames(target) + ".", aux);
         }
         if (!now->image.empty() && now->image != target.image) {
@@ -236,6 +243,11 @@ class Assessor
             add(Verdict::FitsWithNote, Reason::PsramUnknown,
                 "This firmware starts only on a board with " + needs.psram + " PSRAM. Check that the board has it.");
         }
+    }
+
+    void loader(const PackageRecord &record, const InstalledMain &now)
+    {
+        const auto &needs = record.needs;
         if (needs.loader_boot_abi && now.loader_boot_abi && *now.loader_boot_abi < *needs.loader_boot_abi) {
             add(Verdict::NeedsFirst, Reason::UpdateLoader, "The board's loader is too old: install the loader with the firmware over USB.");
         } else if (needs.loader_boot_abi && !now.loader_boot_abi) {
@@ -292,7 +304,10 @@ class Assessor
     // An aux that isn't part of this installation: another version than the main's blocks ARM.
     void keptAux(const InstalledAux &aux, const PackageRecord &main)
     {
-        if (aux.version.empty() || !sameNumbers(aux.version, main.version)) {
+        // Main builds between two releases have the same numbers, but the aux link may have changed between them.
+        const auto link = m_installed.main ? auxLinkOf(*m_installed.main) : std::nullopt;
+        const bool other_link = link && main.speaks.aux_link && *link != *main.speaks.aux_link;
+        if (aux.version.empty() || !sameNumbers(aux.version, main.version) || other_link) {
             add(Verdict::NeedsFirst, Reason::UpdateAux,
                 "Aux " + number(aux.instance) + " has to be updated to " + main.version + " too: ARM is blocked until it is.",
                 aux.instance, main.version);
@@ -305,7 +320,11 @@ class Assessor
                     const std::optional<uint8_t> &main_link)
     {
         const bool other_link = main_link && record.speaks.aux_link && *main_link != *record.speaks.aux_link;
-        if (!sameNumbers(record.version, main) || other_link) {
+        if (!sameNumbers(record.version, main) && isOlder(record.version, main)) {
+            add(Verdict::NeedsFirst, Reason::UpdateAux,
+                "The main controller has " + main + ". Aux " + number(instance) + " needs that version too: another one blocks ARM.",
+                instance, main);
+        } else if (!sameNumbers(record.version, main) || other_link) {
             add(Verdict::NeedsFirst, Reason::UpdateMain,
                 "The main controller has " + main + ". Update it to " + record.version + " first: another version blocks ARM.",
                 instance, record.version);
@@ -321,23 +340,32 @@ class Assessor
             instance);
     }
 
-    // The ways of the record that can work here. OTA and the aux updates need a main that the host can speak to: this
-    // app, or the one that is installed first, which also speaks the version before its own (distribution/D-1).
-    std::vector<Method> methods(const PackageRecord &record, const std::optional<uint8_t> &core, std::optional<uint8_t> aux)
+    // Whether the host can speak to a main of this core version: with this app, or with the one that is installed first,
+    // which also speaks the version before its own (distribution/D-1).
+    bool speaks(uint8_t core) const
     {
-        const auto &main = m_installed.main;
-        const bool link = main && main->core >= kOldestUpdateCore && main->core <= std::max(appCore(), core.value_or(0));
+        const auto *const update = result.find(Reason::UpdateApp);
+        const auto *const entry = update && m_options.index ? m_options.index->version(update->version) : nullptr;
+        const auto *const app = entry ? entry->package(m_installed.app.system.name()) : nullptr;
+        const auto newest = app && app->record ? app->record->speaks.core.value_or(appCore()) : appCore();
+        return core >= kOldestUpdateCore && core <= newest;
+    }
+
+    // The ways of the record that can work here. OTA and the aux updates need the link to the main.
+    std::vector<Method> methods(const PackageRecord &record, bool link, const std::optional<uint8_t> &core,
+                                std::optional<uint8_t> aux)
+    {
         auto found = record.methods;
         std::erase_if(found, [link](Method method) { return !link && method != Method::SerialRom && method != Method::Dfu; });
         if (found.empty()) {
             add(Verdict::Refused, Reason::NoMethod,
-                main && !link ? "The device's core version " + number(main->core) +
+                core && !link ? "The device's core version " + number(*core) +
                                     " can't be updated over its link, and this file can't be written over a cable."
                               : "There is no way to install this file here. Use a package instead of a single image.",
                 aux);
-        } else if (!link && main && found.size() != record.methods.size()) {
+        } else if (!link && core && found.size() != record.methods.size()) {
             add(Verdict::FitsWithNote, Reason::CableOnly,
-                "The device speaks core version " + number(main->core) + ", so this works only over a cable.", aux);
+                "The device speaks core version " + number(*core) + ", so this works only over a cable.", aux);
         }
         return found;
     }
@@ -382,6 +410,15 @@ InstalledMain installedMain(const DeviceInfo &info)
     main.image = info.image;
     main.core = info.protocol_version;
     return main;
+}
+
+std::optional<Candidate> candidateOf(const IndexVersion &version, std::string_view name)
+{
+    const auto *const package = version.package(name);
+    if (!package || !package->record) {
+        return std::nullopt;
+    }
+    return Candidate{*package->record, false, version.withdrawn};
 }
 
 Assessment assess(const Installed &installed, const Wanted &wanted, const AssessOptions &options)

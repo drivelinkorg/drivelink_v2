@@ -98,13 +98,14 @@ PackageRecord recordOf(const Json &json)
 // The hash that a version names behind `+g`, if it has at least seven digits.
 std::string_view hashIn(std::string_view version)
 {
-    const auto at = version.find("+g");
-    if (at == std::string_view::npos) {
-        return {};
+    for (auto at = version.find("+g"); at != std::string_view::npos; at = version.find("+g", at + 2)) {
+        const auto rest = version.substr(at + 2);
+        const auto hash = rest.substr(0, rest.find_first_not_of("0123456789abcdef"));
+        if (hash.size() >= 7) {
+            return hash;
+        }
     }
-    const auto rest = version.substr(at + 2);
-    const auto hash = rest.substr(0, rest.find_first_not_of("0123456789abcdef"));
-    return hash.size() >= 7 ? hash : std::string_view{};
+    return {};
 }
 
 void checkFiles(const PackageRecord &record, std::vector<std::string> &found)

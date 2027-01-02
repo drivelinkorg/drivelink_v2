@@ -18,7 +18,29 @@ namespace drivelink::update {
 namespace fs = std::filesystem;
 namespace {
 constexpr auto kLockPoll = std::chrono::milliseconds(50);
-constexpr int kReplaceTries = 20;
+constexpr int kTries = 20;
+
+// Whether the file's content has reached the disk.
+bool flushFile(const fs::path &path)
+{
+#ifdef _WIN32
+    void *const file = CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                                   FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) {
+        return false;
+    }
+    const bool good = FlushFileBuffers(file) != FALSE;
+    CloseHandle(file);
+#else
+    const int file = ::open(path.c_str(), O_WRONLY | O_CLOEXEC);
+    if (file < 0) {
+        return false;
+    }
+    const bool good = ::fsync(file) == 0;
+    ::close(file);
+#endif
+    return good;
+}
 } // namespace
 
 #ifdef _WIN32
@@ -88,7 +110,7 @@ void makeFolder(const fs::path &folder)
 void replaceFile(const fs::path &from, const fs::path &to)
 {
     std::error_code error;
-    for (int i = 0; i < kReplaceTries; ++i) {
+    for (int i = 0; i < kTries; ++i) {
         fs::rename(from, to, error);
         if (!error) {
             return;
@@ -100,14 +122,27 @@ void replaceFile(const fs::path &from, const fs::path &to)
 
 std::optional<std::string> readText(const fs::path &path, size_t max_bytes)
 {
-    std::ifstream file(path, std::ios::binary | std::ios::ate);
-    const auto size = file ? static_cast<std::streamoff>(file.tellg()) : -1;
-    if (size < 0 || size > static_cast<std::streamoff>(max_bytes)) {
-        return std::nullopt;
+    for (int i = 0; i < kTries; ++i) {
+        std::error_code error;
+        const auto status = fs::status(path, error);
+        if (status.type() == fs::file_type::not_found) {
+            return std::nullopt;
+        }
+        std::ifstream file(path, std::ios::binary | std::ios::ate);
+        const auto size = file && fs::is_regular_file(status) ? static_cast<std::streamoff>(file.tellg()) : -1;
+        if (size > static_cast<std::streamoff>(max_bytes)) {
+            return std::nullopt;
+        }
+        if (size >= 0) {
+            std::string text(static_cast<size_t>(size), '\0');
+            file.seekg(0);
+            if (file.read(text.data(), size)) {
+                return text;
+            }
+        }
+        std::this_thread::sleep_for(kLockPoll);
     }
-    std::string text(static_cast<size_t>(size), '\0');
-    file.seekg(0);
-    return file.read(text.data(), size) ? std::optional(std::move(text)) : std::nullopt;
+    throw UpdateError(Code::Storage, "can't read " + shown(path));
 }
 
 void writeText(const fs::path &path, std::string_view text)
@@ -117,7 +152,7 @@ void writeText(const fs::path &path, std::string_view text)
     std::ofstream file(next, std::ios::binary | std::ios::trunc);
     file.write(text.data(), static_cast<std::streamsize>(text.size()));
     file.close();
-    if (!file) {
+    if (!file || !flushFile(next)) {
         throw UpdateError(Code::Storage, "can't write " + shown(next));
     }
     replaceFile(next, path);

@@ -22,8 +22,9 @@ fs::path ChannelStore::pathOf(Channel channel) const
     return m_folder / (std::string(channelName(channel)) + ".json");
 }
 
-// What is remembered and the index lie in one file, so that they always fit. One that can't be read counts
-// as none: whoever can damage the user's files doesn't need an old index.
+// What is remembered and the index lie in one file, so that they always fit. A damaged one counts as none: whoever
+// can damage the user's files doesn't need an old index. One that can't be read now is an error, because
+// accept() would write over what it holds.
 ChannelStore::Saved ChannelStore::load(Channel channel) const
 {
     const auto text = readText(pathOf(channel), 4 * kMaxIndexBytes);

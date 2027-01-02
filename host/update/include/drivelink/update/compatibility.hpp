@@ -6,6 +6,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // Whether a package fits what is installed (distribution/design.md, §8). Pure: what it knows is passed in.
@@ -54,6 +55,9 @@ struct Candidate
     bool local = false;                   // not from an index: needs an extra yes (distribution/D-11)
     std::optional<std::string> withdrawn{}; // the reason
 };
+// A package of an index, with its withdrawal. Nothing when the version has none of this name, or one that needs a
+// newer DriveLink.
+std::optional<Candidate> candidateOf(const IndexVersion &version, std::string_view name);
 struct WantedAux
 {
     uint8_t instance = 0;

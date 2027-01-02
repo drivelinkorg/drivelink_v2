@@ -269,6 +269,10 @@ TEST_CASE("update: the store keeps the last index and refuses an older one, also
     state["sequence"] = 8;
     std::ofstream(folder.path / "state" / "main.json") << state;
     CHECK(codeOf([&] { open().accept(Channel::Main, slurp(kVectors / "spare-key.json")); }) == "sequence");
+    // One that can't be read now is no reason to forget it.
+    fs::create_directories(folder.path / "state" / "release.json");
+    CHECK(codeOf([&] { (void)open().last(Channel::Release); }) == "storage");
+    CHECK(codeOf([&] { open().accept(Channel::Release, slurp(kVectors / "release.json")); }) == "storage");
     // A damaged state counts as none.
     std::ofstream(folder.path / "state" / "main.json") << "{\"sequence\": 8";
     CHECK_FALSE(open().last(Channel::Main));

@@ -178,6 +178,10 @@ TEST_CASE("update: the same checks hold for every controller")
              auto &boards = s.firmware().record.target.boards;
              boards.insert(boards.begin(), {77, "other", ""});
          }, Verdict::Fits, ""},
+        {"another microcontroller on an unknown board", [](Setup &s) { s.board().mcu = 77; s.board().board = 0; }, Verdict::Refused,
+         "other_mcu"},
+        {"an unknown board with the right microcontroller", [](Setup &s) { s.board().board = 0; }, Verdict::FitsWithNote,
+         "confirm_board"},
         {"no override for the board", [](Setup &s) { s.board().board = 77; s.options.allow_core_mismatch = true; },
          Verdict::Refused, "other_board"},
         {"a board that says nothing", [](Setup &s) { s.board().mcu = s.board().board = 0; }, Verdict::FitsWithNote,
@@ -333,7 +337,7 @@ TEST_CASE("update: the main and its auxes are one set")
         {"the main without its aux", [](Setup &s) { s.firmware().record.version = kNext; }, Verdict::NeedsFirst, "update_aux"},
         {"both", [&f411](Setup &s) { s.firmware().record.version = kNext; s.wanted.auxes = {f411(kNext)}; }, Verdict::Fits, ""},
         {"both, of different versions", [&f411](Setup &s) { s.firmware().record.version = kNext; s.wanted.auxes = {f411(kNow)}; },
-         Verdict::NeedsFirst, "update_main"},
+         Verdict::NeedsFirst, "update_aux"},
         {"both, from different builds of one version", [&f411](Setup &s) {
              s.firmware().record.version = kNext;
              s.wanted.auxes = {f411(kMain)};
@@ -343,6 +347,10 @@ TEST_CASE("update: the main and its auxes are one set")
         {"only the aux, of the main's version", [&f411](Setup &s) { s.wanted = {{}, {f411(kNow)}}; }, Verdict::Fits, ""},
         {"only the aux, of a newer version", [&f411](Setup &s) { s.wanted = {{}, {f411(kNext)}}; }, Verdict::NeedsFirst,
          "update_main"},
+        {"only the aux, of an older version", [&f411](Setup &s) { s.wanted = {{}, {f411("0.3.1")}}; }, Verdict::NeedsFirst,
+         "update_aux older_version"},
+        {"the main alone, with the same numbers and another link version",
+         [](Setup &s) { s.firmware().record.speaks.aux_link = kAuxLink + 1; }, Verdict::NeedsFirst, "update_aux"},
         {"only the aux, with another link version", [&f411](Setup &s) {
              s.wanted = {{}, {f411(kNow)}};
              s.wanted.auxes[0].firmware.record.speaks.aux_link = kAuxLink + 1;
@@ -372,6 +380,64 @@ TEST_CASE("update: the main and its auxes are one set")
             check(std::move(given), expected);
         }
     }
+}
+
+TEST_CASE("update: an aux is reached through the main that is installed first")
+{
+    const auto newer = static_cast<uint8_t>(kCore + 1), older = static_cast<uint8_t>(kCore - 1);
+    const auto index = indexOf({{kNext, newer}, {kNow, kCore}});
+    auto single = firmware(kF411, kNow);
+    single.methods = {Method::AuxUpdate}; // as openImage() says of a single image
+    const auto both = [&](std::optional<uint8_t> installed_core, uint8_t wanted_core, const PackageRecord &aux,
+                          AssessOptions options) {
+        auto installed = installedWith(kS3);
+        installed.auxes = {installedAux(5, kNow)};
+        if (installed_core) {
+            installed.main->core = *installed_core;
+        } else {
+            installed.main.reset();
+        }
+        return assess(installed, {Candidate{firmware(kS3, aux.version, wanted_core)}, {{5, {aux}}}}, options);
+    };
+    // The main is old or silent now, and answers once it is updated.
+    for (const auto core : {std::optional<uint8_t>(older), std::optional<uint8_t>()}) {
+        const auto result = both(core, kCore, single, {&index, false});
+        CHECK(result.aux_methods.at(0) == single.methods);
+        CHECK(result.main_methods == std::vector{Method::SerialRom});
+        CHECK(result.verdict == Verdict::FitsWithNote);
+    }
+    // With an app update first, the link works for both.
+    single.version = kNext;
+    const auto with_app = both(kCore, newer, single, {&index, false});
+    REQUIRE(with_app.find(Reason::UpdateApp));
+    CHECK(with_app.main_methods == kS3.methods);
+    CHECK(with_app.aux_methods.at(0) == single.methods);
+    // The override brings no app that could speak to the new main.
+    const auto forced = both(newer, newer, single, {nullptr, true});
+    CHECK(forced.main_methods == std::vector{Method::SerialRom});
+    CHECK(forced.aux_methods.at(0).empty());
+    CHECK(forced.find(Reason::NoMethod));
+}
+
+TEST_CASE("update: a board that doesn't answer gets the notes about its memory")
+{
+    auto installed = installedWith(kS3);
+    installed.main.reset();
+    auto record = firmware(kS3, kNow);
+    record.needs = {{}, uint8_t{16}, "octal"};
+    CHECK(reasons(assess(installed, {Candidate{record}, {}})) == "confirm_board flash_unknown psram_unknown");
+}
+
+TEST_CASE("update: a candidate from an index keeps its withdrawal")
+{
+    auto index = indexOf({{kNow, kCore}});
+    REQUIRE(candidateOf(index.versions[0], "esp32s3"));
+    CHECK_FALSE(candidateOf(index.versions[0], "esp32s3")->withdrawn);
+    CHECK_FALSE(candidateOf(index.versions[0], "other"));
+    index.versions[0].withdrawn = "x";
+    CHECK(candidateOf(index.versions[0], "esp32s3")->withdrawn == "x");
+    index.versions[0].packages[1].record.reset();
+    CHECK_FALSE(candidateOf(index.versions[0], "esp32s3"));
 }
 
 TEST_CASE("update: the refusals come first, then the steps in their order, then the notes")

@@ -27,6 +27,7 @@ import ed25519
 import package_record
 
 PROBE = None
+os.environ['DRIVELINK_COMMIT'] = 40 * '5'  # of the made-up records: a CI container's git can't read the checkout
 DATA = bytes((i * 31 + i // 257) & 255 for i in range(300_000))
 HALF = len(DATA) // 2
 
@@ -317,7 +318,9 @@ class DownloadTest(Case):
         context.load_cert_chain(certificate, key)
         server = Server(context)
         self.addCleanup(server.stop)
-        self.assertCode(probe('get', server.base + '/ok', len(DATA)), 'network')
+        result = probe('get', server.base + '/ok', len(DATA))
+        self.assertCode(result, 'network')
+        self.assertIn('certificate', result['text'])  # not just any failure of the connection
         self.assertEqual(server.seen, [])
 
 
@@ -542,6 +545,7 @@ class PackageTest(Case):
                            {'commit': 40 * 'A'}, {'built': '2027-01-01'}, {'public': {'allowed': False}},
                            {'public': {'allowed': False, 'reason': ''}}, {'public': {'allowed': 1}}, {'files': []},
                            {'version': '0.3.3+g0000000', 'channel': 'dev'}, {'version': '0.3.3+g12', 'channel': 'dev'},
+                           {'version': '0.3.3+g12+g0000000', 'channel': 'dev'},
                            {'version': '0.3.3-main.5+g0000000', 'channel': 'main', 'commit': 40 * '0'},
                            {'version': 40 * '1'}, {'methods': ['serial_rom', 'serial_rom']}, {'methods': ['can']},
                            {'schema': '1.9', 'methods': ['can']}, {'methods': ['aux_update']}, {'methods': ['ota']}):

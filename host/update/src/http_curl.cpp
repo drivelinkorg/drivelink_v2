@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <exception>
 #include <memory>
 
@@ -20,8 +21,11 @@ struct Transfer
     HttpResponse response{};
     std::exception_ptr error{};
     bool head_done = false;
-    bool stopped = false;   // the body isn't wanted
+    bool stopped = false; // the body isn't wanted
     bool cancelled = false;
+    bool stalled = false;
+    std::chrono::steady_clock::time_point deadline{}; // for the next byte
+    std::chrono::milliseconds stall{0};
 
     template <typename Work> bool guarded(Work &&work)
     {
@@ -32,6 +36,7 @@ struct Transfer
             return false;
         }
     }
+    void received() { deadline = std::chrono::steady_clock::now() + stall; }
     bool head()
     {
         if (!head_done) {
@@ -68,6 +73,7 @@ size_t onHeader(char *bytes, size_t size, size_t count, void *context)
 {
     auto &transfer = *static_cast<Transfer *>(context);
     const std::string_view line(bytes, size * count);
+    transfer.received();
     const bool good = transfer.guarded([&transfer, line] {
         auto &response = transfer.response;
         const auto value = [line] { return trimmed(line.substr(line.find(':') + 1)); };
@@ -88,6 +94,7 @@ size_t onHeader(char *bytes, size_t size, size_t count, void *context)
 size_t onBody(char *bytes, size_t size, size_t count, void *context)
 {
     auto &transfer = *static_cast<Transfer *>(context);
+    transfer.received();
     const bool good = transfer.guarded([&transfer, bytes, size, count] {
         if (!transfer.head()) {
             return false;
@@ -103,7 +110,9 @@ int onProgress(void *context, curl_off_t, curl_off_t, curl_off_t, curl_off_t)
     auto &transfer = *static_cast<Transfer *>(context);
     const bool go_on = transfer.guarded([&transfer] {
         transfer.cancelled = transfer.handler.stop();
-        return !transfer.cancelled;
+        // libcurl's own limit is an average speed, which notices a stall many seconds later.
+        transfer.stalled = std::chrono::steady_clock::now() >= transfer.deadline;
+        return !transfer.cancelled && !transfer.stalled;
     });
     return go_on ? 0 : 1;
 }
@@ -123,9 +132,6 @@ void configure(CURL *curl, const Url &url, uint64_t offset, const HttpOptions &o
     set(CURLOPT_NOSIGNAL, 1L);
     set(CURLOPT_SUPPRESS_CONNECT_HEADERS, 1L);
     set(CURLOPT_CONNECTTIMEOUT_MS, static_cast<long>(options.connect.count()));
-    // libcurl measures a stall in whole seconds.
-    set(CURLOPT_LOW_SPEED_LIMIT, 1L);
-    set(CURLOPT_LOW_SPEED_TIME, std::max(1L, static_cast<long>((options.stall.count() + 999) / 1000)));
     if (url.thisPc()) {
         set(CURLOPT_NOPROXY, "*");
     }
@@ -153,6 +159,8 @@ void httpExchange(const Url &url, uint64_t offset, const HttpOptions &options, c
     }
     Transfer transfer{curl.get(), handler};
     configure(curl.get(), url, offset, options, transfer);
+    transfer.stall = options.stall;
+    transfer.deadline = std::chrono::steady_clock::now() + options.connect + options.stall;
     const auto result = curl_easy_perform(curl.get());
     if (transfer.error) {
         std::rethrow_exception(transfer.error);
@@ -162,6 +170,9 @@ void httpExchange(const Url &url, uint64_t offset, const HttpOptions &options, c
     }
     if (transfer.stopped) {
         return;
+    }
+    if (transfer.stalled) {
+        throw UpdateError(Code::Network, "can't download from " + url.host + ": the server doesn't answer");
     }
     if (result != CURLE_OK) {
         throw UpdateError(Code::Network, "can't download from " + url.host + ": " + curl_easy_strerror(result));

@@ -33,9 +33,11 @@ class FileLock
 void makeFolder(const std::filesystem::path &folder);
 // Moves a file over another. Windows refuses while a virus scanner holds it, so this tries for a moment.
 void replaceFile(const std::filesystem::path &from, const std::filesystem::path &to);
-// The whole file, or nothing when there is none or it has more than `max_bytes`.
+// The whole file, or nothing when there is none or it has more than `max_bytes`. Throws UpdateError(Storage) for one
+// that is there but can't be read, also after trying for a moment: another program may hold it.
 std::optional<std::string> readText(const std::filesystem::path &path, size_t max_bytes);
-// Writes another file and moves it over `path`: a reader sees the old or the new text, never a part.
+// Writes another file, flushes it to the disk and moves it over `path`: a reader sees the old or the new text, never a
+// part, also after a power cut.
 void writeText(const std::filesystem::path &path, std::string_view text);
 // Its size and SHA-256 are right. False for a missing or unreadable file.
 bool isFile(const std::filesystem::path &path, uint64_t size, const protocol::Sha256Digest &sha256,

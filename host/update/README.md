@@ -27,14 +27,16 @@ The headers are in `include/drivelink/update/`, the namespace is `drivelink::upd
 const auto folders = userFolders();
 const ChannelStore channels(folders.state);
 const auto index = channels.refresh(Channel::Main);
-const auto *package = index.versions[0].package("esp32s3");
+const auto &version = index.versions[0];
+const auto candidate = candidateOf(version, "esp32s3"); // with its withdrawal; none for a package that we can't read
 
 Installed installed{{DRIVELINK_VERSION, ownSpeaks(), {"windows", "", "amd64"}}, {}, installedMain(client.info()), {}};
-const auto answer = assess(installed, {Candidate{*package->record}, {}}, {&index});
-if (answer.verdict != Verdict::Refused) {
+const auto answer = assess(installed, {candidate, {}}, {&index});
+if (candidate && answer.verdict != Verdict::Refused) {
     const Cache cache(folders.cache);
-    cache.fetch(package->downloads[0]);
-    const auto firmware = openPackage(cache.read(package->downloads[0]), &*package->record);
+    const auto &download = version.package("esp32s3")->downloads[0];
+    cache.fetch(download);
+    const auto firmware = openPackage(cache.read(download), &candidate->record);
 }
 ```
 
@@ -52,7 +54,8 @@ if (answer.verdict != Verdict::Refused) {
 - **A cut download** goes on where it stopped, also in a later call. It ends when an attempt gets no further, four times
   in a row.
 - **What a reader remembers,** the last sequence and a spare key that it saw, lies with the index in the `state` folder. Without it an old
-  index would pass as new. The `cache` folder can be deleted at any time.
+  index would pass as new. A damaged state file counts as none, and one that can't be read is an error. The `cache` folder can be
+  deleted at any time.
 - **No option lifts a check,** except `allow_core_mismatch` for another core version (distribution/D-15).
 
 ## Folders
@@ -93,3 +96,5 @@ Whoever links the library into a shipped program adds the notices of Monocypher 
 ## Tests
 
 `host-update-unit` and `host-update`; see [host/test](../test/README.md). The second one runs `update_probe` against a server on this PC.
+Over HTTPS it tests only that a certificate nobody trusts is refused: a download that succeeds needs a trusted one, so that was
+tried by hand.
