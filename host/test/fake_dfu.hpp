@@ -298,7 +298,7 @@ class FakePort final : public DfuPort
     {
         count();
         m.requests.push_back({2, block, {}});
-        if ((m.state != 2 && m.state != 9) || block < 2) {
+        if ((m.state != 2 && m.state != 9) || block < 2 || into.size() < 2 || into.size() > m.block) {
             stall();
         }
         const uint32_t address = m_pointer + (block - 2U) * static_cast<uint32_t>(into.size());

@@ -184,6 +184,11 @@ TEST_CASE("dfu: a blank board and an update, with what is there already left alo
         CHECK(install(board, *controller, packageOf(*controller, files)).ends_with(buildOf(2) + ")."));
         CHECK(holds(board, files));
         CHECK(board.erased == (controller->aux ? std::set<uint32_t>{kF411Record, kF411App} : std::set<uint32_t>{kH723App}));
+        // One byte more than whole blocks.
+        board.enter();
+        files.app = makeApp(*controller, 4, 8193);
+        CHECK(install(board, *controller, packageOf(*controller, files)).ends_with(buildOf(4) + ")."));
+        CHECK(holds(board, files));
         // The whole flash.
         board.enter();
         files.app = makeApp(*controller, 3, controller->aux ? 475'136 : 917'504);

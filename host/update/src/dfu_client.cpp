@@ -50,6 +50,8 @@ std::vector<DfuSector> sectors(std::initializer_list<std::pair<unsigned, uint32_
     throw Error(ErrorKind::Rejected, std::string("the board's loader refused to ") + what + ": " + why, status.status, status.state);
 }
 
+size_t units(size_t size) { return (size + kWriteUnit - 1) / kWriteUnit * kWriteUnit; }
+
 // The number at the start of `text`, which it takes away.
 std::optional<uint32_t> number(std::string_view &text, int base)
 {
@@ -236,7 +238,7 @@ void DfuClient::write(uint32_t address, std::span<const uint8_t> data)
 {
     require(!data.empty() && address % kWriteUnit == 0 && inFlash(address, data.size()), "write");
     std::vector<uint8_t> bytes(data.begin(), data.end());
-    bytes.resize((bytes.size() + kWriteUnit - 1) / kWriteUnit * kWriteUnit, 0xFF);
+    bytes.resize(units(bytes.size()), 0xFF);
     command(Command::SetAddress, address);
     transfer(address, bytes.size(), [&](uint16_t block, size_t at, size_t size) {
         send(block, std::span(bytes).subspan(at, size));
@@ -246,15 +248,18 @@ void DfuClient::write(uint32_t address, std::span<const uint8_t> data)
 
 void DfuClient::read(uint32_t address, std::span<uint8_t> into)
 {
-    require(!into.empty() && inFlash(address, into.size()), "read");
+    require(!into.empty() && address % kWriteUnit == 0 && inFlash(address, into.size()), "read");
+    // Whole units: a read has at least two bytes (AN3156, 4.1). The flash ends with a unit, so this stays inside.
+    std::vector<uint8_t> bytes(units(into.size()));
     command(Command::SetAddress, address);
-    transfer(address, into.size(), [&](uint16_t block, size_t at, size_t size) {
+    transfer(address, bytes.size(), [&](uint16_t block, size_t at, size_t size) {
         if (block == kFirstBlock) {
             idle(); // out of the state that setting the address left
         }
-        m_port.upload(block, into.subspan(at, size));
+        m_port.upload(block, std::span(bytes).subspan(at, size));
     });
     idle();
+    std::copy_n(bytes.begin(), into.size(), into.begin());
 }
 
 std::optional<std::vector<uint8_t>> DfuClient::system(uint32_t address, size_t size)
