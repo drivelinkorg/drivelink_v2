@@ -5538,7 +5538,7 @@ groups:
     keys:
       - "2a69f1baad23fd28"
     category: test-arrange
-    reason: "Wait and check statements of two tests: one decides after a lost configuration, the other watches a whole installation in the shell; they share no setup."
+    reason: "Wait and check statements of two tests: one updates an older device through the model, the other watches an installation in the shell; they share no setup."
   - kind: renamed
     tokens: 59
     files:
