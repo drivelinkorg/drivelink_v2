@@ -171,12 +171,15 @@ Json upload(const std::vector<std::string> &args,const std::string &endpoint,con
         if (percent/5!=last_percent/5) { std::cerr<<"OTA "<<percent<<"%\n";last_percent=percent; }
         return !interrupted;
     },[] { return interrupted!=0; });
-    if (result.layout_invalid) {
-        std::cerr<<"Warning: new image invalidated the saved layout; inspect diagnostics before ota-confirm or reboot to roll back\n";
+    auto held_back=Json::array();
+    for (const auto hold:result.holds) {
+        std::cerr<<"Warning: "<<otaHoldReason(hold)<<"; inspect diagnostics before ota-confirm or reboot to roll back\n";
+        held_back.push_back(otaHoldName(hold));
     }
     auto output=toJson(result.status);output["rebooted"]=result.rebooted;output["confirmed"]=result.confirmed;
-    if (result.layout_invalid) { output["layout_invalid"]=true; }
+    if (!held_back.empty()) { output["held_back"]=held_back; }
     if (!result.image_warning.empty()) { output["image_warning"]=result.image_warning; }
+    if (!result.older_warning.empty()) { output["older_warning"]=result.older_warning; }
     return output;
 }
 } // namespace cli

@@ -141,55 +141,9 @@ DeviceInfo Client::info()
 try
 {
     auto reply = accepted(1, 1);
-    Reader r(reply.body.data(), reply.body.size());
-    DeviceInfo j;
-    j.protocol_version = r.readU8();
-    if (j.protocol_version != protocol::core_wire::kVersion)
-    {
-        Error e(ErrorKind::Protocol, detail::incompatibleCore(j.protocol_version));
-        e.peer_version = j.protocol_version;
-        throw e;
-    }
-    j.firmware_version = string(r);
-    j.build_id = string(r);
-    j.descriptor_hash = r.readU32Le();
-    j.capture_capacity = r.readU32Le();
-    const auto cap = r.readU16Le();
-    j.max_payload = cap;
-    j.running_instances = r.readU8();
-    j.flags = r.readU8();
-    const auto n = r.readU8();
-    if (n > 8) { malformed(); }
-    std::array<bool, 256> seen{};
-
-    for (unsigned i = 0; i < n; ++i)
-    {
-        LoopInfo l;
-        const auto id = r.readU8();
-        if (id == 255 || seen[id]) { malformed(); }
-        seen[id] = true;
-        l.id = id;
-        l.name = string(r);
-        l.rate_hz = r.readU32Le();
-        const auto flags = r.readU8();
-        if (flags & ~1U) { malformed(); }
-        l.flags = flags;
-
-        j.loops.push_back(l);
-    }
-    if (!protocol::readDeviceId(r, j.device_id)) { malformed(); }
-    std::array<char, protocol::kDeviceNameBytes + 1> name{};
-    if (!r.ok() || !protocol::readDeviceName(r, name)) { malformed(); }
-    j.name = name.data();
-    j.link_trial_ms = r.readU32Le();
-    j.platform = protocol::readPlatformIdentity(r);
-    protocol::ImageIdentity image;
-    if (!r.ok() || !protocol::readImageIdentity(r, image)) { malformed(); }
-    j.image = std::string(image.imageName());
-    j.closed_groups = image.closed_groups;
-    exact(r);
-    m_session.setMaxPayload(cap);
-    return j;
+    auto info = detail::decodeInfo(reply.body, m_session.coreVersion());
+    m_session.setMaxPayload(info.max_payload);
+    return info;
 } catch(Error &e) { contextualize(e,1,1,false);throw; }
 
 TaskStatsReport Client::taskStats() try

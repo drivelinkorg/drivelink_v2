@@ -21,11 +21,13 @@
 #include "drivelink/link.hpp" // the device's, not libdrivelink's
 #include "drivelink/protocol/framing.hpp"
 #include "drivelink/protocol/identity_codec.hpp"
+#include "core/persistence.hpp"
 #include "frame_faults.hpp"
 #include "link_port.hpp"
 #include "board_models.hpp"
 #include "motor_axes.hpp"
 #include "motor_plant.hpp"
+#include "older_core.hpp"
 #include "pin_drive_sim.hpp"
 #include "bus_sim.hpp"
 #include "i2c_master_sim.hpp"
@@ -212,7 +214,8 @@ struct Server
     // The way from the peer to the device's link and back. Its threads ask for this one with attention().
     std::atomic<bool> attention_posted{false};
     vdev::FrameFaults faults;
-    vdev::LinkPort port{{[this] { attention(); }, [this](std::span<const uint8_t> frame) { return fromDevice(frame); }}};
+    vdev::LinkPort port{{[this] { attention(); }, [this](std::span<const uint8_t> frame) { return fromDevice(frame); },
+                         [this](std::span<const uint8_t> frame) { return translated(frame); }}};
     vdev::ConfigTask config;
     // Between a lost client and the next one: the device still works on what the lost one sent.
     bool releasing = false, fencing = false;
@@ -245,6 +248,12 @@ struct Server
     // the PSRAM the simulated board has (--psram), which closes pin groups.
     std::string image;
     core_os::PsramMode psram = core_os::PsramMode::Octal;
+    // --core-version: what the image that vdev starts with speaks. An uploaded one speaks the current version.
+    std::optional<vdev::OlderCore> older;
+    bool speaks_older = false; // the running image; changes only while no Link runs
+    // --update-loses-config: an uploaded image can't read the saved layout.
+    bool update_loses_config = false;
+    p::Sha256Digest baseline_elf{};
 
     explicit Server(bool trace)
         : config([this] { deviceReboots(); }, [this] { return faults.savesAnswered(); }, trace)
@@ -291,6 +300,27 @@ struct Server
     {
         if (vdev::FrameFaults::isTimeReply(frame)) { rtos_util::native::endSteady(); }
         return faults.loses(frame);
+    }
+    std::vector<uint8_t> translated(std::span<const uint8_t> frame) const
+    {
+        if (speaks_older) { return older->fromDevice(frame); }
+        return {frame.begin(), frame.end()};
+    }
+    // Before the core boots. A layout in a format that the firmware doesn't know is one with another first byte: the
+    // core refuses it and keeps it, and the image that wrote it finds it again after a rollback.
+    void hideLayout(bool hide)
+    {
+        constexpr uint8_t kUnknownFormat = 0x40;
+        for (const auto *key : core::persist::kLayoutKeys)
+        {
+            size_t size = 0;
+            if (store.get(core::persist::kLayoutNamespace, key, nullptr, size) != core_os::kOk || size == 0) { continue; }
+            Bytes blob(size);
+            const bool read = store.get(core::persist::kLayoutNamespace, key, blob.data(), size) == core_os::kOk;
+            if (!read || ((blob[0] & kUnknownFormat) != 0) == hide) { continue; }
+            blob[0] ^= kUnknownFormat;
+            if (store.set(core::persist::kLayoutNamespace, key, blob.data(), size) != core_os::kOk) { throw std::runtime_error("cannot change the saved layout"); }
+        }
     }
     void received(std::span<const uint8_t> bytes)
     {
@@ -352,7 +382,10 @@ struct Server
     }
     void boot(bool first = false)
     {
+        const bool rolls_back = core && core->ota().bootInfo().pending;
         shutDown();
+        if (update_loses_config && core_os::otaImageUnconfirmed()) { hideLayout(true); }
+        else if (update_loses_config && rolls_back) { hideLayout(false); }
         vdev::models::newBoot();
         if (!first)
         {
@@ -377,6 +410,7 @@ struct Server
         }
         running_link = core->link().running();
         const auto &boot_info=core->ota().bootInfo();
+        speaks_older = older && boot_info.elf == baseline_elf;
         std::string version=boot_info.version.data();
         if (!version.ends_with("-vdev")) { version+="-vdev"; }
         vdev::setIdentity(device_id, version, drivelink::hex(boot_info.elf).substr(0, 16), image);
@@ -996,6 +1030,8 @@ int main(int argc, char **argv)
         int64_t fail_after = -1;
         std::optional<std::string> image;
         std::optional<core_os::PsramMode> psram;
+        std::optional<vdev::OlderCore> older;
+        bool update_loses_config = false;
         for (int i = 1; i < argc; ++i)
         {
             std::string arg = argv[i];
@@ -1041,6 +1077,8 @@ int main(int argc, char **argv)
             else if(arg=="--safe-mode") {safe_mode=true;}
             else if(arg=="--test-setting") {test_setting=true;}
             else if(arg=="--pc-clock") {pc_clock=true;}
+            else if(arg=="--core-version") {older.emplace(drivelink::parseUnsigned(value(),255));}
+            else if(arg=="--update-loses-config") {update_loses_config=true;}
             else if(arg=="--link-trial-ms") {link_trial_ms=drivelink::parseUnsigned(value(),120000);}
             else if (arg == "--image")
             {
@@ -1064,7 +1102,8 @@ int main(int argc, char **argv)
             {
                 std::cout << "drivelink-vdev [--state DIR] [--port PORT | --pty] [--allow-crash] "
                              "[--board ID] [--device-id HEX] [--fail-writes-after N] [--scenario-file PATH] [--safe-mode] [--test-setting] "
-                             "[--link-trial-ms N] [--image NAME] [--psram none|quad|octal|not-found] [--pc-clock]\n";
+                             "[--link-trial-ms N] [--image NAME] [--psram none|quad|octal|not-found] [--pc-clock] "
+                             "[--core-version 12] [--update-loses-config]\n";
                 return 0;
             }
             else
@@ -1122,6 +1161,13 @@ int main(int argc, char **argv)
             device_id.assign(std::span{simulated_id}.first(size));
         }
         s.device_id = device_id;
+        // Every release with an older core version was for the S3.
+        if (older && board->mcu->kind != hw::McuKind::Esp32s3) { throw std::runtime_error("--core-version needs the ESP32-S3 board"); }
+        if (older && device_id.size() != 6) { throw std::runtime_error("--core-version needs a device id of 6 bytes"); }
+        s.older = older;
+        s.update_loses_config = update_loses_config;
+        s.baseline_elf = baseline_elf;
+        if (older) { s.faults.setRewrite([&s](std::span<uint8_t> frame) { if (s.speaks_older) { s.older->toDevice(frame); } }); }
         if (core_os::native::openFileStore(s.store, state / "kv") != 0 ||
             core_os::native::openBootFile(state / "boot.state") != 0)
         {

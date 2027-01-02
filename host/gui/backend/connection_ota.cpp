@@ -141,15 +141,16 @@ void LocalConnection::startUpdate(bool confirm) {
     const auto run=++m_otaRun;const auto cancel=m_otaCancel;const auto pause=m_otaPause;
     const auto queue=m_dispatch;const QPointer<LocalConnection> self(this);const auto image=m_chosenImage;
     emit changed();
-    struct Upload { DeviceInfo before_info; OtaStatus before,after; };
+    struct Upload { DeviceInfo before_info; OtaHealth health; OtaStatus before,after; };
     try {
         session->async<Upload>([session,c,image,cancel,pause,queue,self,run] {
             Client client(*session);Upload upload;
             upload.before_info=client.info();
             upload.before=client.otaStatus();
-            post(queue,[self,c,run,slot=upload.before.running_slot,prevInvalid=upload.before_info.layoutInvalid()] {
+            upload.health=readOtaHealth(client,upload.before_info);
+            post(queue,[self,c,run,slot=upload.before.running_slot,health=upload.health] {
                 if(!self || !self->current(c) || self->m_otaRun!=run || !self->m_ota) {return;}
-                self->m_ota->candidate={self->m_ota->image->elf_sha256,slot,self->m_ota->image->platform,prevInvalid};
+                self->m_ota->candidate={self->m_ota->image->elf_sha256,slot,self->m_ota->image->platform,health};
                 self->m_ota->started=true;emit self->changed();
             });
             int lastPercent=-1;uint32_t lastRetries=0;
@@ -307,26 +308,25 @@ void LocalConnection::otaConfirm(bool explicitRequest) {
             if(verdict==OtaBoot::Confirmed || verdict==OtaBoot::RolledBack) {self->m_candidates.remove(id);}
             if(!owned) {
                 if(result->confirmed) {emit self->notification(tr("Firmware confirmed"),1);}
-                else if(verdict!=OtaBoot::Confirmable) {self->report(Error(ErrorKind::Protocol,otaBootProblem(verdict)));}
+                else if(verdict!=OtaBoot::Confirmable) {self->report(Error(ErrorKind::Protocol,otaBootProblem(verdict,result->holds)));}
                 emit self->changed();return;
             }
             auto &j=*self->m_ota;
             const auto version=j.image?QString::fromStdString(j.image->version):QString();
             switch(verdict) {
             case OtaBoot::Confirmed:
-                j.layoutInvalid=false;
+                j.holds.clear();
                 self->m_recent.recordUpdate(id,tr("%1 · %2 → %3").arg(when(QDateTime::currentDateTimeUtc()),j.previousVersion,version));
                 self->otaStop(Phase::Confirmed,{});break;
             case OtaBoot::Confirmable:
-                j.layoutInvalid=false;
+                j.holds.clear();
                 self->otaStop(Phase::Unconfirmed,{});break;
-            case OtaBoot::LayoutInvalid:
-                j.layoutInvalid=true;
-                self->otaStop(Phase::Unconfirmed,
-                    tr("The new build invalidated the saved layout, so it was not confirmed automatically. Inspect diagnostics, then confirm it yourself to keep it or roll back."));
+            case OtaBoot::HeldBack:
+                j.holds=result->holds;
+                self->otaStop(Phase::Unconfirmed,heldBackMessage(j.holds));
                 break;
             case OtaBoot::RolledBack:
-                j.layoutInvalid=false;
+                j.holds.clear();
                 self->m_recent.recordUpdate(id,tr("%1 · %2 rolled back to %3").arg(when(QDateTime::currentDateTimeUtc()),version,j.previousVersion));
                 self->otaStop(Phase::RolledBack,{});break;
             case OtaBoot::NotCommitted:

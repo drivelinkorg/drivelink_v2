@@ -6,6 +6,8 @@
 #include "drivelink/ota.hpp"
 #include "drivelink/protocol/framing.hpp"
 #include "drivelink/protocol/core_codec.hpp"
+#include "drivelink/protocol/diag_codec.hpp"
+#include "drivelink/protocol/gen/diag_codes.hpp"
 #include "core/core.hpp"
 #include "core/command_service.hpp"
 #include "core/persistence.hpp"
@@ -39,10 +41,21 @@ struct Device : drivelink_test::Peer {
 };
 // A core whose replies `change` may alter; it returns false to drop one.
 using ChangeReply=std::function<bool(const Bytes &request,Bytes &reply)>;
-void serveCommands(Socket &s,core::Core &core,const core::DeviceInfo &info,const ChangeReply &change) {
+// `diag` is the only entry of its diagnostics, if any.
+void serveCommands(Socket &s,core::Core &core,const core::DeviceInfo &info,const ChangeReply &change,
+                   const std::optional<p::defs::diag::Code> &diag={}) {
     core::CommandService commands(core,info);std::array<uint8_t,1024> response{};
     for (;;) {
-        const auto req=readFrame(s);const auto n=commands.handle(req,response);
+        const auto [type,req]=drivelink_test::readPacket(s);
+        if (type==p::defs::msg::kDiagQuery) {
+            Bytes entries{p::diag_wire::kVersion,req[1],req[2],0,uint8_t(diag?1:0),255,uint8_t(diag?1:0)};
+            if (diag) {
+                for (const auto b:{static_cast<uint8_t>(diag->source),uint8_t{255},uint8_t(diag->code),uint8_t(diag->code>>8),DiagEntry::kOccurred,
+                                   uint8_t{1},uint8_t{0},uint8_t{0},uint8_t{0}}) { entries.push_back(b); }
+            }
+            drivelink_test::sendFrame(s,p::defs::msg::kDiagQueryResponse,entries);continue;
+        }
+        const auto n=commands.handle(req,response);
         Bytes reply(response.begin(),response.begin()+n);
         if (change(req,reply)) { send(s,reply); }
     }
@@ -490,13 +503,7 @@ TEST_CASE("OTA boot classification confirms only the uploaded build in the new s
     const auto image=describeOtaImage(otaFixture(4096,5));
     auto [candidate,info,s]=trialBoot(image);
     CHECK(classifyOtaBoot(candidate,info,s)==OtaBoot::Confirmable);
-    auto invalidLayout=info;invalidLayout.flags=0x02;
-    CHECK(classifyOtaBoot(candidate,invalidLayout,s)==OtaBoot::LayoutInvalid);
-    CHECK(otaBootProblem(OtaBoot::LayoutInvalid).find("invalidated the saved layout")!=std::string::npos);
-    auto alreadyInvalid=candidate;alreadyInvalid.previous_layout_invalid=true;
-    CHECK(classifyOtaBoot(alreadyInvalid,invalidLayout,s)==OtaBoot::Confirmable);
     s.pending_confirm=false;CHECK(classifyOtaBoot(candidate,info,s)==OtaBoot::Confirmed);
-    CHECK(classifyOtaBoot(candidate,invalidLayout,s)==OtaBoot::Confirmed);
     CHECK(otaBootProblem(OtaBoot::Confirmed).empty());
     auto wrongBuild=info;wrongBuild.build_id="0000000000000000";
     CHECK(classifyOtaBoot(candidate,wrongBuild,s)==OtaBoot::Mismatch);
@@ -568,6 +575,52 @@ TEST_CASE("OTA update names the way back when the new image has another core ver
         CHECK(what.find("runs unconfirmed")!=std::string::npos);
     }
 }
+TEST_CASE("an update holds back its confirm for what it lost, and for nothing that was lost before") {
+    using enum OtaHold;
+    using Holds=std::vector<OtaHold>;
+    const OtaHealth saved{false,true,false,false,4};
+    const OtaHealth factory{false,false,false,false,2};
+    CHECK(otaHolds(saved,saved).empty());
+    CHECK(otaHolds(factory,factory).empty());
+    CHECK(otaHolds(saved,{true,true,false,false,3})==Holds{LayoutInvalid});
+    CHECK(otaHolds({true,true,false,false,3},{true,true,false,false,3}).empty());
+    // A layout that the new image can't read: with the flag, without the report, and never loaded by a restart.
+    CHECK(otaHolds(saved,{false,false,true,false,2})==Holds{ConfigLost});
+    CHECK(otaHolds(saved,factory)==Holds{ConfigLost});
+    CHECK(otaHolds(factory,{false,false,true,false,2})==Holds{ConfigLost});
+    CHECK(otaHolds({false,false,true,false,2},{false,false,true,false,2}).empty());
+    // A module that ran before, one that had failed before, and one fewer without a failure.
+    CHECK(otaHolds(saved,{false,true,false,true,3})==Holds{ModuleFailed});
+    CHECK(otaHolds({false,true,false,true,3},{false,true,false,true,3}).empty());
+    CHECK(otaHolds({false,true,false,true,3},{false,true,false,true,2})==Holds{ModuleFailed});
+    CHECK(otaHolds(saved,{false,true,false,false,3}).empty());
+    for (const auto hold:{LayoutInvalid,ConfigLost,ModuleFailed}) {
+        const auto problem=otaBootProblem(OtaBoot::HeldBack,{hold});CAPTURE(problem);
+        CHECK(problem.starts_with(otaHoldReason(hold)));
+        CHECK(problem.find("run ota-confirm to keep it or reboot to roll back")!=std::string::npos);
+        CHECK_FALSE(otaHoldName(hold).empty());
+    }
+}
+TEST_CASE("OTA confirmation holds back when the new image reports ConfigLoadFailed") {
+    const auto image=describeOtaImage(otaFixture(4096,5));const auto build_id=image.buildId();
+    std::atomic<int> confirms{0};
+    Device device([&](Socket &s) {
+        core_os::KvStore store;core::Core core({});REQUIRE(core.init(mod_mock::kTypes).ok());
+        REQUIRE(core.boot(core::prepareBoot(store,drivelink::hwcaps::kBoardEsp32s3Devkit)).ok());
+        bootCandidate(core,image);
+        core::DeviceInfo info;info.build_id=build_id.c_str();
+        serveCommands(s,core,info,[&](const Bytes &req,Bytes &) { if (isOta(req,p::defs::OtaOp::Confirm)) { ++confirms; } return true; },
+                      p::defs::diag::codes::core::kConfigLoadFailed);
+    });
+    Session session(device.endpoint(),testOptions());Client client(session);
+    OtaCandidate candidate{image.elf_sha256,0,image.platform};
+    const auto result=confirmOtaCandidate(client,candidate,true);
+    CHECK(result.verdict==OtaBoot::HeldBack);CHECK(result.holds==std::vector{OtaHold::ConfigLost});
+    CHECK_FALSE(result.confirmed);CHECK(confirms==0);
+    candidate.before.config_failed=true; // it was lost already
+    CHECK(confirmOtaCandidate(client,candidate,true).confirmed);CHECK(confirms==1);
+    session.close();
+}
 TEST_CASE("OTA confirmation sends nothing for an idle device that never ran the candidate") {
     std::atomic<int> confirms{0};
     Device device([&confirms](Socket &s) {
@@ -592,7 +645,7 @@ TEST_CASE("OTA confirmation settles a malformed CONFIRM reply through STATUS") {
         },[&](core::Core &core) { bootCandidate(core,image); },info);
     });
     Session session(device.endpoint(),testOptions());Client client(session);
-    const auto result=confirmOtaCandidate(client,{image.elf_sha256,0,image.platform,false},true);
+    const auto result=confirmOtaCandidate(client,{image.elf_sha256,0,image.platform},true);
     CHECK(result.verdict==OtaBoot::Confirmed);CHECK(result.confirmed);CHECK(confirms==1);
 }
 
@@ -620,9 +673,10 @@ TEST_CASE("OTA confirmation holds back automatic confirm when layout_invalid bec
         });
     });
     Session session(device.endpoint(),testOptions());Client client(session);
-    const OtaCandidate candidate{image.elf_sha256,0,image.platform,false};
+    const OtaCandidate candidate{image.elf_sha256,0,image.platform};
     const auto auto_res=confirmOtaCandidate(client,candidate,true);
-    CHECK(auto_res.verdict==OtaBoot::LayoutInvalid);
+    CHECK(auto_res.verdict==OtaBoot::HeldBack);
+    CHECK(auto_res.holds.front()==OtaHold::LayoutInvalid);
     CHECK_FALSE(auto_res.confirmed);
     CHECK(confirms==0);
 

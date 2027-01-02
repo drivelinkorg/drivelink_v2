@@ -30,10 +30,12 @@ public:
 
     /// `attention`: the main thread should call its service function. From any thread, under no
     /// lock. `loses`: whether a frame that the Link sends gets lost; from the Link's TX worker.
+    /// `translate`, if any: what goes out for such a frame, never more bytes; from there too.
     struct Hooks
     {
         std::function<void()> attention;
         std::function<bool(std::span<const uint8_t>)> loses;
+        std::function<std::vector<uint8_t>(std::span<const uint8_t>)> translate{};
     };
     explicit LinkPort(Hooks hooks) : m_hooks(std::move(hooks)) {}
     LinkPort(const LinkPort &) = delete;

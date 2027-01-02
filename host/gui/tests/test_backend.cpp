@@ -1724,9 +1724,15 @@ private slots:
         job.phase=OtaJob::Phase::Unconfirmed;view=otaView(job,{});steps=view["steps"].toList();
         QVERIFY(view["canConfirm"].toBool() && view["canRollBack"].toBool() && view["canClose"].toBool());
         QCOMPARE(steps[4].toMap()["state"].toString(),QString("pass"));QCOMPARE(steps[5].toMap()["state"].toString(),QString("pending"));
-        job.layoutInvalid=true;job.confirm=true;view=otaView(job,{});steps=view["steps"].toList();
-        QVERIFY(steps[5].toMap()["detail"].toString().contains("saved layout invalid"));
-        job.layoutInvalid=false;
+        job.confirm=true;
+        for(const auto &[hold,detail,message]:{std::tuple{OtaHold::LayoutInvalid,"saved layout invalid","invalidated the saved layout"},
+                                               std::tuple{OtaHold::ConfigLost,"configuration not loaded","factory layout"},
+                                               std::tuple{OtaHold::ModuleFailed,"module fails","ran before the update"}}) {
+            job.holds={hold};steps=otaView(job,{})["steps"].toList();
+            QVERIFY(steps[5].toMap()["detail"].toString().contains(detail));
+            QVERIFY(heldBackMessage(job.holds).contains(message) && heldBackMessage(job.holds).contains("roll back"));
+        }
+        job.holds.clear();
         job.phase=OtaJob::Phase::RolledBack;job.resetReason="Task watchdog";view=otaView(job,{});steps=view["steps"].toList();
         QCOMPARE(steps[3].toMap()["state"].toString(),QString("pass"));
         QCOMPARE(steps[4].toMap()["state"].toString(),QString("fail"));QCOMPARE(steps[5].toMap()["state"].toString(),QString("fail"));
