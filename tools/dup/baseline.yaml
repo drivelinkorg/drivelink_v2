@@ -6278,6 +6278,15 @@ groups:
     category: coincidental
     reason: "Lists of enumerators: the reasons of a compatibility verdict and the codes of an error name unrelated things."
   - kind: renamed
+    tokens: 61
+    files:
+      - host/update/include/drivelink/update/compatibility.hpp
+      - host/update/include/drivelink/update/error.hpp
+    keys:
+      - "1216229e80f7547f"
+    category: coincidental
+    reason: "Lists of enumerators: the reasons of a compatibility verdict and the codes of an error name unrelated things."
+  - kind: renamed
     tokens: 60
     files:
       - host/update/include/drivelink/update/compatibility.hpp
