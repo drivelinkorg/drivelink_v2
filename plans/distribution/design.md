@@ -121,13 +121,13 @@ their own. Each holds its newest version only. An older one is installed from it
 |---|---|
 | HTTP | HTTPS only: WinHTTP on Windows, Ubuntu's libcurl on Linux. System proxy. Resumes a cut download, stops at the size from the index. Sends nothing that identifies the user, the device or the installed version |
 | Index | Checks the signature, schema and sequence before anything reads it. Keeps the last good one for offline use |
-| Cache | One folder per user, files named by SHA-256, checked again before each use, oldest removed above a limit. A file appears only when complete |
-| Local files | Read through the descriptor or the record. Marked as not from DriveLink; needs an extra yes (D-11) |
+| Cache | One folder per user, files named by SHA-256, checked again before each use, oldest removed above 1 GiB. A file appears only when complete. What the reader remembers of an index lies in another folder, so that clearing the cache is harmless |
+| Local files | Read through the descriptor or the record. Marked as not from DriveLink; needs an extra yes (D-11). A descriptor has no core version, so a bare `.bin` may get a note that it is unknown (D-44) |
 | Compatibility | One pure function: installed set and wanted package in, verdict out (§8) |
 | Plans | The ordered steps of an operation, with what is erased and what the user has to do |
 | Methods | One interface for all five (§10) |
 
-- Ed25519 comes from a small vendored library, and so does reading zip files. DU4a picks both. Every new dependency gets its licence checked and its notice added; libusb (LGPL, to be confirmed) is linked dynamically, as Qt is.
+- Monocypher checks Ed25519 and miniz reads zip files, both vendored (D-43). Every new dependency gets its licence checked and its notice added; libusb (LGPL, to be confirmed) is linked dynamically, as Qt is.
 - A new controller needs its `hwcaps` entry, a package record and, only if it is flashed in a new way, a method. The GUI
   and CLI list what the records describe.
 
@@ -148,6 +148,8 @@ The check looks at app, agent, main, auxes, loader and stored configuration, and
 - **Main controller and auxes** are offered as one set, because a wrong aux version blocks ARM.
 - **The H723 loader** can't be read over the link. OTA tries the update, and the app holds and rolls back on an old
   loader, as today. The plan then offers DFU with loader and app. No wire change is planned for it.
+- **Another core version** (D-45). A newer one needs the app first, if the index has an app of that version for this system, and is refused
+  otherwise. An older one is refused, with the newest firmware that fits.
 - **The CLI's override** (D-15) lifts the refusal for the core version. Nothing lifts the one for MCU and board.
 
 ## 9. Older core versions

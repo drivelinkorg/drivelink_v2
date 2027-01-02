@@ -83,6 +83,7 @@ update or safety code (D-25, with the exception D-31).
   `ci:full`, because the packages get new dependencies.
 - **Notes from earlier phases** (DU2): run all of [vectors.json](../../packaging/channels/vectors/vectors.json), and follow the order of
   checks in its [README](../../packaging/channels/README.md#what-a-reader-does).
+- **Plan:** [phase-du4a.md](phase-du4a.md)
 
 ### DU4b — Plans, methods, backup, CLI
 

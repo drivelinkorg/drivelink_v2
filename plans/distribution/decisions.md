@@ -6,7 +6,7 @@ row and marks the old one "superseded by D-n".
 D-1 to D-20 are the user's answers in the interview. D-21 to D-26 are technical choices that the user saw in the
 summary and accepted with the plan. D-27 to D-30 came up while the plan was written; the user accepted them by having
 the plans PR opened. D-31 to D-34 are the user's answers to the findings of the PR review. D-35 to D-38 come from the planning of DU2, D-39 from its review.
-D-40 and D-41 were taken in the planning of DU1, D-42 after the review of its results.
+D-40 and D-41 were taken in the planning of DU1, D-42 after the review of its results. D-43 to D-47 come from the planning of DU4a.
 
 | Id | Date | Area | Decision |
 |---|---|---|---|
@@ -52,3 +52,8 @@ D-40 and D-41 were taken in the planning of DU1, D-42 after the review of its re
 | D-40 | 2027-01-02 | Version mismatch | **Update mode starts at core v12.** v0.2.0 to v0.3.2 all speak it. v0.1.0 and v0.1.1 speak v10 and were current for about four days: such a board is flashed by cable. Chosen over a second old format in the table. |
 | D-41 | 2027-01-02 | Trials | The driver trial of DU1 runs on the development PC with ST's DFU driver package removed for the time, as Part 2 of the phase. That is close to a clean PC but doesn't prove one. Chosen over another PC and over a fresh Windows on a spare disk. |
 | D-42 | 2027-01-02 | Version mismatch | **After every OTA the host holds back its automatic confirm when the new image lost the saved layout or when a module fails that ran before.** The user then keeps the new version or goes back. Today only an invalid layout holds it. Chosen over the lost layout alone, and over asking after every update from another core version. |
+| D-43 | 2027-01-02 | Library | **Monocypher checks the signatures and miniz reads zip files,** both vendored under `vendor/`. They are a few C files under CC0 or BSD-2-Clause and MIT, and build the same on both systems. Chosen over OpenSSL with zlib, which Windows would have to bundle, and over packages without compression with a zip reader of our own. |
+| D-44 | 2027-01-02 | Local files | **A bare `.bin` whose core version can't be found out is allowed with a note.** Its descriptor has no core version. MCU and board are checked as strictly as ever. The version is known when the file's SHA-256 or exact version is in an index, or the version is this app's own. Chosen over refusing it, and over taking only package zips. |
+| D-45 | 2027-01-02 | Mixed versions | **Firmware of a newer core version needs an app update first, if the index has an app of that version for this system; otherwise it is refused.** Firmware of an older core version is refused, with the newest one that fits. The CLI's override lifts only refusals for the core version. Refines D-15. Chosen over always refusing, and over going back to an older app as a step. |
+| D-46 | 2027-01-02 | Phases | No shipped program links `host/update/` before DU4b, which adds the first command, the libcurl dependency and the notices. Chosen over linking it into the CLI without a command. |
+| D-47 | 2027-01-02 | Tests | The library takes plain HTTP only to the own PC, and only with an option that no shipped program sets. DU4b decides how the CLI gets its test index. Accepted with the plan of DU4a. |
