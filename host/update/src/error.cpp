@@ -12,7 +12,7 @@ constexpr std::array names{"envelope", "newer",    "no_key",  "unknown_key", "ol
                                       "in_use",    "setup", "denied", "apt", "apt_source",
                                       "no_version", "refused", "needs_first", "armed", "other_device",
                                       "no_group",  "backup",    "held_back", "unverified", "port",
-                                      "no_board",  "other_chip", "secured",  "flash"};
+                                      "driver",    "no_board",  "other_chip", "secured",  "flash"};
 static_assert(names.size() == static_cast<size_t>(Code::Flash) + 1);
 } // namespace
 
@@ -61,15 +61,16 @@ std::string nextStep(Code code)
     case Code::HeldBack:
         return "Look at the device. Then confirm the new firmware, or restart the device to go back to the old one.";
     case Code::Port: return "Check the cable and the port's name, and close other programs that use the port.";
+    case Code::Driver: return "The firmware of the board wasn't changed. An administrator of this computer can give the board its driver.";
     case Code::NoBoard:
-        return "Check the cable. Hold the button BOOT, press RESET, release BOOT, and run the command again.";
+        return "Check the cable. Hold the button BOOT, press RESET, release BOOT, and run the command again. On an STM32 they are BOOT0 and NRST.";
     case Code::OtherChip: return "Nothing was changed. Connect the board that the firmware is for.";
     case Code::Flash: return "Nothing was changed. Check the cable, and run the command again.";
     case Code::Secured: return "Nothing was changed. DriveLink has no firmware for a secured board.";
+    case Code::Refused: return "Nothing was changed. Choose another version or file.";
     case Code::Address:
     case Code::Cancelled:
     case Code::NoVersion:
-    case Code::Refused:
     case Code::NeedsFirst:
     case Code::Unverified: break;
     }

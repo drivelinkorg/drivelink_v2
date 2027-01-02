@@ -136,7 +136,7 @@ class SerialRom final : public UpdateMethod
         return endpoint.starts_with("serial://") || (m_settings.tcp && endpoint.starts_with("tcp://"));
     }
 
-    std::optional<FoundBoard> look(const std::string &port, const MethodReport &progress, const CancelCheck &cancelled) const override
+    std::optional<FoundBoard> look(const std::string &port, bool /*give_driver*/, const MethodReport &progress, const CancelCheck &cancelled) const override
     {
         RomLoader loader(port, cancelled);
         connect(loader, port, progress);

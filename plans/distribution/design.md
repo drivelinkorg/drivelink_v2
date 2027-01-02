@@ -214,7 +214,8 @@ a failure. The user picks the device and confirms. Nothing is flashed because it
 
 **STM32H723 and STM32F411** (`dfu`):
 
-- DfuSe over libusb. ST's ROM loader says which chip it is, not which board, so the user confirms the board.
+- DfuSe over libusb. ST's ROM loader says which chip it is, not which board, so a blank board always needs its image named
+  (D-DU7b-1). Only a named image makes another board of one that has firmware, also from a file (D-DU7b-7). Reading a board there resets nothing, so the plan does it without a yes (D-DU7b-4).
 - **Enter DFU:** `reboot-to-loader` when the H723 answers, otherwise the steps with K1, BOOT0 and NRST.
 - Only the sectors of the package are erased, and on the H723 old data behind its app (D-DU7a-12). Never a mass erase. **Never option bytes.**
 - **Order,** so that an interrupted write never looks bootable, as `bench_fw.py` does it. H723: the app's first *sector*, with the vector
@@ -233,7 +234,8 @@ a failure. The user picks the device and confirms. Nothing is flashed because it
 - **The Windows driver** (D-18). Windows 11 has none of its own for the ROM loader ([T-6](trials.md#t-6-the-usb-driver)). With
   administrator rights the app assigns the "WinUsb Device" driver that Windows has, without a package or certificate of ours, and adds
   its interface GUID. It does the same over ST's driver of 2012, which Windows Update offers and Memory integrity blocks. With
-  STM32CubeProgrammer's driver, which is WinUSB, it changes nothing. Each board needs the step once. A client clears the DFU error
+  STM32CubeProgrammer's driver, which is WinUSB, it changes nothing. Each board needs the step once. It belongs to the
+  installation that the user confirmed and is a command of its own too (D-DU7b-2); an elevated `drivelink-cli` does it for that one board (D-DU7b-6). A client clears the DFU error
   state before it reads or writes: the F411 starts in it.
 
 **After an interruption** the ROM loaders remain. The library keeps the plan by the board's identity, until every part is checked, and
@@ -265,7 +267,8 @@ plan is printed and nothing changes (D-DU4b-5). The [CLI's README](../../host/cl
 | `firmware find` | Lists the connected device with its auxes, boards in a loader and the ports |
 | `firmware download` | Fills the cache |
 | `firmware check` | Gives the verdict and the plan, changes nothing |
-| `firmware install`, `firmware recover` | Runs the plan. `recover --port` is for a board on a cable, `install --cable` for a device that answers |
+| `firmware install`, `firmware recover` | Runs the plan. `recover --port` is for a board on a cable or in DFU (`dfu://SERIAL`, D-DU7b-5), `install --cable` for a device that answers |
+| `firmware driver` | Gives a board in DFU its Windows driver (D-DU7b-2) |
 | `app check`, `app update`, `app rollback` | App updates (DU10a, DU10b) |
 
 - **Backup** (D-33): `firmware install` saves the configuration first, like the GUI. An option skips it.

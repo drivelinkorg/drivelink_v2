@@ -65,12 +65,12 @@ drivelink_warnings(drivelink_update)
 target_link_libraries(drivelink_update PUBLIC drivelink::drivelink
   PRIVATE drivelink_libusb drivelink_ed25519 drivelink_unzip drivelink_config_yaml nlohmann_json::nlohmann_json)
 if(WIN32)
-  target_sources(drivelink_update PRIVATE src/http_winhttp.cpp src/app_setup_windows.cpp)
+  target_sources(drivelink_update PRIVATE src/http_winhttp.cpp src/app_setup_windows.cpp src/dfu_driver_windows.cpp)
   target_compile_definitions(drivelink_update PRIVATE _WIN32_WINNT=0x0A00 NOMINMAX WIN32_LEAN_AND_MEAN)
-  target_link_libraries(drivelink_update PRIVATE winhttp shell32 ole32)
+  target_link_libraries(drivelink_update PRIVATE winhttp shell32 ole32 setupapi cfgmgr32)
 else()
   find_package(CURL 7.85 REQUIRED)
-  target_sources(drivelink_update PRIVATE src/http_curl.cpp src/app_setup_linux.cpp src/process.cpp src/system_update.cpp)
+  target_sources(drivelink_update PRIVATE src/http_curl.cpp src/app_setup_linux.cpp src/dfu_driver_other.cpp src/process.cpp src/system_update.cpp)
   target_link_libraries(drivelink_update PRIVATE CURL::libcurl)
 
   # The helper that installs DriveLink's packages as administrator, and one for the tests alone with the keys and the

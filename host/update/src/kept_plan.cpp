@@ -1,5 +1,6 @@
 #include "drivelink/update/kept_plan.hpp"
 
+#include "drivelink/update/dfu.hpp"
 #include "drivelink/update/error.hpp"
 #include "files.hpp"
 #include "json.hpp"
@@ -23,6 +24,12 @@ std::string boardId(std::string_view text)
         }
     }
     return id.size() == kIdLength ? id : std::string();
+}
+
+std::string boardIdOf(const protocol::DeviceId &device)
+{
+    const auto serial = dfuSerial(device); // of an STM32 alone
+    return serial.empty() ? hex(device) : boardId(serial);
 }
 
 std::filesystem::path KeptPlans::pathOf(const std::string &board) const

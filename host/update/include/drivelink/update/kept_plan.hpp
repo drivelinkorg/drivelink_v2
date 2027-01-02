@@ -24,4 +24,6 @@ class KeptPlans
 };
 // A board's ID as the user may write it, `AA:BB:CC:DD:EE:FF` or without the colons, as FoundBoard::id. Empty for another text.
 std::string boardId(std::string_view text);
+// The FoundBoard::id that a device has on a cable.
+std::string boardIdOf(const protocol::DeviceId &device);
 } // namespace drivelink::update

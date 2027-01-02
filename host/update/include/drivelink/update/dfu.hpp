@@ -14,6 +14,7 @@ struct DfuBoard
     std::string memory;  // the loader's text about the internal flash: "@Internal Flash  /0x08000000/8*128Kg"
     uint16_t block = 0;  // the largest transfer, in bytes
     std::string problem; // why this PC can't open it; then the rest may be empty
+    bool no_driver = false; // that is the problem: Windows has to be given one
 };
 struct DfuStatus
 {
@@ -48,6 +49,9 @@ class DfuBus
     virtual std::unique_ptr<DfuPort> open(const std::string &serial) const = 0;
 };
 const DfuBus &usbDfuBus();
+// Gives the board with this serial the driver "WinUsb Device" that Windows has (distribution/D-18). Only for an administrator: this
+// is what the program does that was started as one. Nothing for a board that can be used. Throws UpdateError(Driver).
+void assignDfuDriver(const std::string &serial);
 // The serial that the ROM loader of a chip with this unique ID shows, or nothing for an ID of another length.
 std::string dfuSerial(std::span<const uint8_t> unique_id);
 } // namespace drivelink::update

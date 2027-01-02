@@ -29,7 +29,9 @@ endif()
 # The program that is shipped, and one for the tests alone that takes its index, keys and folders from its environment
 # (distribution/D-DU4b-1). Never install or package the second.
 add_executable(drivelink-cli src/update_source.cpp)
-add_executable(drivelink-cli-test src/update_source_test.cpp)
+add_executable(drivelink-cli-test src/update_source_test.cpp ../test/fake_dfu_board.cpp)
+target_include_directories(drivelink-cli-test PRIVATE ../test ../update/src)
+target_link_libraries(drivelink-cli-test PRIVATE drivelink::fw_update)
 foreach(program drivelink-cli drivelink-cli-test)
   drivelink_warnings(${program})
   target_link_libraries(${program} PRIVATE drivelink_cli_core)

@@ -16,5 +16,6 @@ struct SetupCall
 AppRun runSetup(const SetupCall &call, const CancelCheck &cancelled);
 // Ubuntu: DriveLink's packages that a downloaded one needs.
 std::vector<std::string> neededBy(const std::filesystem::path &package);
+std::filesystem::path ownProgram(); // Windows alone; empty when it isn't known
 inline constexpr const char *kAptLog = "/var/lib/drivelink/update/apt.log";
 } // namespace drivelink::update

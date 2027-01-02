@@ -146,6 +146,8 @@ struct AssessOptions
     // The auxes that aren't part of it stay as they are, also when that blocks ARM: a note in place of a step
     // (distribution/D-DU4b-2).
     bool keep_auxes = false;
+    // The H723's loader is installed with the app, so the one that it has doesn't matter.
+    bool brings_loader = false;
 };
 
 // Throws std::invalid_argument when a package is in the wrong place: an app, or an aux's as the main's.

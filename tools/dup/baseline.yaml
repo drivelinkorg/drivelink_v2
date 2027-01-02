@@ -6166,15 +6166,6 @@ groups:
       - "cd9c3ae75fcc7319"
     category: coincidental
     reason: "Small result records of different fixture replies."
-  - kind: exact
-    tokens: 52
-    files:
-      - host/test/cable_cli_integration.py
-      - host/test/firmware_cli_integration.py
-    keys:
-      - "ae278552c70a72c3"
-    category: test-arrange
-    reason: "The command-line options of two test programs that start the same built programs."
   - kind: renamed
     tokens: 50
     files:
@@ -6365,12 +6356,12 @@ groups:
     category: test-arrange
     reason: "Each fit is checked on its own capture; the plant and the capture are the case."
   - kind: renamed
-    tokens: 63
+    tokens: 57
     files:
       - host/test/test_update_cable.cpp
       - host/test/test_update_plan.cpp
     keys:
-      - "4c5ca0bd37313d38"
+      - "dcfec613a71470ec"
     category: test-arrange
     reason: "The loop over a table of cases: each table has its own setup, and compares its own fields."
   - kind: renamed
@@ -6406,7 +6397,7 @@ groups:
       - host/update/include/drivelink/update/compatibility.hpp
       - host/update/include/drivelink/update/error.hpp
     keys:
-      - "4daee9fea8dd1543"
+      - "1a65f01aec03142c"
     category: coincidental
     reason: "Lists of enumerators: the reasons of a compatibility verdict and the codes of an error name unrelated things."
   - kind: renamed
@@ -6419,12 +6410,12 @@ groups:
     category: coincidental
     reason: "Lists of enumerators: the reasons of a compatibility verdict and the codes of an error name unrelated things."
   - kind: renamed
-    tokens: 50
+    tokens: 52
     files:
       - host/update/include/drivelink/update/compatibility.hpp
       - host/update/include/drivelink/update/error.hpp
     keys:
-      - "6b47424851edfe7f"
+      - "791a832eea526d66"
     category: coincidental
     reason: "Lists of enumerators: the reasons of a compatibility verdict and the codes of an error name unrelated things."
   - kind: renamed
@@ -6433,9 +6424,18 @@ groups:
       - host/update/include/drivelink/update/compatibility.hpp
       - host/update/include/drivelink/update/error.hpp
     keys:
-      - "98b0e95f5a86bef3"
+      - "e1218e186d8ad9f0"
     category: coincidental
     reason: "Lists of enumerators: the reasons of a compatibility verdict and the codes of an error name unrelated things."
+  - kind: renamed
+    tokens: 51
+    files:
+      - host/update/include/drivelink/update/method.hpp
+      - host/update/src/dfu_driver.hpp
+    keys:
+      - "5b65dbf50792c686"
+    category: coincidental
+    reason: "Two abstract interfaces that can't be copied: the deleted members and the virtual destructor match, the methods differ"
   - kind: renamed
     tokens: 53
     files:

@@ -36,19 +36,24 @@ constexpr const char *kHelp = R"(drivelink-cli --endpoint tcp://127.0.0.1:8765|s
   time-ping | time-sync [DURATION_S]
   versions [--channel release|main]     Published versions, and with --endpoint what each means for this device
   firmware find [--port PORT]           The serial ports, and with --endpoint the device with its auxes.
-                                        --port resets the board there and says what it is (ESP32-S3)
+                                        --port says what the board there is: an ESP32-S3, which it resets, or an STM32 in DFU
   firmware download [CHOICE] [--image NAME]...   Fill the cache for this device, or for the named images
   firmware check [CHOICE]               What an install would do; changes nothing
   firmware install [CHOICE] --yes       Download, check, back up the configuration, install, main and auxes as a set
   firmware recover NODE [CHOICE] --yes  Rewrite an aux's lost bootloader, then its app
-  firmware recover --port PORT [--image NAME] [--erase-all] [--board MAC] [CHOICE] --yes
-                                        Install on an ESP32-S3, main or aux, over its serial port: blank, broken, or cut before.
-                                        Without --image, the image it has, or esp32s3. --erase-all also clears its saved
-                                        configuration. --board refuses any other board
+  firmware recover --port PORT [--image NAME] [--erase-all] [--board ID] [CHOICE] --yes
+                                        Install on a board on a cable, main or aux: blank, broken, or cut before. PORT is the
+                                        serial port of an ESP32-S3, or dfu://SERIAL or dfu (the only one) for an STM32 in its USB
+                                        loader. Without --image, the image it has. A blank ESP32-S3 gets esp32s3, and a blank STM32
+                                        needs --image. With --file it makes another board of it, such as an F411 on the other bus.
+                                        --erase-all also clears the saved configuration of an ESP32-S3. --board refuses any other
+                                        board
+  firmware driver --port dfu[://SERIAL] --yes   Windows: give an STM32 in DFU the USB driver that it needs, as install and
+                                        recover do by themselves. --no-prompt fails without administrator rights
     CHOICE: [--channel release|main] [--version VERSION]   (default: the newest that fits)
             [--file PACKAGE|IMAGE] [--aux LABEL=FILE]... [--trust-file]   files that aren't from DriveLink's list
             [--main-only] [--reinstall] [--allow-core-mismatch] [--backup FILE | --no-backup]
-            [--cable]   install: write the main over its serial port, also when its link would do
+            [--cable]   install: write the main over its cable (serial port or DFU), also when its link would do
     Without --yes the plan is printed, nothing changes, and the exit code is 2.
   ota-status | ota-abort | ota-confirm
   ota-upload IMAGE [--upload-only | --no-confirm] [--window 1..4]

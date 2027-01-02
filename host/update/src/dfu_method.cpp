@@ -4,9 +4,12 @@
 #include <array>
 #include <cstdio>
 #include <thread>
+#include <type_traits>
 
 #include "drivelink/protocol/app_descriptor.hpp"
+#include "drivelink/update/kept_plan.hpp"
 #include "method_common.hpp"
+#include "miniz.h"
 
 namespace drivelink::update {
 namespace {
@@ -14,6 +17,7 @@ using hwcaps::McuKind;
 using Bytes = std::span<const uint8_t>;
 
 constexpr size_t kHeadBytes = 1024;
+constexpr uint8_t kProtected = 11; // the status of a chip that is protected against reading (DfuClient's Error::result)
 constexpr char kEnterH723[] = "Hold the button K1 for two seconds, or hold BOOT0 while you press and release NRST";
 constexpr char kEnterF411[] = "Hold BOOT0 while you press and release NRST";
 
@@ -32,7 +36,7 @@ struct Part
     uint32_t address = 0;
     Bytes bytes;
 };
-// The order keeps a cut write from looking bootable: `seal`, without which nothing starts, is erased first and written last.
+// The order keeps a cut write from looking complete: `seal`, without which the app doesn't start, is erased first and written last.
 struct Parts
 {
     Part boot, body, seal;
@@ -118,25 +122,32 @@ Parts partsOf(const Job &job, const DfuChip &chip)
 class Writer
 {
   public:
-    Writer(DfuClient &client, const DfuChip &chip, const Job &job, uint64_t size) : m_client(client), m_chip(chip), m_job(job), m_report(job), m_size(size) {}
+    Writer(DfuClient &client, const DfuChip &chip, const Job &job, std::string id, uint64_t size)
+        : m_client(client), m_chip(chip), m_job(job), m_id(std::move(id)), m_report(job), m_size(size)
+    {
+    }
 
     void all(const Parts &parts)
     {
         cancelPoint();
+        // The loader has this build on record with what is behind it, so that stays.
+        const bool again = parts.whole_place && hasBuild(parts.seal.address, parts.elf);
+        const bool same_boot = holds(parts.boot);
+        erase(parts.seal);
         // No cancel while this is written: without it only the ROM loader starts.
-        if (!holds(parts.boot)) {
+        if (!same_boot) {
             write(parts.boot, false);
         }
         m_done = parts.boot.bytes.size();
         cancelPoint();
-        // The loader has this build on record with what is behind it, so that stays.
-        const bool again = parts.whole_place && hasBuild(parts.seal.address, parts.elf);
-        erase(parts.seal);
         if (parts.whole_place && !again) {
             clearFrom(parts.body.address + static_cast<uint32_t>(parts.body.bytes.size()));
         }
         write(parts.body, true);
         seal(parts.seal);
+        if (m_job.complete) {
+            m_job.complete(m_id);
+        }
         m_report("write", m_size, m_size);
     }
 
@@ -144,8 +155,16 @@ class Writer
     void cancelPoint() const
     {
         if (stopped(m_job.cancelled)) {
-            throw UpdateError(Code::Cancelled, "the installation was cancelled. The board is still in its USB loader");
+            throw UpdateError(Code::Cancelled, m_begun ? "the installation was cancelled. The board is still in its USB loader" : "the installation was cancelled");
         }
+    }
+    // Before whatever changes the board.
+    void begin()
+    {
+        if (!m_begun && m_job.changes) {
+            m_job.changes(m_id);
+        }
+        m_begun = true;
     }
     bool holds(const Part &part)
     {
@@ -183,6 +202,7 @@ class Writer
     }
     void erase(const Part &part)
     {
+        begin();
         sectors(part, [this](const Part &piece) {
             m_client.erase(piece.address);
             if (const std::vector<uint8_t> blank(piece.bytes.size(), 0xFF); !holds({piece.address, blank})) {
@@ -193,6 +213,7 @@ class Writer
     // The loader reports no error for a protected sector, so only reading back tells (AN3156, 5.1 and 5.3).
     void write(const Part &part, bool cancellable)
     {
+        begin();
         sectors(part, [&](const Part &piece) {
             if (cancellable) {
                 cancelPoint();
@@ -225,22 +246,78 @@ class Writer
     }
     [[noreturn]] static void unwritten(uint32_t address)
     {
-        throw Error(ErrorKind::Rejected, "the flash at " + at(address) + " doesn't hold what was written. It may be protected against "
+        throw UpdateError(Code::Flash, "the flash at " + at(address) + " doesn't hold what was written. It may be protected against "
                                          "writing, which DriveLink doesn't change, or it is worn out");
     }
 
     DfuClient &m_client;
     const DfuChip &m_chip;
     const Job &m_job;
+    std::string m_id;
     Reporter m_report;
     uint64_t m_size, m_done = 0;
+    bool m_begun = false;
 };
+
+// What the loader's requests end with, as the codes that every way over a cable has.
+template <typename Work> auto withCodes(const Work &work) -> decltype(work())
+{
+    try {
+        return work();
+    } catch (const Error &error) {
+        const bool gone = error.kind == ErrorKind::Connection || error.kind == ErrorKind::Timeout;
+        throw UpdateError(gone ? Code::Port : error.result == kProtected ? Code::Secured : Code::Flash, error.what());
+    }
+}
+
+// What the board has, from the descriptor of its app. Nothing for a board that is blank, was cut or has something else.
+struct Installed
+{
+    const hwcaps::Board *board = nullptr;
+    std::string image, version;
+};
+std::optional<Installed> installedOn(DfuClient &client, const DfuChip &chip)
+{
+    const bool h723 = chip.mcu == McuKind::Stm32h723;
+    if (!h723) {
+        // Without its whole record the app isn't complete: "DLIR", the format, the size and the hash of the app, and the CRC-32 of
+        // these 44 bytes (installed_record() of tools/package_f411.py).
+        constexpr std::array<uint8_t, 4> kMagic{'D', 'L', 'I', 'R'};
+        constexpr size_t kCrcAt = 44;
+        std::array<uint8_t, kCrcAt + 4> record{};
+        client.read(kF411Slots[1].begin, record);
+        const auto crc = static_cast<uint32_t>(mz_crc32(MZ_CRC32_INIT, record.data(), kCrcAt));
+        protocol::wire::Reader stored(record.data() + kCrcAt, sizeof crc);
+        if (!std::ranges::equal(kMagic, std::span(record).first(kMagic.size())) || crc != stored.readU32Le()) {
+            return std::nullopt;
+        }
+    }
+    std::vector<uint8_t> head(protocol::kAppDescriptorScanBytes);
+    client.read((h723 ? kH723Slots[1] : kF411Slots[2]).begin, head);
+    protocol::AppDescriptor about;
+    // The first bytes are written last: without them it is half an app.
+    if (std::ranges::all_of(std::span(head).first(8), [](uint8_t byte) { return byte == 0xFF; }) || !protocol::findAppDescriptor(head, about) ||
+        about.mcu_kind != static_cast<uint8_t>(chip.mcu)) {
+        return std::nullopt;
+    }
+    const auto *const board = hwcaps::findBoard(static_cast<hwcaps::BoardId>(about.board_id));
+    return board ? std::optional(Installed{board, std::string(about.imageName()), about.version.data()}) : std::nullopt;
+}
 
 class Dfu final : public UpdateMethod
 {
   public:
-    Dfu(const DfuBus &bus, const RunningBoards &boards, DfuWaits waits) : m_bus(bus), m_boards(boards), m_waits(waits) {}
+    Dfu(const DfuBus &bus, const RunningBoards &boards, const DfuDriver &driver, DfuSettings settings)
+        : m_bus(bus), m_boards(boards), m_driver(driver), m_waits(settings)
+    {
+    }
     Method id() const override { return Method::Dfu; }
+    bool takes(std::string_view endpoint) const override { return endpoint.starts_with(kDfuScheme); }
+    // An H723 goes into its loader by itself, from its own port.
+    bool takesDevice(std::string_view endpoint) const override
+    {
+        return endpoint.starts_with("serial://") || (m_waits.tcp && endpoint.starts_with("tcp://"));
+    }
 
     std::vector<FoundBoard> find() const override
     {
@@ -258,16 +335,50 @@ class Dfu final : public UpdateMethod
                     text = std::string("A chip with the flash of an ") + dfuChip(mcu).name + " in its USB loader";
                 }
             }
-            found.push_back({Method::Dfu, board.serial.empty() ? "" : std::string(kDfuScheme) + board.serial,
-                             board.problem.empty() ? text : text + ", but " + board.problem});
+            FoundBoard shown;
+            shown.method = Method::Dfu;
+            shown.port = board.serial.empty() ? "" : std::string(kDfuScheme) + board.serial;
+            shown.text = board.problem.empty() ? text : text + ", but " + board.problem;
+            shown.id = boardId(board.serial);
+            shown.in_loader = true;
+            shown.needs_driver = board.no_driver;
+            shown.problem = board.problem;
+            found.push_back(std::move(shown));
         }
         return found;
     }
 
+    std::optional<FoundBoard> look(const std::string &port, bool give_driver, const MethodReport &progress, const CancelCheck &cancelled) const override
+    {
+        const auto board = boardAt(port, give_driver, progress, cancelled);
+        // A text that fits none of them may still be that of an H723's first loader, so its refusal is the one to show.
+        const auto &chip = dfuChip(sectorsOf(board.memory) == dfuChip(McuKind::Stm32f411).sectors ? McuKind::Stm32f411 : McuKind::Stm32h723);
+        return withBoard(board, chip, [&](DfuClient &client) {
+            FoundBoard found;
+            found.method = Method::Dfu;
+            found.port = std::string(kDfuScheme) + board.serial;
+            found.id = boardId(board.serial);
+            found.in_loader = true;
+            found.installed.mcu = static_cast<uint16_t>(chip.mcu);
+            const auto has = installedOn(client, chip);
+            if (has) {
+                found.installed.board = static_cast<uint16_t>(has->board->id);
+                found.installed.image = has->image;
+                found.installed.version = has->version;
+                found.aux = chip.mcu == McuKind::Stm32f411;
+            }
+            found.installed.saved_layout = has && !found.aux;
+            found.text = std::string(chip.name) + " " + board.serial + " in its USB loader" +
+                         (has ? ", with the image " + has->image + " " + has->version : ", without firmware of DriveLink");
+            return found;
+        });
+    }
+
     Step plan(const Item &item) const override
     {
-        return {.text = "Install " + item.firmware.record.version + " on " + nameOf(item) + " over its USB cable, through the loader in its chip.",
-                .erases = "The firmware of " + nameOf(item) + (item.aux ? "." : ", but not its settings.") +
+        return {.text = "Install " + item.firmware.record.version + " on " + nameOf(item) + " over its USB cable, through the loader in its chip." +
+                        (m_driver.mayBeNeeded() ? " If Windows has no driver for that loader yet, it asks for administrator rights first." : ""),
+                .erases = "The firmware of " + nameOf(item) + (item.firmware.record.target.aux ? "." : ", but not its settings.") +
                           " If this stops, the board starts nothing until it is installed again."};
     }
 
@@ -280,29 +391,36 @@ class Dfu final : public UpdateMethod
         if (!h723 && !endpoint.starts_with(kDfuScheme)) {
             throw UpdateError(Code::NeedsFirst, std::string("the board has to be in its USB loader. ") + kEnterF411);
         }
-        const auto serial = endpoint.starts_with(kDfuScheme) ? std::string(endpoint.substr(kDfuScheme.size())) : m_boards.enterLoader({}, job.link);
+        const bool there = endpoint.starts_with(kDfuScheme);
+        const auto wanted = serialOf(job.item.board);
+        if (there && !wanted.empty() && endpoint.substr(kDfuScheme.size()) != wanted) {
+            throw UpdateError(Code::OtherDevice, "the plan is for the board " + wanted);
+        }
+        const auto serial = there ? std::string(endpoint.substr(kDfuScheme.size())) : m_boards.enterLoader(wanted, job.link);
 
-        write(job, chip, parts, serial);
+        firstWrite(job, chip, parts, serial, !there);
         auto runs = answer(job, chip, serial);
         if (h723 && runs && *runs != parts.build) {
             // The board's loader ended an update that was cut, over what was just written. That settled its journal, so the
-            // second time stays (distribution/D-DU7a-3).
+            // second time stays (distribution/D-DU7a-3). Until then the installation isn't done.
+            if (job.changes) {
+                job.changes(boardId(serial));
+            }
             try {
                 (void)m_boards.enterLoader(serial, job.link);
             } catch (const Error &error) {
                 throw UpdateError(Code::Unverified, "the board went on with an older update, and now runs the build " + *runs +
-                                                        ". It can't be sent back to its USB loader: " + error.what() + ". " + again(h723));
+                                                        ". It can't be sent back to its USB loader: " + error.what());
             }
             write(job, chip, parts, serial);
             runs = answer(job, chip, serial);
         }
         if (!runs) {
-            throw UpdateError(Code::Unverified, "the firmware was written and read back, but the board doesn't answer. " + again(h723) +
-                                                    (h723 ? " If that ends the same way, install another version first." : ""));
+            throw UpdateError(Code::Unverified, "the firmware was written and read back, but the board doesn't answer");
         }
         if (*runs != parts.build) {
             throw UpdateError(Code::Unverified, "the firmware was written and read back, but the board runs the build " + *runs + " and not " +
-                                                    parts.build + ". " + again(h723));
+                                                    parts.build);
         }
         if (h723) {
             keep(job, serial);
@@ -313,13 +431,21 @@ class Dfu final : public UpdateMethod
 
     std::string afterFailure(const Item &item) const override
     {
-        return "If nothing was written yet, a reset starts the firmware that the board has. Otherwise it may start nothing now, but the loader in its "
-               "chip always works. " +
+        return "The board may start nothing now, but the loader in its chip always works. " +
                again(item.firmware.record.target.mcu.id == static_cast<uint16_t>(McuKind::Stm32h723));
     }
 
   private:
-    static std::string nameOf(const Item &item) { return item.aux ? "aux " + item.label : "the main controller"; }
+    static std::string nameOf(const Item &item)
+    {
+        return item.aux ? "aux " + item.label : item.firmware.record.target.aux ? "the aux" : "the main controller";
+    }
+    // Of a FoundBoard::id.
+    static std::string serialOf(std::string id)
+    {
+        std::ranges::transform(id, id.begin(), [](char c) { return c >= 'a' && c <= 'f' ? static_cast<char>(c - 'a' + 'A') : c; });
+        return id;
+    }
     static std::string again(bool h723)
     {
         return std::string("Put it into its USB loader and install again. ") + (h723 ? kEnterH723 : kEnterF411) + ".";
@@ -337,37 +463,67 @@ class Dfu final : public UpdateMethod
                 // Each try asks first whether it still waits for a confirmation.
                 const bool gone = error.kind == ErrorKind::Connection || error.kind == ErrorKind::Timeout;
                 if (!gone || std::chrono::steady_clock::now() > until) {
-                    throw UpdateError(Code::Unverified, std::string("the new firmware runs, but it isn't confirmed: ") + error.what() +
-                                                            ". Confirm it, or the board may go back to an older one when it restarts");
+                    throw UpdateError(Code::HeldBack, std::string("the new firmware runs, but it isn't confirmed: ") + error.what());
                 }
             }
             std::this_thread::sleep_for(m_waits.pause);
         }
     }
 
+    // A board that waits in its loader runs nothing, also when nothing on it was changed.
+    void firstWrite(const Job &job, const DfuChip &chip, const Parts &parts, const std::string &serial, bool sent) const
+    {
+        bool changed = false;
+        auto watched = job;
+        watched.changes = [&](const std::string &board) {
+            changed = true;
+            if (job.changes) {
+                job.changes(board);
+            }
+        };
+        try {
+            write(watched, chip, parts, serial);
+        } catch (const UpdateError &error) {
+            // One that was there before and is gone waits nowhere.
+            if (changed || (!sent && error.code == Code::NoBoard)) {
+                throw;
+            }
+            throw UpdateError(error.code, std::string(error.what()) + ". The board waits in its USB loader. Press NRST to start the firmware that it had");
+        }
+    }
+    // Works with the opened board once it is sure that it has this chip.
+    template <typename Work>
+    std::invoke_result_t<Work, DfuClient &> withBoard(const DfuBoard &board, const DfuChip &chip, const Work &work) const
+    {
+        return withCodes([&] {
+            const auto port = m_bus.open(board.serial);
+            DfuClient client(*port, chip, board.block);
+            if (const auto problem = chipProblem(board, chip, client); !problem.empty()) {
+                throw UpdateError(Code::OtherChip, problem);
+            }
+            return work(client);
+        });
+    }
     void write(const Job &job, const DfuChip &chip, const Parts &parts, const std::string &serial) const
     {
         Reporter{job}("loader", 0, 0);
         const auto board = inLoader(job, serial);
-        const auto port = m_bus.open(serial);
-        DfuClient client(*port, chip, board.block);
-        if (const auto problem = chipProblem(board, chip, client); !problem.empty()) {
-            throw UpdateError(Code::Refused, problem + ". Nothing was written");
-        }
-        Writer(client, chip, job, parts.boot.bytes.size() + parts.body.bytes.size() + parts.seal.bytes.size()).all(parts);
-        client.start();
+        withBoard(board, chip, [&](DfuClient &client) {
+            Writer(client, chip, job, boardId(serial), parts.boot.bytes.size() + parts.body.bytes.size() + parts.seal.bytes.size()).all(parts);
+            client.start();
+        });
     }
 
     // Asks until there is something or the time is over.
-    template <typename Ask> auto wait(const Job &job, std::chrono::milliseconds limit, const Ask &ask) const -> decltype(ask())
+    template <typename Ask> auto wait(const CancelCheck &cancelled, std::chrono::milliseconds limit, const Ask &ask) const -> decltype(ask())
     {
         const auto until = std::chrono::steady_clock::now() + limit;
         for (;;) {
             if (auto found = ask()) {
                 return found;
             }
-            if (stopped(job.cancelled)) {
-                throw UpdateError(Code::Cancelled, "the installation was cancelled while it waited for the board");
+            if (stopped(cancelled)) {
+                throw UpdateError(Code::Cancelled, "cancelled while it waited for the board");
             }
             if (std::chrono::steady_clock::now() > until) {
                 return std::nullopt;
@@ -376,35 +532,96 @@ class Dfu final : public UpdateMethod
         }
     }
 
+    // The board that the user named, which may still have to come into its loader by hand.
+    DfuBoard boardAt(const std::string &port, bool give_driver, const MethodReport &progress, const CancelCheck &cancelled) const
+    {
+        const auto serial = serialOf(port.substr(kDfuScheme.size()));
+        bool asked = false;
+        return ready(serial, m_waits.patience, give_driver, progress, cancelled, [&] {
+            if (!asked && progress) {
+                progress({"wait_for_loader", 0, 0, std::string("No board is in its USB loader there. ") + kEnterLoader + " Waiting up to " +
+                                                       std::to_string(m_waits.patience.count()) + " s."});
+            }
+            asked = true;
+        });
+    }
     DfuBoard inLoader(const Job &job, const std::string &serial) const
     {
-        std::string problem;
-        const auto found = wait(job, m_waits.loader, [&]() -> std::optional<DfuBoard> {
-            problem.clear();
-            for (auto &board : m_bus.list()) {
-                if (board.problem.empty() && board.serial == serial) {
-                    return std::move(board);
-                }
-                problem = board.problem.empty() ? problem : ". There is a board, but " + board.problem;
+        return ready(serial, m_waits.loader, true, job.progress, job.cancelled, [] {});
+    }
+
+    // Waits until the board with this serial, or the only one, is in its loader and can be opened. `absent` is called while there is none.
+    template <typename Absent>
+    DfuBoard ready(const std::string &serial, std::chrono::milliseconds limit, bool give_driver, const MethodReport &progress,
+                   const CancelCheck &cancelled, const Absent &absent) const
+    {
+        std::optional<std::chrono::steady_clock::time_point> seen;
+        auto board = wait(cancelled, limit + m_waits.settle, [&]() -> std::optional<DfuBoard> {
+            auto there = boardWith(serial);
+            if (!there) {
+                absent();
+                seen.reset();
+                return std::nullopt;
             }
-            return std::nullopt;
+            const auto now = std::chrono::steady_clock::now();
+            seen = seen.value_or(now);
+            return there->problem.empty() || now - *seen >= m_waits.settle ? std::move(there) : std::nullopt;
         });
-        if (!found) {
-            throw Error(ErrorKind::Connection, "no board with the serial " + serial + " is in its USB loader" + problem);
+        if (!board) {
+            noBoard(serial);
         }
-        return *found;
+        if (board->no_driver && give_driver) {
+            if (progress) {
+                progress({"driver", 0, 0, "Windows needs a driver for the board and asks for administrator rights. Accept that to go on."});
+            }
+            m_driver.give(board->serial, cancelled);
+            const auto known = board->serial;
+            board = wait(cancelled, m_waits.loader, [&] {
+                auto there = boardWith(known);
+                return there && there->problem.empty() ? there : std::nullopt;
+            });
+            if (!board) {
+                throw UpdateError(Code::Driver, "the board has its driver, but it can't be opened. Plug it in again, in its USB loader");
+            }
+        }
+        if (!board->problem.empty()) {
+            throw UpdateError(board->no_driver ? Code::Driver : Code::Port, "the board in its USB loader can't be opened: " + board->problem);
+        }
+        return std::move(*board);
+    }
+    // Linux doesn't tell the serial of a board that the user may not open.
+    [[noreturn]] void noBoard(const std::string &serial) const
+    {
+        for (const auto &board : withCodes([this] { return m_bus.list(); })) {
+            if (board.serial.empty() && !board.problem.empty()) {
+                throw UpdateError(Code::Port, "there is a board in its USB loader, but " + board.problem);
+            }
+        }
+        throw UpdateError(Code::NoBoard, serial.empty() ? "no board is in its USB loader" : "no board with the serial " + serial + " is in its USB loader");
+    }
+    std::optional<DfuBoard> boardWith(const std::string &serial) const
+    {
+        auto boards = withCodes([this] { return m_bus.list(); });
+        if (!serial.empty()) {
+            std::erase_if(boards, [&serial](const DfuBoard &board) { return board.serial != serial; });
+        }
+        if (boards.size() > 1) {
+            throw UpdateError(Code::OtherDevice, "several boards are in their USB loader: name one by its serial");
+        }
+        return boards.empty() ? std::nullopt : std::optional(std::move(boards.front()));
     }
 
     std::optional<std::string> answer(const Job &job, const DfuChip &chip, const std::string &serial) const
     {
         Reporter{job}("restart", 0, 0);
         const auto more = chip.mcu == McuKind::Stm32h723 ? m_waits.journal : std::chrono::milliseconds(0);
-        return wait(job, m_waits.answer + more, [&] { return m_boards.build(chip, serial, job.link); });
+        return wait(job.cancelled, m_waits.answer + more, [&] { return m_boards.build(chip, serial, job.link); });
     }
 
     const DfuBus &m_bus;
     const RunningBoards &m_boards;
-    DfuWaits m_waits;
+    const DfuDriver &m_driver;
+    DfuSettings m_waits;
 };
 } // namespace
 
@@ -422,11 +639,15 @@ std::string chipProblem(const DfuBoard &board, const DfuChip &chip, DfuClient &c
     }
     // The H743 shares these IDs, so only the text tells them apart. That of the H723's first loader, V9.1, is wrong
     // (AN2606, table 144): those chips are refused (distribution/D-DU7a-11).
-    return (*id & 0xF0U) == 0x90 && text ? "" : wanted;
+    if ((*id & 0xF0U) != 0x90) {
+        return wanted;
+    }
+    return text ? "" : wanted + ", or it is one whose first loader, V9.1, describes its flash wrongly. DriveLink can't tell, so it doesn't write it. "
+                                "STM32CubeProgrammer can";
 }
 
-std::unique_ptr<const UpdateMethod> dfuMethod(const DfuBus &bus, const RunningBoards &boards, DfuWaits waits)
+std::unique_ptr<const UpdateMethod> dfuMethod(const DfuBus &bus, const RunningBoards &boards, const DfuDriver &driver, DfuSettings settings)
 {
-    return std::make_unique<Dfu>(bus, boards, waits);
+    return std::make_unique<Dfu>(bus, boards, driver, settings);
 }
 } // namespace drivelink::update

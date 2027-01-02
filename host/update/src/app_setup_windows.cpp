@@ -128,11 +128,17 @@ void setAptSource(Channel /*channel*/, const Source & /*source*/, const CancelCh
 
 std::optional<System> appSystem() { return System{"windows", "", "amd64"}; }
 
-std::optional<AppCopy> ownAppCopy()
+fs::path ownProgram()
 {
     std::array<wchar_t, 32768> name{};
     const auto length = GetModuleFileNameW(nullptr, name.data(), static_cast<DWORD>(name.size()));
-    return length == 0 || length == name.size() ? std::nullopt : readAppCopy(fs::path(name.data()).parent_path());
+    return length == 0 || length == name.size() ? fs::path() : fs::path(name.data());
+}
+
+std::optional<AppCopy> ownAppCopy()
+{
+    const auto program = ownProgram();
+    return program.empty() ? std::nullopt : readAppCopy(program.parent_path());
 }
 
 AppWindowMark::AppWindowMark() : m_mutex(namedMutex(kWindowMutex)) {}

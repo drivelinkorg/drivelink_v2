@@ -63,6 +63,9 @@ set_tests_properties(host-firmware-cli PROPERTIES TIMEOUT 120)
 add_test(NAME host-firmware-cable COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cable_cli_integration.py
   --cli $<TARGET_FILE:drivelink-cli> --test-cli $<TARGET_FILE:drivelink-cli-test> --vdev $<TARGET_FILE:drivelink-vdev>)
 set_tests_properties(host-firmware-cable PROPERTIES TIMEOUT 120)
+add_test(NAME host-firmware-dfu COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/dfu_cli_integration.py
+  --cli $<TARGET_FILE:drivelink-cli> --test-cli $<TARGET_FILE:drivelink-cli-test> --vdev $<TARGET_FILE:drivelink-vdev>)
+set_tests_properties(host-firmware-dfu PROPERTIES TIMEOUT 120)
 add_test(NAME host-no-efuse-writer COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/no_efuse_writer.py
   --nm ${CMAKE_NM} --flasher $<TARGET_FILE:drivelink-cli> $<TARGET_FILE:drivelink-cli-test> $<TARGET_FILE:drivelink-vdev>
   $<$<TARGET_EXISTS:drivelink-agent>:$<TARGET_FILE:drivelink-agent>> $<$<TARGET_EXISTS:drivelink-gui>:$<TARGET_FILE:drivelink-gui>>

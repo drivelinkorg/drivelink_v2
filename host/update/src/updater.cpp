@@ -1,8 +1,9 @@
 #include "drivelink/update/updater.hpp"
 
+#include <algorithm>
 #include <stdexcept>
 
-
+#include "dfu_method.hpp"
 #include "drivelink/update/backup.hpp"
 
 namespace drivelink::update {
@@ -37,13 +38,28 @@ Plan Updater::plan(const Device &device, const Request &request, const Index *in
     return makePlan(m_app, device, request, index, m_methods);
 }
 
-FoundBoard Updater::look(const std::string &port, const MethodReport &progress, const CancelCheck &cancelled) const
+std::optional<FoundBoard> Updater::shown(const std::string &port) const
+{
+    std::vector<FoundBoard> found;
+    for (const auto &method : m_methods) {
+        if (overCable(method->id()) && method->takes(port)) {
+            std::ranges::copy_if(method->find(), std::back_inserter(found),
+                                 [&port](const FoundBoard &board) { return board.port == port || port == kDfuScheme; });
+        }
+    }
+    if (found.size() > 1) {
+        throw UpdateError(Code::OtherDevice, "several boards are in their USB loader. Name one of them: " + found[0].port + " or " + found[1].port);
+    }
+    return found.empty() ? std::nullopt : std::optional(std::move(found.front()));
+}
+
+FoundBoard Updater::look(const std::string &port, bool give_driver, const MethodReport &progress, const CancelCheck &cancelled) const
 {
     for (const auto &method : m_methods) {
         if (!method->takes(port)) {
             continue;
         }
-        if (auto board = method->look(port, progress, cancelled)) {
+        if (auto board = method->look(port, give_driver, progress, cancelled)) {
             return std::move(*board);
         }
     }
@@ -53,7 +69,9 @@ FoundBoard Updater::look(const std::string &port, const MethodReport &progress, 
 Plan Updater::planBoard(const std::string &port, const FoundBoard *board, const std::string &id, const Request &request,
                         const Index *index) const
 {
-    const auto kept = m_kept.find(board ? board->id : id);
+    // The serial of an STM32 is its ID.
+    const auto named = id.empty() && port.starts_with(kDfuScheme) ? boardId(port.substr(kDfuScheme.size())) : id;
+    const auto kept = m_kept.find(board ? board->id : named);
     return update::planBoard(m_app, port, board, request, index, kept ? &*kept : nullptr, m_methods);
 }
 
@@ -151,7 +169,7 @@ RunResult Updater::run(const Plan &plan, const std::vector<FirmwarePackage> &fir
         const size_t at = *step.item;
         const auto &item = plan.items.at(at);
         const auto *const method = methodOf(m_methods, *step.method);
-        const bool cable = *step.method == Method::SerialRom; // `dfu` doesn't call Job::changes before DU7b
+        const bool cable = overCable(*step.method);
         bool changed = false; // by a cable method
         bool complete = false;
         try {
@@ -169,6 +187,7 @@ RunResult Updater::run(const Plan &plan, const std::vector<FirmwarePackage> &fir
                               const auto &target = item.firmware.record;
                               m_kept.keep({board, target.target.image, target.version, item.firmware.local, item.erase_all});
                               changed = true;
+                              complete = false;
                           },
                           [&](const std::string &board) {
                               m_kept.drop(board);
@@ -176,18 +195,25 @@ RunResult Updater::run(const Plan &plan, const std::vector<FirmwarePackage> &fir
                           }};
             result.done.push_back({i, method->run(job)});
             if (!cable && !item.aux) {
-                m_kept.drop(hex(plan.device)); // what was cut before is done another way
+                m_kept.drop(boardIdOf(plan.device)); // what was cut before is done another way
             }
         } catch (const UpdateError &error) {
             // Once it writes, what the board is left with matters more than the cause.
-            auto next = complete ? std::string("Everything is on the board. Press RESET on it. If it still doesn't answer, install another version.") : changed ? std::string() : nextStep(error.code);
+            auto next = nextStep(error.code);
+            if (error.code == Code::HeldBack) {
+                // It runs: a restart would undo the update.
+            } else if (complete) {
+                next = "Everything is on the board. Press RESET on it. If it still doesn't answer, install another version.";
+            } else if (changed) {
+                next.clear();
+            }
             if (next.empty() && cable && !changed) {
                 next = "Nothing was changed.";
             }
             result.failure = {i, std::current_exception(), next.empty() ? method->afterFailure(item) : next};
             break;
         } catch (const Error &) {
-            result.failure = {i, std::current_exception(), method->afterFailure(item)};
+            result.failure = {i, std::current_exception(), cable && !changed ? "Nothing was changed. Check the device and its cable, then run it again." : method->afterFailure(item)};
             break;
         }
     }
