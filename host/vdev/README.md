@@ -109,7 +109,7 @@ units and pins there are, who may share them, how a duty or a clock is rounded, 
   |---|---|
   | `src/link_port.*` | The byte transport between `Link` and the TCP client or PTY, over bounded buffers |
   | `src/frame_faults.*` | The scenarios that lose or hold frames, and the counts of `stats` |
-  | `src/older_core.*` | `--core-version`: rewrites the frames of an update to the older version's layout (distribution/D-44). Other replies get only its version number |
+  | `src/older_core.*` | `--core-version`: rewrites the frames of an update to the older version's layout (distribution/D-53). Other replies get only its version number |
   | `src/config_task.*` | The command task: `slow`, the way out at a reboot, and the test trace |
   | `src/file_trace.*` | `slow-writes` and the trace of the files that vdev writes and erases |
   | `src/core_link_platform_vdev.*` | Identity, bench crash and the ROM loader |

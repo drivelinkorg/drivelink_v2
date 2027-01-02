@@ -39,7 +39,7 @@ python3 tools/qemu_s3.py --cli host/superbuild/build/linux-no-gui/cli/drivelink-
 - **QEMU** comes from the pin in `tools/qemu_s3.json`. The first run downloads 16 MB to
   `~/.cache/drivelink/qemu-xtensa`. The runner never starts another one, such as the older one of ESP-IDF.
 - **v0.3.2** comes from its release, by the pin in `tools/qemu_s3_older.json`, and is kept in
-  `~/.cache/drivelink/older-firmware` (distribution/D-45). Its flash has 16 MB, for its partition table.
+  `~/.cache/drivelink/older-firmware` (distribution/D-54). Its flash has 16 MB, for its partition table.
 - **Each test** gets its own QEMU and its own copy of the 4 MB flash, built from the parts at the offsets that the
   build recorded. The safe-mode test opens a serial port and gets a pseudo terminal, the others TCP on
   `127.0.0.1`.

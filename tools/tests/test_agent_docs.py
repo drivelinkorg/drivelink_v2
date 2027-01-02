@@ -553,5 +553,14 @@ class CompareTest(AgentDocsTest):
             self.compare('missing')
 
 
+
+class ReleaseTextTest(unittest.TestCase):
+    def test_the_text_of_a_release_is_no_agent_doc(self):
+        # Otherwise the commit that tools/release.py tags would fail its own CI.
+        patterns = agent_docs.load_config(Path(agent_docs.__file__).parents[1])['not_agent_docs']
+        for name, text in (('0.3.3', True), ('1.20.0', True), ('README', False)):
+            self.assertEqual(agent_docs.matches(f'packaging/releases/{name}.md', patterns), text, name)
+
+
 if __name__ == '__main__':
     unittest.main()

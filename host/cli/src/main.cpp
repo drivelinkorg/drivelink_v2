@@ -331,7 +331,7 @@ void readInfo(Client &client, bool across_boot)
         }
     }
 }
-// What also works on a device of an older core version that can be updated (distribution/D-43).
+// What also works on a device of an older core version that can be updated (distribution/D-52).
 bool inUpdateMode(const std::string &command)
 {
     constexpr std::array<std::string_view, 4> others{"info", "disarm", "reboot", "reboot-to-loader"};

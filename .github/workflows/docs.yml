@@ -65,18 +65,16 @@ on:
 permissions:
   contents: read
 
-# Deploys from main queue one at a time; each PR gets its own group so a busy
-# main can't cancel a PR's pending check.
+# One run at a time on main, where a newer one may replace one that waits: it has the newer guide. Each PR gets its
+# own group so a busy main can't cancel a PR's pending check. pages.yml queues the writers of the website.
 concurrency:
-  group: ${{ github.event_name == 'pull_request' && format('docs-{0}', github.ref) || 'pages' }}
+  group: docs-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   build:
     name: Build and check user guide
     runs-on: ubuntu-24.04
-    outputs:
-      artifact_name: ${{ steps.pages-artifact.outputs.name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -102,9 +100,10 @@ jobs:
         env:
           DRIVELINK_REQUIRE_NODE: '1'
         run: python3 -m unittest discover -s host/gui/theme -p 'test_*.py'
-      - name: Fetch existing gh-pages snapshot (if present)
+      # It holds the release's screenshots and web flasher image, which a deployed guide must keep.
+      - name: Fetch the published website
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        continue-on-error: true
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
         with:
           persist-credentials: false
           ref: gh-pages
@@ -128,48 +127,27 @@ jobs:
           include-hidden-files: true
           retention-days: 14
           if-no-files-found: error
-      - name: Stage Pages output while preserving the signed apt repository
+      - name: Upload the site for the website
         if: github.event_name != 'pull_request'
-        run: |
-          set -eu
-          rm -rf build/pages build/apt-preserved
-          if [ -e build/gh-pages/dists ] || [ -e build/gh-pages/pool ] || [ -e build/gh-pages/drivelink-archive-keyring.asc ]; then
-            mkdir -p build/apt-preserved
-            cp -a build/gh-pages/dists build/apt-preserved/
-            cp -a build/gh-pages/pool build/apt-preserved/
-            cp -a build/gh-pages/drivelink-archive-keyring.asc build/apt-preserved/
-            python3 tools/guide.py combine --site guide/dist --apt build/apt-preserved --out build/pages
-            python3 tools/apt_repo.py verify --repo build/pages --key build/apt-preserved/drivelink-archive-keyring.asc
-          else
-            echo "No existing signed apt repository on gh-pages; staging guide only."
-            cp -a guide/dist build/pages
-          fi
-      - name: Name this attempt's Pages artifact
-        if: github.event_name != 'pull_request'
-        id: pages-artifact
-        run: echo "name=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
-      - name: Upload Pages artifact
-        if: github.event_name != 'pull_request'
-        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ steps.pages-artifact.outputs.name }}
-          path: build/pages
+          name: docs-part
+          path: guide/dist
           include-hidden-files: true
+          overwrite: true
+          retention-days: 7
+          if-no-files-found: error
 
+  # Leaves the apt suites and the channel indexes as they are.
   deploy:
-    name: Deploy user guide to GitHub Pages
+    name: Website
     needs: build
     if: github.event_name != 'pull_request'
-    runs-on: ubuntu-24.04
+    uses: ./.github/workflows/pages.yml
     permissions:
+      contents: write
       pages: write
       id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
-        with:
-          artifact_name: ${{ needs.build.outputs.artifact_name }}
+    with:
+      artifact: docs-part
+      parts: docs

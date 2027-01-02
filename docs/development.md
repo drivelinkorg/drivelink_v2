@@ -1226,7 +1226,7 @@ doesn't ignore, without `vendor/` and `firmware/test/native/third_party/`:
 |---|---|---|
 | ruff | Every `.py` | `ruff.toml`: pyflakes, syntax errors, likely bugs and unused `noqa` markers, no style (static_analysis/D-28) |
 | shellcheck | Every `.sh`, and every other file that starts with an `sh` or `bash` line, whatever its suffix | None |
-| actionlint | `.github/workflows/`, with shellcheck for the `run:` blocks | None |
+| actionlint | `.github/workflows/`, with shellcheck for the `run:` blocks. One message about a key that it doesn't know yet is left out (`ACTIONLINT_IGNORES`) | None |
 | zizmor | The workflows, `.github/actions/` and `dependabot.yml` | `.github/zizmor.yml`; offline, so a result depends on the commit alone (static_analysis/D-29) |
 | `suppressions` | Every source file | [The rule below](#suppressing-a-finding) |
 
@@ -1505,7 +1505,9 @@ which take the version from `VERSION` when they run.
 
 **To release:**
 
-1. Run `python tools/release.py <VERSION>` (or the VS Code task
+1. Write the [text for users](../packaging/releases/README.md):
+   `python tools/release.py notes <VERSION>` drafts it. Then run
+   `python tools/release.py <VERSION>` (or the VS Code task
    `Release version`) on `main`. After a confirmation it updates `VERSION` and the
    five `package.xml` files, runs `gen` (`--validate` picks another set), commits,
    tags, and pushes `main` and the tag. Or by hand: edit those files, merge, then
@@ -1515,20 +1517,24 @@ which take the version from `VERSION` when they run.
    checks this, nor does `release.py`, which commits and tags in one go: `--no-push` leaves
    both local until the check passes.
 3. CI runs every job on the tag. When all the check jobs pass, the `release` job
-   checks the tag against `VERSION` and that every package carries the
-   plain version, and publishes a GitHub Release with:
-   - one firmware zip per ESP32-S3 image
+   checks the tag against `VERSION`, the text, and that every package has a right record and carries the
+   plain version (`tools/channel_write.py collect`). It fills a draft, compares every file's SHA-256 with what
+   GitHub has, and publishes the GitHub Release last, with:
+   - one firmware zip per public image, now the three of the ESP32-S3
      (`drivelink-firmware-<version>-esp32s3.zip`, `-esp32s3-r8-xip.zip` and
-     `-esp32s3-r2-xip.zip`, as `fw-s3-package` wrote them) and the zip of its symbols
-     (`drivelink-symbols-<version>-<image>.zip`). The job fails if a package's record
-     doesn't allow a release;
+     `-esp32s3-r2-xip.zip`, as `fw-s3-package` wrote them), and the zip of its symbols
+     (`drivelink-symbols-<version>-<image>.zip`). A package whose record
+     doesn't allow a public channel stays out;
    - `DriveLink-<version>-setup.exe`;
    - 30 `.deb` packages: the CLI and agent for Ubuntu 26.04 and 24.04, the GUI
      for 26.04, and the five DriveLink ROS packages for Lyrical and Jazzy, all
      for amd64 and arm64;
-   - `SHA256SUMS`.
+   - `drivelink-docs-<version>.zip` and `SHA256SUMS`.
 4. `apt-publish` then signs those packages into the apt repository on GitHub
-   Pages ([packaging/apt/README.md](../packaging/apt/README.md)).
+   Pages ([packaging/apt/README.md](../packaging/apt/README.md)) and the version into the
+   [index of the channel Release](../packaging/channels/README.md#how-a-version-is-published).
+
+A Main build is published once a day, without any of this ([`main-channel.yml`](#main-channelyml-withdrawyml-and-pagesyml)).
 
 ## Linux packages (`tools/setup_linux.sh`)
 
@@ -1684,7 +1690,7 @@ list.
   releases never depend on mutable GHCR tags.
 - **Outside CI,** a Linux machine without a check's toolchain runs it in the same
   image ([cloud sessions](cloud.md#cis-images)).
-- **Always stock:** `linux-install`, `apt-install`, `release`, `apt-publish` and
+- **Always stock:** `linux-install`, `apt-install`, `release-guide`, `release`, `apt-publish` and
   `guide-deploy`, so the clean-system install checks remain authentic;
   `firmware`, `aux-s3`, `firmware-package` and `qemu-s3` use `espressif/idf:v5.5.2`;
   `guide-preview` uses stock `ubuntu-24.04`, where `setup_linux.sh guide` is
@@ -1730,10 +1736,10 @@ list.
 | `clang-tidy-ros` | `clang-tidy-ros` in the `ros` image of `lyrical`, with the dependencies that `ros` saves |
 | `faults` | `faults` in the `host` image, with the entries that differ from the commit a PR or push starts from. It restores the compiler cache of `native-tests` and the dependencies that `host-linux-tests` saves. The job summary holds a table of the entries |
 | `firmware` | `fw-s3-hil-app` and `fw-s3-bench` in `espressif/idf:v5.5.2`, a matrix. Uploads the bench image's flash parts as `s3-bench-image`, which never reaches a release |
-| `aux-s3` | `aux-s3` in the same container. Uploads `drivelink-firmware-s3aux`, which no release takes yet |
+| `aux-s3` | `aux-s3` in the same container. Uploads `drivelink-firmware-s3aux`, which isn't public yet |
 | `firmware-package` | `fw-s3-package` in the same container (git marked safe, so the version has its `+g<sha7>`). Uploads `drivelink-firmware`: each image's folder, zip and symbols. The guide's web flasher gets the generic (`esp32s3`) package |
 | `qemu-s3` | `qemu-s3` in the same container, which has QEMU's libraries, on the images of `firmware` and `firmware-package`. `amd64` only, 20-minute limit, also on drafts. Uploads `qemu-s3-failures` when it fails ([reading a failure](qemu.md#read-a-failure)) |
-| `fw-h723` | `fw-h723`, `fw-h723-package` and `aux-f411` in the `amd64`-only `arm` image. Uploads `drivelink-firmware-stm32`, which no release takes yet |
+| `fw-h723` | `fw-h723`, `fw-h723-package` and `aux-f411` in the `amd64`-only `arm` image. Uploads `drivelink-firmware-stm32`, which isn't public yet |
 | `fixture` | `fixture` in the same image |
 | `host-linux-tests` | `host-linux` in the `host` image (`ubuntu:26.04` with Ubuntu's Qt 6.10, the GUI's API floor). Also covers the installed CMake packages, the Linux PTY serial path and SIGINT during testgen START. It skips the `agent` ctest label, so each test runs once. Except on a draft, it then renders the guide's scenario list against vdev and uploads `guide-screenshots` (ci_gate/D-24) |
 | `host-windows-tests` | `host-win` on `windows-2025` with Python 3.12 (45-minute limit) and MSYS2's lld (`DRIVELINK_LLD`), so it links as it does locally |
@@ -1746,7 +1752,7 @@ list.
 | `apt-repo` | `apt-repo` on the `linux-package` and `ros-deb` output, with `DRIVELINK_APT_ARCHES` from `changes`: 15 packages for `amd64`, 30 for both. Uploads the throwaway-signed repository as `apt-repo-test` |
 | `apt-install` | `ros-deb-install` from that repository, in clean ROS containers |
 | `guide-preview` | `guide` on stock `ubuntu-24.04` with Node 22. Builds the guide with CI-built firmware and screenshots, combines it with the test-signed apt tree and uploads `guide-preview` |
-| `release`, `apt-publish`, `guide-deploy` | [Only on a `v*` tag](#install-and-publish-jobs) |
+| `release-guide`, `release`, `apt-publish`, `guide-deploy` | [Only on a `v*` tag](#install-and-publish-jobs) |
 
 - Host tests and host packages are separate jobs, so a test failure never hides
   the package's result and each job finishes sooner.
@@ -1764,7 +1770,7 @@ list.
     fallback cache may supply a different kit.
 - **Windows logs:** validation logs and JSON/text summaries are uploaded even on
   failure or timeout.
-- **Chromium for the guide jobs** (`docs.yml`, `guide-preview`, `apt-publish`, all
+- **Chromium for the guide jobs** (`docs.yml`, `guide-preview`, `release-guide`, all
   `amd64`): `.github/actions/guide-browser` caches `~/.cache/ms-playwright`,
   keyed on the `playwright-core` version in `guide/package-lock.json`, and
   `tools/dev.py guide setup` installs the browser only on a cache miss.
@@ -1787,28 +1793,41 @@ list.
   the GUI resolves on 26.04, a copy signed by another key is refused, and the
   packaged launch runs against the installed agent and vdev. `release` waits for
   it.
-- **`release`** runs after every check job of `ci.yml` passed; a job that was
+- **`release-guide`** builds the guide of the release and `drivelink-docs-<VERSION>.zip` (`tools/guide.py
+  zip`, stamped with the tag commit's time).
+- **`release`** runs after every check job of `ci.yml` and `release-guide` passed; a job that was
   skipped does not count. [Version](#version-version) says what it checks and
-  publishes. It and `apt-publish` are the only jobs with `contents: write`.
+  publishes. Started again, it replaces a draft and leaves a published release as it is.
 - **`apt-publish`** runs after `release` in the environment `apt-repo`, which
-  holds the signing key (`APT_SIGNING_KEY`; only `v*` tags may deploy to it, so
-  no other job can read the key).
-  1. It signs, checks the key against `packaging/apt/FINGERPRINT`, builds the
-     release guide, combines it with the signed tree and verifies the result with
-     the committed public key.
-  2. It packs that guide into `drivelink-docs-<VERSION>.zip` (`tools/guide.py
-     zip`, stamped with the tag commit's time), uploads it to the tag's release
-     and adds its line to the release's `SHA256SUMS` (download, replace the zip's
-     line, upload with `--clobber`).
-  3. It force-pushes one commit to `gh-pages`. `guide-deploy` then deploys the
-     combined site.
+  holds the apt key and the index key (`APT_SIGNING_KEY`, `INDEX_SIGNING_KEY`; only `v*` tags may deploy to it, so
+  no other job can read them). It signs the apt tree, checks the key against `packaging/apt/FINGERPRINT`, combines
+  the tree with the guide, and signs the index.
+- **`guide-deploy`** hands the result to `pages.yml`.
+
+### `main-channel.yml`, `withdraw.yml` and `pages.yml`
+
+What they publish and how to use them is in
+[packaging/channels](../packaging/channels/README.md#how-a-version-is-published).
+
+- **`main-channel.yml`** runs every day at 01:23 UTC and by hand from `main`. It takes the packages of the newest push to
+  `main` whose CI passed and builds nothing. **On a pull request** that touches the publishing tools it does the same with
+  throwaway keys, runs apt against the result, compares the other parts of the website, and publishes nothing. Its job
+  `dry-run` uploads the index as `main-channel-dry-run`.
+- **`withdraw.yml`** runs by hand, from `main` or from a `v*` tag. It publishes the index also when apt or the web flasher
+  can't go back, and its last job then fails.
+- **`pages.yml`** is the only workflow that changes the website and the branch `gh-pages`. `docs.yml`, `ci.yml` on a tag,
+  `main-channel.yml` and `withdraw.yml` call it with an artifact and the name of their part
+  (`tools/pages_tree.py`). One job reads the branch, replaces the part, checks both indexes and every apt suite, pushes
+  one commit and deploys. The jobs wait for each other in the group `pages`, and none is dropped (`queue: max`).
+  If only the deployment failed, start the job again.
+- Only jobs that no pull request reaches have `contents: write`, and only single steps see a signing key
+  (`PublishingTest` in `tools/tests/validate_tests/test_workflows.py`).
 
 ### `docs.yml`
 
 Runs on pull requests touching any input of the `guide` check, on pushes to
 `main` touching guide, protocol, handbook-tool, decision-log or version files, and
-on `workflow_dispatch`. Pull requests get their own concurrency group; deploys
-from `main` share `pages`.
+on `workflow_dispatch`. Each branch and pull request has its own concurrency group.
 
 1. It installs Node 22 (cached on `guide/package-lock.json`), Chromium's
    libraries (`setup_linux.sh guide`), `npm ci` and Chromium.
@@ -1822,10 +1841,8 @@ from `main` share `pages`.
 4. **On a pull request** it uploads that site as the `guide-site` artifact, kept
    14 days: download it and run `python tools/guide.py serve --site <folder>` to
    review it (handbook/D-39).
-5. **Otherwise** it combines the site with any existing `dists/`, `pool/` and
-   `drivelink-archive-keyring.asc` (`tools/guide.py combine`, verified with
-   `tools/apt_repo.py verify`) and deploys to GitHub Pages without disturbing the
-   signed apt repository.
+5. **Otherwise** it hands the site to [`pages.yml`](#main-channelyml-withdrawyml-and-pagesyml), which replaces
+   the guide on the website and on `gh-pages` and leaves the apt suites and the indexes as they are.
 
 ### `feedback.yml`
 

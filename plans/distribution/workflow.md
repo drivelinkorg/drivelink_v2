@@ -30,7 +30,7 @@ Phases run with `/phase distribution [id]` under the rules in
 - **No logic for versions, compatibility or flashing** in the GUI, the CLI, the agent or a tool. It belongs in `host/update/`.
 - **Update messages** (D-1): a PR that changes the core version extends the table of older versions, once DU5 has merged.
 - **Downloads in tests** of our download code come from a local server, never from GitHub. A program or image that a test
-  needs may come from GitHub with a pinned SHA-256 (D-45).
+  needs may come from GitHub with a pinned SHA-256 (D-54).
 - **Licences.** A new dependency is open source (D-10 allows no proprietary part), pinned, and in the notices.
 
 ## What only the user does

@@ -146,9 +146,9 @@ The old image still has what was lost, so the user decides (distribution/D-42):
 - `config_loaded_from_nvs` alone isn't enough: the firmware sets it at boot, so it is clear before and after an update
   that follows a first SAVE without a restart.
 - `ConfigLoadFailed` counts even if the old image had reported it too, because a configuration can have been saved since
-  (distribution/D-48). A layout that was invalid, or a module that had failed, before the upload holds nothing back.
+  (distribution/D-57). A layout that was invalid, or a module that had failed, before the upload holds nothing back.
 - [An older device](#devices-of-older-core-versions) doesn't tell which instances run. There a failed instance counts when
-  fewer run than before (distribution/D-47).
+  fewer run than before (distribution/D-56).
 - **Not noticed:** the device keeps two saved generations and loads the older one without a report when it can't read the newer. An update to
   firmware that reads only the older one is confirmed, and runs the settings before the last SAVE. No firmware so far writes
   another layout format. The PR that raises the format has to close this.
@@ -319,7 +319,7 @@ install is confirmed only by the user, and a roll back is one explicit REBOOT.
 
 ## Devices of older core versions
 
-A host updates a device of an older core version in **update mode** (distribution/D-1, distribution/D-43). It sends
+A host updates a device of an older core version in **update mode** (distribution/D-1, distribution/D-52). It sends
 GET_INFO, the OTA family, DISARM, REBOOT and, where the version has it, REBOOT_TO_LOADER, in the device's version.
 Everything else is refused before it is sent, ARM first of all. The device itself still refuses every other version.
 

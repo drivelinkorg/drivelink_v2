@@ -1,4 +1,10 @@
 {
-  "release": {"current": null, "spare": null},
-  "main": {"current": null, "spare": null}
+  "release": {
+    "current": "9d09b31a5573ffe3ba005dcebff4cd00c88b0a213bf6a9059ddad7aa61f370d9",
+    "spare": "a6288c2161d6a072ebd6c0aab8a0639604e98819883357f0a84cf96f8bea6d55"
+  },
+  "main": {
+    "current": "e976ac3e55c2553b91ddddd2d445b7aaef7df87c55c6ebbfb5ef83c0ee9a17c1",
+    "spare": "39ddca3e30cedf9218dc5ce6d89b0691eb0002ec5737f015a9c368436e2cbf34"
+  }
 }

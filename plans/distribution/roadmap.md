@@ -63,6 +63,7 @@ update or safety code (D-25, with the exception D-31).
   suites for Main, one reusable workflow for the three writers of Pages, the release as a draft first, the text for users in
   `tools/release.py`, withdrawing a version. The script that creates the keys, and the public keys in their file. About 2500 lines.
 - **Depends on:** DU2.
+- **Plan:** [phase-du3.md](phase-du3.md)
 - **Gate:** a dry-run on the PR with a throwaway key: index, pre-release contents and apt tree are right, and the release and docs parts
   of Pages survive. The user creates the keys before the merge, because the public ones are part of the PR. After the merge the
   user starts the first publish by hand, and its result is added to the PR.
@@ -83,6 +84,8 @@ update or safety code (D-25, with the exception D-31).
   `ci:full`, because the packages get new dependencies.
 - **Notes from earlier phases** (DU2): run all of [vectors.json](../../packaging/channels/vectors/vectors.json), and follow the order of
   checks in its [README](../../packaging/channels/README.md#what-a-reader-does).
+- **Notes from earlier phases** (DU3): a channel without an index answers 404, as Release does until the next release. A Main build that
+  left the index is deleted, so a download that answers 404 means: get the index again. The addresses redirect to another host of GitHub.
 
 ### DU4b — Plans, methods, backup, CLI
 
@@ -188,6 +191,9 @@ update or safety code (D-25, with the exception D-31).
 - **Depends on:** DU10a.
 - **Gate:** in containers of both Ubuntu releases: update, Main to Release, an older version, adding the source. The helper refuses every other
   action, a changed file, and a package that isn't DriveLink's. `ci:full`.
+- **Notes from earlier phases** (DU3): the Main suites are `noble-main` and `resolute-main`, component `main`, at the same address, signed with
+  `drivelink-main-archive-keyring.asc`. They hold the ROS packages too (D-45), so a change of channel has to cover those that are installed. The index
+  doesn't list them: for another version they come from the GitHub release, checked with its `SHA256SUMS`.
 
 ## DU11 — winget and code signing
 
@@ -198,7 +204,8 @@ update or safety code (D-25, with the exception D-31).
   sent after the user's yes. Signing is switched on when SignPath has accepted; the phase doesn't wait for it.
 - **Notes from earlier phases** (DU1, [T-5](trials.md#t-5-winget)): with a local manifest, SmartScreen stops the unsigned installer and winget waits for a
   click, so the CI check can hang there. Limit its time, and plan how it gets past that without a signature. winget never installed
-  the app completely in DU1. No rule asks for a signature. Check what `winget upgrade --all` does to an installed Main version.
+  the app completely in DU1. No rule asks for a signature. (DU3) The job `release` publishes the release last, so the manifest PR comes after it, and
+  a signature has to be made before `channel_write.py collect`, which records the installer's hash. Check what `winget upgrade --all` does to an installed Main version.
 
 ## DU12 — Hardware acceptance
 

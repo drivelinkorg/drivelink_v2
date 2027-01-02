@@ -119,7 +119,7 @@ std::vector<OtaHold> otaHolds(const OtaHealth &before,const OtaHealth &after) {
     std::vector<OtaHold> holds;
     if (after.layout_invalid && !before.layout_invalid) { holds.push_back(OtaHold::LayoutInvalid); }
     // The flag alone misses a configuration that was saved and never loaded by a restart. What the old image had reported
-    // doesn't matter: a configuration can have been saved since (distribution/D-48).
+    // doesn't matter: a configuration can have been saved since (distribution/D-57).
     if (after.config_failed || (before.config_loaded && !after.config_loaded)) { holds.push_back(OtaHold::ConfigLost); }
     if (moduleFailed(before,after)) { holds.push_back(OtaHold::ModuleFailed); }
     return holds;

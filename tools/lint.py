@@ -433,6 +433,9 @@ def parse_shellcheck(root, data):
                     f'https://www.shellcheck.net/wiki/SC{item["code"]}') for item in data['comments']]
 
 
+# actionlint 1.7.12 doesn't know a key that GitHub documents for `concurrency` (distribution design, section 6). This
+# goes when a later version does.
+ACTIONLINT_IGNORES = ('unexpected key "queue" for "concurrency" section',)
 # actionlint reports shellcheck's findings at the step's `run:`, with the place in the script in the message.
 IN_SCRIPT = re.compile(r'shellcheck reported issue in this script: (?P<rule>SC\d+):\w+:(?P<line>\d+):\d+: (?P<text>.*)',
                        re.DOTALL)
@@ -498,7 +501,7 @@ def run_actionlint(root, files):
     if not files.workflows:
         return []
     argv = [program('actionlint'), '-shellcheck', program('shellcheck'), '-pyflakes', '', '-format', '{{json .}}',
-            *files.workflows]
+            *(part for text in ACTIONLINT_IGNORES for part in ('-ignore', re.escape(text))), *files.workflows]
     return parsed('actionlint', parse_actionlint, root, *run_tool(root, argv))
 
 

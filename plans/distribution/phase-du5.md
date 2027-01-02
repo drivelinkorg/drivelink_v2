@@ -1,7 +1,7 @@
 # DU5 — Updating devices of older versions
 
 The plan for phase DU5 of [Distribution](roadmap.md#du5--updating-devices-of-older-versions), agreed on 2027-01-02. Progress,
-results and the handoff are in the PR description. It implements design §9, with D-1, D-40 and D-42 to D-46.
+results and the handoff are in the PR description. It implements design §9, with D-1, D-40, D-42 and D-52 to D-55.
 
 **Goal:** the CLI updates a device on core v12 (v0.2.0 to v0.3.2) over OTA, every older core version from now on stays
 updatable, and no OTA is confirmed automatically when it lost the saved configuration or a module.
@@ -23,14 +23,14 @@ device's configuration (design §9), any change to a firmware or to the wire.
 3. **Holding back the confirm** (D-42), in the library for every OTA: an invalid layout, a lost layout, a module that fails and ran
    before. The GUI shows the reason in the dialog it has.
    *Tests:* each reason; a layout saved and never loaded by a restart; a module that had already failed.
-4. **CLI.** The commands of D-43, the warning of D-46, "update DriveLink first" for a newer device.
+4. **CLI.** The commands of D-52, the warning of D-55, "update DriveLink first" for a newer device.
    *Tests:* `cli_replay.py`.
-5. **vdev** (D-44). `--core-version 12`, and an option that makes an uploaded image unable to read the saved layout.
+5. **vdev** (D-53). `--core-version 12`, and an option that makes an uploaded image unable to read the saved layout.
    *Tests:* the translation against the recorded frames; on vdev an update, confirm, rollback, and a downgrade that stays unconfirmed.
-6. **QEMU.** The test `older` in `tools/qemu_s3.py`, with the pinned v0.3.2 package (D-45) and a 16 MB flash.
+6. **QEMU.** The test `older` in `tools/qemu_s3.py`, with the pinned v0.3.2 package (D-54) and a 16 MB flash.
    *Tests:* update, confirm, rollback; a BNO055 and changed motor parameters saved by v0.3.2. If v0.3.2 can't run these modules in
    QEMU, that case becomes a native test with a configuration that v0.3.2 saved, and the PR says so.
-7. **Docs and rules.** The rule of D-1 in `protocol/CLAUDE.md` and `core.md`, then `ota.md`, the READMEs, design §9, the download rule of D-45 and
+7. **Docs and rules.** The rule of D-1 in `protocol/CLAUDE.md` and `core.md`, then `ota.md`, the READMEs, design §9, the download rule of D-54 and
    the deferred check.
 
 ## Gate

@@ -942,7 +942,7 @@ class CiJobsTest(unittest.TestCase):
 
     def test_a_release_needs_every_check_job_to_pass(self):
         release = self.jobs['release']
-        self.assertEqual(set(self.needs(release)), set(ci_affected.CI_JOBS))
+        self.assertEqual(set(self.needs(release)), {*ci_affected.CI_JOBS, 'release-guide'})
         for job in ci_affected.CI_JOBS:  # a job that was skipped must not count as passed
             self.assertIn(f"needs.{job}.result == 'success'", release['if'])
         self.assertIn(self.TAG_ONLY, release['if'])

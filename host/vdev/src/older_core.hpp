@@ -1,6 +1,6 @@
 #pragma once
 
-// vdev as a device of an older core version (--core-version, distribution/D-44). The current core runs,
+// vdev as a device of an older core version (--core-version, distribution/D-53). The current core runs,
 // and this rewrites the frames between it and the socket. It covers what an update uses: GET_INFO, the
 // OTA family, DISARM, REBOOT and the diag events. Other replies get the older version number and keep
 // the current layout, because no host asks an older device for them.
