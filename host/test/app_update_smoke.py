@@ -110,7 +110,7 @@ class SmallSetupTest(unittest.TestCase):
         self.assertEqual(at.update(new, NEW, sequence=2), {'offer': None})
 
         target, arguments = link(at.go_back_link())
-        self.assertEqual(Path(target), at.app / f'setup/DriveLink-{OLD}-setup.exe')
+        self.assertTrue(Path(target).samefile(at.app / f'setup/DriveLink-{OLD}-setup.exe'), target)
         self.assertEqual(arguments, '/CURRENTUSER /SILENT /NORESTART /GOBACK=1 /STARTAPP=1')
 
         self.assertEqual(at.probe('app-back', at.app, at.state, start=1), {'started': True})
@@ -149,6 +149,12 @@ class SmallSetupTest(unittest.TestCase):
 
     def test_an_interrupted_update_has_a_way_back(self):
         at = self.at
+        # Installed by a short name (PROGRA~1): the kept setup then runs from a path that isn't spelled as {app}.
+        long = at.folder / 'a folder with a long name'
+        long.mkdir()
+        short = ctypes.create_unicode_buffer(1024)
+        ctypes.windll.kernel32.GetShortPathNameW(str(long), short, len(short))
+        at.app = Path(short.value) / 'app'
         old = at.setup(OLD, ['old.txt', *(f'many/{i}.txt' for i in range(500))])
         new = at.setup(NEW, ['new.txt', *(f'many/{i}.txt' for i in range(1, 501))])
         at.run(old)
@@ -230,6 +236,7 @@ def run_test(test):
 
 def main():
     global ARGS
+    sys.stdout.reconfigure(errors='backslashreplace')  # a setup's log in a console without UTF-8
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--probe', required=True, type=Path)
     parser.add_argument('--stand-in', required=True, type=Path)

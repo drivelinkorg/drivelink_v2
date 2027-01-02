@@ -267,6 +267,12 @@ begin
     ExpandConstant('{app}\drivelink-gui.exe'), 0, SW_SHOWNORMAL);
 end;
 
+// Two paths can name one file (a short name, a drive of subst), and a running setup can't be replaced.
+function IsKept(const Setup: String): Boolean;
+begin
+  Result := FileExists(Setup) and (GetSHA256OfFile(Setup) = GetSHA256OfFile(ExpandConstant('{srcexe}')));
+end;
+
 // Before the first file is replaced, so that an interrupted installation has a way back. Going back changes
 // nothing here until it is done, because the same entry then starts it again.
 procedure KeepSetups;
@@ -277,7 +283,7 @@ begin
   Replaced := Kept('current');
   Unfinished := Kept('changing') = '1';
   MarkChanging('1');
-  if CompareText(ExpandConstant('{srcexe}'), SetupOf('{#AppVersion}')) <> 0 then begin
+  if not IsKept(SetupOf('{#AppVersion}')) then begin
     if not CopyFile(ExpandConstant('{srcexe}'), SetupOf('{#AppVersion}') + '.part', False) then
       RaiseException('Can''t write to ' + ExpandConstant('{app}\setup'));
     DeleteFile(SetupOf('{#AppVersion}'));

@@ -83,7 +83,7 @@ class Installation:
     def run(self, setup, *options, quiet=QUIET, code=0, log='setup.log'):
         done = subprocess.run([setup, *quiet, self.scope, f'/DIR={self.app}', f'/LOG={self.folder / log}', *options],
                               timeout=180, env=self.env)
-        text = (self.folder / log).read_text(encoding='utf-8', errors='replace') if (self.folder / log).exists() else ''
+        text = (self.folder / log).read_text(encoding='utf-8-sig', errors='replace') if (self.folder / log).exists() else ''
         if done.returncode != code:
             raise AssertionError(f'{setup.name}: exit code {done.returncode}, not {code}\n{text[-3000:]}')
         return text
