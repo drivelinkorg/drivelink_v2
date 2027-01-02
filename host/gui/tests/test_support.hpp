@@ -137,6 +137,17 @@ inline QQuickWindow *loadShell(QQmlApplicationEngine &engine,Connection &connect
     engine.loadFromModule("DriveLink.Shell","Shell");
     return engine.rootObjects().isEmpty()?nullptr:qobject_cast<QQuickWindow *>(engine.rootObjects().front());
 }
+// Keeps a picture of the window in both themes in the folder DRIVELINK_TEST_SHOTS; without it only changes the theme.
+inline bool shotInBothThemes(QQmlApplicationEngine &engine,QQuickWindow *window,const char *name) {
+    const auto folder=qEnvironmentVariable("DRIVELINK_TEST_SHOTS");
+    auto *theme=engine.singletonInstance<QObject *>("DriveLink.Style","Theme");
+    for(const bool dark:{false,true}) {
+        theme->setProperty("dark",dark);
+        QTest::qWait(folder.isEmpty()?0:150);
+        if(!folder.isEmpty() && !window->grabWindow().save(QStringLiteral("%1/%2-%3.png").arg(folder,name,dark?"dark":"light"))) {return false;}
+    }
+    return true;
+}
 // Clicks this item once it is shown and enabled.
 inline bool clickItem(QQuickWindow *window,const QString &name) {
     const auto item=[&]() -> QQuickItem * {auto *found=shownItem(window,name);return found && found->isEnabled()?found:nullptr;};

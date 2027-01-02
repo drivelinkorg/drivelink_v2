@@ -125,6 +125,16 @@ struct Website : FirmwareSource {
     int backups() const { return int(QDir(folder.filePath("backups")).entryList(QDir::Files).size()); }
 };
 
+std::string versionAt(const QString &endpoint)
+{
+    Session session(endpoint.toStdString());
+    return Client(session).info().firmware_version;
+}
+Bytes mainImage(const std::string &version, size_t size = 60'000)
+{
+    return otaFixture(size, 77, 1, kOtaFixtureHwcapsHash, "esp32s3", version);
+}
+
 // A connection and the page's model.
 struct Rig {
     QTemporaryDir dir;
@@ -152,20 +162,25 @@ struct Rig {
             return device() == "ready" && firmware->plan()["version"].toString().toStdString() == version && firmware->blocked().isEmpty();
         }, 20000);
     }
+    // Connects to this device, with the version after its own on the website, and shows the page ready to install that.
+    // The version, or an empty text when it didn't get there.
+    std::string prepare(const QString &endpoint, size_t size = 60'000)
+    {
+        const auto next = nextOf(versionAt(endpoint));
+        site->add(next, update_fixture::kS3, mainImage(next, size));
+        if (!firmware) {
+            open();
+        }
+        if (!connectTo(endpoint)) {
+            return {};
+        }
+        firmware->setShown(true);
+        return planned(next) ? next : std::string();
+    }
     QString title() const { return firmware->job()["title"].toString(); }
     bool ended() const { return waitFor([&] { return !firmware->installing(); }, 60000); }
     QString told() const { return title() + " / " + firmware->job()["headline"].toString() + " / " + firmware->job()["explanation"].toString(); }
 };
-std::string versionAt(const QString &endpoint)
-{
-    Session session(endpoint.toStdString());
-    return Client(session).info().firmware_version;
-}
-Bytes mainImage(const std::string &version, size_t size = 60'000)
-{
-    return otaFixture(size, 77, 1, kOtaFixtureHwcapsHash, "esp32s3", version);
-}
-
 // A device that isn't there, for the views.
 up::Device deviceOf(const std::string &version, bool aux)
 {
@@ -211,18 +226,20 @@ struct FirmwareShell : Rig {
     QString text(const char *name) const { return item(name) ? item(name)->property("text").toString() : QString(); }
     bool enabled(const char *name) const { return item(name) && item(name)->isEnabled(); }
     bool click(const char *name) { return clickItem(window, name); }
-    bool shot(const char *name)
+    bool shot(const char *name) { return shotInBothThemes(engine, window, name); }
+};
+
+// The shell after an installation that lost the device's configuration.
+struct LostConfiguration : FirmwareShell {
+    Fixture fixture{false, false, false, 0, nullptr, nullptr, {"--update-loses-config"}};
+    bool install()
     {
-        const auto folder = qEnvironmentVariable("DRIVELINK_TEST_SHOTS");
-        auto *theme = engine.singletonInstance<QObject *>("DriveLink.Style", "Theme");
-        for (const bool dark : {false, true}) {
-            theme->setProperty("dark", dark);
-            QTest::qWait(folder.isEmpty() ? 0 : 150);
-            if (!folder.isEmpty() && !window->grabWindow().save(QStringLiteral("%1/%2-%3.png").arg(folder, name, dark ? "dark" : "light"))) {
-                return false;
-            }
+        fixture.configure([](Client &c) { c.add(112, "driven", 0); c.system(5); });
+        if (!load() || prepare(fixture.endpoint).empty() || !click("navFirmware")) {
+            return false;
         }
-        return true;
+        firmware->install();
+        return ended() && firmware->job()["heldBack"].toBool();
     }
 };
 } // namespace
@@ -611,12 +628,9 @@ private slots:
         fixture.configure([](Client &c) { c.add(112, "driven", 0); c.system(5); });
         Rig rig;
         const auto now = versionAt(fixture.endpoint);
-        const auto next = nextOf(now);
-        rig.site->add(next, update_fixture::kS3, mainImage(next));
-        auto &page = rig.open();
-        QVERIFY(rig.connectTo(fixture.endpoint));
-        page.setShown(true);
-        QVERIFY2(rig.planned(next), qPrintable(page.blocked()));
+        const auto next = rig.prepare(fixture.endpoint);
+        QVERIFY2(!next.empty(), qPrintable(rig.firmware->blocked()));
+        auto &page = *rig.firmware;
         page.install();
         QVERIFY(rig.ended());
         QVERIFY2(page.job()["heldBack"].toBool(), qPrintable(rig.told()));
@@ -636,13 +650,9 @@ private slots:
     {
         Fixture fixture;
         Rig rig;
-        const auto now = versionAt(fixture.endpoint);
-        const auto next = nextOf(now);
-        rig.site->add(next, update_fixture::kS3, mainImage(next));
-        auto &page = rig.open();
-        QVERIFY(rig.connectTo(fixture.endpoint));
-        page.setShown(true);
-        QVERIFY(rig.planned(next));
+        const auto next = rig.prepare(fixture.endpoint);
+        QVERIFY(!next.empty());
+        auto &page = *rig.firmware;
         QSignalSpy free(&rig.connection, &LocalConnection::handedOver);
 
         // Cancelled while it downloads: the window kept its connection.
@@ -683,13 +693,9 @@ private slots:
     {
         auto fixture = std::make_unique<Fixture>();
         Rig rig;
-        const auto next = nextOf(versionAt(fixture->endpoint));
-        rig.site->add(next, update_fixture::kS3, mainImage(next, 900'000));
-        auto &page = rig.open();
-        QVERIFY(rig.connectTo(fixture->endpoint));
+        QVERIFY(!rig.prepare(fixture->endpoint, 900'000).empty());
         rig.connection.setReconnectWindow(1500);
-        page.setShown(true);
-        QVERIFY(rig.planned(next));
+        auto &page = *rig.firmware;
         page.install();
         QVERIFY(waitFor([&] { return page.job()["progressLabel"].toString() == "Writing" && page.job()["percent"].toInt() > 0; }, 20000));
         fixture.reset();
@@ -797,17 +803,8 @@ private slots:
     }
     void keptInTheDialog()
     {
-        Fixture fixture(false, false, false, 0, nullptr, nullptr, {"--update-loses-config"});
-        fixture.configure([](Client &c) { c.add(112, "driven", 0); c.system(5); });
-        FirmwareShell h;
-        const auto next = nextOf(versionAt(fixture.endpoint));
-        h.site->add(next, update_fixture::kS3, mainImage(next));
-        QVERIFY(h.load());
-        QVERIFY(h.connectTo(fixture.endpoint));
-        QVERIFY(h.click("navFirmware"));
-        QVERIFY(h.planned(next));
-        h.firmware->install();
-        QVERIFY(h.ended());
+        LostConfiguration h;
+        QVERIFY(h.install());
         QVERIFY(waitFor([&] { return h.enabled("firmwareKeep"); }, 20000));
         QVERIFY(h.item("firmwareGoBack"));
         QVERIFY(h.shot("held-back"));
@@ -819,17 +816,8 @@ private slots:
     }
     void afterTheDialogIsClosed()
     {
-        Fixture fixture(false, false, false, 0, nullptr, nullptr, {"--update-loses-config"});
-        fixture.configure([](Client &c) { c.add(112, "driven", 0); c.system(5); });
-        FirmwareShell h;
-        const auto next = nextOf(versionAt(fixture.endpoint));
-        h.site->add(next, update_fixture::kS3, mainImage(next));
-        QVERIFY(h.load());
-        QVERIFY(h.connectTo(fixture.endpoint));
-        QVERIFY(h.click("navFirmware"));
-        QVERIFY(h.planned(next));
-        h.firmware->install();
-        QVERIFY(h.ended());
+        LostConfiguration h;
+        QVERIFY(h.install());
         QVERIFY(h.firmware->job()["heldBack"].toBool());
         h.firmware->closeJob();
         QVERIFY(waitFor([&] { return h.enabled("firmwarePageKeep"); }, 20000));
