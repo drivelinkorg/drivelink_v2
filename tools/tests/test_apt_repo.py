@@ -1,9 +1,11 @@
 """Checks of the apt repository helpers (no gpg, no apt, no files)."""
+import dataclasses
 from datetime import datetime, timedelta, timezone
 import gzip
 import locale
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -134,6 +136,45 @@ class PoolTest(unittest.TestCase):
     def test_lib_packages_use_four_characters(self):
         self.assertEqual(apt_repo.pool_path('libfoo', 'libfoo_1_amd64.deb'), 'pool/main/libf/libfoo/libfoo_1_amd64.deb')
         self.assertEqual(apt_repo.pool_path('library', 'x.deb'), 'pool/main/libr/library/x.deb')
+
+
+class MainChannelTest(unittest.TestCase):
+    class Gpg:
+        """Stands in for gpg: the real one is tried in CI."""
+        def sign(self, fingerprint, release):
+            release.with_name('InRelease').write_bytes(b'signed')
+
+        def export_public(self, fingerprint):
+            return b'key'
+
+    def test_its_suites_pool_and_key_are_its_own(self):
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            debs = []
+            for deb in tag_release_debs('0.3.3~main.10+g1234567'):
+                (folder / deb.path.name).write_bytes(b'x')
+                debs.append(dataclasses.replace(deb, path=folder / deb.path.name))
+            trees = {}
+            for channel in ('release', 'main'):
+                out = folder / channel
+                apt_repo.build(debs, out, self.Gpg(), FPR, datetime(2027, 1, 2, tzinfo=timezone.utc), 'https://x',
+                               apt_repo.INDEX_TEMPLATE, channel)
+                trees[channel] = {path.relative_to(out).as_posix() for path in out.rglob('*') if path.is_file()}
+            self.assertEqual(trees['main'] & trees['release'], set())
+            self.assertEqual({path.split('/')[1] for path in trees['main'] if '/' in path},
+                             {'noble-main', 'resolute-main', 'main-channel'})
+            self.assertEqual({path for path in trees['main'] if '/' not in path}, {apt_repo.MAIN_KEYRING})
+            release = (folder / 'main/dists/noble-main/Release').read_text(encoding='utf-8')
+            self.assertIn('Suite: noble-main\nCodename: noble-main\nVersion: 24.04\n', release)
+            self.assertIn('DriveLink Main channel packages for Ubuntu 24.04', release)
+            packages = (folder / 'main/dists/noble-main/main/binary-amd64/Packages').read_text(encoding='utf-8')
+            self.assertIn('Filename: pool/main-channel/d/drivelink-cli/', packages)
+
+    def test_a_suite_without_a_key_is_refused(self):
+        with tempfile.TemporaryDirectory() as name:
+            (Path(name) / 'dists/noble-main').mkdir(parents=True)
+            with self.assertRaisesRegex(RepoError, 'noble-main: no public key'):
+                apt_repo.verify(name, None)
 
 
 class ControlTest(unittest.TestCase):

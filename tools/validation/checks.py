@@ -197,7 +197,7 @@ TOOLS_INPUTS = (
                for name in ('CMakeLists.txt', '*.cmake')),
     *(f':(glob){folder}/**/*{suffix}' for folder in ('aux_controller', 'firmware') for suffix in ('.hpp', '.h')),
     # what the packagers, the bench tools and version.py read
-    'LICENSE', 'NOTICE', 'VERSION', *version.PACKAGE_XML, *version.CMAKE_PROJECTS, *version.CMAKE_PROJECT_VER,
+    'LICENSE', 'NOTICE', 'VERSION', 'packaging', *version.PACKAGE_XML, *version.CMAKE_PROJECTS, *version.CMAKE_PROJECT_VER,
     *version.VERSION_SOURCES, f'{config.FW_S3}/partitions.csv', f'{config.FW_S3}/notices', f'{config.FW_H723}/notices',
     f'{config.FW_H723}/linker/loader.ld',
     'firmware/test/uart_comm/sdkconfig.defaults', 'firmware/test/uart_comm/smoke_h723_cdc.py',

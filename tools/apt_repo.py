@@ -3,15 +3,17 @@
 
     python3 tools/apt_repo.py build --debs DIR --out DIR [--clean] [--url URL] [--complete [ARCH ...]]
                                     (--throwaway-key | --key-env NAME [--expect-fingerprint FILE])
-                                    [--public-key-out FILE]
-    python3 tools/apt_repo.py verify --repo DIR --key FILE
+                                    [--public-key-out FILE] [--channel main]
+    python3 tools/apt_repo.py verify --repo DIR --key FILE [--main-key FILE]
 
 `build` turns the .deb files of one release (H3c names them
 `<Package>_<Version>_<Architecture>.deb`, Version `<full>~ubuntu<release>`) into a
 static repository: a pool, one suite per Ubuntu release present (noble 24.04,
 resolute 26.04; component main; amd64 and arm64), Release signed as InRelease and
 Release.gpg, the public key, `.nojekyll` and an index page. The files are plain
-static content for GitHub Pages. --key-env reads the armored secret key from that
+static content for GitHub Pages. `--channel main` builds the suites of the Main
+channel, noble-main and resolute-main, with a pool folder and a key file of their own, so that
+both channels fit in one tree (distribution/D-8); the index page is then left out. --key-env reads the armored secret key from that
 environment variable into a temporary GNUPGHOME (it never touches disk elsewhere
 and is never printed) and refuses to sign unless its fingerprint equals the one
 in --expect-fingerprint (the key committed in the repository). --throwaway-key
@@ -54,6 +56,9 @@ COMPONENT = 'main'
 ORIGIN = 'DriveLink'
 DEFAULT_URL = 'https://drivelinkorg.github.io/drivelink_v2'
 KEYRING = 'drivelink-archive-keyring.asc'
+MAIN_SUFFIX = '-main'                    # the Main channel's suites: noble-main, resolute-main
+MAIN_POOL = 'main-channel'
+MAIN_KEYRING = 'drivelink-main-archive-keyring.asc'
 INDEX_TEMPLATE = ROOT / 'packaging/apt/index.html'
 DAYS = ('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun')
 MONTHS = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
@@ -126,9 +131,9 @@ def base_version(version):
     return re.sub(r'~ubuntu\d+\.\d+$', '', version)
 
 
-def pool_path(package, filename):
+def pool_path(package, filename, channel='release'):
     prefix = package[:4] if package.startswith('lib') else package[0]
-    return f'pool/{COMPONENT}/{prefix}/{package}/{filename}'
+    return f'pool/{MAIN_POOL if channel == "main" else COMPONENT}/{prefix}/{package}/{filename}'
 
 
 def parse_control(text):
@@ -253,10 +258,11 @@ def source_date(env):
 
 def release_file(suite, files, date):
     """files: {path under dists/<suite>/: (size, sha256)}."""
-    release = {name: rel for rel, name in SUITES.items()}[suite]
+    release = {name: rel for rel, name in SUITES.items()}[suite.removesuffix(MAIN_SUFFIX)]
+    about = 'DriveLink Main channel packages' if suite.endswith(MAIN_SUFFIX) else 'DriveLink packages'
     lines = [f'Origin: {ORIGIN}', f'Label: {ORIGIN}', f'Suite: {suite}', f'Codename: {suite}', f'Version: {release}',
              f'Date: {format_date(date)}', f'Architectures: {" ".join(ARCHES)}', f'Components: {COMPONENT}',
-             f'Description: DriveLink packages for Ubuntu {release}', 'SHA256:']
+             f'Description: {about} for Ubuntu {release}', 'SHA256:']
     lines += [f' {digest} {size:>16} {name}' for name, (size, digest) in sorted(files.items())]
     return ''.join(f'{line}\n' for line in lines)
 
@@ -388,20 +394,21 @@ def check_empty(out):
         raise RepoError(f'{out} exists and is not empty (use --clean to remove it first)')
 
 
-def build(debs, out, gpg, fpr, date, url, index_template):
+def build(debs, out, gpg, fpr, date, url, index_template, channel='release'):
     out = Path(out)
     check_empty(out)
     chosen = select(debs)
     out.mkdir(parents=True, exist_ok=True)
     result = {'suites': {}, 'fingerprint': fpr}
-    for suite in sorted({suite for suite, _ in chosen}):
+    for base in sorted({suite for suite, _ in chosen}):
+        suite = base + (MAIN_SUFFIX if channel == 'main' else '')
         files = {}
         result['suites'][suite] = {}
         for arch in ARCHES:
-            group = chosen.get((suite, arch), [])
+            group = chosen.get((base, arch), [])
             entries = []
             for deb in group:
-                relative = pool_path(deb.package, deb.path.name)
+                relative = pool_path(deb.package, deb.path.name, channel)
                 target = out / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(deb.path, target)
@@ -416,7 +423,9 @@ def build(debs, out, gpg, fpr, date, url, index_template):
         release = out / 'dists' / suite / 'Release'
         release.write_text(release_file(suite, files, date), encoding='utf-8', newline='\n')
         gpg.sign(fpr, release)
-    (out / KEYRING).write_bytes(gpg.export_public(fpr))
+    (out / (MAIN_KEYRING if channel == 'main' else KEYRING)).write_bytes(gpg.export_public(fpr))
+    if channel == 'main':
+        return result
     (out / '.nojekyll').write_bytes(b'')
     template = Path(index_template).read_text(encoding='utf-8')
     (out / 'index.html').write_text(render_index(template, url, fpr), encoding='utf-8', newline='\n')
@@ -513,12 +522,18 @@ def refused(repo, suite, pubkey, damage):
             return apt_get(apt_root(Path(scratch) / 'apt', port, suite, pubkey), 'update')
 
 
-def verify(repo, pubkey, host_arch=None):
+def verify(repo, key, main_key=None, host_arch=None):
+    """`key` signs the release suites, `main_key` those of the Main channel."""
     repo = Path(repo)
-    pubkey = Path(pubkey).read_bytes()
     suites = sorted(p.name for p in (repo / 'dists').iterdir() if p.is_dir()) if (repo / 'dists').is_dir() else []
     if not suites:
         raise RepoError(f'{repo} has no dists/<suite>')
+    pubkeys = {}
+    for suite in suites:
+        file = main_key if suite.endswith(MAIN_SUFFIX) else key
+        if file is None:
+            raise RepoError(f'{suite}: no public key was given for it')
+        pubkeys[suite] = Path(file).read_bytes()
     host_arch = host_arch or run(['dpkg', '--print-architecture']).stdout.decode().strip()
     passed = []
 
@@ -529,7 +544,7 @@ def verify(repo, pubkey, host_arch=None):
     def fail(suite, what, text):
         raise RepoError(f'{suite}: {what}\n' + '\n'.join('  ' + line for line in text.strip().splitlines()[-12:]))
 
-    for suite in suites:
+    for suite, pubkey in pubkeys.items():
         with serve(repo) as port, tempfile.TemporaryDirectory(prefix='dlapt-root-') as scratch:
             env = apt_root(scratch, port, suite, pubkey)
             code, text = apt_get(env, 'update')
@@ -546,7 +561,7 @@ def verify(repo, pubkey, host_arch=None):
                     fail(suite, f'apt-cache show {package}:{arch}={version} (exit {done.returncode})', text)
             ok(suite, f'apt-cache shows all {len(listed)} packages with the SHA256 of the pool files')
             names = {package for package, _, arch, _, _ in listed if arch == host_arch}
-            if suite == host_codename() and {'drivelink-cli', 'drivelink-agent'} <= names:
+            if suite.removesuffix(MAIN_SUFFIX) == host_codename() and {'drivelink-cli', 'drivelink-agent'} <= names:
                 code, text = apt_get(env, 'install', '-s', '--no-install-recommends', 'drivelink-cli',
                                      'drivelink-agent')
                 if code != 0:
@@ -620,7 +635,8 @@ def run_build(args):
     check_empty(out)
     with Gpg() as gpg:
         fpr = signing_key(args, gpg)
-        result = build(debs, out, gpg, fpr, source_date(os.environ), args.url.rstrip('/'), args.index_template)
+        result = build(debs, out, gpg, fpr, source_date(os.environ), args.url.rstrip('/'), args.index_template,
+                       args.channel)
         if args.public_key_out:
             Path(args.public_key_out).write_bytes(gpg.export_public(fpr))
     for suite, arches in result['suites'].items():
@@ -639,6 +655,7 @@ def main(argv=None):
                                    '(comma- or space-separated; default: all architectures)')
     build_parser.add_argument('--out', required=True, type=Path)
     build_parser.add_argument('--clean', action='store_true', help='remove --out first')
+    build_parser.add_argument('--channel', choices=('release', 'main'), default='release', help='whose suites to write')
     build_parser.add_argument('--url', default=DEFAULT_URL, help='public URL, shown on the index page')
     key = build_parser.add_mutually_exclusive_group(required=True)
     key.add_argument('--throwaway-key', action='store_true', help='sign with a key made for this run')
@@ -648,7 +665,8 @@ def main(argv=None):
     build_parser.add_argument('--index-template', type=Path, default=INDEX_TEMPLATE, help=argparse.SUPPRESS)
     verify_parser = commands.add_parser('verify', help='run apt against the repository')
     verify_parser.add_argument('--repo', required=True, type=Path)
-    verify_parser.add_argument('--key', required=True, type=Path, help='public key file')
+    verify_parser.add_argument('--key', type=Path, help='public key file of the release suites')
+    verify_parser.add_argument('--main-key', type=Path, help="public key file of the Main channel's suites")
     args = parser.parse_args(argv)
     if args.command == 'build' and args.key_env and not args.expect_fingerprint:
         parser.error('--key-env needs --expect-fingerprint')
@@ -657,7 +675,7 @@ def main(argv=None):
             run_build(args)
         else:
             need_tools('gpg', 'gpgconf', 'dpkg', 'apt-get', 'apt-cache')
-            verify(args.repo, args.key)
+            verify(args.repo, args.key, args.main_key)
     except MissingTool as error:
         print(f'apt_repo: missing tool: {error}', file=sys.stderr)
         return 2

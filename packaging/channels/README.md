@@ -7,9 +7,11 @@ read. The design is in [plans/distribution](../../plans/distribution/design.md).
 |---|---|
 | [package.schema.json](package.schema.json) | The package record, `package.json` |
 | [index.schema.json](index.schema.json) | The list of versions in a channel index |
-| [keys.json](keys.json) | The public keys of both channels. Empty until the user has created them |
+| [keys.json](keys.json) | The public keys of both channels |
+| [create_keys.sh](create_keys.sh) | Makes the [keys](#the-keys), once |
 | [vectors/](vectors/vectors.json) | Index files with what a reader must say to each |
 | [package_record.py](../../tools/package_record.py), [channel_index.py](../../tools/channel_index.py) | Make and check records; check an index |
+| [channel_write.py](../../tools/channel_write.py), [channel_github.py](../../tools/channel_github.py), [pages_tree.py](../../tools/pages_tree.py) | [Publish a version](#how-a-version-is-published) |
 
 The schemas use a part of JSON Schema 2020-12, which [json_schema.py](../../tools/json_schema.py) checks. A pattern
 matches the whole text, and lengths count Unicode code points.
@@ -133,7 +135,92 @@ them again:
 
     python tools/channel_index.py vectors --write
 
+## How a version is published
+
+| Step | Main | Release |
+|---|---|---|
+| Starts | Every day and by hand, [`main-channel.yml`](../../.github/workflows/main-channel.yml) | A `v*` tag, [`ci.yml`](../../.github/workflows/ci.yml) |
+| Packages | Those of the newest push to `main` whose CI passed | Those of the tag's run |
+| Text | The PRs merged since the last published build | [packaging/releases](../releases/README.md) |
+| On GitHub | A pre-release with the tag `main.<count>` | The release of the tag |
+| Index | The newest 14 | Every release with records |
+| apt | `noble-main` and `resolute-main` | `noble` and `resolute` |
+
+1. [channel_write.py](../../tools/channel_write.py) `collect` checks each record and the complete set of packages. A package
+   that isn't public stays out: no list names it.
+2. [channel_github.py](../../tools/channel_github.py) `publish` fills a draft, compares the SHA-256 of every file with the one GitHub
+   has, and publishes it. The addresses come from GitHub.
+3. `channel_write.py add` writes and signs the index, and reads it back as a reader does.
+4. [pages_tree.py](../../tools/pages_tree.py) replaces this channel's part of the website and nothing else. It refuses an index whose
+   sequence isn't higher.
+5. For Main, `channel_github.py clean` waits until the website has the new index, then deletes the builds that it doesn't list.
+
+- **Every step can be repeated.** After a failure start the failed jobs again, or wait for the next day's run. A build
+  that was listed before keeps its text.
+- **Only the newest version is published.** Once a newer one is listed, the older one is refused, because apt, the
+  guide and the web flasher would go back with it. Such a release is on GitHub only.
+- **Nothing is published** when the newest green build is listed, and never for the first time by the daily run: start
+  that one by hand.
+- **Main waits** when a workflow file changed after the newest green commit. GitHub doesn't let a workflow's token tag such
+  a commit. The next commit whose CI passes ends the wait.
+- **For a reader:** a channel without an index answers 404. A Main build that left the index is deleted, so a
+  download from an old copy of the index can fail with 404 too: get the index again.
+
+### Withdrawing a version
+
+Start [`withdraw.yml`](../../.github/workflows/withdraw.yml) with the version and a reason for users:
+
+    gh workflow run withdraw.yml --ref main -f version=0.3.3-main.2982+g1234567 -f reason="Motors can start at full speed."
+    gh workflow run withdraw.yml --ref v0.3.4 -f version=0.3.3 -f reason="..."
+
+- **`--ref` chooses the channel,** because only `main` can read Main's keys and only a `v*` tag those of Release. Take the newest tag.
+- The app stops offering the version. If it was the newest, apt goes back to the newest version that isn't withdrawn
+  (distribution/D-44). A PC that has the withdrawn version keeps it until a newer one comes.
+- **The web flasher** gets the image of that version too, when a release is withdrawn (distribution/D-46). Its page names the old version until
+  the guide is built again, so start that after the withdrawal: `gh workflow run docs.yml --ref main`.
+- With no older version in the index, apt stays as it is, and the run warns. The web flasher then installs nothing.
+- **The index comes first.** It is published also when apt or the web flasher can't go back. The run then fails at its end: start the
+  workflow again with the same version, not only its failed jobs.
+- **After a change of Main's keys** publish a new release before you withdraw one. The run uses the tools and public keys of the
+  tag, and they check Main's part of the website too.
+- The GitHub release stays. Edit its text by hand.
+- There is no way back: publish a new version instead.
+
+## The keys
+
+[create_keys.sh](create_keys.sh) made them. The repository owner ran it once and keeps its encrypted backup offline.
+
+| Key | Secret | Environment | Public part |
+|---|---|---|---|
+| Index of Release | `INDEX_SIGNING_KEY` | `apt-repo`, `v*` tags only | `keys.json` |
+| Index of Main | `INDEX_SIGNING_KEY` | `main-channel`, the branch `main` only | `keys.json` |
+| apt suites of Main | `APT_SIGNING_KEY` | `main-channel` | [drivelink-main-archive-keyring.asc](../apt/README.md#the-signing-keys) and `FINGERPRINT-MAIN` |
+| Spare index keys | Only in the backup | None | `keys.json` |
+
+**When an index key is lost or stolen,** the owner:
+
+1. opens the backup with `gpg --decrypt`, and stores the channel's spare key with `gh secret set INDEX_SIGNING_KEY --env <environment>`;
+2. publishes or withdraws a version, so that the index has a signature of the spare key. Every app that reads it then refuses
+   the old key;
+3. makes a new key with `openssl genpkey -algorithm ed25519`, adds it to the backup, and changes `keys.json`: the spare becomes `current`, and the new public
+   key, from `openssl pkey -pubout -outform DER | tail -c 32 | od -An -v -tx1`, becomes `spare`. Apps learn it with their next update.
+
+**When the apt key of Main is lost, stolen or about to expire,** the owner:
+
+1. makes a new one from the repository root, which replaces the secret in `main-channel`. It has no spare:
+
+       sh packaging/apt/create_signing_key.sh <new backup file outside the repository> main
+
+2. merges the changed `drivelink-main-archive-keyring.asc` and `FINGERPRINT-MAIN`;
+3. once the CI of that commit has passed, starts `gh workflow run main-channel.yml --ref main`. Until it has run, every other
+   change of the website fails, because Main's suites still have the old signature. Start those runs again afterwards;
+4. tells the users of the Main suites to fetch the new public key. apt refuses the suites until they do.
+
+To keep the key past its five years instead, extend it as described for the
+[release key](../apt/README.md#the-signing-keys). Clients need the new public key then too.
+
 ## Tests
 
-`python tools/unit_tests.py test_package_record`, `test_channel_index`, and the native test "the package record has the
+`python tools/unit_tests.py test_package_record`, `test_channel_index`, `test_channel_write`, `test_channel_github`,
+`test_pages_tree`, `test_create_channel_keys` (Linux), the dry run of `main-channel.yml`, and the native test "the package record has the
 version numbers of the code".

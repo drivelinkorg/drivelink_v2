@@ -161,9 +161,9 @@ class JobTest(unittest.TestCase):
                          {'flasher_args.json', '*.bin', 'bootloader/bootloader.bin', 'partition_table/partition-table.bin'})
 
     def test_the_bench_image_never_reaches_a_release(self):
-        pattern, = [step['with']['pattern'] for step in self.jobs['release']['steps']
-                    if 'actions/download-artifact@' in step.get('uses', '')]
-        self.assertEqual(pattern, 'drivelink-*')
+        taken = [step['with'].get('pattern') or step['with']['name'] for step in self.jobs['release']['steps']
+                 if 'actions/download-artifact@' in step.get('uses', '')]
+        self.assertEqual(taken, ['drivelink-*', 'release-guide'])
         self.assertFalse('s3-bench-image'.startswith('drivelink-'))
 
     def test_it_runs_in_the_container_of_the_firmware_and_keeps_failures(self):

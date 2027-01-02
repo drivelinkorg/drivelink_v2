@@ -24,7 +24,7 @@ class CiImagesTest(unittest.TestCase):
         'firmware-package': 'espressif/idf:',
         'qemu-s3': 'espressif/idf:',
     }
-    STOCK_RUNNER_JOBS = {'guide-preview', 'release', 'apt-publish', 'guide-deploy'}
+    STOCK_RUNNER_JOBS = {'guide-preview', 'release-guide', 'release', 'apt-publish'}
 
     def test_ci_image_hash_and_ref_normalize_crlf_and_scope_files(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -324,7 +324,7 @@ class CiImagesTest(unittest.TestCase):
         self.assertEqual(
             descendants,
             self.PROFILED_JOBS | {'linux-install', 'apt-install', 'guide-preview',
-                                  'release', 'apt-publish', 'guide-deploy'},
+                                  'release-guide', 'release', 'apt-publish', 'guide-deploy'},
         )
         for job in descendants:
             cond = str(jobs[job].get('if', ''))

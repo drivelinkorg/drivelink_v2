@@ -430,13 +430,22 @@ def published_firmware_info(published):
     except (OSError, json.JSONDecodeError) as exc:
         raise GuideError(f'invalid published flash manifest: {exc}') from exc
     ver = manifest.get('version')
-    expected_builds = [{'chipFamily': 'ESP32-S3', 'parts': [{'path': MERGED, 'offset': 0}]}]
-    if not isinstance(ver, str) or not ver.strip() or manifest.get('builds') != expected_builds:
+    if not isinstance(ver, str) or not ver.strip() or manifest.get('builds') != flash_manifest(ver)['builds']:
         raise GuideError('published flash manifest does not match expected ESP32-S3 merged layout')
     ver = ver.strip()
     base = ver.split('+', 1)[0]
     image = FLASHER_IMAGE if version.SEMVER.match(base) and has_image_zips(base) else None
     return flash_dir, {'version': ver, 'flash_settings': None, 'image': image}
+
+
+def flash_manifest(ver, image=True):
+    """What the web flasher installs. Without an image it says that the board isn't supported."""
+    return {
+        'name': 'DriveLink',
+        'version': ver,
+        'new_install_prompt_erase': False,
+        'builds': [{'chipFamily': 'ESP32-S3', 'parts': [{'path': MERGED, 'offset': 0}]}] if image else [],
+    }
 
 
 def stage_public_firmware(public_dir, folder, info):
@@ -453,13 +462,7 @@ def stage_public_firmware(public_dir, folder, info):
         }
     flash_dir.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(folder / MERGED, flash_dir / MERGED)
-    manifest = {
-        'name': 'DriveLink',
-        'version': info['version'],
-        'new_install_prompt_erase': False,
-        'builds': [{'chipFamily': 'ESP32-S3', 'parts': [{'path': MERGED, 'offset': 0}]}],
-    }
-    write(flash_dir / 'manifest.json', json.dumps(manifest, indent=2) + '\n')
+    write(flash_dir / 'manifest.json', json.dumps(flash_manifest(info['version']), indent=2) + '\n')
     return {
         'available': True,
         'version': info['version'],

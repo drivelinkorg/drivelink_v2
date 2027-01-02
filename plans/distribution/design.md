@@ -93,7 +93,8 @@ by the library. An unknown major schema version is refused with "update DriveLin
 
 **Main** (D-6, D-12, D-28). The workflow runs daily and by hand:
 
-1. Find the newest commit of `main` whose full CI run passed. Stop if it is published.
+1. Find the newest commit of `main` whose full CI run passed. Stop if it is published, or if a workflow file has changed since: GitHub
+   lets no workflow's token tag such a commit. The very first publish is started by hand.
 2. Download that run's packages and check the version, records and hashes.
 3. Create a draft pre-release with the tag `main.<count>`, upload, publish. The tag must not match `v*`.
 4. Write and sign the index with the newest 14, rebuild the Main apt suites with the newest build, deploy Pages.
@@ -104,14 +105,20 @@ by the library. An unknown major schema version is refused with "update DriveLin
 - **Pages has three writers** then: release, docs and Main. Reading `gh-pages`, changing one part, pushing and deploying is one
   unit, in one reusable workflow that all three call. Its concurrency group queues every run (`queue: max`) and cancels none: by default
   GitHub drops an older waiting run, which could be a release. The release does this in two jobs today.
-- `docs.yml` and `guide.py combine` keep only the apt tree today and learn `channels/`.
+- `docs.yml` updates `gh-pages` too. It only deployed before, so a Main publish would have put the last release's guide back.
+- An index with a sequence that isn't higher is refused, so a run that worked from an old copy can't undo another.
+
+**Withdrawal** (D-44): a workflow started by hand, from `main` for a Main build and from a `v*` tag for a release, because only these can read the keys.
+It marks the version in the index and puts apt back to the newest version that isn't withdrawn. For a release the web flasher goes back
+too (D-46). The index is published even when one of them can't go back.
 
 **Release.** The job collects every file, the docs zip included, in a draft and publishes last (F-22). Release notes name
 the last release as their start, so that a `main.` tag in between doesn't shorten them. `tools/release.py` drafts
-the text for users (D-20) and the user edits it before the tag.
+the text for users (D-20, D-43) and the user edits it before the tag.
 
 **apt** (D-8). The suites `noble-main` and `resolute-main` stand beside `noble` and `resolute`, with a signing key of
-their own. Each holds its newest version only. An older one is installed from its `.deb` files.
+their own. Each holds its newest version only, with the ROS packages (D-45). An older one is installed from its `.deb` files. The lists are dated when they are
+signed, because apt ignores one that is older than the one it has.
 
 ## 7. Update library
 

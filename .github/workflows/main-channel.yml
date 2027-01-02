@@ -1,0 +1,245 @@
+name: Main channel
+
+# Publishes the newest commit of main whose CI passed, once a day and by hand (distribution design, section 6).
+# It builds nothing: the packages are the ones that this CI run uploaded. Each job can be started again.
+# The very first publish is started by hand. On a pull request it does the same with throwaway keys and changes nothing.
+on:
+  schedule:
+    - cron: '23 1 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/main-channel.yml'
+      - '.github/workflows/pages.yml'
+      - 'packaging/apt/**'
+      - 'packaging/channels/**'
+      - 'tools/apt_repo.py'
+      - 'tools/channel_*.py'
+      - 'tools/json_schema.py'
+      - 'tools/package_record.py'
+      - 'tools/pages_tree.py'
+      - 'tools/version.py'
+
+permissions:
+  contents: read
+
+# withdraw.yml shares the group, because it changes the same index.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('main-channel-{0}', github.ref) || 'main-channel' }}
+  queue: max
+
+jobs:
+  prepare:
+    name: Collect the newest green build of main
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      publish: ${{ steps.find.outputs.publish }}
+      version: ${{ steps.find.outputs.version }}
+    steps:
+      # The whole history: a Main version counts the commits.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: gh-pages
+          path: build/gh-pages
+      - name: Find the build
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: python3 tools/channel_github.py find --index build/gh-pages/channels/main.json --event "$EVENT"
+      - name: Download its packages
+        if: steps.find.outputs.publish == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          run-id: ${{ steps.find.outputs.run }}
+          github-token: ${{ github.token }}
+          pattern: 'drivelink-{firmware,firmware-*,debs-*,windows-installer}'
+          path: build/dist
+      - name: Check the packages and collect the files
+        if: steps.find.outputs.publish == 'true'
+        env:
+          COMMIT: ${{ steps.find.outputs.commit }}
+          VERSION: ${{ steps.find.outputs.version }}
+        run: |
+          set -eu
+          python3 tools/channel_github.py changelog --index build/gh-pages/channels/main.json --commit "$COMMIT" \
+            --out build/changelog.md
+          python3 tools/channel_write.py collect --dist build/dist --version "$VERSION" --commit "$COMMIT" \
+            --changelog build/changelog.md --out build/main
+          { echo "### $VERSION"; cat build/changelog.md; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.find.outputs.publish == 'true'
+        with:
+          name: main-build
+          path: build/main
+          overwrite: true
+          retention-days: 7
+          if-no-files-found: error
+
+  dry-run:
+    name: Dry run with throwaway keys
+    needs: prepare
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: gh-pages
+          path: build/gh-pages
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: main-build
+          path: build/main
+      - name: Index, apt suites and website, as a publish makes them
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          ls -l build/main/files
+          python3 tools/channel_github.py publish --build build/main --dry-run
+          python3 tools/channel_write.py add --channel main --current build/gh-pages/channels/main.json \
+            --entry build/main/entry.json --out build/part/channels/main.json --throwaway-key --keys-out build/keys.json
+          python3 tools/apt_repo.py build --channel main --debs build/main/files --complete --out build/apt \
+            --throwaway-key --public-key-out build/apt-main.asc
+          cp -a build/apt/. build/part/
+          python3 tools/pages_tree.py compose --site build/gh-pages --new build/part --part main --out build/pages
+          python3 tools/pages_tree.py check --tree build/pages --index-keys build/keys.json --apt-main-key build/apt-main.asc
+          # Everything that isn't Main's is as it was.
+          diff -r -x .git -x '*-main' -x main-channel -x drivelink-main-archive-keyring.asc -x channels \
+            build/gh-pages build/pages
+          if [ -e build/gh-pages/channels/release.json ]; then
+            cmp build/gh-pages/channels/release.json build/pages/channels/release.json
+          fi
+          python3 tools/channel_github.py clean --index build/gh-pages/channels/main.json --dry-run
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: main-channel-dry-run
+          path: |
+            build/part/channels/main.json
+            build/main/entry.json
+            build/keys.json
+          overwrite: true
+          retention-days: 7
+
+  release:
+    name: Publish the pre-release
+    needs: prepare
+    if: github.event_name != 'pull_request' && needs.prepare.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: main-build
+          path: build/main
+      - name: Draft, upload, compare, publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/channel_github.py publish --build build/main
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: main-entry
+          path: build/main/entry.json
+          overwrite: true
+          if-no-files-found: error
+
+  # Only its signing steps see the keys. The environment admits the branch main only.
+  sign:
+    name: Sign the index and the apt suites
+    needs: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: main-channel
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: gh-pages
+          path: build/gh-pages
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: main-build
+          path: build/main
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: main-entry
+          path: build/entry
+      # Dated now, not with the commit's time: apt keeps the list it has when a new one is older.
+      - name: Sign the apt suites
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+        run: |
+          python3 tools/apt_repo.py build --channel main --debs build/main/files --complete --out build/part \
+            --key-env APT_SIGNING_KEY --expect-fingerprint packaging/apt/FINGERPRINT-MAIN
+      - name: Sign the index
+        env:
+          INDEX_SIGNING_KEY: ${{ secrets.INDEX_SIGNING_KEY }}
+        run: |
+          python3 tools/channel_write.py add --channel main --current build/gh-pages/channels/main.json \
+            --entry build/entry/entry.json --out build/part/channels/main.json --key-env INDEX_SIGNING_KEY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: main-part
+          path: build/part
+          include-hidden-files: true
+          overwrite: true
+          retention-days: 7
+          if-no-files-found: error
+
+  pages:
+    name: Website
+    needs: sign
+    uses: ./.github/workflows/pages.yml
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    with:
+      artifact: main-part
+      parts: main
+
+  # Also without a new build, in case the run before was cut here.
+  clean:
+    name: Delete the builds that are no longer listed
+    needs: [prepare, pages]
+    if: always() && !cancelled() && github.event_name != 'pull_request' && needs.prepare.result == 'success' && (needs.pages.result == 'success' || needs.prepare.outputs.publish == 'false')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: gh-pages
+          path: build/gh-pages
+      - name: Wait for the website, then delete
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/channel_github.py clean --index build/gh-pages/channels/main.json

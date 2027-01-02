@@ -5,13 +5,14 @@
 # The hand-written index of the agent docs (handbook/D-26).
 index: docs/README.md
 
-# Markdown that is not an agent doc: the human guide (handbook/D-14), third-party
+# Markdown that is not an agent doc: the human guide (handbook/D-14), the release texts, third-party
 # files inside vendored libraries and test data. Every CLAUDE.md is an agent doc wherever it
 # is, guide/ included.
 not_agent_docs:
   - 'guide/**'
   - 'vendor/*/**'
   - 'tools/tests/**/data/**'
+  - 'packaging/releases/*.*.*.md'   # texts for users, named after their version
 
 # Frozen records: their links are not checked, because they never change
 # (handbook/D-23). They still need an index entry, through their folder.
