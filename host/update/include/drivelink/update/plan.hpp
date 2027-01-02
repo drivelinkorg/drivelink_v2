@@ -15,11 +15,12 @@ struct FoundBoard
 {
     Method method = Method::SerialRom;
     std::string port, text; // how to reach it, and what is known of it, for the user
-    std::string id{};       // its MAC in hex: of an ESP32-S3, the DeviceInfo::device_id
+    std::string id{};       // 12 hex digits: the MAC of an ESP32-S3, which is its DeviceInfo::device_id, or an STM32's DFU serial
     // What was read from it. Its `core` is 0. No version, image and board when it is blank or has something else.
     InstalledMain installed{};
     bool aux = false; // it has an aux's firmware
     bool in_loader = false; // it still waits there: only its button RESET starts the firmware
+    bool needs_driver = false; // Windows has none for it, so nothing could be read
 };
 // An installation over a cable that began and didn't end well. It is kept for the board until one does.
 struct KeptPlan
@@ -43,7 +44,7 @@ struct Request
     bool allow_core_mismatch = false; // distribution/D-15
     bool backup = true;               // distribution/D-33
     std::optional<uint8_t> recover{}; // this aux alone: its bootloader, then its app
-    std::string endpoint{};           // of the device: a cable method needs the main's own serial port there
+    std::string endpoint{};           // of the device: a cable method needs the main's own port there
     bool cable = false;               // the main over that port, also when its link would do (distribution/D-DU6-7)
     // Of a board without a link alone.
     std::string image{};              // empty for the one it has (distribution/D-DU6-3)
@@ -72,7 +73,8 @@ enum class StepKind
     UpdateAux,
     UseCable, // no method of this program can do it
     // The program's
-    Look, // at a board without a link: what it is decides the rest
+    Driver, // Windows gets one for the board, and asks the user for administrator rights
+    Look,   // at a board without a link: what it is decides the rest
     Download,
     Backup,
     Install,
@@ -87,7 +89,7 @@ struct Step
     std::optional<Method> method{}; // of Install
     std::optional<size_t> item{};  // of Install, and of a user's step about an aux that is part of the plan
     std::optional<uint8_t> aux{};
-    bool byUser() const { return kind < StepKind::Look; }
+    bool byUser() const { return kind < StepKind::Driver; }
 };
 
 struct Plan
@@ -109,8 +111,8 @@ struct Plan
 
 // `index` may be null for files alone. Throws UpdateError(NoVersion) when it doesn't have what is asked for.
 Plan makePlan(const InstalledApp &app, const Device &device, const Request &request, const Index *index, Methods methods);
-// For a board without a link, at `port`. Without `board` it hasn't been looked at, and the plan begins with that: it is for the
-// user to see, and can't run. `kept` is what began on this board before. Throws UpdateError(NoVersion).
+// For a board without a link, at `port`. Without `board`, or with one that needs a driver, it hasn't been looked at, and the plan begins
+// with that: it is for the user to see, and can't run. `kept` is what began on this board before. Throws UpdateError(NoVersion).
 Plan planBoard(const InstalledApp &app, const std::string &port, const FoundBoard *board, const Request &request, const Index *index,
                const KeptPlan *kept, Methods methods);
 // Downloads these packages of a version, or of the newest without one, for no device in particular. Throws

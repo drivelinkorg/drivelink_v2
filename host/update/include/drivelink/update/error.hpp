@@ -40,7 +40,8 @@ enum class Code
     HeldBack,    // the new firmware runs unconfirmed, because something was lost in the update (distribution/D-42)
     Unverified,  // the firmware was written over a cable, but the board doesn't show that it runs
     // Of a board on a cable
-    Port,      // its serial port can't be opened, or went away
+    Port,      // its port can't be opened, or went away
+    Driver,    // Windows has no driver for it that DriveLink can use
     NoBoard,   // no board in its loader answers
     OtherChip, // another chip than the firmware's
     Secured,   // secure boot, flash encryption or secure download mode is on (distribution/D-DU6-5)

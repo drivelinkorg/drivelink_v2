@@ -5,7 +5,9 @@
 
 #include "drivelink/protocol/aux_update_codec.hpp"
 #include "drivelink/update/error.hpp"
+#include "drivelink/update/kept_plan.hpp"
 #include "drivelink/update/method.hpp"
+#include "dfu_method.hpp"
 #include "record_json.hpp"
 
 namespace drivelink::update {
@@ -232,7 +234,7 @@ class Planner
             }
         }
         plan.assessment = assess(m_installed, wanted,
-                                 {m_index, m_request.allow_core_mismatch, m_request.main_only});
+                                 {m_index, m_request.allow_core_mismatch, m_request.main_only, m_request.cable});
         if (!plan.refused() && !plan.items.empty()) {
             usersSteps(plan);
             ownSteps(plan);
@@ -279,11 +281,9 @@ class Planner
         }
         for (const auto &method : m_methods) {
             const auto id = method->id();
-            const bool cable = id == Method::SerialRom;
-            // DFU needs a board in its loader, which a plan can't name before DU7b. The port of the device is the main's: an
-            // aux has a cable of its own.
-            if (id != Method::AuxRecover && id != Method::Dfu && has(possible, id) &&
-                (cable ? !aux && !m_device.agent && method->takes(m_request.endpoint) : !m_request.cable || aux)) {
+            // The port of the device is the main's: an aux has a cable of its own.
+            if (id != Method::AuxRecover && has(possible, id) &&
+                (overCable(id) ? !aux && !m_device.agent && method->takesDevice(m_request.endpoint) : !m_request.cable || aux)) {
                 return {method.get()};
             }
         }
@@ -293,11 +293,14 @@ class Planner
     std::string cableText(const Item &item) const
     {
         const auto name = item.aux ? "aux " + item.label : std::string("the main controller");
-        if (!has(item.firmware.record.methods, Method::SerialRom) || !methodOf(m_methods, Method::SerialRom)) {
-            return "This DriveLink can't install this firmware on " + name + ": it needs a cable, which isn't supported yet, or another file.";
+        const auto works = [&](Method method) { return has(item.firmware.record.methods, method) && methodOf(m_methods, method); };
+        const bool dfu = works(Method::Dfu);
+        if (!dfu && !works(Method::SerialRom)) {
+            return "This DriveLink can't install this firmware on " + name + ": use another file.";
         }
-        return "Connect " + name + " to this computer with a cable of its own, and install " + item.firmware.record.target.image + " " +
-               item.firmware.record.version + " over its serial port.";
+        const auto what = item.firmware.record.target.image + " " + item.firmware.record.version;
+        return "Connect " + name + " to this computer with a cable of its own, " +
+               (dfu ? "put it into its USB loader, and install " + what + " there." : "and install " + what + " over its serial port.");
     }
 
     void ownSteps(Plan &plan) const
@@ -310,8 +313,8 @@ class Planner
                 plan.steps.push_back({.kind = StepKind::UseCable, .text = cableText(item), .item = i, .aux = item.aux});
             }
             for (const auto *const method : found) {
-                if (method->id() == Method::SerialRom) {
-                    plan.items[i].board = hex(m_device.info.device_id);
+                if (overCable(method->id())) {
+                    plan.items[i].board = boardIdOf(m_device.info.device_id);
                 }
                 auto step = method->plan(item);
                 step.kind = StepKind::Install;
@@ -364,8 +367,12 @@ class BoardPlanner
   public:
     BoardPlanner(const InstalledApp &app, const std::string &port, const FoundBoard *board, const Request &request, const Index *index,
                  const KeptPlan *kept, Methods methods)
-        : m_app(app), m_port(port), m_board(board), m_request(request), m_index(index), m_methods(methods)
+        : m_app(app), m_port(port), m_board(board && !board->needs_driver ? board : nullptr), m_needs_driver(board && board->needs_driver),
+          m_dfu(port.starts_with(kDfuScheme)), m_request(request), m_index(index), m_methods(methods)
     {
+        if (m_dfu && request.erase_all) {
+            throw std::invalid_argument("no board in DFU is erased completely");
+        }
         // What the user names now counts more than what was cut.
         if (kept && m_request.version.empty() && m_request.image.empty() && !m_request.main_file) {
             m_request.image = kept->image;
@@ -408,18 +415,32 @@ class BoardPlanner
     {
         Plan plan;
         plan.port = m_port;
-        plan.steps = {lookStep(),
-                      {.kind = StepKind::Install,
-                       .text = "Install " + (m_request.version.empty() ? "the newest version" : m_request.version) +
-                               " of the image that it has, or of " + kGenericMain + " when it is blank or can't be read." +
+        firstSteps(plan);
+        plan.steps.push_back({.kind = StepKind::Install,
+                       .text = "Install " + (m_request.version.empty() ? "the newest version" : m_request.version) + " of the image that it has" +
+                               (m_dfu ? ". A blank board needs its image named." : std::string(", or of ") + kGenericMain + " when it is blank or can't be read.") +
                                (m_request.version.empty() ? " If an installation was cut on this board, this completes it." : ""),
                        .erases = m_request.erase_all ? "Everything on the board, with its saved configuration and its name."
                                                      : "The firmware on the board. Its saved configuration stays.",
-                       .method = Method::SerialRom}};
+                       .method = m_dfu ? Method::Dfu : Method::SerialRom});
         return plan;
+    }
+    // Before the board is known.
+    void firstSteps(Plan &plan) const
+    {
+        if (m_needs_driver) {
+            plan.steps.push_back({.kind = StepKind::Driver, .text = "Give the board on " + m_port + " the USB driver that Windows has. Windows asks for administrator rights."});
+        }
+        if (!m_board) {
+            plan.steps.push_back(lookStep());
+        }
     }
     Step lookStep() const
     {
+        if (m_dfu) {
+            return {.kind = StepKind::Look, .text = std::string("Read what the board in its USB loader is, which changes nothing.") +
+                                                    (m_needs_driver ? "" : std::string(" It isn't there yet. ") + kEnterLoader)};
+        }
         return {.kind = StepKind::Look, .text = "Reset the board on " + m_port + " into its loader and read what it is. That stops what it runs."};
     }
 
@@ -429,12 +450,31 @@ class BoardPlanner
             return;
         }
         m_request.image = m_board->installed.image;
+        if (m_request.image.empty() && m_dfu) {
+            throw UpdateError(Code::NoVersion, "the board is blank or can't be read, and its chip doesn't say which board it is. Name its image" + imagesForChip());
+        }
         if (m_request.image.empty()) {
             m_request.image = kGenericMain;
             m_notes.push_back("The board is blank or can't be read, so this is the image for a main controller. An aux needs its own, named with its image.");
         }
     }
 
+    // `: f411_spi, f411_i2c`, those of the newest version that has some.
+    std::string imagesForChip() const
+    {
+        for (const auto &entry : m_index->versions) {
+            std::string names;
+            for (const auto &package : entry.packages) {
+                if (!entry.withdrawn && package.record && package.record->kind == Kind::Firmware && package.record->target.mcu.id == m_board->installed.mcu) {
+                    names += (names.empty() ? ": " : ", ") + package.name;
+                }
+            }
+            if (!names.empty()) {
+                return names;
+            }
+        }
+        return ", or use a file: " + nameOf(*m_index) + " has none for this chip";
+    }
     const IndexPackage *packageOf(const IndexVersion &entry) const
     {
         const auto *const package = entry.package(m_request.image);
@@ -510,7 +550,7 @@ class BoardPlanner
         } else {
             wanted.main = item.firmware;
         }
-        plan.assessment = assess(installed(record), wanted, {m_index, m_request.allow_core_mismatch, true});
+        plan.assessment = assess(installed(record), wanted, {m_index, m_request.allow_core_mismatch, true, m_dfu});
         if (record.target.aux && m_request.version.empty() && !m_request.main_file) {
             plan.notes.emplace_back("An aux needs the version of its main controller. Name that version if it isn't this one: another one blocks ARM.");
         }
@@ -528,14 +568,12 @@ class BoardPlanner
                 plan.steps.push_back({.kind = StepKind::UpdateApp, .text = finding.text});
             }
         }
-        if (!m_board) {
-            plan.steps.push_back(lookStep());
-        }
+        firstSteps(plan);
         addDownload(plan);
         const auto &item = plan.items.front();
         const auto found = std::ranges::find_if(m_methods, [&](const auto &method) {
             const auto id = method->id();
-            return id == Method::SerialRom && has(item.firmware.record.methods, id) && method->takes(m_port);
+            return overCable(id) && has(item.firmware.record.methods, id) && method->takes(m_port);
         });
         if (found == m_methods.end()) {
             plan.steps.insert(plan.steps.begin(), {.kind = StepKind::UseCable,
@@ -550,7 +588,8 @@ class BoardPlanner
 
     const InstalledApp &m_app;
     const std::string &m_port;
-    const FoundBoard *m_board;
+    const FoundBoard *m_board; // once it was looked at
+    bool m_needs_driver, m_dfu;
     Request m_request;
     const Index *m_index;
     const KeptPlan *m_kept = nullptr;
@@ -562,7 +601,8 @@ class BoardPlanner
 const char *stepName(StepKind kind) noexcept
 {
     static constexpr std::array names{"update_app", "restart_agent", "update_loader", "update_main", "update_aux",
-                                      "use_cable",  "look",          "download",      "backup",        "install"};
+                                      "use_cable",  "driver",        "look",          "download",      "backup",
+                                      "install"};
     static_assert(names.size() == static_cast<size_t>(StepKind::Install) + 1);
     return names[static_cast<size_t>(kind)];
 }

@@ -3,6 +3,7 @@
 #include "update_source.hpp"
 #include "version.hpp"
 #include "drivelink/ports.hpp"
+#include "drivelink/update/dfu.hpp"
 #include <algorithm>
 #include <iostream>
 
@@ -39,6 +40,7 @@ int exitCodeOf(Code code)
     case Code::Armed:
     case Code::OtherDevice:
     case Code::OtherChip:
+    case Code::Driver:
     case Code::Secured:
     case Code::NoGroup: return 5;
     case Code::Storage:
@@ -89,7 +91,7 @@ struct Choice
     std::vector<std::pair<std::string, std::string>> aux_files; // label or TYPE:INSTANCE, file
     std::vector<std::string> images;
     update::Request request;
-    bool trust_file = false, yes = false;
+    bool trust_file = false, yes = false, no_prompt = false;
 };
 
 std::pair<std::string, std::string> auxFile(const std::string &spec)
@@ -104,11 +106,18 @@ update::Channel channelOption(const std::string &name)
     if (!channel || *channel == update::Channel::Dev) { usage("--channel is release or main"); }
     return *channel;
 }
-std::string portOption(const std::string &name) { return name.find("://") == std::string::npos ? "serial://" + name : name; }
+constexpr std::string_view kDfu = "dfu://"; // and the serial, or nothing for the only board in its USB loader
+bool isDfu(const std::string &port) { return port.starts_with(kDfu); }
+std::string portOption(const std::string &name)
+{
+    if (name == "dfu") { return std::string(kDfu); }
+    if (isDfu(name) && name != kDfu && update::boardId(name.substr(kDfu.size())).empty()) { usage("--port dfu://SERIAL needs the serial that firmware find shows"); }
+    return name.find("://") == std::string::npos ? "serial://" + name : name;
+}
 std::string boardOption(const std::string &text)
 {
     const auto id = update::boardId(text);
-    if (id.empty()) { usage("--board is the MAC of a board, such as 34:85:18:AC:12:F0"); }
+    if (id.empty()) { usage("--board is the MAC of a board, such as 34:85:18:AC:12:F0, or the serial of an STM32 in DFU"); }
     return id;
 }
 // Takes the options that `allowed` names, each at most once unless it makes a list.
@@ -140,6 +149,7 @@ Choice parse(const std::vector<std::string> &args, size_t from, const std::vecto
         else if (name == "--allow-core-mismatch") { choice.request.allow_core_mismatch = true; }
         else if (name == "--trust-file") { choice.trust_file = true; }
         else if (name == "--yes") { choice.yes = true; }
+        else if (name == "--no-prompt") { choice.no_prompt = true; }
         else if (name == "--cable") { choice.request.cable = true; }
         else if (name == "--erase-all") { choice.request.erase_all = true; }
         else if (name == "--port") { choice.port = portOption(value()); }
@@ -223,7 +233,8 @@ Json toJson(const update::FoundBoard &board, const std::optional<update::KeptPla
 {
     const auto &now = board.installed;
     Json out{{"method", update::methodName(board.method)}, {"port", board.port}, {"text", board.text}, {"board", board.id},
-             {"blank", now.image.empty()}, {"image", now.image}, {"firmware_version", now.version}, {"aux", board.aux}, {"in_loader", board.in_loader}};
+             {"blank", now.image.empty()}, {"image", now.image}, {"firmware_version", now.version}, {"aux", board.aux}, {"in_loader", board.in_loader},
+             {"needs_driver", board.needs_driver}};
     if (now.flash_mb) { out["flash_mb"] = *now.flash_mb; }
     if (now.psram) { out["psram"] = *now.psram; }
     if (kept)
@@ -327,7 +338,8 @@ class Firmware
         if (name == "check") { return check(); }
         if (name == "install") { return install(); }
         if (name == "recover") { return recover(); }
-        usage("firmware find|download|check|install|recover; see --help");
+        if (name == "driver") { return driver(); }
+        usage("firmware find|download|check|install|recover|driver; see --help");
     }
 
     int fail(const Failure &failure) const
@@ -477,8 +489,10 @@ class Firmware
     static std::string cableNext(const update::Item &item)
     {
         const auto &record = item.firmware.record;
-        if (std::ranges::find(record.methods, update::Method::SerialRom) == record.methods.end()) { return {}; }
-        return "On the computer with the cable: firmware recover --port PORT --image " + record.target.image +
+        const auto has = [&record](update::Method method) { return std::ranges::find(record.methods, method) != record.methods.end(); };
+        const bool dfu = has(update::Method::Dfu);
+        if (!dfu && !has(update::Method::SerialRom)) { return {}; }
+        return "On the computer with the cable: firmware recover --port " + std::string(dfu ? "dfu" : "PORT") + " --image " + record.target.image +
                (item.firmware.local ? " --file FILE" : " --version " + record.version) + " --yes. ";
     }
 
@@ -574,8 +588,15 @@ class Firmware
                 say("  An installation of " + kept->image + " " + kept->version + " didn't end well. firmware recover --port completes it.\n");
             }
         };
-        for (const auto &method : updater().methods()) { std::ranges::for_each(method->find(), add); }
-        if (!choice.port.empty()) { add(look(choice)); }
+        const auto named = choice.port.empty() ? std::nullopt : std::optional(look(choice, false));
+        for (const auto &method : updater().methods())
+        {
+            for (const auto &board : method->find())
+            {
+                if (!named || board.port != named->port) { add(read(board)); }
+            }
+        }
+        if (named) { add(*named); }
         m_data = {{"ports", ports}, {"boards_in_loader", boards}};
         if (!hasDevice()) { return; }
         if (!readDevice()) { return requireRunnable(); }
@@ -637,11 +658,19 @@ class Firmware
 
     // --- A board on a cable, without a link
 
-    // Resets the board, which the user asked for by naming its port.
-    update::FoundBoard look(const Choice &choice) const
+    // What a board that shows by itself has on it. That resets nothing.
+    update::FoundBoard read(update::FoundBoard board) const
+    {
+        if (board.port.empty() || board.needs_driver) { return board; }
+        try { return updater().look(board.port, false, {}, [] { return interrupted != 0; }); }
+        catch (const UpdateError &error) { board.text += ": " + std::string(error.what()); }
+        return board;
+    }
+    // Resets a board that isn't in its loader, which the user asked for by naming its port.
+    update::FoundBoard look(const Choice &choice, bool give_driver) const
     {
         std::string phase;
-        auto board = updater().look(choice.port,
+        auto board = updater().look(choice.port, give_driver,
                                     [&](const update::MethodProgress &progress)
                                     {
                                         if (progress.phase == phase) { return; }
@@ -680,19 +709,31 @@ class Firmware
     {
         auto choice = parse(m_args, 2, {"--port", "--image", "--erase-all", "--board", "--channel", "--version", "--file", "--trust-file", "--yes"});
         if (choice.port.empty()) { usage("firmware recover needs an aux's NODE, or --port PORT"); }
+        if (isDfu(choice.port) && choice.request.erase_all) { usage("--erase-all is for an ESP32-S3: DFU doesn't reach the configuration of an STM32 board"); }
         if (hasDevice()) { usage("firmware recover --port takes no --endpoint: the board has no link"); }
         const InterruptScope interrupt;
-        // Without --yes the board isn't touched, so the plan may say less (distribution/D-DU6-2).
+        // Without --yes no board is reset, so the plan may say less (distribution/D-DU6-2). One in its USB loader can be read
+        // (distribution/D-DU7b-4).
         if (!choice.yes)
         {
-            planBoard(choice, nullptr);
+            auto board = updater().shown(choice.port);
+            if (board)
+            {
+                choice.port = board->port.empty() ? choice.port : board->port;
+                if (!board->needs_driver)
+                {
+                    board = look(choice, false);
+                    showBoard(*board);
+                }
+            }
+            planBoard(choice, board ? &*board : nullptr);
             requireRunnable(choice);
             requireYes(choice);
         }
         requireTrust(choice, !choice.file.empty());
-        const auto board = look(choice);
-        m_data["board"] = toJson(board, updater().kept(board.id));
-        say(board.port + "  " + board.text + "\n");
+        const auto board = look(choice, true);
+        choice.port = board.port;
+        showBoard(board);
         const auto plan = [&]
         {
             planBoard(choice, &board);
@@ -710,6 +751,38 @@ class Firmware
             throw;
         }
         runNow(choice, firmware, {choice.port, {}});
+    }
+
+    void showBoard(const update::FoundBoard &board)
+    {
+        m_data["board"] = toJson(board, updater().kept(board.id));
+        say(board.port + "  " + board.text + "\n");
+    }
+    // The step that `recover` and `install` do by themselves when a board needs it, alone (distribution/D-DU7b-2).
+    void driver()
+    {
+        auto choice = parse(m_args, 2, {"--port", "--yes", "--no-prompt"});
+        if (!isDfu(choice.port)) { usage("firmware driver needs --port dfu, or --port dfu://SERIAL"); }
+        const InterruptScope interrupt;
+        if (choice.no_prompt && choice.yes)
+        {
+            // What the administrator prompt starts: nothing but the driver of this one board.
+            const auto serial = choice.port.substr(kDfu.size());
+            if (serial.empty()) { usage("--no-prompt needs --port dfu://SERIAL"); }
+            update::assignDfuDriver(serial);
+            return say("The board " + serial + " has its driver.\n");
+        }
+        if (!choice.yes)
+        {
+            const auto board = updater().shown(choice.port);
+            if (!board) { throw UpdateError(Code::NoBoard, "no such board is in its USB loader"); }
+            showBoard(*board);
+            if (!board->needs_driver) { return say("It needs no driver.\n"); }
+            throw Stop{{"nothing was changed: the board needs a driver", "needs_yes",
+                        "Add --yes to give it the USB driver that Windows has. Windows asks for administrator rights.", 2}};
+        }
+        showBoard(look(choice, true));
+        say("The board can be used.\n");
     }
 
     void requireYes(const Choice &choice) const

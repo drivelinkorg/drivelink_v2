@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 
+#include "dfu_driver.hpp"
 #include "drivelink/error.hpp"
 #include "drivelink/update/dfu.hpp"
 
@@ -70,13 +71,14 @@ uint16_t blockOf(const libusb_interface_descriptor &face)
     return 0;
 }
 
+constexpr char kInUse[] = "another program uses it, or this user may not open it", kNoDriver[] = "it has no driver that DriveLink can use";
 std::string problemOf(int code)
 {
     if (code == LIBUSB_ERROR_ACCESS) {
-        return "another program uses it, or this user may not open it";
+        return kInUse;
     }
     if (code == LIBUSB_ERROR_NOT_SUPPORTED || code == LIBUSB_ERROR_NOT_FOUND) {
-        return "it has no driver that DriveLink can use";
+        return kNoDriver;
     }
     return libusb_strerror(code);
 }
@@ -180,6 +182,15 @@ class UsbBus final : public DfuBus
             found.push_back(std::move(board));
             return false;
         });
+#ifdef _WIN32
+        // libusb can't tell the serial of a board without a driver, and may not list it at all.
+        std::erase_if(found, [](const DfuBoard &board) { return !board.problem.empty(); });
+        for (const auto &device : windowsDfuDevices()) {
+            if (std::ranges::find(found, device.serial, &DfuBoard::serial) == found.end()) {
+                found.push_back({device.serial, {}, 0, device.has_driver ? kInUse : kNoDriver, !device.has_driver});
+            }
+        }
+#endif
         return found;
     }
     std::unique_ptr<DfuPort> open(const std::string &serial) const override

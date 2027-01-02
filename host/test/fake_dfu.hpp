@@ -121,7 +121,7 @@ class FakeStm32 final : public DfuBus, public RunningBoards
     {
         std::vector<DfuBoard> found;
         if (in_loader) {
-            found.push_back({serial, text, block, problem});
+            found.push_back({serial, text, block, problem, no_driver});
         }
         return found;
     }
@@ -160,7 +160,7 @@ class FakeStm32 final : public DfuBus, public RunningBoards
     uint16_t block;
     Data nor; // the H723's external flash: two images of 1 MB and the journal
     std::set<uint32_t> write_protected; // sectors
-    bool read_protected = false, silent = false, in_loader = false;
+    bool read_protected = false, silent = false, in_loader = false, no_driver = false;
     bool stalls_leaving = false; // what Windows can make of a board that goes
     int lose_after = -1; // requests until its cable is pulled
     std::vector<Request> requests;
@@ -301,6 +301,28 @@ inline void FakeStm32::confirmTrial()
     now.result = fw_update::Result::Confirmed;
     (void)journal.append(now);
 }
+
+// Windows, where a board may need a driver first.
+class FakeDriver final : public DfuDriver
+{
+  public:
+    explicit FakeDriver(FakeStm32 *needy = nullptr) : m_needy(needy) {}
+    bool mayBeNeeded() const override { return m_needy != nullptr; }
+    void give(const std::string &serial, const CancelCheck & /*cancelled*/) const override
+    {
+        ++given;
+        if (!m_needy || serial != m_needy->serial || declined) {
+            throw UpdateError(Code::Driver, "declined");
+        }
+        m_needy->no_driver = false;
+        m_needy->problem.clear();
+    }
+    mutable int given = 0;
+    bool declined = false;
+
+  private:
+    FakeStm32 *m_needy;
+};
 
 // The requests of AN3156, with its states. A wrong one fails as on the chip, and one that must never come throws logic_error.
 class FakePort final : public DfuPort

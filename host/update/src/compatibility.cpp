@@ -26,7 +26,9 @@ class Assessor
         core(record);
         memory(record, now ? *now : InstalledMain{}, std::nullopt);
         if (now) {
-            loader(record, *now);
+            if (!m_options.brings_loader) {
+                loader(record, *now);
+            }
             settings(record, *now);
         }
         for (const auto &aux : m_installed.auxes) {

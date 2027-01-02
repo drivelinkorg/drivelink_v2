@@ -160,7 +160,7 @@ std::vector<std::unique_ptr<const UpdateMethod>> makeMethods(const MethodSetting
     all.push_back(std::make_unique<AuxUpdate>());
     all.push_back(std::make_unique<AuxRecover>());
     all.push_back(makeSerialRom(settings));
-    all.push_back(dfuMethod(usbDfuBus(), connectedBoards()));
+    all.push_back(dfuMethod(usbDfuBus(), connectedBoards(), systemDfuDriver(), {.patience = settings.patience}));
     return all;
 }
 

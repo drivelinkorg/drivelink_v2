@@ -17,6 +17,8 @@ struct MethodProgress
     std::string ask{}; // what the user has to do now, in sentences; empty for nothing. It waits for that.
 };
 using MethodReport = std::function<void(const MethodProgress &)>;
+// A way to a board on a cable, through the loader in its ROM.
+constexpr bool overCable(Method method) { return method == Method::SerialRom || method == Method::Dfu; }
 struct Job
 {
     const Item &item;
@@ -25,7 +27,8 @@ struct Job
     MethodReport progress{};
     CancelCheck cancelled{};
     // Called by a cable method with its FoundBoard::id: right before the first change to the board, if it has anything to
-    // change, and when everything is on the board and checked. Whether the firmware answers comes later.
+    // change, and when everything is on the board and checked. Whether the firmware answers comes later. Both again when it
+    // has to write once more.
     std::function<void(const std::string &board)> changes{}, complete{};
 };
 
@@ -42,9 +45,13 @@ class UpdateMethod
     virtual std::vector<FoundBoard> find() const { return {}; }
     // Whether it can work with what is at this endpoint. The ways over a link take every one.
     virtual bool takes(std::string_view) const { return true; }
-    // Resets the board at a port into its loader, reads what it is, and lets it start again, or sets FoundBoard::in_loader.
-    // Only for a board that the user named (distribution/D-DU6-2). Nothing for a way that has no such boards.
-    virtual std::optional<FoundBoard> look(const std::string & /*port*/, const MethodReport & /*progress*/, const CancelCheck & /*cancelled*/) const
+    // Whether it can install on a main that answers at this endpoint.
+    virtual bool takesDevice(std::string_view endpoint) const { return takes(endpoint); }
+    // Reads what the board at a port is. It resets one that isn't in its loader, and lets it start again, or sets
+    // FoundBoard::in_loader. Only for a board that the user named (distribution/D-DU6-2). With `give_driver` Windows gets a driver
+    // for it first, if it needs one. Nothing for a way that has no such boards.
+    virtual std::optional<FoundBoard> look(const std::string & /*port*/, bool /*give_driver*/, const MethodReport & /*progress*/,
+                                           const CancelCheck & /*cancelled*/) const
     {
         return std::nullopt;
     }
