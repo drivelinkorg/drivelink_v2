@@ -6,7 +6,7 @@ import sys
 from . import checks, config, pathspecs, state
 
 # What the installed GUI's smoke test runs: no check reads host/test for it.
-INSTALLED_GUI_SMOKE = ('host/test/installed_gui_smoke.py', 'host/test/ota_fixture.py')
+INSTALLED_GUI_SMOKE = ('host/test/installed_gui_smoke.py', 'host/test/sim_package.py', 'host/test/ota_fixture.py')
 # The same of the installer's update test. host-windows-tests covers its probe and index tools.
 APP_RELEASE_SMOKE = ('host/test/app_release_smoke.py', 'host/test/app_installation.py')
 

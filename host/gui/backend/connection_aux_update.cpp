@@ -18,7 +18,7 @@ bool LocalConnection::auxUnfinished() const {
     return m_auxStatus && au::isActive(m_auxStatus->state);
 }
 QString LocalConnection::auxHold() const {
-    if(!auxUnfinished()) {return {};}
+    if(!m_auxStatus || !auxUnfinished()) {return {};}
     if(auxIsRecovery(*m_auxStatus)) {
         return m_auxAborting.isValid()?tr("An aux controller recovery is being aborted")
             :tr("An aux controller recovery is unfinished: abort it on the Aux page");

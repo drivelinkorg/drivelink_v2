@@ -868,17 +868,20 @@ class CiJobsTest(unittest.TestCase):
         # Artifact-only inputs come from an upstream job's artifact rather than a direct invocation here.
         artifact_inputs = {('guide-preview', 'tools/package_fw.py'),
                            ('guide-preview', 'guide/screenshots.json')}  # host-linux-tests renders it
-        # A module that a script of the job imports: its importer.
-        imported = {'host/test/ota_fixture.py': 'host/test/installed_gui_smoke.py',
-                    'host/test/app_installation.py': 'host/test/app_release_smoke.py'}
+        # A module that a script of the job imports, itself or through another module: the script and the importer.
+        smoke = 'host/test/installed_gui_smoke.py'
+        imported = {'host/test/sim_package.py': (smoke, smoke),
+                    'host/test/ota_fixture.py': (smoke, 'host/test/sim_package.py'),
+                    'host/test/app_installation.py': ('host/test/app_release_smoke.py',) * 2}
         for job, spec in ci_affected.CI_JOBS.items():
             script = '\n'.join(str(step.get('run', '')) for step in self.jobs[job]['steps'])
             for path in spec.inputs:
                 with self.subTest(job=job, path=path):
                     if path in imported:
-                        self.assertIn(imported[path], script)
+                        run, importer = imported[path]
+                        self.assertIn(run, script)
                         self.assertIn(f'from {Path(path).stem} import',
-                                      (config.ROOT / imported[path]).read_text(encoding='utf-8'))
+                                      (config.ROOT / importer).read_text(encoding='utf-8'))
                     elif (job, path) not in artifact_inputs:
                         self.assertIn(path, script)
                     self.assertTrue((config.ROOT / path).is_file())

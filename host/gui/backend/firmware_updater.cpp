@@ -545,7 +545,7 @@ void FirmwareUpdater::showPlan()
     m_plan.reset();
     m_planView = {};
     const auto *const versions = index();
-    if (m_showsFiles ? filesBlocked().isEmpty() : versions && m_device && !m_selected.isEmpty()) {
+    if (m_device && (m_showsFiles ? filesBlocked().isEmpty() : versions && !m_selected.isEmpty())) {
         up::Request request;
         if (m_showsFiles) {
             request.files_only = true;

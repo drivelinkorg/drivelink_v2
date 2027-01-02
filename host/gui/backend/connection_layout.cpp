@@ -531,7 +531,7 @@ QString LocalConnection::restoreBlocked() const {
     return {};
 }
 bool LocalConnection::restoreConfiguration(std::shared_ptr<const DeviceSnapshot> reviewed,std::shared_ptr<const DeviceConfig> config,
-                                           const ConfigOptions &options,std::function<void(const ConfigApplyResult &)> done) {
+                                           const ConfigOptions &options,const std::function<void(const ConfigApplyResult &)> &done) {
     auto c=m_context;const auto session=c?c->getSession():nullptr;
     if(!session || !reviewed || !config || !restoreBlocked().isEmpty()) {return false;}
     const QPointer<LocalConnection> self(this);

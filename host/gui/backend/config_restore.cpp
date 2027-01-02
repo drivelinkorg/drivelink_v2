@@ -13,7 +13,7 @@
 
 namespace drivelink::gui {
 namespace {
-constexpr qint64 kMaxBytes = 1024 * 1024;
+constexpr qint64 kMaxBytes = 1 << 20;
 // A backup leaves out every setting at its default, so those go back to it. The device's ID is checked here, with a question of its own.
 constexpr ConfigOptions kOptions{.patch = false, .reset_defaults = true, .force_device = true};
 

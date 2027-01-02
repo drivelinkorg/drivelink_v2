@@ -121,7 +121,8 @@ void LocalConnection::otaRefresh() {
     if(m_otaStatusSerial!=m_connectionSerial || m_otaStatusGeneration!=m_snapshot->generation) {m_otaStatus.reset();readOtaStatus();}
     // Back after a roll back: a new link, or a Boot on the same one.
     if(m_rollBack && (m_connectionSerial!=m_rollBack->serial || m_snapshot->generation!=m_rollBack->generation)) {
-        const auto before=*std::exchange(m_rollBack,{});
+        const auto before=*m_rollBack;
+        m_rollBack.reset();
         const auto now=QString::fromStdString(m_snapshot->info.firmware_version);
         if(deviceId()==before.device && m_snapshot->info.build_id!=before.build) {noteUpdate(before.device,now,before.version,true);}
     }

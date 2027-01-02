@@ -523,7 +523,7 @@ public:
     QString restoreBlocked() const;
     // Applies `config` to the device as `reviewed` shows it, and saves. False when it is blocked. `done` always runs, also when the link closes.
     bool restoreConfiguration(std::shared_ptr<const DeviceSnapshot> reviewed,std::shared_ptr<const DeviceConfig> config,const ConfigOptions &options,
-                              std::function<void(const ConfigApplyResult &)> done);
+                              const std::function<void(const ConfigApplyResult &)> &done);
     // This window's link for an installation of the Firmware page (connection_handover.cpp, distribution/D-DU9a-3).
     // It also serves the refused device of an older version (mismatch() with `updatable`), which has no connection.
     bool olderDevice() const;

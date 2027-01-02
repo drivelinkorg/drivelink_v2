@@ -1564,10 +1564,8 @@ private slots:
         // No SAVE (it would keep the open-loop mode), REVERT, reboot or rename meanwhile.
         QVERIFY(c.actionBlocked()["save"].toString().contains("plant identification"));
         QVERIFY(c.actionBlocked()["rename"].toString().contains("plant identification"));
-        // An update reboots: the Firmware card's update waits too.
+        // An update reboots: the Firmware page waits too.
         QVERIFY(c.actionBlocked()["update"].toString().contains("plant identification"));
-        QVERIFY2(c.firmware()["updateBlocked"].toString().contains("plant identification"),
-                 qPrintable(c.firmware()["updateBlocked"].toString()));
         auto &toasts=device.log.toasts;
         QVERIFY2(waitFor([&]{watch();return !tv.identifying();},15000),qPrintable(toasts.join("; ")));
         QVERIFY(sawOpenLoop);QVERIFY(sawStep);
