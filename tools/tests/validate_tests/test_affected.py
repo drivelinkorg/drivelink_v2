@@ -517,10 +517,10 @@ class AffectedTest(unittest.TestCase):
         self.assertIn('fixture', selected_checks)
         for job in ('native-tests', 'host-linux-tests', 'agent', 'linux-package',
                     'linux-install', 'apt-repo', 'ros', 'ros-deb', 'apt-install',
-                    'fw-h723', 'fixture'):
+                    'fw-h723', 'fixture',
+                    'qemu-s3', 'firmware', 'firmware-package'):  # qemu-s3 builds the CLI, and runs the images of the others
             self.assertTrue(jobs[job], job)
-        for job in ('host-windows-tests', 'host-windows-package', 'firmware', 'guide-preview',
-                    'firmware-package'):
+        for job in ('host-windows-tests', 'host-windows-package', 'guide-preview'):
             self.assertFalse(jobs[job], job)
 
         selected_checks, jobs, _ = self.change('tools/ros.Dockerfile')
