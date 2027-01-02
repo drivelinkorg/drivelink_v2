@@ -139,6 +139,7 @@ update or safety code (D-25, with the exception D-31).
   [host/update](../../host/update/README.md#use) and joins `methods()`. What `find()` returns is already in the CLI's `firmware find`.
   `Link` has only a main's endpoint, so a board without one needs a port there, and `firmware recover` takes only an aux so far. Keeping a plan after an
   interruption is still to build (D-DU4b-7). `test_update_method.cpp` runs one suite over every method.
+- **Plan:** [phase-du6.md](phase-du6.md)
 
 ## DU7 — Cable flashing of the STM32 boards
 
