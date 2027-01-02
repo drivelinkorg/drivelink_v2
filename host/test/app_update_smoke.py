@@ -47,7 +47,7 @@ class SmallInstallation(Installation):
         self.trace = self.folder / 'trace.txt'
         self.env['DRIVELINK_TEST_TRACE'] = str(self.trace)
 
-    def setup(self, version, extra=()):
+    def setup(self, version, extra=(), *, pause_after_test_file=False):
         """Build the setup of a version that has these files besides the programs."""
         stage = self.folder / f'stage-{version}'
         stage.mkdir()
@@ -61,8 +61,9 @@ class SmallInstallation(Installation):
         iscc = package_win.find_iscc()
         if not iscc:
             raise AssertionError(f'Inno Setup 6 is missing: {package_win.INSTALL_HINT}')
+        defines = ['/DPauseAfterTestFile'] if pause_after_test_file else []
         subprocess.run([iscc, f'/DAppVersion={version}', f'/DStageDir={stage}', f'/DRepoRoot={ROOT}', f'/DAppGuid={self.guid}',
-                        f'/DAppTitle={self.title}', f'/O{self.folder}', '/Q', package_win.SCRIPT], check=True, timeout=120)
+                        f'/DAppTitle={self.title}', *defines, f'/O{self.folder}', '/Q', package_win.SCRIPT], check=True, timeout=120)
         return self.folder / package_win.output_name(version)
 
     def update(self, setup, version, **options):
@@ -210,21 +211,27 @@ class SmallSetupTest(unittest.TestCase):
         short = ctypes.create_unicode_buffer(1024)
         ctypes.windll.kernel32.GetShortPathNameW(str(long), short, len(short))
         at.app = Path(short.value) / 'app'
-        old = at.setup(OLD, ['old.txt', *(f'many/{i}.txt' for i in range(1000))])
-        new = at.setup(NEW, ['new.txt', *(f'many/{i}.txt' for i in range(1, 1001))])
+        old = at.setup(OLD, ['old.txt', 'changed.txt', 'pending.txt'])
+        new = at.setup(NEW, ['new.txt', 'changed.txt', 'pending.txt'], pause_after_test_file=True)
         at.run(old)
         before = at.files()
-        process = subprocess.Popen([new, *QUIET, at.scope, f'/DIR={at.app}'], env=at.env)
-        half = at.app / 'many/1.txt'
-        wait_for('the first files are replaced', lambda: holds(half, NEW))
-        subprocess.run(['taskkill', '/F', '/T', '/PID', str(process.pid)], check=True, capture_output=True)
-        process.wait(30)
-        self.assertIn(OLD, (at.app / 'many/899.txt').read_text(), 'it was killed too late to test anything')
+        with mutex(f'DriveLink.TestInterrupt.{at.guid}'):
+            process = subprocess.Popen([new, *QUIET, at.scope, f'/DIR={at.app}'], env=at.env)
+            self.addCleanup(process.wait, 60)
+            wait_for('Setup replaces changed.txt', lambda: holds(at.app / 'changed.txt', NEW), seconds=30)
+            stopped = subprocess.run(['taskkill', '/F', '/T', '/PID', str(process.pid)],
+                                     capture_output=True, text=True, timeout=15)
+            self.assertEqual(stopped.returncode, 0, stopped.stdout + stopped.stderr)
+            self.assertNotEqual(process.wait(10), 0)
+        self.assertIn(NEW, (at.app / 'changed.txt').read_text())
+        self.assertIn(OLD, (at.app / 'pending.txt').read_text())
+        self.assertIn('changing=1', (at.app / 'setup/kept.ini').read_text())
         self.assertEqual(at.copy()['previous'], OLD)
         target, arguments = link(at.go_back_link())
         at.run(Path(target), *arguments.split(), '/SUPPRESSMSGBOXES', quiet=[])
         self.assertEqual(at.files(), before)
-        self.assertTrue(all((at.app / name).read_text().startswith(OLD) for name in before if name.endswith('/1.txt') or 'old' in name))
+        for name in ('changed.txt', 'old.txt', 'pending.txt'):
+            self.assertTrue((at.app / name).read_text().startswith(OLD), name)
         self.assertEqual(at.copy(), {'version': OLD, 'previous': '', 'left': NEW, 'all_users': False})
         wait_for('it starts', at.started)
         self.assertEqual(at.started(), [OLD])

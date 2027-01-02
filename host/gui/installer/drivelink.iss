@@ -22,6 +22,9 @@
 #if defined(AppGuid) != defined(AppTitle)
   #error Define AppGuid and AppTitle together
 #endif
+#if defined(PauseAfterTestFile) && !defined(AppGuid)
+  #error The interrupted update test needs its own AppGuid
+#endif
 #ifndef AppGuid
   ; The product's permanent id: never change it, or upgrades install side by side.
   #define AppGuid "205D84A2-43DA-4D1C-A6C1-849C055E0090"
@@ -64,7 +67,12 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Files]
 ; First, so that the script gets it without unpacking the rest.
 Source: "{#StageDir}\{#FileList}"; Flags: dontcopy
+#ifdef PauseAfterTestFile
+Source: "{#StageDir}\changed.txt"; DestDir: "{app}"; Flags: ignoreversion; AfterInstall: WaitForTestInterrupt
+Source: "{#StageDir}\*"; DestDir: "{app}"; Excludes: "\{#FileList},\changed.txt"; Flags: ignoreversion recursesubdirs createallsubdirs
+#else
 Source: "{#StageDir}\*"; DestDir: "{app}"; Excludes: "\{#FileList}"; Flags: ignoreversion recursesubdirs createallsubdirs
+#endif
 ; Last: until every file is there, the list names those of both versions.
 Source: "{#StageDir}\{#FileList}"; DestDir: "{app}"; Flags: ignoreversion
 
@@ -404,6 +412,14 @@ begin
     New.Free;
   end;
 end;
+
+#ifdef PauseAfterTestFile
+procedure WaitForTestInterrupt;
+begin
+  // The smoke test holds this mutex until it has killed Setup or timed out.
+  Gone('DriveLink.TestInterrupt.{#AppGuid}', HandoffWait);
+end;
+#endif
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
