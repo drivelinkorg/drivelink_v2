@@ -28,9 +28,11 @@ SLOT_1 = 0x210000
 OTHER_MAC = '348518ac12f1'
 
 
+def entry(kind, subtype, offset, size, name):
+    return struct.pack('<2sBBII16sI', b'\xaa\x50', kind, subtype, offset, size, name, 0)
+
+
 def partition_table():
-    def entry(kind, subtype, offset, size, name):
-        return struct.pack('<2sBBII16sI', b'\xaa\x50', kind, subtype, offset, size, name, 0)
     return (entry(1, 2, 0x9000, 0x6000, b'nvs') + entry(1, 0, OTA_DATA, 0x2000, b'otadata')
             + entry(0, 0x10, APP, 0x1F0000, b'ota_0') + entry(0, 0x11, SLOT_1, 0x1F0000, b'ota_1')).ljust(0xC00, b'\xff')
 
@@ -215,6 +217,17 @@ def auxes(args, folder):
     return 'an S3 aux'
 
 
+def damaged_table(args, folder):
+    """A partition table that points outside the flash doesn't keep a board from being recovered."""
+    table = entry(0, 0x10, 0xFFFFF000, 0x1F0000, b'ota_0') + entry(1, 0, 0x7000000, 0x2000, b'otadata')
+    with setting(args, folder) as (site, cli), FakeBoard({TABLE: table}, firmware=site.device) as board:
+        found, = cli.last('firmware', 'find', '--port', board.endpoint)['boards_in_loader']
+        assert found['blank'], found
+        cli.last(*recover(board), '--yes')
+        assert on_board(board, site.parts[NEXT, 'esp32s3']) and not board.problems, board.problems
+    return 'a damaged partition table'
+
+
 def faults(args, folder):
     """A part that is wrong is written once more, and a second time it ends. A lost port leaves a plan that completes it."""
     with setting(args, folder) as (site, cli):
@@ -371,7 +384,7 @@ def main():
     parser.add_argument('--vdev', required=True)
     args = parser.parse_args()
     os.environ.pop('DRIVELINK_TEST_PATIENCE_S', None)
-    return run_cases((blank, update_and_erase, refused, auxes, faults, stopped, buttons, pseudo_terminal, over_its_link), args, 'drivelink-cable-')
+    return run_cases((blank, update_and_erase, refused, auxes, damaged_table, faults, stopped, buttons, pseudo_terminal, over_its_link), args, 'drivelink-cable-')
 
 
 if __name__ == '__main__':

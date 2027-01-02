@@ -113,7 +113,11 @@ class SerialRom final : public UpdateMethod
         installed.mcu = static_cast<uint16_t>(hwcaps::McuKind::Esp32s3);
         installed.flash_mb = chip.flash_mb;
         installed.psram = chip.psram;
-        const auto image = findInstalledImage([&loader](uint32_t address, uint32_t size) { return loader.read(address, size); });
+        const uint64_t flash = uint64_t{chip.flash_mb.value_or(4)} * kMegabyte;
+        const auto image = findInstalledImage([&](uint32_t address, uint32_t size) {
+            // A damaged partition table can point anywhere.
+            return uint64_t{address} + size <= flash ? loader.read(address, size) : std::vector<uint8_t>(size, 0xFF);
+        });
         if (image) {
             installed.board = image->board;
             installed.image = image->image;
