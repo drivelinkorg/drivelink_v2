@@ -120,14 +120,15 @@ The method `dfu` writes an H723 or an F411 through the USB loader in its ROM. It
 endpoint is sent into its loader first. Plans don't use it before phase DU7b and go on sending the user to the cable.
 
 - **Only the internal flash.** `DfuClient::send()` is the one place that sends data, and it refuses whatever isn't a sector or an address of that flash.
-  There is no code for option bytes, a mass erase or "read unprotect". Don't add any.
-- **The chip** has to fit the package, by the loader's text and the ID byte of its ROM. Otherwise nothing is erased.
+  Only the ID byte in the ROM can be read besides. There is no code for option bytes, a mass erase or "read unprotect". Don't add any.
+- **The chip** has to fit the package, by the loader's text and the ID byte of its ROM. Otherwise nothing is erased. An H723 with the loader V9.1 is refused,
+  since its text is wrong and an H743 has the same ID.
 - **The order** is the loader or bootloader, if it differs, then the app, then what the app can't start without: the H723 app's first sector or the F411's
-  record. That part is erased before the app. Each sector is read back, since the ROM loader reports no error for a protected one.
+  record. That part is erased before the app, and so is old data behind an H723's app, which its loader would record with the app. Each sector is read back, since the ROM loader reports no error for a protected one.
 - **The end** is the board running that build: an H723 says so over its link, an F411 on its USB console, which names the GNU build ID of its image and not
   the descriptor's. An unfinished update in the H723's journal
   costs a second write. A board that doesn't show the build gives `unverified`.
-- **A cancel** works between two sectors of the app, never in the loader or bootloader.
+- **A cancel** works between two sectors of the app and while it waits for the board, never in the loader or bootloader.
 
 `dfu_client.cpp` has the protocol (ST's AN3156), `dfu_usb.cpp` libusb, `dfu_method.cpp` the steps, `dfu_boards.cpp` the boards once they run.
 

@@ -67,8 +67,8 @@ std::optional<uint32_t> number(std::string_view &text, int base)
 
 const DfuChip &dfuChip(hwcaps::McuKind mcu)
 {
-    static const DfuChip h723{hwcaps::McuKind::Stm32h723, "STM32H723", sectors({{8, 0x20000}}), 0x1FF1E7FE, 0x1FF1E880};
-    static const DfuChip f411{hwcaps::McuKind::Stm32f411, "STM32F411", sectors({{4, 0x4000}, {1, 0x10000}, {3, 0x20000}}), 0x1FFF76DE, 0x1FFF7A22};
+    static const DfuChip h723{hwcaps::McuKind::Stm32h723, "STM32H723", sectors({{8, 0x20000}}), 0x1FF1E7FE};
+    static const DfuChip f411{hwcaps::McuKind::Stm32f411, "STM32F411", sectors({{4, 0x4000}, {1, 0x10000}, {3, 0x20000}}), 0x1FFF76DE};
     switch (mcu) {
     case hwcaps::McuKind::Stm32h723: return h723;
     case hwcaps::McuKind::Stm32f411: return f411;
@@ -99,13 +99,17 @@ std::vector<DfuSector> sectorsOf(const std::string &memory)
         if (!size || *size == 0 || *size > 1024 || !take(text, "K") || text.empty()) {
             return {};
         }
+        // Two groups of the same size are two banks, as an H743 has them. None of our chips has.
+        if (!list.empty() && list.back().size == *size * 1024) {
+            return {};
+        }
         text.remove_prefix(1); // what may be done with it, as a letter
         for (uint32_t i = 0; i < *count; ++i) {
             list.push_back({*address, *size * 1024});
             *address += *size * 1024;
         }
     } while (take(text, ","));
-    return list;
+    return text.empty() ? list : std::vector<DfuSector>();
 }
 
 std::string dfuSerial(std::span<const uint8_t> id)
@@ -136,7 +140,7 @@ DfuClient::DfuClient(DfuPort &port, const DfuChip &chip, uint16_t block) : m_por
 void DfuClient::idle()
 {
     for (int attempt = 0; attempt < 4; ++attempt) {
-        const auto now = m_port.status();
+        const auto now = settled("become ready"); // it may still erase for a program that was ended
         if (now.state == Idle) {
             return;
         }
@@ -173,10 +177,8 @@ void DfuClient::send(uint16_t block, std::span<const uint8_t> data)
         if (code == Command::Erase) {
             require(std::ranges::find(m_chip.sectors, address, &DfuSector::address) != m_chip.sectors.end(), "erase");
         } else {
-            // The two addresses of the ROM are only read: the next branch refuses a write there.
-            require(code == Command::SetAddress &&
-                        (inFlash(address, 1) || address == m_chip.id_address || address == m_chip.size_address),
-                    "an address");
+            // The ID in the ROM is only read: the next branch refuses a write there.
+            require(code == Command::SetAddress && (inFlash(address, 1) || address == m_chip.id_address), "an address");
         }
     } else {
         // The loader multiplies with the length of this block and not with the largest one (AN3156, 5.1).
@@ -187,8 +189,7 @@ void DfuClient::send(uint16_t block, std::span<const uint8_t> data)
     m_port.download(block, data);
 }
 
-// The first status runs the command, the next ones give its result.
-void DfuClient::finish(const char *what)
+DfuStatus DfuClient::settled(const char *what)
 {
     const auto until = std::chrono::steady_clock::now() + kLongest;
     auto now = m_port.status();
@@ -199,6 +200,13 @@ void DfuClient::finish(const char *what)
         std::this_thread::sleep_for(std::min<std::chrono::milliseconds>(std::chrono::milliseconds(now.wait_ms), kLongest));
         now = m_port.status();
     }
+    return now;
+}
+
+// The first status runs the command, the next ones give its result.
+void DfuClient::finish(const char *what)
+{
+    const auto now = settled(what);
     if (now.status != 0 || now.state != DownloadIdle) {
         refuse(now, what);
     }
@@ -262,11 +270,11 @@ void DfuClient::read(uint32_t address, std::span<uint8_t> into)
     std::copy_n(bytes.begin(), into.size(), into.begin());
 }
 
-std::optional<std::vector<uint8_t>> DfuClient::system(uint32_t address, size_t size)
+std::optional<uint8_t> DfuClient::romId()
 {
-    std::vector<uint8_t> bytes(size);
+    std::array<uint8_t, 2> bytes{}; // the least that it reads
     try {
-        command(Command::SetAddress, address);
+        command(Command::SetAddress, m_chip.id_address);
         idle();
         m_port.upload(kFirstBlock, bytes);
     } catch (const Error &error) {
@@ -277,33 +285,21 @@ std::optional<std::vector<uint8_t>> DfuClient::system(uint32_t address, size_t s
         return std::nullopt;
     }
     idle();
-    return bytes;
-}
-std::optional<uint8_t> DfuClient::romId()
-{
-    const auto bytes = system(m_chip.id_address, 2); // the least that it reads
-    return bytes ? std::optional(bytes->front()) : std::nullopt;
-}
-std::optional<uint16_t> DfuClient::flashKilobytes()
-{
-    const auto bytes = system(m_chip.size_address, 2);
-    return bytes ? std::optional(static_cast<uint16_t>(bytes->at(0) | bytes->at(1) << 8U)) : std::nullopt;
+    return bytes.front();
 }
 
 void DfuClient::start()
 {
     command(Command::SetAddress, m_chip.begin());
     send(0, {});
+    DfuStatus now;
     try {
-        const auto now = m_port.status();
-        if (now.state != Manifest) {
-            refuse(now, "start the firmware");
-        }
-    } catch (const Error &error) {
-        // It may be gone before it answers.
-        if (error.kind != ErrorKind::Connection && error.kind != ErrorKind::Timeout) {
-            throw;
-        }
+        now = m_port.status();
+    } catch (const Error &) {
+        return; // It may be gone before it answers, which Windows can also report as a stall. What runs then shows it.
+    }
+    if (now.state != Manifest) {
+        refuse(now, "start the firmware");
     }
 }
 } // namespace drivelink::update

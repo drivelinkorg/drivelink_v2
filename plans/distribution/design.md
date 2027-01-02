@@ -213,12 +213,13 @@ a failure. The user picks the device and confirms. Nothing is flashed because it
 
 - DfuSe over libusb. ST's ROM loader says which chip it is, not which board, so the user confirms the board.
 - **Enter DFU:** `reboot-to-loader` when the H723 answers, otherwise the steps with K1, BOOT0 and NRST.
-- Only the sectors of the package are erased. Never a mass erase by default. **Never option bytes.**
+- Only the sectors of the package are erased, and on the H723 old data behind its app (D-DU7a-12). Never a mass erase. **Never option bytes.**
 - **Order,** so that an interrupted write never looks bootable, as `bench_fw.py` does it. H723: the app's first *sector*, with the vector
   table, is erased first and written last, its first 1 KB at the very end. F411: the same with the installed-image *record*, against which the
   bootloader checks the app (D-DU7a-9). A loader or bootloader that is there already isn't written again (D-DU7a-6). A cut while
   the loader or bootloader is written leaves a board that only ROM DFU reaches: the plan says so and offers to start again.
-- **The chip** is checked before anything is erased, by the loader's text about the flash and the ID byte in the ROM (D-DU7a-8).
+- **The chip** is checked before anything is erased, by the loader's text about the flash and the ID byte in the ROM (D-DU7a-8). An H723 whose loader is
+  V9.1 is refused (D-DU7a-11).
 - **The H723's update journal** in the external flash survives (F-12), and DFU can't reach it. When it holds an unfinished update, the loader may
   put that one over what was just written. That settles the journal, so DriveLink sends the board back to DFU and writes once more (D-DU7a-3).
   A cut update of the same build runs on trial, and DriveLink confirms it (D-DU7a-7).

@@ -37,6 +37,10 @@ struct Parts
 {
     Part boot, body, seal;
     std::string build;
+    // An H723's loader takes all data in the app's place for the app when it records one that came over DFU. So nothing old may
+    // stay behind it (distribution/D-DU7a-12).
+    bool whole_place = false;
+    protocol::Sha256Digest elf{};
 };
 
 std::string at(uint32_t address)
@@ -100,6 +104,8 @@ Parts partsOf(const Job &job, const DfuChip &chip)
         parts.boot = partOf(job, kH723Slots[0]);
         parts.seal = {app.address, app.bytes.first(first)};
         parts.body = {app.address + static_cast<uint32_t>(first), app.bytes.subspan(first)};
+        parts.whole_place = true;
+        parts.elf = about.elf_sha256;
     } else {
         parts.boot = partOf(job, kF411Slots[0]);
         parts.seal = partOf(job, kF411Slots[1]);
@@ -123,7 +129,12 @@ class Writer
         }
         m_done = parts.boot.bytes.size();
         cancelPoint();
+        // The loader has this build on record with what is behind it, so that stays.
+        const bool again = parts.whole_place && hasBuild(parts.seal.address, parts.elf);
         erase(parts.seal);
+        if (parts.whole_place && !again) {
+            clearFrom(parts.body.address + static_cast<uint32_t>(parts.body.bytes.size()));
+        }
         write(parts.body, true);
         seal(parts.seal);
         m_report("write", m_size, m_size);
@@ -141,6 +152,25 @@ class Writer
         std::vector<uint8_t> there(part.bytes.size());
         m_client.read(part.address, there);
         return std::ranges::equal(there, part.bytes);
+    }
+    bool hasBuild(uint32_t app, const protocol::Sha256Digest &elf)
+    {
+        std::vector<uint8_t> head(protocol::kAppDescriptorScanBytes);
+        m_client.read(app, head);
+        protocol::AppDescriptor about;
+        return protocol::findAppDescriptor(head, about) && about.elf_sha256 == elf;
+    }
+    // The sectors behind `end`, if there is something in them.
+    void clearFrom(uint32_t end)
+    {
+        for (const auto &sector : m_chip.sectors) {
+            const std::vector<uint8_t> blank(sector.address >= end ? sector.size : 0, 0xFF);
+            if (blank.empty() || holds({sector.address, blank})) {
+                continue;
+            }
+            cancelPoint();
+            erase({sector.address, blank});
+        }
     }
     template <typename Each> void sectors(const Part &part, const Each &each) const
     {
@@ -267,7 +297,8 @@ class Dfu final : public UpdateMethod
             runs = answer(job, chip, serial);
         }
         if (!runs) {
-            throw UpdateError(Code::Unverified, "the firmware was written and read back, but the board doesn't answer. " + again(h723));
+            throw UpdateError(Code::Unverified, "the firmware was written and read back, but the board doesn't answer. " + again(h723) +
+                                                    (h723 ? " If that ends the same way, install another version first." : ""));
         }
         if (*runs != parts.build) {
             throw UpdateError(Code::Unverified, "the firmware was written and read back, but the board runs the build " + *runs + " and not " +
@@ -282,7 +313,8 @@ class Dfu final : public UpdateMethod
 
     std::string afterFailure(const Item &item) const override
     {
-        return "The board may start nothing now, but the loader in its chip always works. " +
+        return "If nothing was written yet, a reset starts the firmware that the board has. Otherwise it may start nothing now, but the loader in its "
+               "chip always works. " +
                again(item.firmware.record.target.mcu.id == static_cast<uint16_t>(McuKind::Stm32h723));
     }
 
@@ -296,11 +328,20 @@ class Dfu final : public UpdateMethod
     // When the update that was cut is of the same build, the board's loader installed that one, and it runs on trial.
     void keep(const Job &job, const std::string &serial) const
     {
-        try {
-            m_boards.confirm(serial, job.link);
-        } catch (const Error &error) {
-            throw UpdateError(Code::Unverified, std::string("the new firmware runs, but it isn't confirmed: ") + error.what() +
-                                                    ". Confirm it, or the board may go back to an older one when it restarts");
+        const auto until = std::chrono::steady_clock::now() + m_waits.answer;
+        for (;;) {
+            try {
+                m_boards.confirm(serial, job.link);
+                return;
+            } catch (const Error &error) {
+                // Each try asks first whether it still waits for a confirmation.
+                const bool gone = error.kind == ErrorKind::Connection || error.kind == ErrorKind::Timeout;
+                if (!gone || std::chrono::steady_clock::now() > until) {
+                    throw UpdateError(Code::Unverified, std::string("the new firmware runs, but it isn't confirmed: ") + error.what() +
+                                                            ". Confirm it, or the board may go back to an older one when it restarts");
+                }
+            }
+            std::this_thread::sleep_for(m_waits.pause);
         }
     }
 
@@ -379,9 +420,9 @@ std::string chipProblem(const DfuBoard &board, const DfuChip &chip, DfuClient &c
         // The F401 has the same flash and the ID 0xD1.
         return text && *id == 0xD0 ? "" : wanted;
     }
-    // V9.1, the first of this chip, describes its flash wrongly (AN2606, table 144), so the chip's own size counts.
-    const bool first = *id == 0x91 && client.flashKilobytes() == (chip.end() - chip.begin()) / 1024;
-    return (*id & 0xF0U) == 0x90 && (text || first) ? "" : wanted;
+    // The H743 shares these IDs, so only the text tells them apart. That of the H723's first loader, V9.1, is wrong
+    // (AN2606, table 144): those chips are refused (distribution/D-DU7a-11).
+    return (*id & 0xF0U) == 0x90 && text ? "" : wanted;
 }
 
 std::unique_ptr<const UpdateMethod> dfuMethod(const DfuBus &bus, const RunningBoards &boards, DfuWaits waits)

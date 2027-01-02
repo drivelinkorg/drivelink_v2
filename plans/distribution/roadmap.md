@@ -171,7 +171,8 @@ update or safety code (D-25, with the exception D-31).
 - **Notes from earlier phases** (DU7a): `Planner::ways()` in `plan.cpp` skips `Method::Dfu`, so a plan goes on sending the user to the cable. Take that out
   once a plan can name a board in DFU. `find()` gives its endpoint, `dfu://SERIAL`, and a text with the reason when the PC can't open it: no driver looks like
   "it has no driver that DriveLink can use", with an empty endpoint. `run()` sends an H723 with a normal endpoint into DFU itself. The serial comes from
-  the chip's unique ID (`dfuSerial()`), so a board keeps it through DFU, and a kept plan can find it again.
+  the chip's unique ID (`dfuSerial()`), so a board keeps it through DFU, and a kept plan can find it again. An H723 goes into its loader before the PC is known to open it: on a PC without
+  the driver it stays there until a reset, so the plan should do the driver step first. An H723 with the loader V9.1 is refused (D-DU7a-11): say so for a blank board.
 
 ## DU8 — Cable flashing through the agent
 
@@ -267,6 +268,8 @@ update or safety code (D-25, with the exception D-31).
 - **Depends on:** DU8, DU9b, DU10b.
 - **Notes from earlier phases** (DU10a): also update a DriveLink for all users from a standard Windows account, with the password of another
   account at the administrator prompt. DU10a tested the prompt only from an administrator's account.
+- **Notes from earlier phases** (DU7a): only fake boards showed a write-protected sector, an unfinished update in the H723's journal and old data behind
+  its app, and DFU ran on a board only from Windows. Add those cases.
 - **Plan note:** when the check of the S3 aux descriptor has passed, its packages become public (D-37).
 - **Notes from earlier phases** (DU4b): a main can't update an aux that speaks another aux link version (`UpdateDriver` refuses it with
   `LinkVersion`). So the first release that changes that version cuts off every aux once its main is updated. No release did so yet. Before one does,

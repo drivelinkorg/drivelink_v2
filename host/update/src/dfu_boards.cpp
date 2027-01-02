@@ -140,8 +140,11 @@ class Connected final : public RunningBoards
     std::string enterLoader(const std::string &serial, const Link &link) const override
     {
         Board board(serial, link);
-        if (board.info.platform.mcu_kind != static_cast<uint8_t>(hwcaps::McuKind::Stm32h723) || (!serial.empty() && board.serial != serial)) {
+        if (board.info.platform.mcu_kind != static_cast<uint8_t>(hwcaps::McuKind::Stm32h723)) {
             throw Error(ErrorKind::Rejected, "another board answers there");
+        }
+        if (!serial.empty()) {
+            board.mustBe(serial);
         }
         (void)board.client.system(static_cast<uint8_t>(protocol::defs::SystemOp::RebootToLoader));
         return board.serial;
@@ -150,6 +153,7 @@ class Connected final : public RunningBoards
     void confirm(const std::string &serial, const Link &link) const override
     {
         Board board(serial, link);
+        board.mustBe(serial);
         if (!board.client.otaStatus().pending_confirm) {
             return;
         }
@@ -170,6 +174,12 @@ class Connected final : public RunningBoards
         Board(const std::string &wanted, const Link &link)
             : session(endpointOf(wanted, link), optionsOf(link)), client(session), info(client.info()), serial(dfuSerial(info.device_id))
         {
+        }
+        void mustBe(const std::string &wanted) const
+        {
+            if (serial != wanted) {
+                throw Error(ErrorKind::Rejected, "another board answers there");
+            }
         }
     };
     static std::string endpointOf(const std::string &serial, const Link &link)

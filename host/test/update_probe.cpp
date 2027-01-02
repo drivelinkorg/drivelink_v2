@@ -252,11 +252,10 @@ class Probe
                 const auto port = usbDfuBus().open(serial);
                 DfuClient client(*port, chip, board.block);
                 const auto id = client.romId();
-                const auto size = client.flashKilobytes();
                 if (option("start", 0) != 0) {
                     client.start();
                 }
-                return {{"memory", board.memory}, {"rom_id", id ? Json(*id) : Json()}, {"flash_kb", size ? Json(*size) : Json()}};
+                return {{"memory", board.memory}, {"rom_id", id ? Json(*id) : Json()}};
             }
         }
         throw std::runtime_error("no board " + serial);

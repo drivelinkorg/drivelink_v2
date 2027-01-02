@@ -93,7 +93,7 @@ class FakeStm32 final : public DfuBus, public RunningBoards
     explicit FakeStm32(const Controller &controller)
         : chip(dfuChip(controller.mcu)), board_id(controller.board), flash(chip.end() - chip.begin(), 0xFF),
           text(h723() ? kH723Text : kF411Text), rom_id(h723() ? 0x93 : 0xD0),
-          flash_kb(static_cast<uint16_t>(flash.size() / 1024)), block(h723() ? 1024 : 2048), nor(0x202000, 0xFF)
+          block(h723() ? 1024 : 2048), nor(0x202000, 0xFF)
     {
         enter();
     }
@@ -140,22 +140,33 @@ class FakeStm32 final : public DfuBus, public RunningBoards
         const_cast<FakeStm32 *>(this)->enter();
         return serial;
     }
-    void confirm(const std::string &, const Link &) const override { const_cast<FakeStm32 *>(this)->confirmTrial(); }
+    void confirm(const std::string &wanted, const Link &) const override
+    {
+        if (confirm_fails > 0) {
+            --confirm_fails;
+            throw drivelink::Error(drivelink::ErrorKind::Connection, "no answer");
+        }
+        if (wanted != serial) {
+            throw drivelink::Error(drivelink::ErrorKind::Rejected, "another board answers there");
+        }
+        const_cast<FakeStm32 *>(this)->confirmTrial();
+    }
 
     const DfuChip &chip;
     BoardId board_id;
     Data flash;
     std::string serial = "357334493035", text, problem;
     std::optional<uint8_t> rom_id;
-    std::optional<uint16_t> flash_kb;
     uint16_t block;
     Data nor; // the H723's external flash: two images of 1 MB and the journal
     std::set<uint32_t> write_protected; // sectors
     bool read_protected = false, silent = false, in_loader = false;
+    bool stalls_leaving = false; // what Windows can make of a board that goes
     int lose_after = -1; // requests until its cable is pulled
     std::vector<Request> requests;
     std::set<uint32_t> erased;
-    mutable int entered = 0;
+    uint32_t last_sector = 0; // that was erased or written
+    mutable int entered = 0, confirm_fails = 0;
     int confirmed = 0;
     std::optional<std::string> running;
     uint8_t state = 2, status = 0;
@@ -322,9 +333,6 @@ class FakePort final : public DfuPort
             std::copy_n(m.flash.begin() + (address - m.chip.begin()), into.size(), into.begin());
         } else if (address == m.chip.id_address && m.rom_id) {
             into[0] = *m.rom_id;
-        } else if (address == m.chip.size_address && m.flash_kb) {
-            into[0] = static_cast<uint8_t>(*m.flash_kb);
-            into[1] = static_cast<uint8_t>(*m.flash_kb >> 8U);
         } else {
             stall();
         }
@@ -343,6 +351,9 @@ class FakePort final : public DfuPort
         }
         if (m.state == 6) {
             m.reset();
+            if (m.stalls_leaving) {
+                throw drivelink::Error(drivelink::ErrorKind::Protocol, "stalled");
+            }
             return {0, 0, 7};
         }
         return {m.status, 0, m.state};
@@ -356,7 +367,7 @@ class FakePort final : public DfuPort
     void abort() override
     {
         count();
-        if (m.state == 10) {
+        if (m.state == 10 || m.state == 3 || m.state == 4) { // not while it is busy
             stall();
         }
         m.state = 2;
@@ -395,6 +406,7 @@ class FakePort final : public DfuPort
             if (m_block < 2 || !inFlash(address, m_data.size())) {
                 throw std::logic_error("a write outside the flash");
             }
+            m.last_sector = sectorAt(address);
             for (size_t i = 0; i < (half ? m_data.size() / 64 * 32 : m_data.size()); ++i) {
                 const auto at = address + static_cast<uint32_t>(i);
                 if (!m.write_protected.contains(sectorAt(at))) {
@@ -417,6 +429,7 @@ class FakePort final : public DfuPort
             throw std::logic_error("an erase outside the flash");
         }
         m.erased.insert(address);
+        m.last_sector = address;
         if (!m.write_protected.contains(address)) {
             std::fill_n(m.flash.begin() + (address - m.chip.begin()), half ? sector->size / 2 : sector->size, uint8_t{0xFF});
         }
