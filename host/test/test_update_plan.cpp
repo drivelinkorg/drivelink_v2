@@ -54,14 +54,11 @@ struct Setup
 // `update_aux:5 download backup install:ota install:aux_update:5`
 std::string stepsOf(const Plan &plan)
 {
-    std::string text;
-    for (const auto &step : plan.steps) {
+    return wordsOf(plan.steps, [](const Step &step) {
         CHECK(step.text.size() > 10);
-        text += (text.empty() ? "" : " ") + std::string(stepName(step.kind));
-        text += step.method ? ":" + std::string(methodName(*step.method)) : "";
-        text += step.aux ? ":" + std::to_string(*step.aux) : "";
-    }
-    return text;
+        return std::string(stepName(step.kind)) + (step.method ? ":" + std::string(methodName(*step.method)) : "") +
+               (step.aux ? ":" + std::to_string(*step.aux) : "");
+    });
 }
 
 struct Case

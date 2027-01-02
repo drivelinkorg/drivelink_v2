@@ -20,13 +20,6 @@ bool isOlder(const std::string &version, const std::string &than)
     return a && b && compareVersions(*a, *b) < 0;
 }
 
-bool sameNumbers(const std::string &a, const std::string &b)
-{
-    const auto left = parseVersion(a);
-    const auto right = parseVersion(b);
-    return left && right && left->sameNumbers(*right);
-}
-
 class Assessor
 {
   public:

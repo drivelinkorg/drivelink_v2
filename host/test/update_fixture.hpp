@@ -66,6 +66,16 @@ inline PackageRecord app(const std::string &version, uint8_t core)
     return record;
 }
 
+// `word` of each item, with spaces between.
+template <typename List, typename Word> std::string wordsOf(const List &list, const Word &word)
+{
+    std::string text;
+    for (const auto &item : list) {
+        text += (text.empty() ? "" : " ") + word(item);
+    }
+    return text;
+}
+
 // An index with an app and the firmware of every controller in each version.
 inline Index indexOf(const std::vector<std::pair<std::string, uint8_t>> &versions)
 {

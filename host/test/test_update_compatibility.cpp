@@ -57,12 +57,10 @@ Wanted wantedOf(const Controller &controller, PackageRecord record)
 
 std::string reasons(const Assessment &assessment)
 {
-    std::string text;
-    for (const auto &finding : assessment.findings) {
+    return wordsOf(assessment.findings, [](const Finding &finding) {
         CHECK(finding.text.size() > 10);
-        text += (text.empty() ? "" : " ") + std::string(reasonName(finding.reason));
-    }
-    return text;
+        return std::string(reasonName(finding.reason));
+    });
 }
 
 // What is installed, what is wanted, and the options. A case changes one thing in them.

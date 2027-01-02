@@ -14,13 +14,6 @@ constexpr char kRestartAgent[] = "sudo systemctl restart drivelink-agent";
 
 bool has(const std::vector<Method> &list, Method method) { return std::ranges::find(list, method) != list.end(); }
 
-bool sameNumbers(const std::string &a, const std::string &b)
-{
-    const auto left = parseVersion(a);
-    const auto right = parseVersion(b);
-    return left && right && left->sameNumbers(*right);
-}
-
 // The image fits how the aux is wired. A bus that isn't known fits nothing: a wrong image can't be reached afterwards.
 bool fits(const std::optional<AuxBus> &wired, const PackageRecord &record)
 {

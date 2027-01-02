@@ -4,7 +4,6 @@ drivelink-cli-test takes the index, its keys and its folders from the environmen
 Nothing here leaves this PC.
 """
 import argparse
-from concurrent.futures import ThreadPoolExecutor
 import contextlib
 import io
 import json
@@ -14,12 +13,11 @@ import shutil
 import signal
 import subprocess
 import sys
-import tempfile
-import traceback
 import zipfile
 
 from aux_smoke import BUS_SIM, LINK, wiring
 from bench import Device, Vdev, wait_until
+from bench.cases import run_cases
 from ota_fixture import SIM_I2C_BOARD, SIM_SPI_BOARD, aux_image, ota_fixture
 from update_integration import Server, channel_index, ed25519, package_record, sha
 
@@ -67,7 +65,7 @@ class Site:
             full, image='esp32s3', role='main', mcu_name='esp32s3', boards=['esp32s3_devkit'], methods=['serial_rom', 'ota'],
             description='A test image', files=files))
 
-    def aux(self, version):
+    def aux(self, version, size=30_000):
         def record(full, files):
             made = package_record.firmware(full, image='sim_spi', role='aux', mcu_name='esp32s3', boards=['esp32s3_aux_devkit_spi'],
                                            methods=['dfu', 'aux_update', 'aux_recover'], description='A test aux', files=files,
@@ -75,7 +73,7 @@ class Site:
             made['target']['boards'] = [{'id': SIM_SPI_BOARD, 'name': 'sim_spi', 'title': "vdev's aux"}]
             return made
         return self.package(version, 'sim_spi', {'bootloader': aux_image(2500, '1.0.0', name='sim_boot_spi'),
-                                                 'app': aux_image(30_000, version)}, record)
+                                                 'app': aux_image(size, version)}, record)
 
     def publish(self, versions, sequence=None, secret='release'):
         """`versions`: {version: packages, or (packages, why it is withdrawn)}, newest first."""
@@ -328,6 +326,28 @@ def lost_configuration(args, folder):
     return 'a lost configuration holds back the confirm and names the backup'
 
 
+def connection_lost(args, folder):
+    """The device goes after its main is installed, while the aux is written: the result tells both."""
+    with setting(args, folder) as (vdev, site, cli):
+        add_aux(cli)
+        site.publish({NEXT: [site.main(NEXT, cli('info')), site.aux(NEXT, size=180_000)]})
+        cli.last('firmware', 'download', *CHANNEL)
+        process = subprocess.Popen(cli.argv('firmware', 'install', *CHANNEL, '--yes'), env=site.env, text=True, encoding='utf-8',
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        for line in process.stdout:
+            progress = json.loads(line).get('data', {}).get('progress', {})
+            if progress.get('method') == 'aux_update' and progress['done']:
+                vdev.stop()
+                break
+        out, errors = process.communicate(timeout=90)
+        last = json.loads(out.splitlines()[-1])
+        assert process.returncode in (3, 4) and last['code'] in ('connection', 'timeout'), (process.returncode, last, errors)
+        assert last['step'] == 3 and last['next'], last
+        backup, = site.backups()
+        assert [step['step'] for step in last['data']['done']] == [1, 2] and last['data']['backup'] == str(backup), last
+    return 'a connection lost between two installs'
+
+
 def old_list(args, folder):
     """A build that left the list while it was read: the list is read again, once."""
     with setting(args, folder) as (_, site, cli):
@@ -387,21 +407,8 @@ def main():
     parser.add_argument('--test-cli', required=True)
     parser.add_argument('--vdev', required=True)
     args = parser.parse_args()
-    cases = (whole_set, refusals, sets_that_block_arm, older_device, lost_configuration, old_list, cancelling, shipped_program)
-    with tempfile.TemporaryDirectory(prefix='firmware-cli-') as root, ThreadPoolExecutor(len(cases)) as pool:
-        running = []
-        for case in cases:
-            folder = Path(root) / case.__name__
-            folder.mkdir()
-            running.append(pool.submit(case, args, folder))
-        failed = 0
-        for case, done in zip(cases, running):
-            try:
-                print('PASS', done.result(), flush=True)
-            except Exception:  # every case gets its verdict
-                failed += 1
-                print('FAIL', case.__name__, traceback.format_exc(), flush=True)
-    return 1 if failed else 0
+    cases = (whole_set, refusals, sets_that_block_arm, older_device, lost_configuration, connection_lost, old_list, cancelling, shipped_program)
+    return run_cases(cases, args, 'firmware-cli-')
 
 
 if __name__ == '__main__':

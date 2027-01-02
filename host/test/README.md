@@ -37,7 +37,7 @@ runs them as the gate does.
 | `host-concurrency` | `host_concurrency_tests` (`test_async.cpp`, on MinGW also `test_thread_exit.cpp`), run alone | The async client under stress, and on MinGW that a service thread leaves no `thread_local` object to destroy. The nightly check `san-thread` runs it with the [thread sanitizer](../../docs/development.md#sanitizers-githubworkflowssanitizersyml) |
 | `host-vdev-models` | `vdev_model_tests` (doctest: `test_vdev_models.cpp`, `test_vdev_spi.cpp`) | [vdev](../vdev/README.md)'s peripheral models with the firmware's own adapters: each rule of `model_rules.hpp` on its board, the motor plant, the simulated SPI aux and the IMU. The nightly check `san-thread` runs it with the thread sanitizer |
 | `host-older-core` | `older_core_integration.py` | On vdev: the update of a device with core v12, its rollback and what is refused; a confirm held back for a lost configuration and for a failed module |
-| `host-update-unit` | `update_tests` (doctest: `test_update.cpp`, `test_update_compatibility.cpp`) | The [update library](../update/README.md) without a network: the vectors of RFC 8032 and of the channel index, versions, single images, the kept index, and one table of compatibility cases for all controllers |
+| `host-update-unit` | `update_tests` (doctest: `test_update*.cpp`) | The [update library](../update/README.md) without a network: the vectors of RFC 8032 and of the channel index, versions, single images, the kept index, and one table of compatibility cases for all controllers |
 | `host-update` | `update_integration.py`, `update_probe` | The same library against a server on this PC that cuts, stalls, sends too much and redirects; its cache with several programs at once; package zips, damaged ones too; and each record read as `tools/package_record.py` reads it |
 | `host-cli-replay` | `cli_replay.py` | The CLI's output and parsing against a scripted peer, `disarm` against one that never answers GET_INFO, and the refusals of ones with other core versions (both on Linux also over a PTY) |
 | `host-bench-lib` | `bench/tests` (unittest) | The bench library |
@@ -56,6 +56,7 @@ runs them as the gate does.
 | `host-async` | `async_integration.py`, `async_probe` | The async client on a real core |
 | `host-link` | `link_integration.py`, `link_probe` | Link trials and baud detection, over TCP and on Linux also a PTY |
 | `host-config-apply` | `config_apply_integration.py`, `config_apply_probe` | The configuration apply API |
+| `host-firmware-cli` | `firmware_cli_integration.py`, `drivelink-cli-test` | `versions` and the `firmware` commands with a signed list on this PC: a main and its aux as one set, backup and restore, refusals, files, an aux recovery, an older device, a held back confirm, a lost connection and, on Linux, Ctrl+C |
 | `host-config-cli` | `config_cli_integration.py` | Declarative configuration through the CLI |
 | `host-config-plan` | `config_plan_integration.py` | Offline and connected planning through the CLI |
 | `host-planning` | `planning_integration.py`, `planning_probe` | The shipped planning catalogue against vdev discovery |

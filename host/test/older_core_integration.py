@@ -5,12 +5,11 @@ vdev plays the older device (`--core-version`) and the image that can't read the
 QEMU (tools/qemu_s3.py, `older`).
 """
 import argparse
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import sys
-import tempfile
 
 from bench import Device, Vdev
+from bench.cases import run_cases
 from bench.ota_return import reboot
 from ota_fixture import ota_fixture
 
@@ -146,15 +145,8 @@ def main():
     parser.add_argument('--vdev', required=True)
     args = parser.parse_args()
     cases = (older_device, lost_configuration, failed_module)
-    with tempfile.TemporaryDirectory(prefix='older-core-') as root, ThreadPoolExecutor(len(cases)) as pool:
-        running = []
-        for case in cases:
-            folder = Path(root) / case.__name__
-            folder.mkdir()
-            running.append(pool.submit(case, args, folder))
-        for done in running:
-            print('PASS', done.result(), flush=True)
+    return run_cases(cases, args, 'older-core-')
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())
