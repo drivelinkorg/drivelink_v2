@@ -33,7 +33,6 @@ import version as versions
 PRODUCT = 'DriveLink'
 NEWER = ROOT / 'build/installer-newer'
 LATER = 10  # builds that the newer version is ahead
-COMMIT = 40 * '5'
 SETTINGS = Path(os.environ.get('LOCALAPPDATA', '')) / 'DriveLink/drivelink-gui.ini'
 IN_USE = 5  # exit code of the CLI
 
@@ -45,7 +44,13 @@ def version_of(setup):
 def newer_than(version):
     main = versions.MAIN.fullmatch(version)
     number = int(re.search(r'-main\.(\d+)', version)[1]) if main else 0
-    return f'{versions.next_patch(versions.base())}-main.{number + LATER}+g{COMMIT[:7]}'
+    commit = subprocess.run(['git', 'rev-parse', '--short=7', 'HEAD'], cwd=ROOT, check=True, capture_output=True, text=True).stdout
+    return f'{versions.next_patch(versions.base())}-main.{number + LATER}+g{commit.strip()}'
+
+
+def commit_of(version):
+    """A whole commit for the index, which only has to begin as the version says."""
+    return versions.MAIN.fullmatch(version)[3].ljust(40, '0')
 
 
 def build_newer(version):
@@ -119,7 +124,7 @@ def update(at):
     if at.live:
         SETTINGS.parent.mkdir(parents=True, exist_ok=True)
         SETTINGS.write_text('[appearance]\ntheme=light\n[update]\ncheckDaily=false\n')  # no request to the network
-    answer = at.update(at.new, version_of(at.new), COMMIT, start=int(at.live))
+    answer = at.update(at.new, version_of(at.new), commit_of(version_of(at.new)), start=int(at.live))
     assert answer == {'offer': version_of(at.new), 'older': False}, answer
     at.wait_until_installed(at.new)
     if at.live:
