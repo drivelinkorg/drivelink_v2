@@ -67,6 +67,10 @@ malformed reply, a lost connection), the JSON error envelope also has
 `"outcome_unknown": true`. Other errors omit it. A `config` command that got as
 far as a result always has it, true or false.
 
+**`app`** has its own failures: no device is involved, so the JSON error envelope has `code`, the stable name of the
+[update library](../update/README.md)'s error, in place of `result` and `detail`. Exit 3 is the network or the server, 1 the disk, 6 Ctrl+C and 5
+everything else, such as a wrong signature (`signature`), an open DriveLink window (`in_use`) or a copy that no setup installed (`setup`).
+
 ## Writes
 
 - **No write is retried**, except that [`disarm`](#disarm) is repeated while it
@@ -590,6 +594,22 @@ device armed or a group configured.
 - **Test hooks.** `bench-crash` and `bench-stall LOOP DURATION_MS` are refused by
   normal firmware and normal vdev. Bench-enabled firmware or
   `drivelink-vdev --allow-crash` accepts them.
+
+## Updates of DriveLink itself
+
+These take no endpoint. They work on Windows for an installed copy; on Ubuntu apt updates DriveLink.
+
+| Command | `data` |
+|---|---|
+| `app check [--channel release\|main]` | `version`, `channel`, `can_update`, `previous` (what `app rollback` installs, or `null`), and `available`: `null`, or `{version, published, changelog, size, older, notes}` |
+| `app update [--channel release\|main] [--yes]` | `from`, `to`, `started`, `log`. When there is nothing newer, `started` is false. Progress of the download is on stderr |
+| `app rollback [--yes]` | The same for the version before |
+
+- **Channel:** without `--channel` the one of the installed version; a development build looks at `release`.
+- **Without `--yes`** nothing is changed: the message names both versions (exit 2).
+- **`started`** means that the setup runs. It replaces the files after this process has ended, so the next `app check` shows the new
+  version. `log` is the setup's log.
+- **Open windows:** it is refused while a DriveLink window is open (`in_use`), because nothing may close one that drives a motor.
 
 ## Tests
 
