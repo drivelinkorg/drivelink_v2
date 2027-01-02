@@ -1,15 +1,22 @@
 #!/usr/bin/env python3
 """Automate a versioned DriveLink release.
 
+    python tools/release.py notes 0.2.2            # draft the text for users, to edit
+    python tools/release.py notes 0.2.2 --check    # is it there and edited?
     python tools/release.py 0.2.2
     python tools/release.py 0.2.2 --validate full
     python tools/release.py 0.2.2 --dry-run
 
-Updates VERSION and the five package.xml files, checks version consistency,
-runs the selected local validation (gen by default), commits, creates the
-annotated tag v<version>, and pushes main and the tag to origin. CI then runs
-every check on the tag and publishes the GitHub Release (one firmware zip per
-ESP32-S3 image, see firmware_assets), apt repository, and user guide.
+`notes` writes packaging/releases/<version>.md from the PRs merged since the last
+release. You shorten it to what matters to users and delete its first line
+(distribution/D-20, distribution/D-43). The GitHub release and the app show it.
+
+The release itself refuses to start without that text. It updates VERSION and the
+five package.xml files, checks version consistency, runs the selected local
+validation (gen by default), commits with the text, creates the annotated tag
+v<version>, and pushes main and the tag to origin. CI then runs every check on the
+tag and publishes the GitHub Release (one firmware zip per ESP32-S3 image, see
+firmware_assets), channel index, apt repository, and user guide.
 
 Exit codes: 0 ok, 1 failed or refused, 130 cancelled.
 """
@@ -24,6 +31,11 @@ import version as dl_version
 
 ROOT = Path(__file__).resolve().parents[1]
 VALIDATE_MODES = ('gen', 'quick', 'full', 'none')
+NOTES = 'packaging/releases'
+DRAFT = '<!-- Draft: write for users what changed for them, then delete this line. -->'
+MAX_NOTES = 60_000  # characters; the index allows 65536, and GitHub adds its list of PRs
+MERGE = re.compile(r'Merge pull request #(\d+) from ')
+SQUASH = re.compile(r'(.+) \(#(\d+)\)')
 VERSION_TAG_RE = re.compile(r'<version>[^<]*</version>')
 
 
@@ -50,11 +62,65 @@ def semver_tuple(text):
 
 
 def git(root, *args, check=True):
-    done = subprocess.run(['git', '-C', str(root), *args], capture_output=True, text=True)
+    done = subprocess.run(['git', '-C', str(root), *args], capture_output=True, text=True, encoding='utf-8')
     if check and done.returncode != 0:
         detail = (done.stderr or done.stdout).strip()
         raise ReleaseError(f"git {' '.join(args)} failed: {detail}")
     return done
+
+
+def merged_prs(root, since, until='HEAD'):
+    """['Title (#1)', ...] of the PRs merged into main's line of commits after `since`, newest first."""
+    log = git(root, 'log', '--first-parent', '--format=%s%x1f%b%x1e', f'{since}..{until}').stdout
+    found = []
+    for commit in log.split('\x1e'):
+        subject, _, body = commit.strip().partition('\x1f')
+        merge = MERGE.match(subject)
+        if merge:
+            title = next((line.strip() for line in body.splitlines() if line.strip()), subject)
+            found.append(f'{title} (#{merge[1]})')
+        elif SQUASH.fullmatch(subject):
+            found.append(subject)
+    return found
+
+
+def notes(root, version):
+    """The text for users of a release, or ReleaseError when it is missing or still the draft."""
+    path = f'{NOTES}/{version}.md'
+    try:
+        text = (root / path).read_text(encoding='utf-8')
+    except FileNotFoundError:
+        raise ReleaseError(f'{path} is missing; draft it with: python tools/release.py notes {version}') from None
+    if DRAFT in text:
+        raise ReleaseError(f'{path} is still the draft; edit it and delete its first line')
+    if not text.strip() or len(text) > MAX_NOTES:
+        raise ReleaseError(f'{path} must have between 1 and {MAX_NOTES} characters')
+    return text
+
+
+def draft_notes(root, version):
+    path = root / NOTES / f'{version}.md'
+    if path.exists():
+        raise ReleaseError(f'{NOTES}/{version}.md exists already')
+    last = f'v{dl_version.base(root)}'
+    titles = merged_prs(root, last)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text('\n'.join([DRAFT, '', *(f'- {title}' for title in titles or ['Nothing merged'])]) + '\n',
+                    encoding='utf-8', newline='\n')
+    print(f'{NOTES}/{version}.md: {len(titles)} PRs since {last}. Edit it, then: python tools/release.py {version}')
+
+
+def run_notes(argv, root=ROOT):
+    parser = argparse.ArgumentParser(prog='release.py notes', description='Draft the text for users of a release.')
+    parser.add_argument('version')
+    parser.add_argument('--check', action='store_true', help='only say whether the text is there and edited')
+    args = parser.parse_args(argv)
+    version = normalize_version(args.version)
+    if args.check:
+        print(f'{NOTES}/{version}.md: {len(notes(root, version))} characters')
+    else:
+        draft_notes(root, version)
+    return 0
 
 
 def update_version_files(root, new_version):
@@ -135,7 +201,8 @@ def execute(args, root=ROOT, prompt_fn=confirm, validate_fn=run_validation):
     tag = f'v{new_version}'
     current, branch, head = preflight(root, new_version, args.remote, args.allow_branch, args.no_push)
 
-    files = ['VERSION', *dl_version.PACKAGE_XML]
+    notes(root, new_version)
+    files = ['VERSION', *dl_version.PACKAGE_XML, f'{NOTES}/{new_version}.md']
     print(f'Release plan for DriveLink {new_version}:')
     print(f'  version:    {current} -> {new_version}')
     print(f'  branch:     {branch} ({head[:7]})')
@@ -198,9 +265,9 @@ def arguments(argv):
 
 
 def main(argv=None):
-    args = arguments(sys.argv[1:] if argv is None else argv)
+    argv = sys.argv[1:] if argv is None else argv
     try:
-        return execute(args)
+        return run_notes(argv[1:]) if argv[:1] == ['notes'] else execute(arguments(argv))
     except ReleaseError as error:
         print(f'ERROR: {error}', file=sys.stderr)
         return 1

@@ -1521,80 +1521,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 tools/ci_result.py main-issue "$GITHUB_RUN_ID"
 
-  # On a v<VERSION> tag, after every check and package passed: one GitHub
-  # Release with the firmware, the Windows installer and the Linux .deb.
-  release:
-    name: GitHub Release
-    if: always() && !failure() && !cancelled() && needs.host-windows-tests.result == 'success' && needs.host-windows-package.result == 'success' && needs.host-linux-tests.result == 'success' && needs.agent.result == 'success' && needs.ros.result == 'success' && needs.linux-package.result == 'success' && needs.linux-install.result == 'success' && needs.ros-deb.result == 'success' && needs.apt-repo.result == 'success' && needs.apt-install.result == 'success' && needs.firmware.result == 'success' && needs.aux-s3.result == 'success' && needs.firmware-package.result == 'success' && needs.qemu-s3.result == 'success' && needs.fw-h723.result == 'success' && needs.fixture.result == 'success' && needs.guide-preview.result == 'success' && needs.hil-unit.result == 'success' && needs.vscode.result == 'success' && needs.dup.result == 'success' && needs.lint.result == 'success' && needs.codeql.result == 'success' && needs.layers.result == 'success' && needs.clang-tidy.result == 'success' && needs.clang-tidy-host.result == 'success' && needs.clang-tidy-ros.result == 'success' && needs.faults.result == 'success' && needs.native-tests.result == 'success' && needs.tools-linux.result == 'success' && needs.tools-windows.result == 'success' && needs.docs.result == 'success' && startsWith(github.ref, 'refs/tags/v')
-    needs: [host-windows-tests, host-windows-package, host-linux-tests, agent, ros, linux-package,
-            linux-install, ros-deb, apt-repo, apt-install, firmware, aux-s3, firmware-package, qemu-s3, fw-h723,
-            fixture, guide-preview, hil-unit, vscode, dup, lint, codeql, layers, clang-tidy, clang-tidy-host,
-            clang-tidy-ros, faults, native-tests, tools-linux, tools-windows, docs]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: drivelink-*
-          path: dist
-      - name: Check the tag against VERSION and publish
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eu
-          version=$(tr -d '[:space:]' < VERSION)
-          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
-            echo "tag $GITHUB_REF_NAME does not match VERSION $version" >&2; exit 1
-          fi
-          # A tag build carries the plain version; a +g suffix means it was not.
-          # Every asset goes flat into dist/release, which SHA256SUMS describes.
-          mkdir dist/release
-          cp "dist/drivelink-windows-installer/DriveLink-$version-setup.exe" dist/release/
-          # One firmware zip per ESP32-S3 image, as tools/package_fw.py wrote it, and its symbols.
-          # (An assignment, unlike a for list, fails the step when names fails.)
-          names=$(python3 tools/s3_images.py names)
-          for name in $names; do
-            package="dist/drivelink-firmware/drivelink-firmware-$version-$name"
-            test "$(jq -r .version "$package/flash_args.json")" = "$version"
-            test "$(jq -r .image "$package/flash_args.json")" = "$name"
-            # The package's own record must be right and allow a release.
-            python3 tools/package_record.py check "$package"
-            test "$(jq -r '[.version, .channel, .name, .public.allowed] | join(" ")' "$package/package.json")" = "$version release $name true"
-            cp "$package.zip" "dist/drivelink-firmware/drivelink-symbols-$version-$name.zip" dist/release/
-          done
-          count=$(find dist/release -name 'drivelink-firmware-*.zip' | wc -l)
-          if [ "$count" -ne 3 ]; then echo "expected 3 firmware zips, found $count" >&2; exit 1; fi
-          # Ten Linux packages plus the five ROS packages in each matrix cell.
-          find dist -path 'dist/drivelink-debs-*' -name '*.deb' -exec cp {} dist/release/ \;
-          count=$(find dist/release -name '*.deb' | wc -l)
-          if [ "$count" -ne 30 ]; then echo "expected 30 .deb packages, found $count" >&2; exit 1; fi
-          for deb in dist/release/*.deb; do
-            case "$(basename "$deb")" in
-              *_"$version"~ubuntu*_amd64.deb|*_"$version"~ubuntu*_arm64.deb) ;;
-              *) echo "not a tag build: $deb" >&2; exit 1 ;;
-            esac
-          done
-          (cd dist/release && sha256sum -- * > SHA256SUMS)
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "DriveLink $version" --generate-notes dist/release/*
-
-  # Assemble one checked tree for the Pages deploy and gh-pages mirror.
-  # The apt-repo environment admits tags, and only the signing step reads its key.
-  apt-publish:
-    name: Assemble the release guide and signed apt repository
-    if: always() && !failure() && !cancelled() && needs.release.result == 'success' && startsWith(github.ref, 'refs/tags/v')
-    needs: release
+  # On a v<VERSION> tag: the guide of the release, for the website and as a zip for reading offline (handbook/D-39).
+  release-guide:
+    name: Build the release guide
+    if: always() && !failure() && !cancelled() && needs.guide-preview.result == 'success' && startsWith(github.ref, 'refs/tags/v')
+    needs: guide-preview
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    environment: apt-repo
-    outputs:
-      artifact_name: ${{ steps.pages-artifact.outputs.name }}
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1604,11 +1537,6 @@ jobs:
           node-version: 22
           cache: npm  # zizmor: ignore[cache-poisoning] npm ci checks each package against the lockfile
           cache-dependency-path: guide/package-lock.json
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: drivelink-debs-*
-          merge-multiple: true
-          path: debs
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: guide-screenshots
@@ -1623,77 +1551,141 @@ jobs:
       # npm ci and Playwright's Chromium, which renders Mermaid (handbook/D-37).
       - name: Install the guide's npm dependencies and Chromium
         run: python3 tools/dev.py guide setup
-      - name: Sign with the repository key (its fingerprint must be the committed one)
-        env:
-          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
-        run: |
-          SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) python3 tools/apt_repo.py build --debs debs \
-            --out build/apt-publish --clean --complete --key-env APT_SIGNING_KEY \
-            --expect-fingerprint packaging/apt/FINGERPRINT
-      - name: Build and verify the combined Pages tree
+      - name: Build the guide and its zip
         run: |
           set -eu
           # The web flasher takes the generic image, which runs on any board.
           args=$(find firmware-artifact -path '*-esp32s3/flash_args.json')
           test -f "$args"
           python3 tools/guide.py build --release --screenshots screenshots --firmware "$(dirname "$args")"
-          python3 tools/guide.py combine --apt build/apt-publish --out build/guide-publish
-          python3 tools/apt_repo.py verify --repo build/guide-publish --key packaging/apt/drivelink-archive-keyring.asc
-      # The release guide (Guide and Handbook) for reading offline: one zip on the
-      # release with its line in SHA256SUMS (handbook/D-39). Re-runnable: both
-      # uploads replace, and the zip's old line is dropped before it is added.
-      - name: Attach the offline docs zip to the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eu
           version=$(tr -d '[:space:]' < VERSION)
-          name="drivelink-docs-$version.zip"
-          SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) python3 tools/guide.py zip --site build/guide --out "build/release-docs/$name"
-          gh release upload "$GITHUB_REF_NAME" "build/release-docs/$name" --clobber
-          gh release download "$GITHUB_REF_NAME" --pattern SHA256SUMS --dir build/release-sums
-          grep -v "  $name\$" build/release-sums/SHA256SUMS > build/release-docs/SHA256SUMS || true
-          (cd build/release-docs && sha256sum -- "$name") >> build/release-docs/SHA256SUMS
-          gh release upload "$GITHUB_REF_NAME" build/release-docs/SHA256SUMS --clobber
-      - name: Replace gh-pages
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eu
-          cd build/guide-publish
-          git init -q -b gh-pages
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -A
-          git commit -q -m "DriveLink guide and apt repository for $GITHUB_REF_NAME"
-          git push --force "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" gh-pages
-      - name: Name this attempt's Pages artifact
-        id: pages-artifact
-        run: echo "name=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+          SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) python3 tools/guide.py zip --site build/guide \
+            --out "build/release-docs/drivelink-docs-$version.zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ steps.pages-artifact.outputs.name }}
-          path: build/guide-publish
+          name: release-guide
+          path: |
+            build/guide/
+            build/release-docs/
           include-hidden-files: true
+          overwrite: true
+          if-no-files-found: error
 
-  guide-deploy:
-    name: Deploy the release guide and apt repository
-    if: always() && !failure() && !cancelled() && needs.apt-publish.result == 'success' && startsWith(github.ref, 'refs/tags/v')
-    needs: apt-publish
+  # On a v<VERSION> tag, after every check and package passed: one GitHub
+  # Release with the public firmware, the Windows installer, the Linux .deb and the
+  # docs. It is a draft until all of them are there (distribution design, section 6).
+  release:
+    name: GitHub Release
+    if: always() && !failure() && !cancelled() && needs.host-windows-tests.result == 'success' && needs.host-windows-package.result == 'success' && needs.host-linux-tests.result == 'success' && needs.agent.result == 'success' && needs.ros.result == 'success' && needs.linux-package.result == 'success' && needs.linux-install.result == 'success' && needs.ros-deb.result == 'success' && needs.apt-repo.result == 'success' && needs.apt-install.result == 'success' && needs.firmware.result == 'success' && needs.aux-s3.result == 'success' && needs.firmware-package.result == 'success' && needs.qemu-s3.result == 'success' && needs.fw-h723.result == 'success' && needs.fixture.result == 'success' && needs.guide-preview.result == 'success' && needs.hil-unit.result == 'success' && needs.vscode.result == 'success' && needs.dup.result == 'success' && needs.lint.result == 'success' && needs.codeql.result == 'success' && needs.layers.result == 'success' && needs.clang-tidy.result == 'success' && needs.clang-tidy-host.result == 'success' && needs.clang-tidy-ros.result == 'success' && needs.faults.result == 'success' && needs.native-tests.result == 'success' && needs.tools-linux.result == 'success' && needs.tools-windows.result == 'success' && needs.docs.result == 'success' && needs.release-guide.result == 'success' && startsWith(github.ref, 'refs/tags/v')
+    needs: [host-windows-tests, host-windows-package, host-linux-tests, agent, ros, linux-package,
+            linux-install, ros-deb, apt-repo, apt-install, firmware, aux-s3, firmware-package, qemu-s3, fw-h723,
+            fixture, guide-preview, hil-unit, vscode, dup, lint, codeql, layers, clang-tidy, clang-tidy-host,
+            clang-tidy-ros, faults, native-tests, tools-linux, tools-windows, docs, release-guide]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: drivelink-*
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-guide
+          path: release-guide
+      - name: Check the tag, the text and every package
+        run: |
+          set -eu
+          version=$(tr -d '[:space:]' < VERSION)
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "tag $GITHUB_REF_NAME does not match VERSION $version" >&2; exit 1
+          fi
+          python3 tools/release.py notes "$version" --check
+          # A tag build carries the plain version; a +g suffix means it was not.
+          python3 tools/channel_write.py collect --dist dist --version "$version" --commit "$(git rev-parse HEAD)" \
+            --changelog "packaging/releases/$version.md" --out build/release \
+            --extra "release-guide/release-docs/drivelink-docs-$version.zip"
+      - name: Draft, upload, compare, publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/channel_github.py publish --build build/release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-entry
+          path: build/release/entry.json
+          overwrite: true
+          if-no-files-found: error
+
+  # Everything of the release for the website: guide, apt suites and index.
+  # The apt-repo environment admits tags, and only the signing steps read its keys.
+  apt-publish:
+    name: Sign the apt repository and the index
+    if: always() && !failure() && !cancelled() && needs.release.result == 'success' && startsWith(github.ref, 'refs/tags/v')
+    needs: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: apt-repo
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: gh-pages
+          path: build/gh-pages
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: drivelink-debs-*
+          merge-multiple: true
+          path: debs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-guide
+          path: release-guide
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-entry
+          path: release-entry
+      # Dated now, not with the tag's time: apt keeps the list it has when a new one is older.
+      - name: Sign the apt repository (its fingerprint must be the committed one)
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+        run: |
+          python3 tools/apt_repo.py build --debs debs --out build/apt-publish --clean --complete \
+            --key-env APT_SIGNING_KEY --expect-fingerprint packaging/apt/FINGERPRINT
+      - name: Combine it with the guide
+        run: python3 tools/guide.py combine --site release-guide/guide --apt build/apt-publish --out build/part
+      - name: Sign the index
+        env:
+          INDEX_SIGNING_KEY: ${{ secrets.INDEX_SIGNING_KEY }}
+        run: |
+          python3 tools/channel_write.py add --channel release --current build/gh-pages/channels/release.json \
+            --entry release-entry/entry.json --out build/part/channels/release.json --key-env INDEX_SIGNING_KEY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-part
+          path: build/part
+          include-hidden-files: true
+          overwrite: true
+          if-no-files-found: error
+
+  guide-deploy:
+    name: Website
+    if: always() && !failure() && !cancelled() && needs.apt-publish.result == 'success' && startsWith(github.ref, 'refs/tags/v')
+    needs: apt-publish
+    uses: ./.github/workflows/pages.yml
+    permissions:
+      contents: write
       pages: write
       id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy the checked Pages artifact
-        id: deployment
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
-        with:
-          artifact_name: ${{ needs.apt-publish.outputs.artifact_name }}
+    with:
+      artifact: release-part
+      parts: release docs
 
   hil-unit:
     name: HIL offline unit tests
