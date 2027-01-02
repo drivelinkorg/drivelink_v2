@@ -209,7 +209,7 @@ class Planner
         }
         // HELLO has only the numbers, which name a release completely and a Main build not.
         // The user installs one over its own cable, and has to get past that step: there the numbers have to do.
-        const bool exact = channelOf(entry->version) == Channel::Release || !has(package->record->methods, Method::AuxUpdate);
+        const bool exact = channelOf(entry->version) == Channel::Release || !(package->record && has(package->record->methods, Method::AuxUpdate));
         const bool current = !node.bootloader && exact && sameNumbers(node.installed.version, entry->version);
         if (current && !m_request.reinstall && !m_request.recover) {
             return std::nullopt;
@@ -478,7 +478,9 @@ class BoardPlanner
         }
         if (record.target.aux) {
             InstalledAux aux;
-            static_cast<InstalledController &>(aux) = now;
+            InstalledController &controller = aux;
+            const InstalledController &read = now; // without what only a main has
+            controller = read;
             aux.exact_version = true;
             installed.auxes.push_back(std::move(aux));
         } else {
