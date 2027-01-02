@@ -102,6 +102,14 @@ set_property(CACHE DRIVELINK_F411_BENCH_STARTUP PROPERTY STRINGS off hang)
 if(NOT DRIVELINK_F411_BENCH_STARTUP MATCHES "^(off|hang)$")
     message(FATAL_ERROR "DRIVELINK_F411_BENCH_STARTUP has an unsupported mode")
 endif()
+option(DRIVELINK_F411_RELEASE_ARTIFACT "Build for distribution" OFF)
+if(DRIVELINK_F411_RELEASE_ARTIFACT)
+    include("${DRIVELINK_ROOT}/cmake/DriveLinkUsbIdentity.cmake")
+    drivelink_require_assigned_usb_id("${CMAKE_CURRENT_SOURCE_DIR}/config/usb_identity.h")
+    if(NOT DRIVELINK_F411_BENCH_STARTUP STREQUAL "off")
+        message(FATAL_ERROR "A release build requires the normal app")
+    endif()
+endif()
 # The aux link the image runs (aux_controller/D-20): SPI2, or I2C2 at 400 or 100 kHz, which
 # must match DriveLink's bus.i2c clock_hz. Each I2C image builds in its own
 # folder (build/i2c, build/i2c-100khz); the normal build stays the SPI image.

@@ -754,7 +754,7 @@ TEST_CASE("version: buildVersion matches DriveLinkVersion format")
 {
     const char *v = drivelink::agent::buildVersion();
     REQUIRE(v != nullptr);
-    CHECK(std::regex_match(v, std::regex(R"(^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(\+[0-9A-Za-z.]+)?$)")));
+    CHECK(std::regex_match(v, std::regex(R"(^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)((-main\.[1-9]\d*)?\+[0-9A-Za-z.]+)?$)")));
     if (const char *expected = std::getenv("DRIVELINK_EXPECTED_VERSION_FULL"); expected && *expected)
     {
         CHECK(std::string_view(v) == expected);

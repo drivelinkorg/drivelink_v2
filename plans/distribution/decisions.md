@@ -5,8 +5,8 @@ row and marks the old one "superseded by D-n".
 
 D-1 to D-20 are the user's answers in the interview. D-21 to D-26 are technical choices that the user saw in the
 summary and accepted with the plan. D-27 to D-30 came up while the plan was written; the user accepted them by having
-the plans PR opened. D-31 to D-34 are the user's answers to the findings of the PR review.
-D-35 and D-36 were taken in the planning of DU1, D-37 after the review of its results.
+the plans PR opened. D-31 to D-34 are the user's answers to the findings of the PR review. D-35 to D-38 come from the planning of DU2, D-39 from its review.
+D-40 and D-41 were taken in the planning of DU1, D-42 after the review of its results.
 
 | Id | Date | Area | Decision |
 |---|---|---|---|
@@ -44,6 +44,11 @@ D-35 and D-36 were taken in the planning of DU1, D-37 after the review of its re
 | D-32 | 2027-01-02 | Ubuntu | **Going back works on Ubuntu too.** The helper also installs a chosen version, older ones included, and adds the DriveLink source. It takes only DriveLink's own signed packages. Refines D-8 and D-24. Chosen over Windows only. |
 | D-33 | 2027-01-02 | Configuration | **The backup of D-14 is a step of the shared library,** so the GUI, the CLI and AI agents all make it. The CLI has an option to skip it. Chosen over the GUI only. |
 | D-34 | 2027-01-02 | Phases | DU4 and DU10 are split for their size: DU4a and DU4b, DU10a (Windows) and DU10b (Ubuntu). The format of the index moves to DU2, because DU3 and DU4a both build on it. |
-| D-35 | 2027-01-02 | Version mismatch | **Update mode starts at core v12.** v0.2.0 to v0.3.2 all speak it. v0.1.0 and v0.1.1 speak v10 and were current for about four days: such a board is flashed by cable. Chosen over a second old format in the table. |
-| D-36 | 2027-01-02 | Trials | The driver trial of DU1 runs on the development PC with ST's DFU driver package removed for the time, as Part 2 of the phase. That is close to a clean PC but doesn't prove one. Chosen over another PC and over a fresh Windows on a spare disk. |
-| D-37 | 2027-01-02 | Version mismatch | **After every OTA the host holds back its automatic confirm when the new image lost the saved layout or when a module fails that ran before.** The user then keeps the new version or goes back. Today only an invalid layout holds it. Chosen over the lost layout alone, and over asking after every update from another core version. |
+| D-35 | 2027-01-02 | Index | **The index and its signature are one file.** Pages caches each address on its own, so with two files an app could get a new list with an old signature just after a publish. Changes design §5. Chosen over a detached signature with retries. |
+| D-36 | 2027-01-02 | Packages | One firmware package for each image, all named `drivelink-firmware-<version>-<image>`. Chosen over one package for each controller, whose record would have to describe alternatives. |
+| D-37 | 2027-01-02 | S3 aux | The S3 aux packages are built, checked and uploaded by CI, but stay out of every public channel until DU12 has checked their descriptor on a board. Chosen over attaching them from the next release. |
+| D-38 | 2027-01-02 | Packages | The ROS packages get no package record: apt installs and updates them, and no part of DriveLink does. Symbol archives are attached to releases, for decoding a crash. Accepted with the plan of DU2. |
+| D-39 | 2027-01-02 | Trust | **A reader remembers the spare key.** After it has accepted an index signed with a channel's spare key, it refuses that channel's current key, with a refusal of its own. The checker and the test vectors have this state, so that every reader does the same. Refines D-11. Chosen over leaving the rule to DU4a. |
+| D-40 | 2027-01-02 | Version mismatch | **Update mode starts at core v12.** v0.2.0 to v0.3.2 all speak it. v0.1.0 and v0.1.1 speak v10 and were current for about four days: such a board is flashed by cable. Chosen over a second old format in the table. |
+| D-41 | 2027-01-02 | Trials | The driver trial of DU1 runs on the development PC with ST's DFU driver package removed for the time, as Part 2 of the phase. That is close to a clean PC but doesn't prove one. Chosen over another PC and over a fresh Windows on a spare disk. |
+| D-42 | 2027-01-02 | Version mismatch | **After every OTA the host holds back its automatic confirm when the new image lost the saved layout or when a module fails that ran before.** The user then keeps the new version or goes back. Today only an invalid layout holds it. Chosen over the lost layout alone, and over asking after every update from another core version. |

@@ -141,6 +141,10 @@ class WorkflowCacheTest(unittest.TestCase):
                 self.assertEqual(saves, [], f'non-compiling job {job} should not save caches')
 
         self.assertEqual(ccache_jobs, self.EXPECTED_CCACHE_JOBS)
+        # Each of them builds something with the version in it, the same one in a Main build.
+        for job in ccache_jobs:
+            self.assertEqual(self.jobs[job].get('env', {}).get('DRIVELINK_VERSION_FULL'),
+                             '${{ needs.changes.outputs.version }}', job)
         self.assertEqual(save_ccache_jobs, self.EXPECTED_CCACHE_JOBS)
 
     def test_ccache_keys_are_distinct_and_idf_sets_flag(self):

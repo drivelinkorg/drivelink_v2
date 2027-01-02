@@ -1,7 +1,7 @@
 # DU1 — Trials
 
 [Roadmap](roadmap.md#du1--trials) · Design [§3](design.md#3-versions), [§9](design.md#9-older-core-versions),
-[§10](design.md#10-cable-flashing), [§14](design.md#14-app-updates) · Decisions D-18, D-21, D-35 and D-36 ·
+[§10](design.md#10-cable-flashing), [§14](design.md#14-app-updates) · Decisions D-18, D-21, D-40 and D-41 ·
 Audit F-4, F-5, F-31.
 
 The result is `trials.md`: for each question an answer with its evidence, or why it stays open and which phase takes it. The

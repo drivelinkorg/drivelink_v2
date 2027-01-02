@@ -8,8 +8,11 @@ import struct
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
+from _firmware import COMMIT, check_package
+import firmware_package
 import package_h723
 from package_common import Failure
 import stamp_h723_descriptor as stamper
@@ -46,15 +49,21 @@ class BuildDir:
 
 
 class DescriptorTest(unittest.TestCase):
-    def test_version_and_elf_sha(self):
-        self.assertEqual(package_h723.app_desc(app()), (VERSION, hashlib.sha256(ELF).hexdigest()))
+    def check(self, image, full=VERSION, **names):
+        firmware_package.stm32_app(image, ELF, full, **{**dict(mcu=3, board=4, name='stm32h723'), **names})
+
+    def test_the_stamped_app_passes(self):
+        self.check(app())
 
     def test_refuses_bad_descriptors(self):
         cases = {'missing': bytes(5000), 'other board': app(board=5), 'unstamped': app(stamped=False),
                  'twice': app() + app(), 'unterminated version': app(version='x' * 32, stamped=False)}
         for name, image in cases.items():
             with self.subTest(name), self.assertRaises(Failure):
-                package_h723.app_desc(image)
+                self.check(image)
+        for names, message in ((dict(mcu=2), 'MCU 2'), (dict(name='f411_spi'), 'f411_spi image')):
+            with self.subTest(names), self.assertRaisesRegex(Failure, message):
+                self.check(app(), **names)
 
 
 class SlotsTest(unittest.TestCase):
@@ -77,6 +86,9 @@ class SlotsTest(unittest.TestCase):
 class PackageTest(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
+        patch = mock.patch.object(package_h723.version, 'commit', return_value=COMMIT)
+        patch.start()
+        self.addCleanup(patch.stop)
         self.root = Path(self.temp.name)
         self.out = self.root / 'out'
 
@@ -86,26 +98,24 @@ class PackageTest(unittest.TestCase):
     def test_writes_the_package(self):
         build = BuildDir(self.root)
         out = package_h723.build_package(build.path, self.out, VERSION)
-        self.assertEqual(out.name, f'drivelink-h723-firmware-{VERSION}')
-        self.assertEqual(sorted(p.name for p in out.iterdir()), sorted([
-            'drivelink-h723-loader.bin', 'drivelink-h723-loader.elf', 'drivelink-h723-app.bin',
-            'drivelink-h723-app.elf', 'memory_map.json', 'flash_args.json', 'README.txt', 'LICENSE.txt',
-            'NOTICE.txt', 'THIRD_PARTY_NOTICES.txt', 'SHA256SUMS']))
+        self.assertEqual(out.name, f'drivelink-firmware-{VERSION}-stm32h723')
+        record = check_package(self, out, {'drivelink-h723-loader.bin', 'drivelink-h723-app.bin', 'memory_map.json',
+                                           'flash_args.json'},
+                               {'drivelink-h723-loader.elf': b'\x7fELFloader', 'drivelink-h723-app.elf': ELF})
+        self.assertEqual([(file['role'], file['address']) for file in record['files']],
+                         [('loader', '0x08000000'), ('app', '0x08020000')])
+        self.assertEqual((record['methods'], record['needs']), (['dfu', 'ota'], {'loader_boot_abi': 1}))
+        self.assertIn('1209:0010', record['public']['reason'])
         self.assertEqual((out / 'drivelink-h723-app.bin').read_bytes(), app())
         args = json.loads((out / 'flash_args.json').read_text(encoding='utf-8'))
         self.assertEqual(args['flash_files'], {'0x08000000': 'drivelink-h723-loader.bin',
                                                '0x08020000': 'drivelink-h723-app.bin'})
         self.assertEqual(args['version'], VERSION)
         readme = (out / 'README.txt').read_text(encoding='utf-8')
-        for text in ('development package', 'ota-upload drivelink-h723-app.bin',
+        for text in ('not\nfor distribution', 'ota-upload drivelink-h723-app.bin',
                      '-w drivelink-h723-app.bin 0x08020000', 'K1', 'boot ABI 1 or later', '0x08000400',
                      '15 blinks'):
             self.assertIn(text, readme)
-        sums = dict(reversed(line.split('  ')) for line in
-                    (out / 'SHA256SUMS').read_text(encoding='utf-8').splitlines())
-        self.assertEqual(set(sums), {p.name for p in out.iterdir()} - {'SHA256SUMS'})
-        for name, digest in sums.items():
-            self.assertEqual(hashlib.sha256((out / name).read_bytes()).hexdigest(), digest)
 
     def test_a_rerun_replaces_the_package(self):
         build = BuildDir(self.root)

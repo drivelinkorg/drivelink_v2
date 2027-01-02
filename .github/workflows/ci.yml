@@ -41,6 +41,7 @@ jobs:
     outputs:
       run: ${{ steps.select.outputs.run }}
       deps_key: ${{ steps.select.outputs.deps_key }}
+      version: ${{ steps.version.outputs.version }}
       image-base: ${{ steps.select.outputs.image-base }}
       image-host: ${{ steps.select.outputs.image-host }}
       image-agent-2604: ${{ steps.select.outputs.image-agent-2604 }}
@@ -60,6 +61,15 @@ jobs:
           fetch-depth: 0
       - name: Check tracked paths for Windows reserved device names
         run: python3 tools/agent_docs.py windows-paths
+      # Every job that builds takes the version of a Main build from here
+      # (distribution/D-21). Empty for anything else: each build then asks git.
+      - name: Version of a Main build
+        id: version
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          set -eu
+          version=$(python3 tools/version.py --main)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Affected checks, jobs, matrices and prebuilt CI images
         id: select
         env:
@@ -204,6 +214,7 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 55
     env:
+      DRIVELINK_VERSION_FULL: ${{ needs.changes.outputs.version }}
       CMAKE_PREFIX_PATH: C:/Qt/6.12.0/mingw_64
     defaults:
       run:
@@ -292,6 +303,7 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 45
     env:
+      DRIVELINK_VERSION_FULL: ${{ needs.changes.outputs.version }}
       CMAKE_PREFIX_PATH: C:/Qt/6.12.0/mingw_64
     defaults:
       run:
@@ -333,7 +345,9 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: drivelink-windows-installer
-          path: build/installer/DriveLink-*-setup.exe
+          path: |
+            build/installer/DriveLink-*-setup.exe
+            build/installer/drivelink-app-*.json
           if-no-files-found: error
       - name: Install it, every screen against the installed vdev, uninstall
         timeout-minutes: 10
@@ -387,6 +401,8 @@ jobs:
     runs-on: ubuntu-latest
     container: ${{ needs.changes.outputs.image-host }}  # zizmor: ignore[unpinned-images] our own image or Ubuntu's; the changes job picks its tag
     timeout-minutes: 35
+    env:
+      DRIVELINK_VERSION_FULL: ${{ needs.changes.outputs.version }}
     steps:
       - name: Bootstrap git for the checkout
         if: ${{ !startsWith(needs.changes.outputs.image-host, 'ghcr.io/') }}
@@ -485,6 +501,8 @@ jobs:
     runs-on: ubuntu-latest
     container: ${{ needs.changes.outputs.image-agent-2604 }}  # zizmor: ignore[unpinned-images] our own image or Ubuntu's; the changes job picks its tag
     timeout-minutes: 15
+    env:
+      DRIVELINK_VERSION_FULL: ${{ needs.changes.outputs.version }}
     steps:
       - name: Bootstrap git for the checkout
         if: ${{ !startsWith(needs.changes.outputs.image-agent-2604, 'ghcr.io/') }}
@@ -569,6 +587,8 @@ jobs:
     runs-on: ubuntu-latest
     container: ${{ needs.changes.outputs[format('image-ros-{0}', matrix.distro)] }}  # zizmor: ignore[unpinned-images] our own image or Ubuntu's; the changes job picks its tag
     timeout-minutes: 20
+    env:
+      DRIVELINK_VERSION_FULL: ${{ needs.changes.outputs.version }}
     strategy:
       fail-fast: false
       matrix:
@@ -656,6 +676,8 @@ jobs:
     runs-on: ${{ matrix.runner }}
     container: ${{ needs.changes.outputs[matrix.image_key] }}  # zizmor: ignore[unpinned-images] our own image or Ubuntu's; the changes job picks its tag
     timeout-minutes: 15
+    env:
+      DRIVELINK_VERSION_FULL: ${{ needs.changes.outputs.version }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.changes.outputs.run).matrices['linux-package'] }}
@@ -704,7 +726,9 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: drivelink-debs-${{ matrix.release }}-${{ matrix.arch }}
-          path: build/deb/*.deb
+          path: |
+            build/deb/*.deb
+            build/deb/drivelink-app-*.json
           if-no-files-found: error
       - name: Upload validation diagnostics
         if: always()
@@ -785,6 +809,8 @@ jobs:
     runs-on: ${{ matrix.runner }}
     container: ${{ needs.changes.outputs[format('image-ros-deb-{0}', matrix.distro)] }}  # zizmor: ignore[unpinned-images] our own image or Ubuntu's; the changes job picks its tag
     timeout-minutes: 15
+    env:
+      DRIVELINK_VERSION_FULL: ${{ needs.changes.outputs.version }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.changes.outputs.run).matrices['ros-deb'] }}
@@ -957,6 +983,8 @@ jobs:
     runs-on: ubuntu-latest
     container: espressif/idf:v5.5.2
     timeout-minutes: 15
+    env:
+      DRIVELINK_VERSION_FULL: ${{ needs.changes.outputs.version }}
     strategy:
       fail-fast: false
       matrix:
@@ -1035,6 +1063,8 @@ jobs:
     runs-on: ubuntu-latest
     container: espressif/idf:v5.5.2
     timeout-minutes: 15
+    env:
+      DRIVELINK_VERSION_FULL: ${{ needs.changes.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1050,7 +1080,7 @@ jobs:
           max-size: 500M
           idf: 'true'
 
-      - name: Build (zero warnings)
+      - name: Build (zero warnings) and package each image
         shell: bash
         run: |
           set -eo pipefail
@@ -1059,6 +1089,14 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           . "$IDF_PATH/export.sh"
           python3 tools/validate.py --only aux-s3
+      # Not for a release before distribution DU12 has checked them on a board: their records say so.
+      - name: Upload the aux packages and their symbols
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: drivelink-firmware-s3aux
+          path: |
+            build/firmware-s3aux/drivelink-*
+          if-no-files-found: error
       - name: Compiler cache stats
         if: ${{ always() && !startsWith(github.ref, 'refs/tags/v') }}
         shell: bash
@@ -1093,6 +1131,8 @@ jobs:
     container: espressif/idf:v5.5.2
     # Three builds one after another (generic, r8-xip, r2-xip).
     timeout-minutes: 30
+    env:
+      DRIVELINK_VERSION_FULL: ${{ needs.changes.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1116,11 +1156,13 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           . "$IDF_PATH/export.sh"
           python3 tools/validate.py --only fw-s3-package
-      - name: Upload the firmware packages (a folder and a zip per image)
+      - name: Upload the firmware packages (a folder and a zip per image) and their symbols
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: drivelink-firmware
-          path: build/firmware/drivelink-firmware-*
+          path: |
+            build/firmware/drivelink-firmware-*
+            build/firmware/drivelink-symbols-*.zip
           if-no-files-found: error
       - name: Compiler cache stats
         if: ${{ always() && !startsWith(github.ref, 'refs/tags/v') }}
@@ -1157,6 +1199,8 @@ jobs:
     runs-on: ubuntu-latest
     container: espressif/idf:v5.5.2
     timeout-minutes: 20
+    env:
+      DRIVELINK_VERSION_FULL: ${{ needs.changes.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1244,6 +1288,8 @@ jobs:
     runs-on: ubuntu-latest
     container: ${{ needs.changes.outputs.image-arm }}  # zizmor: ignore[unpinned-images] our own image or Ubuntu's; the changes job picks its tag
     timeout-minutes: 15
+    env:
+      DRIVELINK_VERSION_FULL: ${{ needs.changes.outputs.version }}
     steps:
       - name: Bootstrap git for the checkout
         if: ${{ !startsWith(needs.changes.outputs.image-arm, 'ghcr.io/') }}
@@ -1268,12 +1314,21 @@ jobs:
           toolchain: arm-14.3.rel1
           toolchain-file: tools/setup_linux.sh
           max-size: 300M
-      - name: Configure and build (zero warnings), development package, F411 aux image
+      - name: Configure and build (zero warnings), and package the H723 and F411 images
         shell: bash
         run: |
           set -euo pipefail
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           python3 tools/validate.py --only fw-h723 fw-h723-package aux-f411
+      # Not for a release while the boards have USB IDs for testing: their records say so.
+      - name: Upload the H723 and F411 packages and their symbols
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: drivelink-firmware-stm32
+          path: |
+            build/firmware-h723/drivelink-*
+            build/firmware-f411/drivelink-*
+          if-no-files-found: error
       - name: Compiler cache stats
         if: ${{ always() && !startsWith(github.ref, 'refs/tags/v') }}
         shell: bash
@@ -1307,6 +1362,8 @@ jobs:
     runs-on: ubuntu-latest
     container: ${{ needs.changes.outputs.image-arm }}  # zizmor: ignore[unpinned-images] our own image or Ubuntu's; the changes job picks its tag
     timeout-minutes: 15
+    env:
+      DRIVELINK_VERSION_FULL: ${{ needs.changes.outputs.version }}
     steps:
       - name: Bootstrap git for the checkout
         if: ${{ !startsWith(needs.changes.outputs.image-arm, 'ghcr.io/') }}
@@ -1498,14 +1555,17 @@ jobs:
           # Every asset goes flat into dist/release, which SHA256SUMS describes.
           mkdir dist/release
           cp "dist/drivelink-windows-installer/DriveLink-$version-setup.exe" dist/release/
-          # One firmware zip per ESP32-S3 image, as tools/package_fw.py wrote it.
+          # One firmware zip per ESP32-S3 image, as tools/package_fw.py wrote it, and its symbols.
           # (An assignment, unlike a for list, fails the step when names fails.)
           names=$(python3 tools/s3_images.py names)
           for name in $names; do
             package="dist/drivelink-firmware/drivelink-firmware-$version-$name"
             test "$(jq -r .version "$package/flash_args.json")" = "$version"
             test "$(jq -r .image "$package/flash_args.json")" = "$name"
-            cp "$package.zip" dist/release/
+            # The package's own record must be right and allow a release.
+            python3 tools/package_record.py check "$package"
+            test "$(jq -r '[.version, .channel, .name, .public.allowed] | join(" ")' "$package/package.json")" = "$version release $name true"
+            cp "$package.zip" "dist/drivelink-firmware/drivelink-symbols-$version-$name.zip" dist/release/
           done
           count=$(find dist/release -name 'drivelink-firmware-*.zip' | wc -l)
           if [ "$count" -ne 3 ]; then echo "expected 3 firmware zips, found $count" >&2; exit 1; fi
@@ -1993,6 +2053,8 @@ jobs:
     runs-on: ubuntu-latest
     container: ${{ needs.changes.outputs.image-base }}  # zizmor: ignore[unpinned-images] our own image or Ubuntu's; the changes job picks its tag
     timeout-minutes: 10
+    env:
+      DRIVELINK_VERSION_FULL: ${{ needs.changes.outputs.version }}
     steps:
       - name: Bootstrap git for the checkout
         if: ${{ !startsWith(needs.changes.outputs.image-base, 'ghcr.io/') }}

@@ -123,8 +123,8 @@ private slots:
     void aboutFacts() {
         QTemporaryDir dir;QVERIFY(dir.isValid());
         AppSettings s(dir.filePath("gui.ini"));
-        // VERSION, with +g<sha>[.dirty] away from its tag (cmake/DriveLinkVersion.cmake).
-        QVERIFY2(QRegularExpression("^\\d+\\.\\d+\\.\\d+(\\+g[0-9a-f]{7}(\\.dirty)?)?$").match(s.version()).hasMatch(),qPrintable(s.version()));
+        // VERSION, with +g<sha>[.dirty] away from its tag, or a Main version (cmake/DriveLinkVersion.cmake).
+        QVERIFY2(QRegularExpression("^\\d+\\.\\d+\\.\\d+((-main\\.\\d+)?\\+g[0-9a-f]{7}(\\.dirty)?)?$").match(s.version()).hasMatch(),qPrintable(s.version()));
         QCOMPARE(s.qtVersion(),QString::fromLatin1(qVersion()));
         QVERIFY(!s.compiler().isEmpty());
         QVERIFY(s.licence().contains("Apache License"));

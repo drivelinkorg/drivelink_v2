@@ -86,11 +86,11 @@ current CLI takes over.
 **Only the device name was saved, on the factory layout.** Modules are another matter: **a BNO055 saved by v0.3.2 fails to start on the
 current firmware.** Its pins moved from the IMU to a `bus.i2c` instance of their own. The native test "IMU saved before the shared bus
 can be repaired in place" shows it: the calibration stays, the IMU fails, and ARM is refused until the bus is added. `layout_invalid` stays clear and
-`config_loaded_from_nvs` stays set, so the host confirms such an update today. Design §9 holds it back (D-37). Changed motor
+`config_loaded_from_nvs` stays set, so the host confirms such an update today. Design §9 holds it back (D-42). Changed motor
 parameters weren't tried; that is for DU5.
 
 So an update to another core version needs one host that speaks both, as design §9 plans. `ota.md` is the same file in
-v0.2.0 to v0.3.2, so one entry for v12 covers them. Update mode starts there (D-35).
+v0.2.0 to v0.3.2, so one entry for v12 covers them. Update mode starts there (D-40).
 
 ## T-4 A dropped layout
 
@@ -136,7 +136,7 @@ signature, and nothing speaks of development builds. Only releases go there anyw
 
 ## T-6 The USB driver
 
-Windows 11 Pro 26H2, build 26300.10253, the development PC with ST's DFU package removed (D-36), Windows Update on, Memory integrity on.
+Windows 11 Pro 26H2, build 26300.10253, the development PC with ST's DFU package removed (D-41), Windows Update on, Memory integrity on.
 H723 (WeAct) and F411 (Black Pill) in their ROM DFU, libusb 1.0.30.
 
 **What Windows gives `0483:df11` by itself:** no driver.
@@ -168,7 +168,7 @@ of `winusb.inf` for `USB\MS_COMP_WINUSB`): **it works,** with no package and no 
   requests and "clear status" there, so the client clears the status before anything else. The trial program only reads and left it.
 - **ST's package, put back, wins again** over the assigned driver, on the board that was connected and on the one plugged in afterwards.
   Its driver is WinUSB too, and libusb opens the H723 with it. So a PC with STM32CubeProgrammer needs no step.
-- **Not shown:** a PC that never had ST's software (D-36: DU12), a standard user's view of the prompt, and Windows 10.
+- **Not shown:** a PC that never had ST's software (D-41: DU12), a standard user's view of the prompt, and Windows 10.
 
 **A package of our own** stays ruled out. It needs a signed catalogue
 ([Microsoft](https://learn.microsoft.com/en-us/windows-hardware/drivers/usbcon/winusb-installation)), and libwdi, which Zadig uses,

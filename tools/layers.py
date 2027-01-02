@@ -385,7 +385,7 @@ _IDF_KEYS = {'SRCS', 'SRC_DIRS', 'EXCLUDE_SRCS', 'INCLUDE_DIRS', 'PRIV_INCLUDE_D
 MAX_VALUES = 64
 # The commands that declare no dependency. One that is neither here nor in CMakeFile.one() is a finding.
 _HARMLESS = {'add_custom_command', 'cmake_minimum_required', 'cmake_parse_arguments', 'configure_file',
-             'drivelink_warnings', 'else',
+             'drivelink_require_assigned_usb_id', 'drivelink_warnings', 'else',
              'elseif', 'find_package', 'include_guard', 'install', 'message', 'option', 'project', 'return',
              'target_compile_definitions', 'target_compile_features', 'write_basic_package_version_file'}
 # Where the commands that compute a value name the variable they set; None: they set none.

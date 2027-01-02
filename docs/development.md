@@ -574,10 +574,10 @@ board or opens a serial port. How the code is laid out:
 | `fw-s3-package` | [The three S3 release packages](#firmware-packages) | As `fw-s3` (esptool comes with ESP-IDF) |
 | `fw-s3-bench` | `idf.py build` of the generic bench image in `build_bench/`, with the options and the check of the settings of [`tools/bench_fw.py`](#guarded-bench-builds), then the `paths` check of `fw-s3` | As `fw-s3` |
 | `qemu-s3` | Builds the CLI without the GUI, then [four smoke tests in QEMU](qemu.md) on the output of `fw-s3-package` and `fw-s3-bench`. Selected by the S3 firmware, the runner and the smoke tests with what they load, not by the host library or the CLI alone (simulation/D-47) | Linux on x86-64, on Windows inside WSL: the `agent` profile, `python3-serial` and [QEMU's libraries](qemu.md#run-it), without which it is `UNAVAILABLE`; it downloads QEMU itself |
-| `aux-s3` | The S3 aux for SPI, 400 kHz I2C and 100 kHz I2C (`build/spi`, `build/i2c`, `build/i2c_100khz` inside the target), each with the `paths` check of `fw-s3` | As `fw-s3` |
+| `aux-s3` | The S3 aux for SPI, 400 kHz I2C and 100 kHz I2C (`build/spi`, `build/i2c`, `build/i2c_100khz` inside the target), each with the `paths` check of `fw-s3`, then [their packages](#firmware-packages) | As `fw-s3` |
 | `fw-h723` | `firmware/targets/stm32h723` (`drivelink_h723_loader` and `drivelink_h723_app`): the normal build in `build/`, then each [startup-test image](bench.md#startup-test-images) in `build/startup-<mode>/` | Arm GNU Toolchain `14.3.rel1` (`tools/setup_windows.py arm`, `tools/setup_linux.sh arm`), CMake and Ninja |
-| `fw-h723-package` | [The H723 development package](#firmware-packages) | As `fw-h723` |
-| `aux-f411` | `aux_controller/targets/stm32f411`: the SPI, IWDG hang and two I2C images, each with its bus's bootloader and each checked against its flash region | As `fw-h723` |
+| `fw-h723-package` | [The H723 package](#firmware-packages) | As `fw-h723` |
+| `aux-f411` | `aux_controller/targets/stm32f411`: the SPI, IWDG hang and two I2C images, each with its bus's bootloader and each checked against its flash region, then [the packages](#firmware-packages) of the SPI and the two I2C images | As `fw-h723` |
 | `fixture` | `fixture/` (`drivelink_fixture.elf/.bin/.uf2/.map`) | Arm GNU Toolchain `14.3.rel1`, Pico SDK `2.2.0` (`tools/setup_windows.py pico`, `tools/setup_linux.sh arm`), CMake, Ninja and native GCC (`pioasm`) |
 | `codeql-cpp` | [CodeQL](#codeql-toolscodeqlpy)'s security rules on the C++, without a build. Only `--only` runs it | As `codeql`, with `install cpp` and without Node |
 | `san-native`, `san-host`, `san-thread` | The [sanitizer builds](#sanitizers-githubworkflowssanitizersyml) of the native, aux, host and agent tests. Only `--only` runs them | GCC on Linux, on Windows inside WSL; the `base`, `host` and `agent` profile |
@@ -685,6 +685,21 @@ skill has its stub.
 
 #### Firmware packages
 
+Every package is `drivelink-firmware-<version>-<image>/` and the same files in a zip beside
+it ([`firmware_package.py`](../tools/firmware_package.py)): the binaries, `package.json`
+([the record](../packaging/channels/README.md#package-record)), `README.txt` with the
+flashing commands, `LICENSE.txt`, `NOTICE.txt`, `THIRD_PARTY_NOTICES.txt` and `SHA256SUMS`.
+The ELF files are in `drivelink-symbols-<version>-<image>.zip`. Each packager refuses a
+build of another version, image or board. `python tools/package_record.py check FOLDER`
+checks a package.
+
+| Images | Check | Packager | In `build/` | Public |
+|---|---|---|---|---|
+| `esp32s3`, `esp32s3-r8-xip`, `esp32s3-r2-xip` | `fw-s3-package` | `package_fw.py` | `firmware/` | Yes |
+| `s3aux_spi`, `s3aux_i2c`, `s3aux_i2c_100khz` | `aux-s3` | `package_fw.py` | `firmware-s3aux/` | After a [check on a board](../plans/hardware-checks/s3-aux-descriptor.md) (distribution/D-37) |
+| `stm32h723` | `fw-h723-package` | `package_h723.py` | `firmware-h723/` | With an assigned USB ID |
+| `f411_spi`, `f411_i2c`, `f411_i2c_100khz` | `aux-f411` | `package_f411.py` | `firmware-f411/` | With an assigned USB ID |
+
 - **`fw-s3-package`** builds and packages the three images in turn (generic in
   `build/`, the others in `build_<image>/`, each XiP sdkconfig started fresh):
   `idf.py reconfigure build` (the version is read at configure time),
@@ -693,20 +708,24 @@ skill has its stub.
     size, the app image's embedded version and project name, and the app's size:
     it fails when the app passes 75 % of the smallest app slot in the build's
     partition table (0x1F0000 in the 4 MB table), so local and CI runs agree.
-  - It writes `build/firmware/drivelink-firmware-<version>-<name>/` and the same
-    files in `drivelink-firmware-<version>-<name>.zip`, the release asset: a
-    merged image for 0x0, the parts at their offsets, the OTA app, the ELF,
-    `flash_args.json` with the image name, `README.txt` naming the image and its
-    boards, `LICENSE.txt`, `NOTICE.txt`, `THIRD_PARTY_NOTICES.txt` and
-    `SHA256SUMS`. `<name>` is `esp32s3`, `esp32s3-r8-xip` or `esp32s3-r2-xip`.
+  - The package has a merged image for 0x0, the parts at their offsets (the app is also
+    the OTA image) and `flash_args.json`, which the guide's flasher and QEMU read. Its zip
+    is the release asset.
+- **`aux-s3`** does the same for the aux images, without OTA.
 - **`fw-h723-package`** configures and builds the normal app, then
   `tools/package_h723.py` checks the normal-image record, the stamped
   descriptor's board, version and ELF SHA-256, the loader descriptor's boot ABI
-  against `memory_map.json` and the slot sizes. It writes
-  `build/firmware-h723/drivelink-h723-firmware-<version>/` (loader and app
-  `.bin` and `.elf`, `memory_map.json`, `flash_args.json`, `README.txt`, the
-  licence and notice files, `SHA256SUMS`). It is not uploaded or released
-  (shared USB IDs, multi_controller/D-105).
+  against `memory_map.json` and the slot sizes. The package has the loader, the app,
+  `memory_map.json` and `flash_args.json`.
+- **`aux-f411`** packages the three normal images: the bootloader of the bus, the app, and the
+  installed-image record without which the bootloader doesn't start an app written over DFU
+  (aux_controller/D-25).
+- **USB IDs.** The H723 and the F411 have IDs that pid.codes reserves for testing
+  (multi_controller/D-105). Their records keep the packages out of the public channels, and
+  `-DDRIVELINK_H723_RELEASE_ARTIFACT=ON` or `-DDRIVELINK_F411_RELEASE_ARTIFACT=ON` refuses to
+  configure ([`DriveLinkUsbIdentity.cmake`](../cmake/DriveLinkUsbIdentity.cmake)).
+- **The app's packages** get their record beside them: `installer` writes
+  `drivelink-app-<version>-windows-amd64.json`, `deb` one for its Ubuntu release and architecture.
 
 ### Concurrency
 
@@ -918,7 +937,7 @@ an optional `--only` run.
 | `uart_comm`, Kconfig or sdkconfig fragments, the HIL app | also `fw-s3-hil-app` |
 | `firmware/targets/stm32h723/`, `firmware/components/fw_update/` | `fw-h723` and `fw-h723-package` (only the package and `gen` when `notices/` changes; `fw_update` also `native`) |
 | `firmware/platforms/stm32/` | `fw-h723`, `fw-h723-package`, `aux-f411` and `native` |
-| `aux_controller/targets/stm32f411/`, `aux_controller/bootloader/` | `aux-f411` and `aux-native` (only `gen` when `notices/` changes) |
+| `aux_controller/targets/stm32f411/`, `aux_controller/bootloader/` | `aux-f411` and `aux-native` |
 | `aux_controller/targets/esp32s3/`, or the firmware HALs it uses (`motor_hal`, `rotary_encoder_hal`, `servo_hal`), `rtos_util` or `os_base` | `aux-s3` and `aux-native` (the board files and pure helpers) |
 | `aux_controller/common/`, `aux_controller/runtime/`, the aux link in `protocol/` | `aux-native` and `native` (DriveLink's aux link node runs against the aux common code there), `host-win` (vdev's `bus.sim` builds it; the aux tests in `host-hil-vdev-aux`), `aux-s3` and `aux-f411`; plus the next row for `protocol/` |
 | Definitions, generator output, `protocol/`, the wire | `fw-s3`, `host-win` |
@@ -1474,7 +1493,13 @@ which take the version from `VERSION` when they run.
 - **The full version:** a build at a clean checkout of tag `v<VERSION>` uses it as
   is. Any other build appends `+g<sha7>`, and `.dirty` with modified tracked
   files (git is read at configure time).
-- **`DRIVELINK_VERSION_FULL`** (`<VERSION>[+suffix]`) in the environment wins in
+- **A Main build** is `<next patch>-main.<count>+g<sha7>`, such as
+  `0.3.3-main.2982+g1234567` after the release 0.3.2, with the number of commits
+  up to it (distribution/D-21). It sorts after the last release and before the next one; Debian
+  packages write it `0.3.3~main.2982+g1234567` for the same order.
+  The job `changes` computes it for a push to `main` (`tools/version.py --main`) and passes
+  it to every job that builds.
+- **`DRIVELINK_VERSION_FULL`** (`<VERSION>[+suffix]`, or a Main version) in the environment wins in
   both: `validate.py` passes the Windows checkout's version to the `deb` build in
   WSL, whose git cannot read a Windows worktree.
 
@@ -1494,7 +1519,9 @@ which take the version from `VERSION` when they run.
    plain version, and publishes a GitHub Release with:
    - one firmware zip per ESP32-S3 image
      (`drivelink-firmware-<version>-esp32s3.zip`, `-esp32s3-r8-xip.zip` and
-     `-esp32s3-r2-xip.zip`, as `fw-s3-package` wrote them);
+     `-esp32s3-r2-xip.zip`, as `fw-s3-package` wrote them) and the zip of its symbols
+     (`drivelink-symbols-<version>-<image>.zip`). The job fails if a package's record
+     doesn't allow a release;
    - `DriveLink-<version>-setup.exe`;
    - 30 `.deb` packages: the CLI and agent for Ubuntu 26.04 and 24.04, the GUI
      for 26.04, and the five DriveLink ROS packages for Lyrical and Jazzy, all
@@ -1703,17 +1730,17 @@ list.
 | `clang-tidy-ros` | `clang-tidy-ros` in the `ros` image of `lyrical`, with the dependencies that `ros` saves |
 | `faults` | `faults` in the `host` image, with the entries that differ from the commit a PR or push starts from. It restores the compiler cache of `native-tests` and the dependencies that `host-linux-tests` saves. The job summary holds a table of the entries |
 | `firmware` | `fw-s3-hil-app` and `fw-s3-bench` in `espressif/idf:v5.5.2`, a matrix. Uploads the bench image's flash parts as `s3-bench-image`, which never reaches a release |
-| `aux-s3` | `aux-s3` in the same container |
-| `firmware-package` | `fw-s3-package` in the same container (git marked safe, so the version has its `+g<sha7>`). Uploads `drivelink-firmware`: each image's folder and zip. The guide's web flasher gets the generic (`esp32s3`) package |
+| `aux-s3` | `aux-s3` in the same container. Uploads `drivelink-firmware-s3aux`, which no release takes yet |
+| `firmware-package` | `fw-s3-package` in the same container (git marked safe, so the version has its `+g<sha7>`). Uploads `drivelink-firmware`: each image's folder, zip and symbols. The guide's web flasher gets the generic (`esp32s3`) package |
 | `qemu-s3` | `qemu-s3` in the same container, which has QEMU's libraries, on the images of `firmware` and `firmware-package`. `amd64` only, 20-minute limit, also on drafts. Uploads `qemu-s3-failures` when it fails ([reading a failure](qemu.md#read-a-failure)) |
-| `fw-h723` | `fw-h723`, `fw-h723-package` and `aux-f411` in the `amd64`-only `arm` image |
+| `fw-h723` | `fw-h723`, `fw-h723-package` and `aux-f411` in the `amd64`-only `arm` image. Uploads `drivelink-firmware-stm32`, which no release takes yet |
 | `fixture` | `fixture` in the same image |
 | `host-linux-tests` | `host-linux` in the `host` image (`ubuntu:26.04` with Ubuntu's Qt 6.10, the GUI's API floor). Also covers the installed CMake packages, the Linux PTY serial path and SIGINT during testgen START. It skips the `agent` ctest label, so each test runs once. Except on a draft, it then renders the guide's scenario list against vdev and uploads `guide-screenshots` (ci_gate/D-24) |
 | `host-windows-tests` | `host-win` on `windows-2025` with Python 3.12 (45-minute limit) and MSYS2's lld (`DRIVELINK_LLD`), so it links as it does locally |
-| `host-windows-package` | `installer` on `windows-2025` (30-minute limit), with GNU ld and Inno Setup 6.7.1 from Chocolatey when the runner lacks it. Uploads the setup exe as `drivelink-windows-installer` |
+| `host-windows-package` | `installer` on `windows-2025` (30-minute limit), with GNU ld and Inno Setup 6.7.1 from Chocolatey when the runner lacks it. Uploads the setup exe and its record as `drivelink-windows-installer` |
 | `agent` | `agent` in the `agent` image (no Qt). Uploads `agent-validation` on failure |
 | `ros` | `ros` in the `ros` images, a matrix of `lyrical` and `jazzy`. Uploads `ros-<distro>-validation` |
-| `linux-package` | `deb` in the `host` (26.04) and `agent` (24.04) images, per architecture. The 24.04 build also holds the GCC 13 floor on Linux. Uploads `drivelink-debs-<release>-<arch>`: the CLI and agent packages, plus the GUI on 26.04 |
+| `linux-package` | `deb` in the `host` (26.04) and `agent` (24.04) images, per architecture. The 24.04 build also holds the GCC 13 floor on Linux. Uploads `drivelink-debs-<release>-<arch>`: the CLI and agent packages, plus the GUI on 26.04, and their record |
 | `linux-install` | [Clean-container installs](#install-and-publish-jobs) of each `linux-package` artifact |
 | `ros-deb` | `ros-deb`: the five Bloom packages per ROS distro and architecture |
 | `apt-repo` | `apt-repo` on the `linux-package` and `ros-deb` output, with `DRIVELINK_APT_ARCHES` from `changes`: 15 packages for `amd64`, 30 for both. Uploads the throwaway-signed repository as `apt-repo-test` |

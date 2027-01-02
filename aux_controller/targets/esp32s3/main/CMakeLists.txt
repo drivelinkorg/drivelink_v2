@@ -1,7 +1,8 @@
 include(${CMAKE_CURRENT_LIST_DIR}/../../../../cmake/DriveLinkWarnings.cmake)
 
 idf_component_register(
-    SRCS "app_main.cpp"
+    SRCS "app_descriptor.cpp"
+         "app_main.cpp"
          "i2c_slave.cpp"
          "s3_board_io.cpp"
          "spi_slave.cpp"
@@ -12,3 +13,5 @@ idf_component_register(
              esp_app_format log
 )
 drivelink_warnings(${COMPONENT_LIB})
+# Nothing refers to the descriptor, so the linker is told to keep it.
+target_link_libraries(${COMPONENT_LIB} INTERFACE "-u drivelink_app_descriptor")

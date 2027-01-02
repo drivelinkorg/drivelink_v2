@@ -1,0 +1,284 @@
+{
+ "about": "Each file with what a reader is given and remembers, and what it must say: ../README.md",
+ "keys": {
+  "release": {
+   "current": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+   "spare": "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c"
+  },
+  "main": {
+   "current": "fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025",
+   "spare": "ec172b93ad5e563bf4932c70e1245034c35467ef2efd4d64ebf819683467e2bf"
+  }
+ },
+ "cases": [
+  {
+   "file": "main.json",
+   "channel": "main",
+   "last_sequence": 7,
+   "spare_seen": null,
+   "result": "ok",
+   "key": "current",
+   "unreadable": []
+  },
+  {
+   "file": "release.json",
+   "channel": "release",
+   "last_sequence": 0,
+   "spare_seen": null,
+   "result": "ok",
+   "key": "current",
+   "unreadable": []
+  },
+  {
+   "file": "spare-key.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "spare_seen": null,
+   "result": "ok",
+   "key": "spare",
+   "unreadable": []
+  },
+  {
+   "file": "spare-key-again.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "spare_seen": "5f9b247e2a654719",
+   "result": "ok",
+   "key": "spare",
+   "unreadable": []
+  },
+  {
+   "file": "other-spare-seen.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "spare_seen": "0000000000000000",
+   "result": "ok",
+   "key": "current",
+   "unreadable": []
+  },
+  {
+   "file": "old-key.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "spare_seen": "5f9b247e2a654719",
+   "result": "old_key"
+  },
+  {
+   "file": "withdrawn.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "spare_seen": null,
+   "result": "ok",
+   "key": "current",
+   "unreadable": [],
+   "withdrawn": [
+    "0.3.3-main.2982+g1234567"
+   ]
+  },
+  {
+   "file": "later-minor.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "spare_seen": null,
+   "result": "ok",
+   "key": "current",
+   "unreadable": []
+  },
+  {
+   "file": "package-needs-newer.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "spare_seen": null,
+   "result": "ok",
+   "key": "current",
+   "unreadable": [
+    [
+     "0.3.3-main.2982+g1234567",
+     "esp32s3"
+    ]
+   ]
+  },
+  {
+   "file": "package-new-method.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "spare_seen": null,
+   "result": "ok",
+   "key": "current",
+   "unreadable": [
+    [
+     "0.3.3-main.2982+g1234567",
+     "esp32s3"
+    ]
+   ]
+  },
+  {
+   "file": "not-json.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "spare_seen": null,
+   "result": "envelope"
+  },
+  {
+   "file": "no-signature.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "spare_seen": null,
+   "result": "envelope"
+  },
+  {
+   "file": "format-not-a-number.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "spare_seen": null,
+   "result": "envelope"
+  },
+  {
+   "file": "later-format.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "spare_seen": null,
+   "result": "newer"
+  },
+  {
+   "file": "later-format-other-fields.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "spare_seen": null,
+   "result": "newer"
+  },
+  {
+   "file": "changed.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "spare_seen": null,
+   "result": "signature"
+  },
+  {
+   "file": "unknown-key.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "spare_seen": null,
+   "result": "unknown_key"
+  },
+  {
+   "file": "key-of-other-channel.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "spare_seen": null,
+   "result": "unknown_key"
+  },
+  {
+   "file": "other-channel.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "spare_seen": null,
+   "result": "channel"
+  },
+  {
+   "file": "later-schema.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "spare_seen": null,
+   "result": "newer"
+  },
+  {
+   "file": "bad-schema.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "spare_seen": null,
+   "result": "schema"
+  },
+  {
+   "file": "old-sequence.json",
+   "channel": "main",
+   "last_sequence": 8,
+   "spare_seen": null,
+   "result": "sequence"
+  },
+  {
+   "file": "wrong-order.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "spare_seen": null,
+   "result": "content"
+  },
+  {
+   "file": "dev-build.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "spare_seen": null,
+   "result": "content"
+  },
+  {
+   "file": "not-public.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "spare_seen": null,
+   "result": "content"
+  },
+  {
+   "file": "package-twice.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "spare_seen": null,
+   "result": "content"
+  },
+  {
+   "file": "wrong-commit.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "spare_seen": null,
+   "result": "content"
+  },
+  {
+   "file": "later-minor-wrong-commit.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "spare_seen": null,
+   "result": "content"
+  },
+  {
+   "file": "wrong-name.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "spare_seen": null,
+   "result": "content"
+  },
+  {
+   "file": "no-app-file.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "spare_seen": null,
+   "result": "content"
+  },
+  {
+   "file": "file-twice.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "spare_seen": null,
+   "result": "content"
+  },
+  {
+   "file": "files-overlap.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "spare_seen": null,
+   "result": "content"
+  },
+  {
+   "file": "downloads-in-other-order.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "spare_seen": null,
+   "result": "content"
+  },
+  {
+   "file": "other-installer.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "spare_seen": null,
+   "result": "content"
+  }
+ ]
+}

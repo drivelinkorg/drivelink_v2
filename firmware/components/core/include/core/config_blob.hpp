@@ -17,6 +17,8 @@ uint32_t crc32(const uint8_t *data, size_t len, uint32_t previous = 0);
 /// Instance blob format; layouts have their own version from F3d.
 inline constexpr uint8_t kBlobFormat = 1;
 inline constexpr uint8_t kLayoutBlobFormat = 3;
+/// Also read: format 3 without the device name.
+inline constexpr uint8_t kLegacyLayoutBlobFormat = 2;
 
 /// One stored param: its id and its 4-byte slot value.
 struct ParamPair {

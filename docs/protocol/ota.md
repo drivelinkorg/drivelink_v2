@@ -215,7 +215,10 @@ firmware_version[32] (NUL-terminated) | build_id[8] | elf_sha256[32] | image[16]
 `image` is the image name, NUL-padded: 1–16 printable ASCII bytes without
 spaces, then zeros (`esp32s3`, `esp32s3-r8-xip`, `esp32s3-r2-xip`, `stm32h723`).
 The ESP-IDF build takes it from `CONFIG_DRIVELINK_IMAGE_NAME`, which each S3
-image's sdkconfig fragment sets; the H723 build has one fixed name.
+image's sdkconfig fragment sets; the H723 build has one fixed name. An aux image's
+name says its bus ([aux update](aux-update.md#begin)). The ESP32-S3 aux has one only so that its
+file shows the board and bus (`s3aux_spi`, `s3aux_i2c`, `s3aux_i2c_100khz`): nothing installs
+it over a link, and a main refuses it for its board ID.
 
 There is no fallback between descriptor formats. A device running format 1
 firmware (an 88-byte descriptor) refuses a format 2 file, and a format 2 host

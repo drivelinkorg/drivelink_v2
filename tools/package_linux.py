@@ -41,6 +41,7 @@ import time
 TOOLS = Path(__file__).resolve().parent
 ROOT = TOOLS.parent
 sys.path.insert(0, str(TOOLS))
+import package_record
 import version
 from package_common import Failure, Unavailable, read_lines, run, run_logged, say, smoke, start_vdev, stop
 
@@ -137,7 +138,10 @@ BY_NAME = {p.name: p for p in PACKAGES}
 # Pure helpers
 
 def debian_version(full):
-    """VERSION's full form, which Debian accepts as is."""
+    """VERSION's full form, which Debian accepts as is, except for a Main version: its `-` becomes `~`,
+    so that dpkg too sorts 0.3.3~main.2982+g1234567 before the release 0.3.3."""
+    if version.MAIN.fullmatch(full):
+        full = full.replace('-', '~')
     if not re.fullmatch(r'[0-9][A-Za-z0-9.+~]*', full):
         raise Failure(f'{full!r} is not a valid Debian version')
     return full
@@ -445,6 +449,15 @@ def smoke_staged(roots, env, gui):
     smoke_agent(roots['drivelink-agent'], roots['drivelink-cli'], env)
 
 
+def pack(packages, roots, out, full, arch):
+    """Every .deb from its stage, and the app record of this release and architecture beside them."""
+    distro, release = os_release()
+    pkg_version = package_version(full, distro, release)
+    debs = [make_deb(package, roots[package.name], out, pkg_version, arch) for package in packages]
+    record = package_record.write_app(out, full, debs, 'deb', system=distro, release=release, arch=arch)
+    say(f'record: {record.name}')
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     parser.add_argument('--skip-build', action='store_true', help='reuse the existing release build')
@@ -477,8 +490,7 @@ def main(argv=None):
             out.mkdir(parents=True, exist_ok=True)
             for stale in out.glob('*.deb'):
                 stale.unlink()
-            for package in packages:
-                make_deb(package, roots[package.name], out, pkg_version, arch)
+            pack(packages, roots, out, full, arch)
             return 0
         out.mkdir(parents=True, exist_ok=True)
         if not args.stage_only:
@@ -494,12 +506,11 @@ def main(argv=None):
         if args.stage_only:
             return 0
         smoke_staged(roots, env, gui)
-        for package in packages:
-            make_deb(package, roots[package.name], out, pkg_version, arch)
+        pack(packages, roots, out, full, arch)
     except Unavailable as error:
         print(f'package_linux: unavailable: {error}', file=sys.stderr)
         return 2
-    except Failure as error:
+    except (Failure, ValueError) as error:
         print(f'package_linux: failed: {error}', file=sys.stderr)
         return 1
     return 0

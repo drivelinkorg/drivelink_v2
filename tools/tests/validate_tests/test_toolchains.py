@@ -222,8 +222,8 @@ class ArmToolchainTest(unittest.TestCase):
         self.assertEqual([step.title for step in steps],
                          ['configure', 'build', 'configure (hang)', 'build (hang)',
                           'configure (i2c)', 'build (i2c)', 'configure (i2c_100khz)', 'build (i2c_100khz)',
-                          'configure (hang, i2c)', 'build (hang, i2c)'])
-        self.assertTrue(all(step.warning_free and step.env is env for step in steps))
+                          'configure (hang, i2c)', 'build (hang, i2c)', 'packages'])
+        self.assertTrue(all(step.warning_free and step.env is env for step in steps[:-1]))
         self.assertEqual(steps[0].argv[1:5], ['-S', config.AUX_F411, '-B', f'{config.AUX_F411}/build'])
         self.assertIn('-DDRIVELINK_F411_BENCH_STARTUP=off', steps[0].argv)
         self.assertIn('-DDRIVELINK_F411_LINK=spi', steps[0].argv)
@@ -345,6 +345,22 @@ class GuideToolchainTest(unittest.TestCase):
                 self.assertIsNone(toolchains.guide_chromium())
             with mock.patch.object(toolchains.shutil, 'which', return_value=None):
                 self.assertIsNone(toolchains.guide_chromium())
+
+
+class CommitTest(unittest.TestCase):
+    """The package record needs the commit, which git can't always tell."""
+
+    def test_only_the_packaging_plan_asks_for_the_commit(self):
+        # In the ROS jobs git doesn't read the checkout: their plan must not need it.
+        with mock.patch('version.commit', side_effect=ValueError('no commit')):
+            self.assertNotIn('DRIVELINK_COMMIT', toolchains.version_env({'PATH': ''}))
+        with mock.patch('version.commit', return_value=40 * 'a'), mock.patch.object(config, 'CI', False), \
+                mock.patch.object(toolchains, 'ros_deb_docker', return_value=['docker', 'run']):
+            packages = [step for step in plans.plan_ros_deb_install('4') if 'tools/package_linux.py' in step.argv]
+        self.assertEqual(len(packages), 3)
+        for step in packages:
+            self.assertEqual(step.env['DRIVELINK_COMMIT'], 40 * 'a')
+            self.assertIn('DRIVELINK_COMMIT', step.argv)
 
 
 class AptRepoPlanTest(unittest.TestCase):

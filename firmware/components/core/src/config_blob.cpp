@@ -123,7 +123,7 @@ bool decodeLayoutBlob(std::span<const uint8_t> blob, uint32_t &gen, std::vector<
     const uint8_t fmt = r.readU8();
     const uint32_t g = r.readU32Le();
     const uint8_t count = r.readU8();
-    const bool legacy = fmt == 2;
+    const bool legacy = fmt == kLegacyLayoutBlobFormat;
     const size_t minimum = layoutBlobSize(count) - (legacy ? 1U : 0U);
     if (!r.ok() || (!legacy && fmt != kLayoutBlobFormat) || blob.size() < minimum ||
         (legacy && blob.size() != minimum)) {

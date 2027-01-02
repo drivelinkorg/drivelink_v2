@@ -55,6 +55,7 @@ update or safety code (D-25, with the exception D-31).
   equal code for the mains and the F411. The S3 aux differs only by its descriptor; that check is deferred to DU12 as a file in
   [hardware-checks](../hardware-checks/README.md) (D-31). The release job still passes with the new packages.
 - **Plan note:** the guide's flasher and download table read today's package layout. Keep them working.
+- **Plan:** [phase-du2.md](phase-du2.md)
 
 ## DU3 — Signed index and Main channel
 
@@ -65,6 +66,11 @@ update or safety code (D-25, with the exception D-31).
 - **Gate:** a dry-run on the PR with a throwaway key: index, pre-release contents and apt tree are right, and the release and docs parts
   of Pages survive. The user creates the keys before the merge, because the public ones are part of the PR. After the merge the
   user starts the first publish by hand, and its result is added to the PR.
+- **Notes from earlier phases** (DU2): the format, the rules and a checker are in
+  [packaging/channels](../../packaging/channels/README.md). Sign with OpenSSL, not with `tools/ed25519.py`; a test shows that both
+  give the same signature. Put `keys.json`'s values in as 64 hex digits. An asset's name on GitHub can differ from the file's,
+  so take the address from the API. The records of the app lie in the artifacts beside the installer and the Debian packages.
+  `package_record.py` refuses a record whose commit doesn't match the version.
 
 ## DU4 — Update library and CLI
 
@@ -75,6 +81,8 @@ update or safety code (D-25, with the exception D-31).
 - **Depends on:** DU2.
 - **Gate:** every row of design §15 for the record, download and compatibility, on Windows and Linux, from a local server.
   `ci:full`, because the packages get new dependencies.
+- **Notes from earlier phases** (DU2): run all of [vectors.json](../../packaging/channels/vectors/vectors.json), and follow the order of
+  checks in its [README](../../packaging/channels/README.md#what-a-reader-does).
 
 ### DU4b — Plans, methods, backup, CLI
 
@@ -96,7 +104,7 @@ update or safety code (D-25, with the exception D-31).
 - **Notes from earlier phases** (DU1): [T-3](trials.md#t-3-v032-over-ota) has the steps that work by hand with both CLIs, in QEMU with a 16 MB flash.
   The table needs one entry, v12, for v0.2.0 to v0.3.2. No release has another layout format, so the downgrade test needs a
   stand-in: [T-4](trials.md#t-4-a-dropped-layout) used two formats, chosen by the slot (patch on the trial branch).
-  **Add to the gate** (D-37): a layout that was saved but never loaded by a restart; a BNO055 and changed motor parameters saved by v0.3.2; a
+  **Add to the gate** (D-42): a layout that was saved but never loaded by a restart; a BNO055 and changed motor parameters saved by v0.3.2; a
   module that fails after the update and ran before; one that already failed before it.
 
 ## DU6 — Cable flashing of the ESP32-S3
@@ -111,6 +119,8 @@ update or safety code (D-25, with the exception D-31).
   whole one. The ROM loader is the steady one there: the stub failed 1 of 20 small flashes and 1 of 3 repairs, so CI would be flaky with it. Decide what the app
   does when a part fails. QEMU can't show automatic reset. On a real S3 ([T-7](trials.md#t-7-the-s3-over-a-real-port)) automatic
   reset worked and eleven whole flashes passed; the trial port for Windows is a start for ours.
+- **Notes from earlier phases** (DU2): the S3 aux images are built for 16 MB of flash, the main's for 4 MB: compare the chip's
+  flash size with `needs.flash_mb`. `merged` in a record is for an erased board and covers the saved settings; the library writes the other files.
 
 ## DU7 — Cable flashing of the STM32 boards
 
@@ -185,10 +195,11 @@ update or safety code (D-25, with the exception D-31).
 
 - **Scope:** a list of cases for the four controllers on Windows and Ubuntu, from the released GUI and CLI: blank board,
   update, downgrade, recovery, cable pulled during a flash, settings kept, automatic reset and buttons, driver step, through the agent on a
-  Raspberry Pi. The driver step also on a Windows 11 PC that never had ST software (D-36 leaves that open). An ESP32-S3 on the released v0.3.2, flashed by
+  Raspberry Pi. The driver step also on a Windows 11 PC that never had ST software (D-41 leaves that open). An ESP32-S3 on the released v0.3.2, flashed by
   cable with its 16 MB partition table, updated over OTA (so far only in QEMU). STM32 packages come from a test index as long as the public channels leave them out. Fixes go into the same PR. The deferred checks of earlier phases, and the
   [open checks](../hardware-checks/README.md) that the same runs prove.
 - **Depends on:** DU8, DU9b, DU10b.
+- **Plan note:** when the check of the S3 aux descriptor has passed, its packages become public (D-37).
 - **Gate:** every case passed and logged. What needs equipment that isn't there becomes a deferred check.
 
 ## DU13 — Bench tools on the new code

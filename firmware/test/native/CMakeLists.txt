@@ -266,6 +266,33 @@ target_compile_definitions(host_allocation_tests PRIVATE DOCTEST_CONFIG_IMPLEMEN
 drivelink_warnings(host_allocation_tests)
 add_test(NAME host_allocation_tests COMMAND host_allocation_tests)
 
+# The version numbers of a package record against the constants (host headers too, so apart from native_tests).
+set(PACKAGE_RECORD_TOOL ${CMAKE_CURRENT_LIST_DIR}/../../../tools/package_record.py)
+set(PACKAGE_RECORD_DIR ${CMAKE_CURRENT_BINARY_DIR}/package_record)
+file(MAKE_DIRECTORY ${PACKAGE_RECORD_DIR})
+add_custom_command(
+    OUTPUT ${PACKAGE_RECORD_DIR}/package_record_versions.hpp
+    COMMAND ${Python3_EXECUTABLE} ${PACKAGE_RECORD_TOOL} header ${PACKAGE_RECORD_DIR}/package_record_versions.hpp
+    DEPENDS ${PACKAGE_RECORD_TOOL}
+        ${PROTOCOL_DIR}/include/drivelink/protocol/core_codec.hpp
+        ${PROTOCOL_DIR}/include/drivelink/protocol/diag_codec.hpp
+        ${PROTOCOL_DIR}/include/drivelink/protocol/app_descriptor.hpp
+        ${PROTOCOL_DIR}/include/drivelink/protocol/aux_link/frame.hpp
+        ${COMPONENTS_DIR}/core/include/core/config_blob.hpp
+        ${HOST_DIR}/libdrivelink/include/drivelink/agent.hpp
+    COMMENT "Reading the version numbers of the package record"
+    VERBATIM
+)
+add_executable(package_record_tests tests/test_package_record.cpp ${PACKAGE_RECORD_DIR}/package_record_versions.hpp)
+target_link_libraries(package_record_tests PRIVATE drivelink_core drivelink::protocol)
+target_include_directories(package_record_tests PRIVATE ${PACKAGE_RECORD_DIR} ${HOST_DIR}/libdrivelink/include)
+target_include_directories(package_record_tests SYSTEM PRIVATE third_party/doctest)
+target_compile_definitions(package_record_tests PRIVATE DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN)
+drivelink_warnings(package_record_tests)
+# os_base's native backend counts the allocations.
+target_link_options(package_record_tests PRIVATE -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc)
+add_test(NAME package_record_tests COMMAND package_record_tests)
+
 # Exercise the H723 delivery code with a model of TIM5 and FreeRTOS calls.
 # Keep the shim include paths private to this test executable.
 add_executable(stm32_timer_service_tests

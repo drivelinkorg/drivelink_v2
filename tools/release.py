@@ -142,7 +142,7 @@ def execute(args, root=ROOT, prompt_fn=confirm, validate_fn=run_validation):
     print(f'  files:      {", ".join(files)}')
     print(f'  validation: {args.validate}')
     print(f'  tag:        {tag} ("DriveLink {new_version}")')
-    print(f'  firmware:   {", ".join(firmware_assets(new_version))}')
+    print(f'  firmware:   {", ".join(firmware_assets(new_version))} (each with a drivelink-symbols- zip)')
     print(f'  push:       {"no (--no-push)" if args.no_push else f"{args.remote} (main and {tag})"}')
 
     if args.dry_run:

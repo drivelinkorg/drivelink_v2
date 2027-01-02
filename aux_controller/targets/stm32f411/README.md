@@ -114,7 +114,10 @@ The 25 MHz crystal (Y2 on the WeAct schematic) through the PLL:
 ## Console
 
 The board enumerates as a CDC device, `0x1209:0x000F` ("DriveLink WeAct BlackPill
-STM32F411"; the H723 is `0x1209:0x0010`). On each USB connection and whenever a host
+STM32F411"; the H723 is `0x1209:0x0010`). Both IDs are reserved for testing, so
+`DRIVELINK_F411_RELEASE_ARTIFACT` refuses a release build and the
+[package records](../../../docs/development.md#firmware-packages) say that the packages aren't
+for a public channel. On each USB connection and whenever a host
 opens the port (DTR rising) it sends the identity line and the boot line, then any
 start-up error the link had; tinyusb keeps them until a host reads them. Then it sends
 a heartbeat line a second, and the runtime's three stats lines every 5 s
