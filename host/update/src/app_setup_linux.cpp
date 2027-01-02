@@ -1,0 +1,281 @@
+#include "app_setup.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cerrno>
+#include <csignal>
+#include <fcntl.h>
+#include <fstream>
+#include <poll.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+#include "debian.hpp"
+#include "drivelink/update/error.hpp"
+#include "files.hpp"
+#include "json.hpp"
+#include "process.hpp"
+#include "system_update.hpp"
+
+namespace drivelink::update {
+namespace fs = std::filesystem;
+namespace {
+constexpr const char *kHelper = "/usr/libexec/drivelink-update-helper";
+constexpr const char *kPkexec = "/usr/bin/pkexec";
+constexpr int kPollMs = 50;
+constexpr int kEndPolls = 40; // how long a cancelled helper may take to end
+
+const debian::Release *release() { return debian::releaseOf(readText(SystemPlaces().os_release, 65536).value_or("")); }
+
+class File
+{
+  public:
+    explicit File(int file = -1) : m_file(file) {}
+    ~File() { close(); }
+    File(const File &) = delete;
+    File &operator=(const File &) = delete;
+    int get() const { return m_file; }
+    void close()
+    {
+        if (m_file >= 0) {
+            ::close(m_file);
+            m_file = -1;
+        }
+    }
+
+  private:
+    int m_file;
+};
+
+// A run of the helper: what it says, and what it is sent.
+class Helper
+{
+  public:
+    Helper(const std::vector<std::string> &command, const CancelCheck &cancelled) : m_cancelled(cancelled)
+    {
+        std::array<int, 2> in{}, out{};
+        if (::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, in.data()) != 0) {
+            throw UpdateError(Code::Setup, "can't start a program");
+        }
+        m_in.emplace(in[0]);
+        const File its_in(in[1]);
+        if (::pipe2(out.data(), O_CLOEXEC) != 0) {
+            throw UpdateError(Code::Setup, "can't start a program");
+        }
+        m_out.emplace(out[0]);
+        const File its_out(out[1]);
+        // In this terminal's session, where pkexec can ask for the password.
+        m_process = startProgram(command, its_in.get(), its_out.get(), false);
+        if (m_process < 0) {
+            throw UpdateError(Code::Setup, command.front() == kPkexec ? "pkexec is missing. Install it with: sudo apt install pkexec"
+                                                                      : command.front() + " is missing");
+        }
+    }
+    ~Helper()
+    {
+        if (m_process > 0) {
+            (void)exitOf(m_process);
+        }
+    }
+    Helper(const Helper &) = delete;
+    Helper &operator=(const Helper &) = delete;
+
+    // Calls `send` when the helper is ready for it. Returns the helper's last line.
+    Json finish(const std::function<void(Helper &)> &send)
+    {
+        for (;;) {
+            const auto line = readLine();
+            if (!line) {
+                break;
+            }
+            const auto json = parseJson(*line);
+            if (!json || !json->is_object()) {
+                m_said += (m_said.empty() ? "" : "\n") + *line;
+            } else if (json->value("phase", "") == "ready" && send) {
+                send(*this);
+            } else if (json->value("phase", "") == "install") {
+                m_committed = true;
+            } else if (json->contains("ok")) {
+                m_last = *json;
+            }
+        }
+        const int exit = exitOf(std::exchange(m_process, -1));
+        if (m_last.value("ok", false)) {
+            return m_last;
+        }
+        if (m_last.contains("code")) {
+            throw UpdateError(codeFromName(m_last.value("code", "")).value_or(Code::Setup), m_last.value("error", "the helper failed"));
+        }
+        if (exit == 126 || exit == 127) { // pkexec's own
+            throw UpdateError(Code::Denied, exit == 126 ? "the password prompt was closed"
+                                                        : "no administrator allowed it" + (m_said.empty() ? "" : ": " + m_said));
+        }
+        throw UpdateError(Code::Setup, "the helper ended without a result (exit code " + std::to_string(exit) + ")" +
+                                           (m_said.empty() ? "" : ": " + m_said));
+    }
+
+    void send(std::string_view bytes)
+    {
+        while (!bytes.empty() && !m_gone) {
+            const auto count = ::send(m_in->get(), bytes.data(), bytes.size(), MSG_NOSIGNAL | MSG_DONTWAIT);
+            if (count > 0) {
+                bytes.remove_prefix(static_cast<size_t>(count));
+            } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                wait(m_in->get(), POLLOUT);
+            } else if (errno != EINTR) {
+                m_gone = true; // it refused; its last line says why
+            }
+        }
+    }
+
+  private:
+    void wait(int file, short event)
+    {
+        pollfd poll{file, event, 0};
+        while (::poll(&poll, 1, kPollMs) <= 0) {
+            if (!m_committed && m_cancelled && m_cancelled()) {
+                stop();
+            }
+        }
+    }
+    // Closing its input ends the helper. Before the password it is still pkexec, which a signal ends.
+    [[noreturn]] void stop()
+    {
+        m_in->close();
+        (void)::kill(m_process, SIGTERM);
+        pollfd poll{m_out->get(), POLLIN, 0};
+        std::array<char, 4096> ignored{};
+        for (int i = 0; i < kEndPolls; ++i) {
+            if (::poll(&poll, 1, kPollMs) > 0 && ::read(m_out->get(), ignored.data(), ignored.size()) <= 0) {
+                throw UpdateError(Code::Cancelled, "cancelled");
+            }
+        }
+        m_process = -1; // it ends by itself: it can't get what is missing any more
+        throw UpdateError(Code::Cancelled, "cancelled");
+    }
+    std::optional<std::string> readLine()
+    {
+        for (;;) {
+            if (const auto end = m_text.find('\n'); end != std::string::npos) {
+                auto line = m_text.substr(0, end);
+                m_text.erase(0, end + 1);
+                return line;
+            }
+            wait(m_out->get(), POLLIN);
+            std::array<char, 4096> buffer{};
+            const auto count = ::read(m_out->get(), buffer.data(), buffer.size());
+            if (count > 0) {
+                m_text.append(buffer.data(), static_cast<size_t>(count));
+            } else if (count == 0 || errno != EINTR) {
+                return m_text.empty() ? std::nullopt : std::optional(std::exchange(m_text, {}));
+            }
+        }
+    }
+
+    const CancelCheck &m_cancelled;
+    std::optional<File> m_in, m_out;
+    int m_process = -1;
+    bool m_committed = false, m_gone = false;
+    std::string m_text, m_said;
+    Json m_last = Json::object();
+};
+
+std::vector<std::string> commandOf(const std::vector<std::string> &stand_in, const std::string &command, const std::string &value)
+{
+    std::vector<std::string> words = stand_in;
+    if (words.empty()) {
+        if (::geteuid() != 0) { // with sudo, nobody has to ask again
+            words.emplace_back(kPkexec);
+        }
+        words.emplace_back(kHelper);
+    }
+    words.push_back(command);
+    words.push_back(value);
+    return words;
+}
+
+void needFreeSource()
+{
+    if (const auto other = sourceInTheWay(SystemPlaces().apt); !other.empty()) {
+        throw UpdateError(Code::AptSource, shown(other) + " has DriveLink's apt source in a form that DriveLink doesn't change");
+    }
+}
+
+std::string kept(const char *name)
+{
+    const auto text = readText(SystemPlaces().state / name, 256).value_or("");
+    return text.substr(0, text.find('\n'));
+}
+} // namespace
+
+AppRun runSetup(const SetupCall &call, const CancelCheck &cancelled)
+{
+    needFreeSource(); // before anyone types a password
+    Helper helper(commandOf(call.helper, "install", call.version), cancelled);
+    const auto result = helper.finish([&call](Helper &to) {
+        to.send(debian::frameLine({debian::Frame::Kind::Index, {}, call.index.size()}));
+        to.send(call.index);
+        for (const auto &file : call.files) {
+            to.send(debian::frameLine({debian::Frame::Kind::File, file.download.sha256, file.download.size}));
+            std::ifstream in(file.path, std::ios::binary);
+            std::array<char, 65536> buffer{};
+            while (in.read(buffer.data(), buffer.size()), in.gcount() > 0) {
+                to.send({buffer.data(), static_cast<size_t>(in.gcount())});
+            }
+        }
+        to.send(debian::frameLine({}));
+    });
+    return {true, result.value("agent", false)};
+}
+
+std::vector<std::string> neededBy(const fs::path &package)
+{
+    return debian::ownDepends(runProgram({"/usr/bin/dpkg-deb", "-f", package.string(), "Depends"}).output);
+}
+
+std::optional<System> appSystem()
+{
+    const auto *const here = release();
+    return here ? std::optional(debian::systemOf(*here)) : std::nullopt;
+}
+
+std::optional<AppCopy> ownAppCopy()
+{
+    std::error_code error;
+    const auto program = fs::read_symlink("/proc/self/exe", error);
+    if (error || program.parent_path() != "/usr/bin" || !release() || !fs::exists(kHelper, error)) {
+        return std::nullopt;
+    }
+    AppCopy copy{program.parent_path(), {}, debian::appVersion(kept(kPreviousFile)), kept(kLeftFile), true};
+    for (const auto &package : debian::parsePackages(runProgram(debian::queryCommand()).output)) {
+        copy.packages.push_back(package.name);
+        if (package.name == "drivelink-cli") {
+            copy.version = package.version.substr(0, package.version.rfind("~ubuntu"));
+            if (const auto known = debian::appVersion(package.version); !known.empty()) {
+                copy.version = known;
+            }
+        }
+    }
+    return copy.version.empty() ? std::nullopt : std::optional(std::move(copy));
+}
+
+std::optional<AptSource> aptSource()
+{
+    if (!ownAppCopy()) {
+        return std::nullopt;
+    }
+    const auto apt = SystemPlaces().apt;
+    return AptSource{currentSource(apt).channel, shown(sourceInTheWay(apt))};
+}
+
+void setAptSource(Channel channel, const Source &source, const CancelCheck &cancelled)
+{
+    needFreeSource();
+    (void)Helper(commandOf(source.helper, "source", channelName(channel)), cancelled).finish({});
+}
+
+AppWindowMark::AppWindowMark() = default;
+AppWindowMark::~AppWindowMark() = default;
+bool AppWindowMark::othersOpen() { return false; }
+bool AppWindowMark::anyOpen() { return false; }
+} // namespace drivelink::update

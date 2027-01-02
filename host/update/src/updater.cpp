@@ -74,11 +74,7 @@ std::vector<FirmwarePackage> Updater::load(const Plan &plan, const RunOptions &o
             firmware.push_back(*item.file);
             continue;
         }
-        auto download = *item.download;
-        if (m_source.moved) {
-            download.url = m_source.moved(download.url);
-        }
-        m_cache.fetch(download,
+        m_cache.fetch(m_source.at(*item.download),
                       [&](uint64_t done, uint64_t) {
                           if (options.progress) {
                               options.progress(step, {"download", before + done, size});

@@ -5,12 +5,15 @@
 namespace drivelink::update {
 struct SetupCall
 {
-    std::filesystem::path setup;
-    const Download *expected = nullptr; // checked while the file is held
+    const std::vector<AppFile> &files; // Windows: the setup
+    bool check = true;                 // Windows: false for a kept setup, which no index describes
+    std::string version, index;        // Ubuntu: what the helper needs to check the files itself
+    std::vector<std::string> helper;   // Ubuntu: Source::helper
     std::filesystem::path log;
     bool all_users = false, back = false, start_app = false;
 };
-// Returns when the setup runs and waits for this program to end.
-void runSetup(const SetupCall &call, const CancelCheck &cancelled);
-std::filesystem::path ownProgram(); // empty when the app can't update itself here
+AppRun runSetup(const SetupCall &call, const CancelCheck &cancelled);
+// Ubuntu: DriveLink's packages that a downloaded one needs.
+std::vector<std::string> neededBy(const std::filesystem::path &package);
+inline constexpr const char *kAptLog = "/var/log/drivelink-update.log";
 } // namespace drivelink::update

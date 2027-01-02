@@ -1,21 +1,31 @@
 #include "drivelink/update/error.hpp"
 
+#include <algorithm>
 #include <array>
 
 namespace drivelink::update {
-const char *codeName(Code code) noexcept
-{
-    static constexpr std::array names{"envelope", "newer",    "no_key",  "unknown_key", "old_key",
+namespace {
+constexpr std::array names{"envelope", "newer",    "no_key",  "unknown_key", "old_key",
                                       "signature", "schema",  "channel", "sequence",    "content",
                                       "record",    "package", "image",   "address",     "network",
                                       "server",    "too_large", "wrong_file", "storage",   "cancelled",
-                                      "in_use",    "setup",
+                                      "in_use",    "setup", "denied", "apt", "apt_source",
                                       "no_version", "refused", "needs_first", "armed", "other_device",
                                       "no_group",  "backup",    "held_back", "unverified", "port",
                                       "no_board",  "other_chip", "secured",  "flash"};
-    static_assert(names.size() == static_cast<size_t>(Code::Flash) + 1);
+static_assert(names.size() == static_cast<size_t>(Code::Flash) + 1);
+} // namespace
+
+const char *codeName(Code code) noexcept
+{
     const auto i = static_cast<size_t>(code);
     return i < names.size() ? names[i] : "unknown";
+}
+
+std::optional<Code> codeFromName(std::string_view name) noexcept
+{
+    const auto *const found = std::ranges::find(names, name);
+    return found == names.end() ? std::nullopt : std::optional(static_cast<Code>(found - names.begin()));
 }
 
 std::string nextStep(Code code)
@@ -37,7 +47,10 @@ std::string nextStep(Code code)
     case Code::WrongFile: return "Try again later.";
     case Code::Storage: return "Check the free space and the rights of the folder.";
     case Code::InUse: return "Nothing was changed. Do that, then run it again.";
-    case Code::Setup: return "Nothing was changed. The setup from DriveLink's website installs any copy by hand.";
+    case Code::Setup: return "Nothing was changed. DriveLink's website says how to install any version by hand.";
+    case Code::Denied: return "Nothing was changed. Run it again and give the password of an administrator.";
+    case Code::Apt: return "Look at /var/log/drivelink-update.log, and try again when apt works.";
+    case Code::AptSource: return "Nothing was changed. Remove DriveLink's source from that file, and run it again.";
     case Code::Record:
     case Code::Package:
     case Code::Image: return "Use a firmware package or image of DriveLink.";

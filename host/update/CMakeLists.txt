@@ -53,9 +53,9 @@ const char *const kKeys = R\"json(@_keys@)json\";
 " @ONLY)
 
 add_library(drivelink_update STATIC src/error.cpp src/version.cpp src/json.cpp src/record.cpp src/index.cpp
-  src/url.cpp src/http.cpp src/files.cpp src/cache.cpp src/channel.cpp src/package.cpp src/compatibility.cpp
+  src/url.cpp src/http.cpp src/files.cpp src/cache.cpp src/channel.cpp src/channel_refresh.cpp src/package.cpp src/compatibility.cpp
   src/device.cpp src/plan.cpp src/method.cpp src/dfu_client.cpp src/dfu_usb.cpp src/dfu_method.cpp src/dfu_boards.cpp
-  src/app_update.cpp src/backup.cpp src/updater.cpp src/rom_loader.cpp src/serial_rom.cpp src/kept_plan.cpp
+  src/app_update.cpp src/debian.cpp src/backup.cpp src/updater.cpp src/rom_loader.cpp src/serial_rom.cpp src/kept_plan.cpp
   $<TARGET_OBJECTS:drivelink_esp_serial_flasher> $<TARGET_OBJECTS:drivelink_serial_only> $<TARGET_OBJECTS:drivelink_board_port>
   ${CMAKE_CURRENT_BINARY_DIR}/generated/built_in.cpp)
 target_include_directories(drivelink_update PUBLIC include PRIVATE src)
@@ -70,6 +70,30 @@ if(WIN32)
   target_link_libraries(drivelink_update PRIVATE winhttp shell32 ole32)
 else()
   find_package(CURL 7.85 REQUIRED)
-  target_sources(drivelink_update PRIVATE src/http_curl.cpp src/app_setup_other.cpp)
+  target_sources(drivelink_update PRIVATE src/http_curl.cpp src/app_setup_linux.cpp src/process.cpp src/system_update.cpp)
   target_link_libraries(drivelink_update PRIVATE CURL::libcurl)
+
+  # The helper that installs DriveLink's packages as administrator, and one for the tests alone with the keys and the
+  # address of a test. Never package the second.
+  set(_apt ${CMAKE_CURRENT_SOURCE_DIR}/../../packaging/apt)
+  foreach(_name drivelink-archive-keyring drivelink-main-archive-keyring)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_apt}/${_name}.asc)
+    string(REPLACE "-" "_" _variable ${_name})
+    file(READ ${_apt}/${_name}.asc _${_variable})
+  endforeach()
+  file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/apt_keys.hpp CONTENT
+"// Written by host/update/CMakeLists.txt from packaging/apt.
+#pragma once
+namespace drivelink::update::built_in {
+inline constexpr const char *kAptKey = R\"asc(@_drivelink_archive_keyring@)asc\";
+inline constexpr const char *kAptMainKey = R\"asc(@_drivelink_main_archive_keyring@)asc\";
+}
+" @ONLY)
+  add_executable(drivelink-update-helper helper/main.cpp helper/source.cpp)
+  add_executable(drivelink-update-helper-test helper/main.cpp helper/source_test.cpp)
+  foreach(_program drivelink-update-helper drivelink-update-helper-test)
+    target_include_directories(${_program} PRIVATE src ${CMAKE_CURRENT_BINARY_DIR}/generated)
+    drivelink_warnings(${_program})
+    target_link_libraries(${_program} PRIVATE drivelink_update nlohmann_json::nlohmann_json)
+  endforeach()
 endif()

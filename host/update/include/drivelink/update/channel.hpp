@@ -2,12 +2,33 @@
 #include "drivelink/update/http.hpp"
 #include "drivelink/update/index.hpp"
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <string>
+#include <vector>
 
 // The index of a channel: the newest one from the website, and the last good one for use without a network.
 namespace drivelink::update {
 std::string indexAddress(Channel channel); // on DriveLink's website
+
+// Where lists and files come from.
+struct Source
+{
+    Keys keys = builtInKeys();
+    HttpOptions http{};
+    std::function<std::string(Channel)> address = indexAddress;
+    // Where a file is instead of at its address in the index, for a test's server without a certificate. No shipped
+    // program sets it. The file's size and SHA-256 are checked all the same.
+    std::function<std::string(const std::string &url)> moved{};
+    // The command that stands for DriveLink's helper on Ubuntu, for a test. No shipped program sets it.
+    std::vector<std::string> helper{};
+
+    Download at(Download download) const
+    {
+        download.url = moved ? moved(download.url) : download.url;
+        return download;
+    }
+};
 
 class ChannelStore
 {
@@ -25,6 +46,8 @@ class ChannelStore
     // The same with the bytes of an index that came another way.
     Index accept(Channel channel, std::string_view file, const CancelCheck &cancelled = {}) const;
     ReaderMemory memory(Channel channel) const;
+    // The bytes of the last index that was accepted, for another reader. Empty when there is none.
+    std::string file(Channel channel) const { return load(channel).file; }
 
   private:
     struct Saved

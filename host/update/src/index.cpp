@@ -5,6 +5,7 @@
 #include <stdexcept>
 
 #include "built_in.hpp"
+#include "debian.hpp"
 #include "drivelink/client.hpp"
 #include "drivelink/update/error.hpp"
 #include "monocypher-ed25519.h"
@@ -168,34 +169,21 @@ std::vector<std::string> packageProblems(const IndexVersion &entry, const Packag
 // The name of a ROS package's file of this version: ros-<distro>-drivelink[-<word>...]_<version>~ubuntu<release>_<arch>.deb
 bool isRosFile(std::string_view name, std::string_view version)
 {
-    const auto lower = [](std::string_view text) {
-        return !text.empty() && std::ranges::all_of(text, [](char c) { return c >= 'a' && c <= 'z'; });
-    };
     const auto digits = [](std::string_view text) {
         return !text.empty() && std::ranges::all_of(text, [](char c) { return c >= '0' && c <= '9'; });
     };
     const auto split = name.find('_');
-    if (split == name.npos || !name.starts_with("ros-")) {
+    if (split == name.npos || !debian::isRosPackage(name.substr(0, split))) {
         return false;
-    }
-    auto package = name.substr(4, split - 4);
-    size_t word = 0;
-    for (; !package.empty(); ++word) {
-        const auto end = package.find('-');
-        const auto text = package.substr(0, end);
-        if (!lower(text) || (word == 1 && text != "drivelink") || end == package.size() - 1) {
-            return false;
-        }
-        package.remove_prefix(end == package.npos ? package.size() : end + 1);
     }
     auto rest = name.substr(split + 1);
-    std::string debian(version);
-    std::ranges::replace(debian, '-', '~');
-    debian += "~ubuntu";
-    if (word < 2 || !rest.starts_with(debian)) {
+    std::string expected(version);
+    std::ranges::replace(expected, '-', '~');
+    expected += "~ubuntu";
+    if (!rest.starts_with(expected)) {
         return false;
     }
-    rest.remove_prefix(debian.size());
+    rest.remove_prefix(expected.size());
     const auto dot = rest.find('.');
     const auto end = rest.find('_');
     return dot != rest.npos && end != rest.npos && dot < end && digits(rest.substr(0, dot)) &&

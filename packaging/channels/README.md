@@ -22,7 +22,8 @@ matches the whole text, and lengths count Unicode code points. A text with a pat
 
 - **Where.** A firmware package holds it as `package.json`. An app's record lies beside its packages as
   `drivelink-app-<version>-<system>-<arch>.json`: one for the Windows installer, one for the Debian packages of each
-  Ubuntu release and architecture. The ROS packages have none (distribution/D-38).
+  Ubuntu release and architecture. The ROS packages have none (distribution/D-38): the index [lists their
+  files](#channel-index).
 - **The numbers** in `speaks`, `needs` and `stores` are read from the constants in the code. A native test
   compares them with what the compiler sees.
 
@@ -74,6 +75,8 @@ signature can't come from different moments (distribution/D-35):
 - **Downloads.** A package has its record and its files to download, with address, size and SHA-256. Of a firmware
   package that is its zip, of an app package the files of its record. An address may end in another
   name than the file has, because GitHub changes some characters.
+- **ROS packages.** `ros` lists the files of a version's ROS packages in the same way, for every Ubuntu release and architecture, so that
+  an update on Ubuntu can check them (distribution/D-DU10b-2). A version from before format 1.1 has no such list.
 
 ### What a reader does
 
@@ -106,6 +109,7 @@ In this order, and it stops at the first refusal. Nothing in the list is looked 
   - `public.allowed` is true;
   - its downloads are, for firmware, one file `drivelink-firmware-<version>-<name>.zip`; for an app, the files of its
     record in the same order, with equal name, size and SHA-256.
+- Each file in `ros` is a package of DriveLink for ROS, `ros-<distro>-drivelink…`, of this version, and none is there twice.
 
 #### The spare key
 
@@ -127,6 +131,8 @@ It doesn't spoil the list: the reader shows it as unusable and the others as usu
 - **Minor:** a field is added that an older reader can ignore, or a value that only some packages have. A reader
   ignores unknown fields of a later minor version, and only of a later one.
 - **Major:** anything else. An older reader refuses it.
+
+The package record is at 1.0. The index is at 1.1, which added `ros`.
 
 ### Test vectors
 
