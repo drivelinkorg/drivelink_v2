@@ -4,6 +4,7 @@
 #include "drivelink/update/error.hpp"
 #include "drivelink/update/package.hpp"
 #include "drivelink/update/updater.hpp"
+#include "dfu_client.hpp"
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -24,6 +25,9 @@ constexpr const char *kUsage =
     "  last CHANNEL FOLDER KEYS          the kept index\n"
     "  records FILE                      a JSON list of texts: what parseRecord says to each\n"
     "  package ZIP [RECORD]              a firmware package\n"
+    "  dfu-list                          the STM32 boards in their USB loader\n"
+    "  dfu-identity SERIAL CHIP          what the loader says of its chip (h723, f411); changes nothing (--start 1, before the command, leaves it)\n"
+    "  dfu-install ENDPOINT ZIP          writes a package over DFU and checks that the board runs it: for the bench\n"
     "  app-update CHANNEL URL FOLDER KEYS CACHE COPY SETUP_URL   installs the newest app over COPY (--start 1 opens it)\n"
     "  app-back COPY FOLDER              goes back to the version that COPY keeps\n"
     "  app-copy COPY                     what COPY/setup/kept.ini says\n"
@@ -91,6 +95,15 @@ class Probe
         }
         if (command == "package") {
             return package();
+        }
+        if (command == "dfu-list") {
+            return dfuList();
+        }
+        if (command == "dfu-identity") {
+            return dfuIdentity();
+        }
+        if (command == "dfu-install") {
+            return dfuInstall();
         }
         if (command == "app-update") {
             return appUpdate();
@@ -219,6 +232,47 @@ class Probe
             files[name] = bytes.size();
         }
         return {{"name", package.record.name}, {"files", files}};
+    }
+
+    static Json dfuList()
+    {
+        auto list = Json::array();
+        for (const auto &board : usbDfuBus().list()) {
+            list.push_back({{"serial", board.serial}, {"memory", board.memory}, {"block", board.block}, {"problem", board.problem}});
+        }
+        return list;
+    }
+
+    Json dfuIdentity() const
+    {
+        const auto &serial = m_arguments.at(1);
+        const auto &chip = dfuChip(m_arguments.at(2) == "h723" ? drivelink::hwcaps::McuKind::Stm32h723 : drivelink::hwcaps::McuKind::Stm32f411);
+        for (const auto &board : usbDfuBus().list()) {
+            if (board.serial == serial) {
+                const auto port = usbDfuBus().open(serial);
+                DfuClient client(*port, chip, board.block);
+                const auto id = client.romId();
+                if (option("start", 0) != 0) {
+                    client.start();
+                }
+                return {{"memory", board.memory}, {"rom_id", id ? Json(*id) : Json()}};
+            }
+        }
+        throw std::runtime_error("no board " + serial);
+    }
+
+    Json dfuInstall() const
+    {
+        const auto zip = slurp(m_arguments.at(2));
+        const auto package = openPackage({reinterpret_cast<const uint8_t *>(zip.data()), zip.size()});
+        Item item;
+        item.firmware.record = package.record;
+        if (package.record.target.aux) {
+            item.aux = uint8_t{0};
+            item.label = "on the bench";
+        }
+        const auto report = [](const MethodProgress &p) { std::cerr << p.phase << ' ' << p.done << '/' << p.size << '\n'; };
+        return {{"done", methodOf(methods(), Method::Dfu)->run({item, package, {m_arguments.at(1), {}}, report, {}})}};
     }
 
     Json lastCheck() const

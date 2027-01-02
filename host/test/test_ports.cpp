@@ -33,6 +33,14 @@ struct TempDir
 };
 } // namespace
 
+TEST_CASE("Windows instance ids yield the USB serial number")
+{
+    CHECK(ports_detail::serialOfInstance("USB\\VID_1A86&PID_55D3\\5B5E053328") == "5B5E053328");
+    // The H723: its port is an interface of a composite device, and only the device has the number.
+    CHECK(ports_detail::serialOfInstance("USB\\VID_1209&PID_0010&MI_00\\7&134E8BD2&0&0000").empty());
+    CHECK(ports_detail::serialOfInstance("USB\\VID_1209&PID_0010\\13003B000251353036343835") == "13003B000251353036343835");
+    CHECK(ports_detail::serialOfInstance("").empty());
+}
 TEST_CASE("serial port hardware ids yield USB VID and PID")
 {
     uint16_t vid = 0, pid = 0;

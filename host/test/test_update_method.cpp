@@ -34,7 +34,7 @@ class Cable final : public UpdateMethod
 
 const Controller &controllerOf(Method method)
 {
-    return method == Method::AuxUpdate || method == Method::AuxRecover ? kF411 : kS3;
+    return method == Method::AuxUpdate || method == Method::AuxRecover ? kF411 : method == Method::Dfu ? kH723 : kS3;
 }
 
 Item itemFor(Method method)
@@ -68,24 +68,17 @@ FirmwarePackage packageFor(Method method)
 {
     const auto &controller = controllerOf(method);
     FirmwarePackage package{firmware(controller, kNext), {}};
+    if (method == Method::Dfu) {
+        package.record.files = {{"loader.bin", "loader", 0x08000000, 1024, {}}, {"app.bin", "app", 0x08020000, 1024, {}}};
+        package.files = {{"loader.bin", FileBytes(1024, 1)}, {"app.bin", imageFor(controller, controller.image)}};
+        return package;
+    }
     for (const std::string role : {"bootloader", "app"}) {
         const auto name = controller.aux && role == "bootloader" ? std::string("f411_boot_spi") : std::string(controller.image);
         package.record.files.push_back({role + ".bin", role, 0, 1024, {}});
         package.files.emplace(role + ".bin", controller.aux ? imageFor(controller, name) : otaFixture());
     }
     return package;
-}
-
-std::string outcome(const std::function<void()> &run)
-{
-    try {
-        run();
-    } catch (const UpdateError &error) {
-        return codeName(error.code);
-    } catch (const drivelink::Error &error) {
-        return error.kind == drivelink::ErrorKind::Connection ? "connection" : error.what();
-    }
-    return "ok";
 }
 
 struct Folder
@@ -108,7 +101,8 @@ TEST_CASE("update method: every one plans, fails and explains itself in the same
         all.push_back(method.get());
         CHECK(methodOf(methods(), method->id()) == method.get());
     }
-    CHECK(all.size() == 5);
+    CHECK(all.size() == 6);
+    CHECK(methodOf(methods(), Method::SerialRom) != nullptr);
 
     const Link nobody{"tcp://127.0.0.1:1", {.timeout = std::chrono::milliseconds(500)}};
     for (const auto *method : all) {
@@ -119,7 +113,9 @@ TEST_CASE("update method: every one plans, fails and explains itself in the same
         CHECK(step.text.ends_with('.'));
         CHECK(step.erases.empty() == (method->id() == Method::Ota || method == &cable));
         CHECK(method->afterFailure(item).ends_with('.'));
-        CHECK((method->find().empty() || method == &cable));
+        if (method->id() != Method::Dfu) { // a board may be in its loader on this PC
+            CHECK((method->find().empty() || method == &cable));
+        }
 
         const bool serial = method->id() == Method::SerialRom && method != &cable; // it opens the port by itself
         auto package = packageFor(method->id());
@@ -177,7 +173,7 @@ TEST_CASE("update backup: files are named for the device and never replaced")
 
 TEST_CASE("update error: every code has its name and a next step or a message that says it all")
 {
-    for (int i = 0; i <= static_cast<int>(Code::NoAnswer); ++i) {
+    for (int i = 0; i <= static_cast<int>(Code::Flash); ++i) {
         const auto code = static_cast<Code>(i);
         CHECK(std::string(codeName(code)) != "unknown");
         const auto next = nextStep(code);

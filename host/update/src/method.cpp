@@ -5,42 +5,12 @@
 
 #include "drivelink/aux_update.hpp"
 #include "drivelink/protocol/gen/type_link_aux.hpp"
-#include "drivelink/update/error.hpp"
+#include "dfu_method.hpp"
+#include "method_common.hpp"
 #include "serial_rom.hpp"
 
 namespace drivelink::update {
 namespace {
-
-const FileBytes &fileOf(const Job &job, std::string_view role)
-{
-    const auto *const file = job.firmware.file(role);
-    if (!file) {
-        throw UpdateError(Code::Package, "the package " + job.item.firmware.record.name + " has no file with the role " + std::string(role));
-    }
-    return *file;
-}
-
-bool stopped(const CancelCheck &cancelled) { return cancelled && cancelled(); }
-
-// Reports only what changed.
-class Reporter
-{
-  public:
-    explicit Reporter(const Job &job) : m_job(job) {}
-    void operator()(const char *phase, uint64_t done, uint64_t size)
-    {
-        if (m_job.progress && (m_phase != phase || m_done != done)) {
-            m_phase = phase;
-            m_done = done;
-            m_job.progress({phase, done, size});
-        }
-    }
-
-  private:
-    const Job &m_job;
-    std::string m_phase;
-    uint64_t m_done = 0;
-};
 
 class Ota final : public UpdateMethod
 {
@@ -190,6 +160,7 @@ std::vector<std::unique_ptr<const UpdateMethod>> makeMethods(const MethodSetting
     all.push_back(std::make_unique<AuxUpdate>());
     all.push_back(std::make_unique<AuxRecover>());
     all.push_back(makeSerialRom(settings));
+    all.push_back(dfuMethod(usbDfuBus(), connectedBoards()));
     return all;
 }
 

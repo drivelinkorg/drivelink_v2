@@ -2,8 +2,8 @@
 
 `drivelink_update` finds the versions of DriveLink, downloads them, checks them, says whether they fit a device and installs them. It is a
 C++23 library without Qt on top of [libdrivelink](../libdrivelink/README.md), which doesn't know it: the ROS plugin gets none of its HTTP
-or signature code (distribution/D-27). [drivelink-cli](../cli/README.md#versions-and-firmware) uses it for devices, and the GUI and the CLI
-update themselves with it.
+or signature code (distribution/D-27). [drivelink-cli](../cli/README.md#versions-and-firmware) and the
+[GUI](../gui/README.md#firmware-page) use it for devices, and both update themselves with it.
 
 The formats it reads are in [packaging/channels](../../packaging/channels/README.md). The schemas and the public keys there are built
 into it.
@@ -27,6 +27,7 @@ The headers are in `include/drivelink/update/`, the namespace is `drivelink::upd
 | `plan.hpp` | `makePlan()`: the ordered steps from what is installed to what is wanted. `planBoard()`: the same for a board on a cable, without a link. Pure |
 | `kept_plan.hpp` | `KeptPlans`: what was being installed on a board when it was cut, by the board's MAC |
 | `method.hpp` | `UpdateMethod`: one way to get firmware onto a controller. `methods()` lists those of this build |
+| `dfu.hpp` | STM32 boards in the USB loader of their ROM: `usbDfuBus()` lists and opens them, `dfuSerial()` names a board by its unique ID |
 | `backup.hpp` | The configuration of a device in a file, before its firmware changes |
 | `updater.hpp` | `Updater`: the whole way, `list()`, `plan()`, `load()` and `run()` |
 | `error.hpp` | `UpdateError`, whose code has a fixed name, and `nextStep()` for it in words |
@@ -131,13 +132,31 @@ port (`board_port.cpp`). It is for a main and an aux.
 - **Full erase** (`Request::erase_all`) clears the configuration and the name too. It is done only for a request that asks for it, never because
   an earlier one did. The ROM loader reaches 16 MB: what a larger flash has beyond stays, and the result says so.
 - **The image** is the one that is on the board, or `esp32s3` for a blank one. An aux needs its own, by `Request::image`.
-- **Afterwards** a main has to answer with the build ID of the file. An aux, and a main on its own USB port, are checked by the MD5s only.
+- **Afterwards** a main has to answer with the build ID of the file, or the result is `unverified`. An aux, and a main on its own USB port, are checked by the MD5s only.
 - **After a cut** the ROM loader is still there. The plan is kept in `state/boards/<MAC>.json` from the first change until every part is checked, or
   until the device is updated over its link. The next `planBoard()` for that board takes up its image and version. A file has to be named again.
 - **Starting again.** The firmware starts after a look, a run and a failure if the reset circuit works. Else `FoundBoard::in_loader` says that the
   user has to press RESET.
 - **eFuses can't be burned:** the library's sources for that aren't in `vendor/`, and `host-no-efuse-writer` looks for them in our programs.
 - **Another way in for tests:** a `tcp://` port works only with `MethodSettings::tcp`, which no shipped program sets.
+
+## DFU
+
+The method `dfu` writes an H723 or an F411 through the USB loader in its ROM. Its endpoint is `dfu://SERIAL`; an H723 with a normal
+endpoint is sent into its loader first. Plans don't use it before phase DU7b and go on sending the user to the cable.
+
+- **Only the internal flash.** `DfuClient::send()` is the one place that sends data, and it refuses whatever isn't a sector or an address of that flash.
+  Only the ID byte in the ROM can be read besides. There is no code for option bytes, a mass erase or "read unprotect". Don't add any.
+- **The chip** has to fit the package, by the loader's text and the ID byte of its ROM. Otherwise nothing is erased. An H723 with the loader V9.1 is refused,
+  since its text is wrong and an H743 has the same ID.
+- **The order** is the loader or bootloader, if it differs, then the app, then what the app can't start without: the H723 app's first sector or the F411's
+  record. That part is erased before the app, and so is old data behind an H723's app, which its loader would record with the app. Each sector is read back, since the ROM loader reports no error for a protected one.
+- **The end** is the board running that build: an H723 says so over its link, an F411 on its USB console, which names the GNU build ID of its image and not
+  the descriptor's. An unfinished update in the H723's journal
+  costs a second write. A board that doesn't show the build gives `unverified`.
+- **A cancel** works between two sectors of the app and while it waits for the board, never in the loader or bootloader.
+
+`dfu_client.cpp` has the protocol (ST's AN3156), `dfu_usb.cpp` libusb, `dfu_method.cpp` the steps, `dfu_boards.cpp` the boards once they run.
 
 ## Dependencies
 
@@ -150,14 +169,16 @@ port (`board_port.cpp`). It is for a main and an aux.
 | nlohmann JSON | As the CLI | JSON |
 | WinHTTP | Windows | HTTPS |
 | libcurl | Ubuntu's package: `libcurl4-openssl-dev` to build | HTTPS |
+| libusb 1.0 | Windows: a DLL from its pinned source archive, 1.0.30 (`host/cmake/Libusb.cmake`). Ubuntu's package: `libusb-1.0-0-dev` to build | DFU |
 
-The notices of Monocypher, miniz and esp-serial-flasher are in `host/notices` and `host/gui/notices`. The Debian package depends on libcurl and
-`ca-certificates`.
+The notices of Monocypher, miniz, esp-serial-flasher and libusb are in `host/notices` and `host/gui/notices`. The Debian package depends on libcurl,
+libusb and `ca-certificates`. On Windows a program that links the library needs `libusb-1.0.dll` beside it: `drivelink_beside_libusb(program)` in CMake.
 
 ## Tests
 
 `host-update-unit`, `host-update`, `host-firmware-cli` and `host-firmware-cable`; see [host/test](../test/README.md). The second one runs `update_probe` against a
 server on this PC, the third one installs on vdev, and the last one on a fake ROM loader. The [QEMU job](../../docs/qemu.md) flashes the real image through the real
 ROM. `Source` gives a test its own keys, index address and plain HTTP, and no shipped program sets it.
+`fake_dfu.hpp` is an STM32 with its ROM loader, and an H723 there runs the real engine of its own loader. `update_probe dfu-install` writes a real board.
 Over HTTPS it tests only that a certificate nobody trusts is refused: a download that succeeds needs a trusted one, so that was
 tried by hand.

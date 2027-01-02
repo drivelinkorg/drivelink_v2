@@ -11,9 +11,9 @@ const char *codeName(Code code) noexcept
                                       "server",    "too_large", "wrong_file", "storage",   "cancelled",
                                       "in_use",    "setup",
                                       "no_version", "refused", "needs_first", "armed", "other_device",
-                                      "no_group",  "backup",    "held_back", "port",       "no_board",
-                                      "other_chip", "secured",  "flash",     "no_answer"};
-    static_assert(names.size() == static_cast<size_t>(Code::NoAnswer) + 1);
+                                      "no_group",  "backup",    "held_back", "unverified", "port",
+                                      "no_board",  "other_chip", "secured",  "flash"};
+    static_assert(names.size() == static_cast<size_t>(Code::Flash) + 1);
     const auto i = static_cast<size_t>(code);
     return i < names.size() ? names[i] : "unknown";
 }
@@ -52,13 +52,13 @@ std::string nextStep(Code code)
         return "Check the cable. Hold the button BOOT, press RESET, release BOOT, and run the command again.";
     case Code::OtherChip: return "Nothing was changed. Connect the board that the firmware is for.";
     case Code::Flash: return "Nothing was changed. Check the cable, and run the command again.";
-    case Code::NoAnswer: return "Everything is on the board. Press RESET on it. If it still doesn't answer, install another version.";
     case Code::Secured: return "Nothing was changed. DriveLink has no firmware for a secured board.";
     case Code::Address:
     case Code::Cancelled:
     case Code::NoVersion:
     case Code::Refused:
-    case Code::NeedsFirst: break;
+    case Code::NeedsFirst:
+    case Code::Unverified: break;
     }
     return {};
 }

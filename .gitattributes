@@ -1,7 +1,8 @@
 # Shell scripts run inside WSL from the Windows checkout; CRLF breaks them.
 *.sh text eol=lf
-# The agent package's maintainer scripts, unit and rules run on Linux.
+# The Debian packages' maintainer scripts, unit and rules run on Linux.
 host/agent/deploy/* text eol=lf
+host/cli/deploy/* text eol=lf
 # ThreadSanitizer refuses CRLF, also in WSL from the Windows checkout.
 cmake/*.supp text eol=lf
 # The signed test vectors are compared byte for byte.

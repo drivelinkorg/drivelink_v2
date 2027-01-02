@@ -182,8 +182,8 @@ def kept_erase(args, folder):
         later = b'saved later' * 50
         with FakeBoard() as board:      # nobody presses RESET in time
             site.env['DRIVELINK_TEST_PATIENCE_S'] = '1'
-            failed = cli.last(*recover(board), '--erase-all', '--yes', code=4)
-            assert failed['code'] == 'no_answer' and 'Everything is on the board' in failed['next'], failed
+            failed = cli.last(*recover(board), '--erase-all', '--yes', code=6)
+            assert failed['code'] == 'unverified' and 'Everything is on the board' in failed['next'], failed
             site.env['DRIVELINK_TEST_PATIENCE_S'] = '20'
             found, = cli.last('firmware', 'find', '--port', board.endpoint)['boards_in_loader']
             assert 'unfinished' not in found and found['in_loader'], found
@@ -376,8 +376,8 @@ def buttons(args, folder):
             failed = cli.last('firmware', 'find', '--port', board.endpoint, code=4)
             assert failed['code'] == 'no_board' and 'BOOT' in failed['next'], failed
         with FakeBoard() as board:
-            failed = cli.last(*recover(board), '--yes', code=4)
-            assert failed['code'] == 'no_answer' and on_board(board, site.parts[NEXT, 'esp32s3']), failed
+            failed = cli.last(*recover(board), '--yes', code=6)
+            assert failed['code'] == 'unverified' and on_board(board, site.parts[NEXT, 'esp32s3']), failed
     return 'the buttons of a board'
 
 

@@ -21,16 +21,6 @@ namespace fs = std::filesystem;
 const Controller &kS3Aux = kControllers[3];
 const std::string kPort = "serial://COM9", kMac = "348518ac12f0";
 
-std::string outcome(const std::function<void()> &run)
-{
-    try {
-        run();
-    } catch (const UpdateError &error) {
-        return codeName(error.code);
-    }
-    return "ok";
-}
-
 struct Setup
 {
     InstalledApp app{kNow, {kCore, 4, kAuxLink, 4, 2}, {"windows", "", "amd64"}};

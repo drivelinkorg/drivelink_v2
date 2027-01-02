@@ -279,9 +279,11 @@ class Planner
         }
         for (const auto &method : m_methods) {
             const auto id = method->id();
-            const bool cable = overCable(id);
-            // The port of the device is the main's: an aux has a cable of its own.
-            if (id != Method::AuxRecover && has(possible, id) && (cable ? !aux && !m_device.agent && method->takes(m_request.endpoint) : !m_request.cable || aux)) {
+            const bool cable = id == Method::SerialRom;
+            // DFU needs a board in its loader, which a plan can't name before DU7b. The port of the device is the main's: an
+            // aux has a cable of its own.
+            if (id != Method::AuxRecover && id != Method::Dfu && has(possible, id) &&
+                (cable ? !aux && !m_device.agent && method->takes(m_request.endpoint) : !m_request.cable || aux)) {
                 return {method.get()};
             }
         }
@@ -533,7 +535,7 @@ class BoardPlanner
         const auto &item = plan.items.front();
         const auto found = std::ranges::find_if(m_methods, [&](const auto &method) {
             const auto id = method->id();
-            return overCable(id) && has(item.firmware.record.methods, id) && method->takes(m_port);
+            return id == Method::SerialRom && has(item.firmware.record.methods, id) && method->takes(m_port);
         });
         if (found == m_methods.end()) {
             plan.steps.insert(plan.steps.begin(), {.kind = StepKind::UseCable,
@@ -556,8 +558,6 @@ class BoardPlanner
     std::vector<std::string> m_notes;
 };
 } // namespace
-
-bool overCable(Method method) noexcept { return method == Method::SerialRom || method == Method::Dfu; }
 
 const char *stepName(StepKind kind) noexcept
 {

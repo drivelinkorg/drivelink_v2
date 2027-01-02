@@ -30,6 +30,9 @@ namespace ports_detail
 // Parses VID/PID from a Windows hardware id such as
 // "USB\VID_1A86&PID_55D3&REV_0445" or "FTDIBUS\VID_0403+PID_6001+...".
 bool parseHardwareId(std::string_view id, uint16_t &vid, uint16_t &pid);
+// The serial number in a Windows instance id, "USB\VID_xxxx&PID_xxxx\SERIAL". Empty for an id that Windows
+// generated, which has '&' in its last part: a device without a serial number, or an interface of a composite device.
+std::string serialOfInstance(std::string_view id);
 // Natural ordering: digit runs compare by value, other text case-insensitively.
 bool naturalLess(std::string_view a, std::string_view b);
 // Linux sysfs listing below `sys_class_tty` (normally /sys/class/tty), naming

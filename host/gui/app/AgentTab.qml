@@ -361,10 +361,11 @@ Column {
                 Text {
                     width: parent.width
                     wrapMode: Text.Wrap
-                    text: qsTr("Nothing was changed on the agent or the device. Use a DriveLink release that matches the agent, or update the agent.")
+                    text: tab.failure.advice || qsTr("Nothing was changed on the agent or the device. Use a DriveLink release that matches the agent, or update the agent.")
                     font: Theme.fontBodyDefault
                     color: Theme.textSecondary
                 }
+                CommandLine { objectName: "agentCommand"; backend: tab.backend; command: tab.failure.command || "" }
             }
             Row {
                 spacing: Theme.space8
@@ -455,12 +456,12 @@ Column {
                         text: deviceRow.modelData.online ? qsTr("Online") : qsTr("Offline")
                     }
                     DLReasonHover {
-                        reason: qsTr("Offline")
+                        reason: deviceRow.modelData.online && tab.backend.handingOver ? qsTr("The Firmware page is reading a device") : qsTr("Offline")
                         DLButton {
                             objectName: "agentConnect_" + deviceRow.modelData.alias
                             kind: DLButton.Primary
                             text: qsTr("Connect")
-                            enabled: deviceRow.modelData.online && !tab.backend.closing
+                            enabled: deviceRow.modelData.online && !tab.backend.closing && !tab.backend.handingOver
                             onClicked: tab.connectDevice(tab.listing.address || address.text.trim(), deviceRow.modelData.alias)
                         }
                     }

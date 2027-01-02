@@ -467,11 +467,12 @@ TEST_CASE("a file observer gets the file, time and result of each write and eras
         core_os::Err result = core_os::kOk;
         std::chrono::microseconds took{};
     } seen;
+    static constexpr std::chrono::milliseconds kWait{20}; // Windows can end a wait a little early
     const core_os::native::FileObserver observer{
         [](void *ctx, core_os::native::FileOp, const std::filesystem::path &)
         {
             ++static_cast<Seen *>(ctx)->begun;
-            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            std::this_thread::sleep_for(kWait);
         },
         [](void *ctx, core_os::native::FileOp op, const std::filesystem::path &path, core_os::Err result,
            std::chrono::microseconds took)
@@ -497,7 +498,7 @@ TEST_CASE("a file observer gets the file, time and result of each write and eras
     CHECK(seen.ended == 1);
     CHECK(seen.file == "test.p_a.blob");
     CHECK(seen.result == core_os::kOk);
-    CHECK(seen.took >= std::chrono::milliseconds(20));
+    CHECK(seen.took >= kWait - std::chrono::milliseconds(2));
     CHECK(seen.op == core_os::native::FileOp::Write);
     seen.took = {};
     CHECK(store.eraseNamespace("test") == 0);
@@ -505,7 +506,7 @@ TEST_CASE("a file observer gets the file, time and result of each write and eras
     CHECK(seen.op == core_os::native::FileOp::Erase);
     CHECK(seen.file == "test.p_a.blob");
     CHECK(seen.result == core_os::kOk);
-    CHECK(seen.took >= std::chrono::milliseconds(20));
+    CHECK(seen.took >= kWait - std::chrono::milliseconds(2));
     std::filesystem::remove_all(dir); // the next write finds no folder
     CHECK(store.set("test", "p_a", &value, 1) != 0);
     CHECK(seen.ended == 3);

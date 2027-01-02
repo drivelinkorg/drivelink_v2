@@ -32,8 +32,7 @@ int exitCodeOf(Code code)
     case Code::Network:
     case Code::Server:
     case Code::Port: return 3;
-    case Code::NoBoard:
-    case Code::NoAnswer: return 4;
+    case Code::NoBoard: return 4;
     case Code::NoVersion:
     case Code::Refused:
     case Code::NeedsFirst:

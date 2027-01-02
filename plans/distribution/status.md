@@ -20,13 +20,15 @@ workflow.
 | DU4b | Plans, methods, backup and the CLI | DU4a | 7 | 10 | merged | [#624](https://github.com/drivelinkorg/drivelink_v2/pull/624) |
 | DU5 | Updating devices of older core versions | DU1 | 7 | 9 | merged | [#615](https://github.com/drivelinkorg/drivelink_v2/pull/615) |
 | DU6 | Cable flashing of the ESP32-S3 | DU1, DU4b | 7 | 9 | in progress | |
-| DU7 | Cable flashing of the STM32 boards | DU1, DU4b | 8 | 9 | planned | |
-| DU8 | Cable flashing through the agent | DU5, DU6, DU7 | 8 | 7 | planned | |
-| DU9a | Firmware page: versions, updates, backup | DU3, DU4b, DU5 | 7 | 9 | planned | |
-| DU9b | Firmware page: new boards and recovery | DU6, DU7, DU8, DU9a | 6 | 8 | planned | |
-| DU10a | App updates on Windows, and the shared parts | DU3, DU4a | 7 | 9 | in progress | |
+| DU7a | DFU in the update library: both STM32 chips, fake loader, libusb | DU1, DU4b | 7 | 9 | in progress | |
+| DU7b | Boards in DFU in plans and the CLI, kept plan, Windows driver step | DU7a | 6 | 8 | planned | |
+| DU8 | Cable flashing through the agent | DU5, DU6, DU7b | 8 | 7 | planned | |
+| DU9a | Firmware page: versions, updates, backup | DU3, DU4b, DU5 | 7 | 9 | in progress | |
+| DU9b | Firmware page: new boards and recovery | DU6, DU7b, DU8, DU9a | 6 | 8 | planned | |
+| DU9c | Firmware page: local files and restoring | DU9a | 5 | 7 | planned | |
+| DU10a | App updates on Windows, and the shared parts | DU3, DU4a | 7 | 9 | merged | [#625](https://github.com/drivelinkorg/drivelink_v2/pull/625) |
 | DU10b | App updates on Ubuntu | DU10a | 6 | 7 | planned | |
 | DU11 | winget and code signing | DU1, DU10a | 4 | 6 | planned | |
-| DU12 | Hardware acceptance | DU8, DU9b, DU10b | 6 | 10 | planned | |
+| DU12 | Hardware acceptance | DU8, DU9b, DU9c, DU10b | 6 | 10 | planned | |
 | DU13 | Bench tools on the new code | DU12 | 5 | 4 | planned | |
-| DU14 | Assigned USB IDs, STM32 firmware published | DU3, DU7 | 3 | 8 | planned | |
+| DU14 | Assigned USB IDs, STM32 firmware published | DU3, DU7b | 3 | 8 | planned | |

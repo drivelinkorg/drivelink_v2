@@ -9,6 +9,7 @@ Item {
     objectName: "connectPage"
 
     required property var backend
+    signal firmwareRequested()
     property int tab: 0
     property string selectedPort
     property var ports: []
@@ -23,6 +24,9 @@ Item {
         {label: "2000000", value: 2000000},
         {label: "3000000", value: 3000000}
     ]
+    // While the Firmware page reads an older device it has the port.
+    readonly property bool canConnect: !backend.closing && !backend.handingOver
+    readonly property string handingOverText: qsTr("The Firmware page is reading a device")
     property alias tcpField: tcp
     property alias baudBox: baud
 
@@ -99,10 +103,19 @@ Item {
                 tone: DLBanner.Fault
                 title: qsTr("This device speaks core protocol v%1; this DriveLink speaks v%2")
                     .arg(page.backend.mismatch.device).arg(page.backend.mismatch.host)
-                message: qsTr("Nothing was changed on the device. Update its firmware with a matching build, or use a DriveLink release for protocol v%1.")
-                    .arg(page.backend.mismatch.device)
+                message: page.backend.mismatch.updatable === true
+                    ? qsTr("Nothing was changed on the device. This DriveLink can update its firmware.")
+                    : qsTr("Nothing was changed on the device. Update its firmware with a matching build, or use a DriveLink release for protocol v%1.")
+                        .arg(page.backend.mismatch.device)
             }
             InfoRow { label: qsTr("Endpoint"); value: page.backend.mismatch.endpoint || ""; mono: true }
+            DLButton {
+                objectName: "mismatchUpdate"
+                visible: page.backend.mismatch.updatable === true
+                kind: DLButton.Primary
+                text: qsTr("Update its firmware…"); iconName: "download"
+                onClicked: page.firmwareRequested()
+            }
         }
 
         RowLayout {
@@ -249,13 +262,16 @@ Item {
                     visible: page.tab === 2
                     backend: page.backend
                 }
-                DLButton {
-                    objectName: "connectButton"
+                DLReasonHover {
                     visible: page.tab < 2
-                    kind: DLButton.Primary
-                    text: qsTr("Connect")
-                    enabled: !page.backend.closing && (page.tab === 1 ? tcp.text.length > 0 : page.selectedPort.length > 0)
-                    onClicked: page.connectSelected()
+                    reason: page.backend.handingOver ? page.handingOverText : ""
+                    DLButton {
+                        objectName: "connectButton"
+                        kind: DLButton.Primary
+                        text: qsTr("Connect")
+                        enabled: page.canConnect && (page.tab === 1 ? tcp.text.length > 0 : page.selectedPort.length > 0)
+                        onClicked: page.connectSelected()
+                    }
                 }
                 Text {
                     objectName: "connectError"
@@ -314,7 +330,7 @@ Item {
                             id: recentMouse
                             anchors.fill: parent
                             hoverEnabled: true
-                            enabled: !page.backend.closing
+                            enabled: page.canConnect
                             onClicked: page.connectRecent(recentRow.modelData)
                         }
                         DLIconButton {

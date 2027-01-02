@@ -22,6 +22,7 @@ workflows.
 | Window frame and title bar | [Status bar](style/DLStatusBar.qml), [window buttons](style/DLWindowControls.qml), [edges without a system frame](app/WindowEdges.qml) | [Window frame](app/window_frame.cpp) | `gui-quick`, `gui-settings` |
 | Agent connection and lease | [Agent tab](app/AgentTab.qml), [remote cards](app/RemoteCards.qml), [lease dialogs](app/LeaseDialogs.qml) | [Remote connection](backend/connection_remote.cpp), [remote state](backend/remote_model.cpp) | `gui-remote` |
 | Firmware update | [OTA dialog](app/OtaDialog.qml), on the [shared update dialog](app/UpdateDialog.qml) | [OTA connection](backend/connection_ota.cpp), [OTA model](backend/ota_model.cpp) | `gui-backend` |
+| Firmware page | [Page](app/FirmwarePage.qml), [dialog](app/FirmwareDialog.qml) on the shared update dialog | [Model](backend/firmware_updater.cpp) over [host/update](../update/README.md), [its texts](backend/firmware_view.cpp), [the link it borrows](backend/connection_handover.cpp) | `gui-firmware`, `gui-remote` |
 | Aux controllers | [Aux page](app/AuxControllersPage.qml) | [Aux page connection](backend/connection_aux_page.cpp), [aux status model](backend/aux_status_model.cpp) | `gui-aux-page` |
 | Aux controller updates | [Update dialog](app/AuxUpdateDialog.qml), the Aux page | [Aux update connection](backend/connection_aux_update.cpp), [aux update model](backend/aux_update_model.cpp) | `gui-aux-update` |
 | Layout, live values and actions | [Layout](app/LayoutPage.qml), [layout dialogs](app/LayoutDialogs.qml), [param row](app/ParamRow.qml), [action row](app/ActionRow.qml) | [Layout operations](backend/connection_layout.cpp), [live operations](backend/connection_live.cpp) | `gui-backend`, QML layout tests |
@@ -123,7 +124,7 @@ Monitor estimates incoming serial load ([budget model](backend/monitor_model.cpp
 
 ## Disconnect
 
-- Disconnect (above Settings in the connected rail) returns to Connect after
+- Disconnect (above Firmware and Settings in the connected rail) returns to Connect after
   teardown. Closing the window uses the same warnings and quits after teardown.
   One Cancel/Disconnect or Cancel/Quit dialog lists every applicable warning.
 - `controllingMotion` covers this GUI's ARM in flight or active control. A
@@ -135,6 +136,40 @@ Monitor estimates incoming serial load ([budget model](backend/monitor_model.cpp
 - The status bar shows Disconnecting… during teardown and keeps DISARM available
   while there is a link. Disconnect and window close wait for
   [plant identification](#plant-identification) to write the mode back.
+
+## Firmware page
+
+It lists the versions of a channel and installs one on the main controller and its auxes. `host/update` decides what fits, downloads and
+installs; [`FirmwareUpdater`](backend/firmware_updater.hpp) runs it on a job thread. A single image file still goes through "Choose image…" on
+the Device and Aux pages until DU9c.
+
+- **Without a device** the page lists the versions and their changes. With one, every version gets its verdict, and the selected one its steps.
+- **The list** is loaded when the page opens and the last answer is over an hour old, and by Refresh. Never in a render run. Without a
+  network the last good list stays, with its date, and the next opening asks again.
+- **The channel** starts as in Settings (`updateChannel()`). The page's own tabs aren't stored (distribution/D-DU9a-4).
+- **Reading the device** needs it disarmed: an aux's version is a signal, so `readDevice()` borrows a subscription group for a moment. It runs in
+  one job of the session's service executor, where it can't meet a group change of this window. It is read again when the page opens, after
+  a restart and after an installation.
+- **In a fault** the page reads and installs nothing, and says to acknowledge it first: `host/update` installs only on a disarmed device
+  (distribution/D-DU9a-7).
+- **An installation** downloads first, while the window is still connected and nothing arms. Then the window gives its link away:
+
+| State (`HandOver`) | What holds |
+|---|---|
+| `Preparing` | Connected. ARM, configuration changes and other updates are blocked with the reason. DISARM works |
+| `Leaving` | `handOver()` checked arm state, lease and updates again and closes the connection |
+| `Gone` | `handedOver()` was emitted. Nothing in this window opens a link; `handOverLink()` has the endpoint, the rate and the agent's Hello |
+| `None` | `takeBack(true)` reopens the link for as long as a reboot may take, also after a failure. Then Retry is the user's |
+
+- **A device of an older version** has no connection in this window. The mismatch card leads to the page (`mismatch().updatable`), which reads it
+  and installs in update mode. There is no backup, and its auxes show only afterwards. This doesn't work through an agent.
+- **A confirmation that was held back,** because the configuration was lost in the update: the dialog, and a note on the page after it is closed,
+  offer Keep and Go back while the device is connected. After Keep a button opens Auto-assign all in Layout.
+- **The Device page** shows the installation as its last update, and drops the unsaved changes that the restart lost.
+- **The window** doesn't close during an installation, and DriveLink itself isn't updated.
+- **An agent of another version** refuses the connection. The Agent tab shows what to do, with a copy button for the command on the robot.
+
+`DRIVELINK_TEST_SHOTS=<folder>` makes `gui_firmware_tests` keep a picture of each state, dark and light.
 
 ## Updates of DriveLink itself
 
@@ -509,7 +544,7 @@ inject faults or provision a supplied device.
 
 | Option | Use |
 |---|---|
-| `--endpoint URL` | The device, except for `connect` and `settings` |
+| `--endpoint URL` | The device, except for `connect`, `firmware` and `settings` |
 | `--screen NAME` | See below |
 | `--expect-state` | `ready`, `fault`, `safe` or `lost` |
 | `--settle MS` | Waits before capturing (loop run time needs about a second) |
@@ -517,7 +552,7 @@ inject faults or provision a supplied device.
 
 | Screens | Options and limits |
 |---|---|
-| `connect`, `settings` | No endpoint needed |
+| `connect`, `firmware`, `settings` | No endpoint needed. The Firmware page has no list in a render run |
 | `device`, `drawer`, `dialog`, `rename`, `reset` | |
 | `device-settings` | Device with the Device settings card open and scrolled to it. It changes `status.rate_hz` live |
 | `layout`, `layout-review`, `layout-add-instance`, `layout-add-loop`, `layout-auto-assign`, `layout-assign-all`, `layout-assign-all-review` | `--select TYPE:INSTANCE`, `--action KEY`, `--panel` |

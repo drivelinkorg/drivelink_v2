@@ -38,13 +38,13 @@ enum class Code
     NoGroup,     // every subscription group of the device is in use, and the auxes' versions need one
     Backup,      // the configuration couldn't be saved, so nothing was installed
     HeldBack,    // the new firmware runs unconfirmed, because something was lost in the update (distribution/D-42)
+    Unverified,  // the firmware was written over a cable, but the board doesn't show that it runs
     // Of a board on a cable
     Port,      // its serial port can't be opened, or went away
     NoBoard,   // no board in its loader answers
     OtherChip, // another chip than the firmware's
     Secured,   // secure boot, flash encryption or secure download mode is on (distribution/D-DU6-5)
     Flash,     // a part couldn't be written, or isn't right afterwards
-    NoAnswer,  // everything is written, and the new firmware doesn't answer
 };
 // The fixed name of a code: `envelope`, `newer`, `no_key`, ... as in the README and in JSON output.
 const char *codeName(Code code) noexcept;

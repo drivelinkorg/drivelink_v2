@@ -12,6 +12,7 @@
 #include <windows.h>
 #include <initguid.h>
 #include <devguid.h>
+#include <cfgmgr32.h>
 #include <setupapi.h>
 #endif
 
@@ -62,6 +63,15 @@ std::string readLine(const std::filesystem::path &path)
 }
 } // namespace
 
+std::string serialOfInstance(std::string_view id)
+{
+    const auto slash = id.rfind('\\');
+    if (slash == std::string_view::npos || id.substr(slash + 1).find('&') != std::string_view::npos)
+    {
+        return {};
+    }
+    return std::string(id.substr(slash + 1));
+}
 bool parseHardwareId(std::string_view id, uint16_t &vid, uint16_t &pid)
 {
     const auto text = upper(id);
@@ -230,6 +240,11 @@ std::string property(HDEVINFO set, SP_DEVINFO_DATA &data, DWORD which)
     }
     return std::string(buffer); // first string of a REG_MULTI_SZ
 }
+std::string instanceId(DEVINST device)
+{
+    char id[MAX_DEVICE_ID_LEN + 1]{};
+    return ::CM_Get_Device_IDA(device, id, sizeof(id), 0) == CR_SUCCESS ? std::string(id) : std::string();
+}
 } // namespace
 
 std::vector<SerialPortInfo> listSerialPorts()
@@ -270,16 +285,16 @@ std::vector<SerialPortInfo> listSerialPorts()
         {
             port.vid = vid;
             port.pid = pid;
-            char instance[256]{};
-            if (::SetupDiGetDeviceInstanceIdA(set, &data, instance, sizeof(instance), nullptr))
+            port.serial_number = ports_detail::serialOfInstance(instanceId(data.DevInst));
+            // An interface of a composite device, as the H723's port: the device above it has the serial number.
+            DEVINST parent = 0;
+            if (port.serial_number.empty() && ::CM_Get_Parent(&parent, data.DevInst, 0) == CR_SUCCESS)
             {
-                // USB\VID_xxxx&PID_xxxx\SERIAL; a composite child has '&' in
-                // the last part, which is a generated id, not a serial number.
-                const std::string_view id(instance);
-                if (const auto slash = id.rfind('\\'); slash != std::string_view::npos &&
-                                                       id.substr(slash + 1).find('&') == std::string_view::npos)
+                const auto above = instanceId(parent);
+                uint16_t parent_vid = 0, parent_pid = 0;
+                if (ports_detail::parseHardwareId(above, parent_vid, parent_pid) && parent_vid == vid && parent_pid == pid)
                 {
-                    port.serial_number = std::string(id.substr(slash + 1));
+                    port.serial_number = ports_detail::serialOfInstance(above);
                 }
             }
         }

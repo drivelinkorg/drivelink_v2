@@ -6,7 +6,7 @@
 namespace drivelink::gui {
 void LocalConnection::disconnectDevice() {
     // Give plant identification time to stop the step and write back its mode.
-    if(m_tune.identifying() || m_closing) {return;}
+    if(m_tune.identifying() || m_closing || m_handOver==HandOver::Gone) {return;}
     // Disconnect also ends a lost link's overlay and any reboot follow-up.
     m_reconnecting=false;m_afterLoss=false;clearRebootExpectation();clearLinkTrialState();
     if(!m_context) {
@@ -34,7 +34,7 @@ void LocalConnection::disconnectDevice() {
     else {finishClose();}
 }
 void LocalConnection::retry() {
-    if(m_context || m_closing || m_endpoint.isEmpty()) {return;}
+    if(m_context || m_closing || handingOver() || m_endpoint.isEmpty()) {return;}
     const int baud=m_linkNotReachable?int(kBaudAuto):m_requestedBaud;
     m_linkNotReachable=false;
     m_afterLoss=true;open(m_endpoint,baud,m_lastBaud);
@@ -56,6 +56,9 @@ void LocalConnection::clearAndClose() {
     } catch(const Error &e) {report(e);if(!m_disarmPending) {finishClose();}}
 }
 void LocalConnection::finishClose(bool lost) {
+    // A link that goes away while it is given away: whoever gets it finds out.
+    const bool leaving=m_handOver==HandOver::Leaving;
+    if(leaving) {lost=false;m_handOver=HandOver::Gone;}
     const bool unsentDisarm=m_disarmWhenOpened;
     const bool unconfirmedDisarm=m_disarmPending;
     const bool actionInFlight=!m_actionRunning.isEmpty();
@@ -85,6 +88,7 @@ void LocalConnection::finishClose(bool lost) {
     // An action in flight may have run; its reply will never arrive.
     if(actionInFlight && c) {emit notification(tr("The connection closed while an action was running; it may have run. It was not retried."),2);}
     emit changed();emit liveChanged();if(c) {emit disconnected();}
+    if(leaving) {linkIsFree();}
 }
 // The agent's Closing event usually precedes the link's end by moments:
 // read its reason for the link-lost overlay before the session goes.

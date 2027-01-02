@@ -77,7 +77,6 @@ enum class StepKind
     Backup,
     Install,
 };
-bool overCable(Method method) noexcept; // through the chip's own loader, without a link
 const char *stepName(StepKind kind) noexcept; // `update_app`, ...
 struct Step
 {

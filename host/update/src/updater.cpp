@@ -155,7 +155,7 @@ RunResult Updater::run(const Plan &plan, const std::vector<FirmwarePackage> &fir
         const size_t at = *step.item;
         const auto &item = plan.items.at(at);
         const auto *const method = methodOf(m_methods, *step.method);
-        const bool cable = overCable(*step.method);
+        const bool cable = *step.method == Method::SerialRom; // `dfu` doesn't call Job::changes before DU7b
         bool changed = false; // by a cable method
         bool complete = false;
         try {
@@ -184,7 +184,7 @@ RunResult Updater::run(const Plan &plan, const std::vector<FirmwarePackage> &fir
             }
         } catch (const UpdateError &error) {
             // Once it writes, what the board is left with matters more than the cause.
-            auto next = complete ? nextStep(Code::NoAnswer) : changed ? std::string() : nextStep(error.code);
+            auto next = complete ? std::string("Everything is on the board. Press RESET on it. If it still doesn't answer, install another version.") : changed ? std::string() : nextStep(error.code);
             if (next.empty() && cable && !changed) {
                 next = "Nothing was changed.";
             }

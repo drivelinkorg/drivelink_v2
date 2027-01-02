@@ -141,20 +141,7 @@ struct UpdateShell : Rig {
     QString text(const char *name) const { return item(name) ? item(name)->property("text").toString() : QString(); }
     bool marked() const { return item("navSettings")->property("marked").toBool(); }
     bool click(const char *name) { return clickItem(window, name); }
-    // The page's own state in both themes.
-    bool shot(const char *name)
-    {
-        const auto folder = qEnvironmentVariable("DRIVELINK_TEST_SHOTS");
-        auto *theme = engine.singletonInstance<QObject *>("DriveLink.Style", "Theme");
-        for (const bool dark : {false, true}) {
-            theme->setProperty("dark", dark);
-            QTest::qWait(folder.isEmpty() ? 0 : 150);
-            if (!folder.isEmpty() && !window->grabWindow().save(QStringLiteral("%1/%2-%3.png").arg(folder, name, dark ? "dark" : "light"))) {
-                return false;
-            }
-        }
-        return true;
-    }
+    bool shot(const char *name) { return shotInBothThemes(engine, window, name); }
 };
 } // namespace
 

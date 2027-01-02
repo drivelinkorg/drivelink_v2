@@ -378,7 +378,7 @@ class SerialRom final : public UpdateMethod
             }
             std::this_thread::sleep_for(200ms);
         }
-        throw UpdateError(Code::NoAnswer, "everything is written, but the new firmware doesn't answer: " + last);
+        throw UpdateError(Code::Unverified, "everything is written, but the new firmware doesn't answer: " + last);
     }
 
     MethodSettings m_settings;
