@@ -24,7 +24,8 @@ inline constexpr uint32_t kOtaFixtureHwcapsHash=0x4FCF3050U;
 // firmware and must never be flashed. Real hardware uses an IDF-built .bin.
 inline std::vector<uint8_t> otaFixture(size_t data_bytes=4096,uint8_t seed=1,
                                        uint16_t board_id=1,uint32_t hwcaps_hash=kOtaFixtureHwcapsHash,
-                                       std::string_view image="esp32s3") {
+                                       std::string_view image="esp32s3",
+                                       std::string_view version="native-candidate") {
     namespace p=drivelink::protocol;
     data_bytes=std::max<size_t>(256+p::kAppDescriptorBytes,(data_bytes+3)&~size_t(3));
     const size_t end=(32+data_bytes+16)&~size_t(15);
@@ -32,7 +33,7 @@ inline std::vector<uint8_t> otaFixture(size_t data_bytes=4096,uint8_t seed=1,
     bytes[0]=0xe9;bytes[1]=1;bytes[12]=9;bytes[23]=1;
     drivelink::protocol::wire::Writer w(bytes.data()+24,8);w.appendU32Le(0x3c000020);w.appendU32Le(static_cast<uint32_t>(data_bytes));
     drivelink::protocol::wire::Writer d(bytes.data()+32,256);d.appendU32Le(0xabcd5432);
-    std::copy_n("native-candidate",16,bytes.data()+48);
+    std::copy(version.begin(),version.end(),bytes.begin()+48);
     for (size_t i=0;i<32;++i) { bytes[32+144+i]=static_cast<uint8_t>(seed+i); }
     p::wire::Writer descriptor(bytes.data()+288,p::kAppDescriptorBytes);
     descriptor.appendBytes(p::kAppMagic.data(),p::kAppMagic.size());
@@ -50,7 +51,8 @@ inline std::vector<uint8_t> otaFixture(size_t data_bytes=4096,uint8_t seed=1,
 // An STM32H723 app as the loader expects it: a raw binary that starts with the
 // vector table and carries the app descriptor in its first 4 KiB. No ESP header,
 // so only the descriptor identifies it. Never to be flashed, like otaFixture().
-inline std::vector<uint8_t> h723OtaFixture(uint16_t board_id,uint32_t hwcaps_hash,size_t size=8192,uint8_t seed=11) {
+inline std::vector<uint8_t> h723OtaFixture(uint16_t board_id,uint32_t hwcaps_hash,size_t size=8192,uint8_t seed=11,
+                                           std::string_view version_text="0.3.2-h723") {
     namespace p=drivelink::protocol;
     std::vector<uint8_t> bytes(size);
     for (size_t i=0;i<size;++i) { bytes[i]=static_cast<uint8_t>((i*7+seed)&0x7f); }
@@ -58,7 +60,7 @@ inline std::vector<uint8_t> h723OtaFixture(uint16_t board_id,uint32_t hwcaps_has
     p::wire::Writer d(bytes.data()+716,p::kAppDescriptorBytes);
     d.appendBytes(p::kAppMagic.data(),p::kAppMagic.size());d.appendU8(p::kAppDescriptorVersion);d.appendU8(3);
     d.appendU16Le(board_id);d.appendU32Le(hwcaps_hash);
-    std::array<uint8_t,32> version{};std::copy_n("0.3.2-h723",10,version.data());d.appendBytes(version.data(),version.size());
+    std::array<uint8_t,32> version{};std::copy(version_text.begin(),version_text.end(),version.begin());d.appendBytes(version.data(),version.size());
     std::array<uint8_t,32> elf{};for (size_t i=0;i<elf.size();++i) { elf[i]=static_cast<uint8_t>(seed+i); }
     d.appendBytes(elf.data(),8);d.appendBytes(elf.data(),elf.size());
     std::array<uint8_t,16> image{};std::copy_n("stm32h723",9,image.data());d.appendBytes(image.data(),image.size());

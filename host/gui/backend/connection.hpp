@@ -23,8 +23,10 @@
 #include <atomic>
 #include <memory>
 
+namespace drivelink::update { struct Link; }
 namespace drivelink::gui {
 struct GuiDispatch;
+struct DeviceRead; // hand_over.hpp
 // QML-facing interface; a later agent connection can implement the same surface.
 class Connection : public QObject {
     Q_OBJECT
@@ -563,6 +565,22 @@ public:
     void setAuxUpdatePauseAt(int percent) {m_auxPause->store(percent);}
     // Why an update cannot start now (empty when it can).
     QString updateBlocked() const;
+    // This window's link for an installation of the Firmware page (connection_handover.cpp, distribution/D-DU9a-3).
+    // It also serves the refused device of an older version (mismatch() with `updatable`), which has no connection.
+    bool olderDevice() const;
+    QString handOverBlocked() const; // why none can start now; empty when one can
+    // From here on nothing arms, and the configuration stays as it is. False when it is blocked.
+    bool prepareHandOver();
+    // Closes the connection; handedOver() follows. False, and nothing is prepared any more, when it is blocked by now.
+    bool handOver();
+    bool handingOver() const {return m_handOver!=HandOver::None;}
+    update::Link handOverLink() const;
+    // Ends it from any state. `connect` opens a link that was given away again, for as long as a reboot may take.
+    void takeBack(bool connect);
+    // The device and its auxes as host/update sees them. False, without a call of `done`, when they can't be read now.
+    bool readForUpdate(std::function<void(DeviceRead)> done);
+    // Another number for each connection.
+    uint64_t connectionSerial() const {return m_connectionSerial;}
     std::optional<OtaStatus> otaStatus() const {return m_otaStatus;}
     // Tests and screenshots: hold the upload once it reaches `percent`
     // (-1 releases). Abort and close still end a held upload.
@@ -590,10 +608,16 @@ public:
     // The state the service executor shares with this window (defined in
     // connection_internal.hpp); tests drive its subscription-slot rules.
     struct Context;
+signals:
+    void handedOver(); // the port is free
 private:
+    enum class HandOver {None,Preparing,Leaving,Gone};
+    HandOver m_handOver=HandOver::None;
+    void linkIsFree();
     // Remote mode (connection_remote.cpp).
     struct AgentTarget {QString address,endpoint,token,device;bool rememberToken=true;};
     std::optional<AgentTarget> m_agent; // set for a remote connection, kept for Retry
+    std::optional<AgentTarget> m_handOverAgent;
     LeaseTracker m_lease;
     drivelink::agent::DeviceRecord m_agentRecord;
     QDateTime m_agentSince;

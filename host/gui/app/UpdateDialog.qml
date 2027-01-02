@@ -30,6 +30,7 @@ Rectangle {
     // The phase that has a percentage; the bar is indeterminate in the others.
     property string measuredPhase
     property bool closeIsPrimary: true
+    property bool canChooseAnother: true
     // Items under the rows while choosing, and buttons once it runs.
     default property alias chooseContent: chooseColumn.data
     property alias updateActions: updateRow.data
@@ -195,7 +196,7 @@ Rectangle {
                 spacing: Theme.space8
                 // Choosing
                 DLReasonHover {
-                    visible: dialog.choosing
+                    visible: dialog.choosing && dialog.canChooseAnother
                     reason: dialog.chooseBlocked
                     DLButton {
                         id: another

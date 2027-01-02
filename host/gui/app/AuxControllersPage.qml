@@ -22,6 +22,7 @@ Item {
     // The shell opens the image picker for this aux, or this node in Layout.
     signal updateRequested(node: string, launcher: Item)
     signal layoutRequested(string node)
+    signal firmwareRequested()
 
     function boardIndex() { return Math.max(0, boards.findIndex(function(board) { return board.value === page.hardware.declared })) }
 
@@ -172,6 +173,12 @@ Item {
                         kind: DLButton.Ghost
                         text: qsTr("Open in Layout")
                         onClicked: page.layoutRequested(page.node.key)
+                    }
+                    DLButton {
+                        objectName: "auxOpenFirmware"
+                        kind: DLButton.Ghost
+                        text: qsTr("Versions…")
+                        onClicked: page.firmwareRequested()
                     }
                     DLReasonHover {
                         visible: page.node.staged === false

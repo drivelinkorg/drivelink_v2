@@ -1,6 +1,7 @@
 #include "app_settings.hpp"
 #include "app_updater.hpp"
 #include "connection.hpp"
+#include "firmware_updater.hpp"
 #include "options.hpp"
 #include "register.hpp"
 #include "safety_keys.hpp"
@@ -84,6 +85,8 @@ int main(int argc,char **argv) {
     appSettings.setPersistent(!render);
     drivelink::gui::AppUpdater appUpdater(connection.settingsPath(),drivelink::gui::appVersion(),
                                           drivelink::gui::libraryUpdates(drivelink::gui::appVersion(),!render));
+    drivelink::gui::FirmwareUpdater firmwareUpdater(connection,connection.settingsPath(),drivelink::gui::appVersion(),
+                                                    drivelink::gui::libraryFirmware(drivelink::gui::appVersion()),!render);
     drivelink::gui::SafetyKeys keys;
     QObject::connect(&keys,&drivelink::gui::SafetyKeys::escapeRequested,&connection,&drivelink::gui::Connection::disarm);
     QQmlApplicationEngine engine;
@@ -91,6 +94,7 @@ int main(int argc,char **argv) {
     engine.rootContext()->setContextProperty("safetyKeys",&keys);
     engine.rootContext()->setContextProperty("appSettings",&appSettings);
     engine.rootContext()->setContextProperty("appUpdater",&appUpdater);
+    engine.rootContext()->setContextProperty("firmwareUpdater",&firmwareUpdater);
     if(!drivelink::gui::installStyle(engine)) {return 2;}
 #ifndef _WIN32
     // Windows takes it from the program (drivelink-gui.rc).

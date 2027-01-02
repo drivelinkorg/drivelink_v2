@@ -94,6 +94,16 @@ std::shared_ptr<AppUpdates> libraryUpdates(const QString &version, bool window)
     return std::make_shared<LibraryUpdates>(version, window);
 }
 
+up::Channel updateChannel(const QString &settingsPath, const QString &version)
+{
+    const auto saved = up::channelFromName(QSettings(settingsPath, QSettings::IniFormat).value(kChannel).toString().toStdString());
+    if (saved && *saved != up::Channel::Dev) {
+        return *saved;
+    }
+    const auto own = up::channelOf(version.toStdString());
+    return own == up::Channel::Dev ? up::Channel::Main : own;
+}
+
 AppUpdater::AppUpdater(QString settingsPath, QString version, std::shared_ptr<AppUpdates> updates, QObject *parent)
     : QObject(parent), m_path(std::move(settingsPath)), m_version(std::move(version)), m_updates(std::move(updates)),
       m_supported(m_updates->supported())
@@ -107,13 +117,7 @@ AppUpdater::AppUpdater(QString settingsPath, QString version, std::shared_ptr<Ap
         qWarning("The installed copy can't be read: %s", error.what());
     }
     const QSettings file(m_path, QSettings::IniFormat);
-    const auto own = up::channelOf(m_version.toStdString());
-    const auto saved = up::channelFromName(file.value(kChannel).toString().toStdString());
-    if (saved && *saved != up::Channel::Dev) {
-        m_channel = *saved;
-    } else if (own != up::Channel::Dev) {
-        m_channel = own;
-    }
+    m_channel = updateChannel(m_path, m_version);
     m_checkDaily = file.value(kCheckDaily, true).toBool();
     m_autoDownload = file.value(kAutoDownload, false).toBool();
     m_skipped = file.value(kSkipped).toString();

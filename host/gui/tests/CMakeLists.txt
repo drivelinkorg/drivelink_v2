@@ -95,6 +95,13 @@ set_target_properties(gui_app_update_tests PROPERTIES WIN32_EXECUTABLE FALSE)
 target_link_libraries(gui_app_update_tests PRIVATE drivelink_gui_test_paths drivelink_gui_backend drivelink_gui_shell Qt6::Test)
 add_dependencies(gui_app_update_tests drivelink-vdev)
 
+# The Firmware page (test_firmware_page.cpp has what they cover).
+qt_add_executable(gui_firmware_tests test_firmware_page.cpp aux_fixture.hpp test_support.hpp)
+drivelink_warnings(gui_firmware_tests)
+set_target_properties(gui_firmware_tests PROPERTIES WIN32_EXECUTABLE FALSE)
+target_link_libraries(gui_firmware_tests PRIVATE drivelink_gui_test_paths drivelink_gui_backend drivelink_gui_shell Qt6::Test)
+add_dependencies(gui_firmware_tests drivelink-vdev)
+
 qt_add_executable(gui_file_picker_tests test_file_picker.cpp test_support.hpp)
 set_target_properties(gui_file_picker_tests PROPERTIES WIN32_EXECUTABLE FALSE QT_SKIP_DEFAULT_TESTCASE_DIRS ON)
 drivelink_warnings(gui_file_picker_tests)
@@ -158,6 +165,9 @@ set_tests_properties(gui-settings PROPERTIES TIMEOUT 120
 add_test(NAME gui-app-update COMMAND gui_app_update_tests)
 set_tests_properties(gui-app-update PROPERTIES TIMEOUT 120
   ENVIRONMENT_MODIFICATION "${gui_test_env};QTEST_FUNCTION_TIMEOUT=set:60000")
+add_test(NAME gui-firmware COMMAND gui_firmware_tests)
+set_tests_properties(gui-firmware PROPERTIES TIMEOUT 300
+  ENVIRONMENT_MODIFICATION "${gui_test_env};QTEST_FUNCTION_TIMEOUT=set:90000")
 add_test(NAME gui-file-picker COMMAND gui_file_picker_tests)
 set_tests_properties(gui-file-picker PROPERTIES TIMEOUT 120
   ENVIRONMENT_MODIFICATION "${gui_test_env};QTEST_FUNCTION_TIMEOUT=set:60000")
@@ -196,5 +206,5 @@ foreach(target IN ITEMS gui_backend_tests gui_monitor_tests gui_tune_tests gui_p
 endforeach()
 # Qt Test's default QT_TESTCASE_BUILDDIR and QT_TESTCASE_SOURCEDIR are absolute
 # paths too, and only QFINDTESTDATA reads them; no test here does.
-set_target_properties(gui_backend_tests gui_monitor_tests gui_tune_tests gui_panel_tests gui_settings_tests gui_app_update_tests
+set_target_properties(gui_backend_tests gui_monitor_tests gui_tune_tests gui_panel_tests gui_settings_tests gui_app_update_tests gui_firmware_tests
   gui_aux_update_tests gui_aux_page_tests gui_drive_tests gui_remote_tests gui_quick_tests PROPERTIES QT_SKIP_DEFAULT_TESTCASE_DIRS ON)

@@ -294,7 +294,7 @@ struct Fixture {
     QByteArray output;
     uint64_t sequence=0;
     explicit Fixture(bool safe=false,bool pty=false,bool bench=false,int linkTrialMs=0,const char *psram=nullptr,
-                     const char *board=nullptr) {
+                     const char *board=nullptr,const QStringList &more={}) {
         QStringList args={"--port","0","--state",directory.path()+"/state","--scenario-file",directory.path()+"/control"};
         if(safe) {args<<"--safe-mode";}
         if(pty) {args<<"--pty";}
@@ -302,6 +302,7 @@ struct Fixture {
         if(linkTrialMs>0) {args<<"--link-trial-ms"<<QString::number(linkTrialMs);}
         if(psram) {args<<"--psram"<<QString::fromUtf8(psram);}
         if(board) {args<<"--board"<<QString::fromUtf8(board);}
+        args<<more;
         process.start(QString::fromUtf8(paths::vdev),args);
         try {
             if(!process.waitForStarted(10000)) {throw std::runtime_error("vdev did not start");}
@@ -312,7 +313,7 @@ struct Fixture {
             if(!process.canReadLine()) {throw std::runtime_error("vdev did not print READY");}
             endpoint=QString::fromUtf8(process.readLine()).trimmed().mid(6);
             if(!endpoint.startsWith("tcp://") && !endpoint.startsWith("serial://")) {throw std::runtime_error("bad vdev endpoint");}
-            if(!safe) {
+            if(!safe && !more.contains("--core-version")) { // an older one takes none of this
                 SessionOptions opts;opts.timeout=std::chrono::milliseconds(5000);
                 Session s(endpoint.toStdString(),opts);Client c(s);auto info=c.info();
                 std::vector<Ref> refs;std::vector<uint32_t> values;

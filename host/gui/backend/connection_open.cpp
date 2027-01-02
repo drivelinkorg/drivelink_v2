@@ -2,6 +2,7 @@
 // its own opens the session, publishes it and loads the device. It posts each part to the GUI
 // thread, which drops it when the connection is no longer the current one.
 #include "connection_internal.hpp"
+#include <drivelink/ota.hpp>
 #include <drivelink/protocol/core_codec.hpp>
 #include <QPointer>
 
@@ -191,7 +192,8 @@ void LocalConnection::Opener::fail(const Error &error) const {
             self->m_agentFailure=gui::agentFailure(error);
         } else if(error.peer_version) {
             self->m_mismatch={{"device",error.peer_version},{"host",protocol::core_wire::kVersion},
-                {"endpoint",self->m_endpoint}};
+                {"endpoint",self->m_endpoint},{"updatable",!self->m_agent && error.peer_version<protocol::core_wire::kVersion &&
+                    updatesCore(uint8_t(error.peer_version))}};
         }
         self->report(error);self->finishClose();
     });

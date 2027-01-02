@@ -1,6 +1,7 @@
 #include "remote_model.hpp"
 #include "device_models.hpp"
 #include <drivelink/client.hpp>
+#include <drivelink/update/plan.hpp>
 #include <drivelink/protocol/gen/registry.hpp>
 #include <QTimeZone>
 #include <QCoreApplication>
@@ -222,6 +223,12 @@ QVariantMap agentFailure(const Error &e) {
     } else if((refused && detail==defs::Detail::AgentVersion) || (e.kind==ErrorKind::Protocol && e.peer_version)) {
         m["state"]=QStringLiteral("version");
         m["agentVersion"]=int(e.peer_version);
+        // What to do about it, from the same rules as an update of the device.
+        if(const auto agent=update::refusingAgent(e)) {
+            const auto plan=update::planForAgent(update::ownApp({}),*agent);
+            m["advice"]=QString::fromStdString(plan.steps.front().text);
+            m["command"]=QString::fromStdString(plan.steps.front().command);
+        }
     } else if(refused && detail==defs::Detail::BadToken) {
         m["state"]=QStringLiteral("token");say("The agent refused the token: check it on the agent's host.");
     } else if(refused && detail==defs::Detail::UnknownDevice) {

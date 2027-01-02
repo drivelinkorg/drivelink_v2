@@ -9,6 +9,7 @@ Item {
     objectName: "connectPage"
 
     required property var backend
+    signal firmwareRequested()
     property int tab: 0
     property string selectedPort
     property var ports: []
@@ -99,10 +100,19 @@ Item {
                 tone: DLBanner.Fault
                 title: qsTr("This device speaks core protocol v%1; this DriveLink speaks v%2")
                     .arg(page.backend.mismatch.device).arg(page.backend.mismatch.host)
-                message: qsTr("Nothing was changed on the device. Update its firmware with a matching build, or use a DriveLink release for protocol v%1.")
-                    .arg(page.backend.mismatch.device)
+                message: page.backend.mismatch.updatable === true
+                    ? qsTr("Nothing was changed on the device. This DriveLink can update its firmware.")
+                    : qsTr("Nothing was changed on the device. Update its firmware with a matching build, or use a DriveLink release for protocol v%1.")
+                        .arg(page.backend.mismatch.device)
             }
             InfoRow { label: qsTr("Endpoint"); value: page.backend.mismatch.endpoint || ""; mono: true }
+            DLButton {
+                objectName: "mismatchUpdate"
+                visible: page.backend.mismatch.updatable === true
+                kind: DLButton.Primary
+                text: qsTr("Update its firmware…"); iconName: "download"
+                onClicked: page.firmwareRequested()
+            }
         }
 
         RowLayout {

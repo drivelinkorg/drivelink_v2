@@ -159,14 +159,14 @@ private slots:
         QVERIFY(h.shown("connectPage"));QVERIFY(!h.item("settingsPage"));
         QVERIFY(h.click("navSettings"));
         QVERIFY(waitFor([&]{return h.shown("settingsPage");}));
-        QCOMPARE(h.page(),5);QVERIFY(!h.shown("connectPage"));
+        QCOMPARE(h.page(),6);QVERIFY(!h.shown("connectPage"));
         QVERIFY(h.item("navSettings")->property("checked").toBool());
         QVERIFY(!h.item("navDevice")->isEnabled());
         QVERIFY(h.click("settingsClose"));
         QCOMPARE(h.page(),0);QVERIFY(h.shown("connectPage"));
         QVERIFY(waitFor([&]{return !h.item("settingsPage");}));
         // The footer item toggles too.
-        QVERIFY(h.click("navSettings"));QCOMPARE(h.page(),5);
+        QVERIFY(h.click("navSettings"));QCOMPARE(h.page(),6);
         QVERIFY(h.click("navSettings"));QCOMPARE(h.page(),0);QVERIFY(h.shown("connectPage"));
     }
     void themeButtonsChangeTheSetting() {
@@ -230,7 +230,7 @@ private slots:
         QVERIFY(h.click("navLayout"));QCOMPARE(h.page(),1);QVERIFY(h.shown("layoutPage"));
         QVERIFY(h.click("navSettings"));
         QVERIFY(waitFor([&]{return h.shown("settingsPage");}));
-        QCOMPARE(h.page(),5);QVERIFY(!h.shown("layoutPage"));QVERIFY(!h.shown("devicePage"));QVERIFY(!h.shown("connectPage"));
+        QCOMPARE(h.page(),6);QVERIFY(!h.shown("layoutPage"));QVERIFY(!h.shown("devicePage"));QVERIFY(!h.shown("connectPage"));
         QVERIFY(h.item("navDevice")->isEnabled());
         auto *disarm=h.item("disarmButton");QVERIFY(disarm && disarm->isVisible() && disarm->isEnabled());
         const auto before=fixture.stats();
@@ -242,10 +242,10 @@ private slots:
         QVERIFY(h.click("navSettings"));QVERIFY(h.click("navDevice"));
         QCOMPARE(h.page(),0);QVERIFY(h.shown("devicePage"));QVERIFY(!h.item("settingsPage"));
         // A closed link leaves the user on Settings.
-        QVERIFY(h.click("navSettings"));QCOMPARE(h.page(),5);
+        QVERIFY(h.click("navSettings"));QCOMPARE(h.page(),6);
         h.connection.disconnectDevice();
         QVERIFY(waitFor([&]{return !h.connection.linked() && !h.connection.closing();}));
-        QCOMPARE(h.page(),5);QVERIFY(h.shown("settingsPage"));QVERIFY(!h.shown("connectPage"));
+        QCOMPARE(h.page(),6);QVERIFY(h.shown("settingsPage"));QVERIFY(!h.shown("connectPage"));
         QVERIFY(h.item("navSettings")->isEnabled());QVERIFY(!h.item("navDevice")->isEnabled());
         QVERIFY(h.click("settingsClose"));
         QCOMPARE(h.page(),0);QVERIFY(h.shown("connectPage"));
@@ -257,7 +257,7 @@ private slots:
         h.connection.connectTo(fixture.endpoint);
         QVERIFY(waitFor([&]{return h.connection.armEnabled();}));
         QVERIFY(!h.connection.unsaved());
-        QVERIFY(h.click("navSettings"));QCOMPARE(h.page(),5);
+        QVERIFY(h.click("navSettings"));QCOMPARE(h.page(),6);
         auto *action=h.item("navDisconnect");QVERIFY(action && action->isVisible());
         QVERIFY(action->mapToScene({0,0}).y()<h.item("navSettings")->mapToScene({0,0}).y());
         QVERIFY(!action->property("checked").toBool());
