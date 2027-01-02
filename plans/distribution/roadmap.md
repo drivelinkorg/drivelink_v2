@@ -172,6 +172,8 @@ update or safety code (D-25, with the exception D-31).
   update, such as the planner that assigns units. For the mismatch card,
   open the session with `update_mode`; `otaOlderWarning()` has the text for the user. `DeviceModel` needs the current core, so the page
   works from `Client::info()` and `otaStatus()`.
+- **Notes from earlier phases** (DU10a): `AppUpdater` shows how the GUI runs library calls: an interface that tests replace, jobs on `FileJobs`, the keys
+  `update/*` in the settings file. The app's channel (`update/channel`) is the user's choice for DriveLink itself: decide whether the page shares it.
 - **Gate:** GUI tests on vdev for both mains with auxes, and as an older device. Screenshots of every state, light and dark. The user has
   seen the page's layout before it is built.
 
@@ -207,6 +209,9 @@ update or safety code (D-25, with the exception D-31).
 - **Notes from earlier phases** (DU3): the Main suites are `noble-main` and `resolute-main`, component `main`, at the same address, signed with
   `drivelink-main-archive-keyring.asc`. They hold the ROS packages too (D-45), so a change of channel has to cover those that are installed. The index
   doesn't list them: for another version they come from the GitHub release, checked with its `SHA256SUMS`.
+- **Notes from earlier phases** (DU10a): on Ubuntu the card, the check and the notice are hidden and `app update` and `app rollback` refuse
+  (D-DU10a-2). The place to fill in is `host/update/src/app_setup_other.cpp`: once `readAppCopy()` finds the installed package, the GUI shows the card.
+  `AppWindowMark` does nothing on Linux yet.
 
 ## DU11 — winget and code signing
 
@@ -219,6 +224,9 @@ update or safety code (D-25, with the exception D-31).
   click, so the CI check can hang there. Limit its time, and plan how it gets past that without a signature. winget never installed
   the app completely in DU1. No rule asks for a signature. (DU3) The job `release` publishes the release last, so the manifest PR comes after it, and
   a signature has to be made before `channel_write.py collect`, which records the installer's hash. Check what `winget upgrade --all` does to an installed Main version.
+- **Notes from earlier phases** (DU10a): the setup refuses with exit code 7 while DriveLink runs or has a window open (D-DU10a-3), so the manifest can name that
+  code (`ExpectedReturnCodes`, `packageInUse`). A signature changes the setup that the installed copy keeps for going back: it is run from
+  `{app}\setup`, and its hash isn't compared there.
 
 ## DU12 — Hardware acceptance
 

@@ -7,6 +7,8 @@ from . import checks, config, pathspecs, state
 
 # What the installed GUI's smoke test runs: no check reads host/test for it.
 INSTALLED_GUI_SMOKE = ('host/test/installed_gui_smoke.py', 'host/test/ota_fixture.py')
+# The same of the installer's update test. host-windows-tests covers its probe and index tools.
+APP_RELEASE_SMOKE = ('host/test/app_release_smoke.py', 'host/test/app_installation.py')
 
 # CI jobs of .github/workflows/ci.yml (the tag-only jobs and the ones that report
 # the result aside): the checks each runs and the jobs it needs. `--affected`
@@ -15,7 +17,7 @@ INSTALLED_GUI_SMOKE = ('host/test/installed_gui_smoke.py', 'host/test/ota_fixtur
 # (draft=False, ci_gate/D-6).
 CI_JOBS = {
     'host-windows-tests': config.CiJob(('host-win',), draft=False),
-    'host-windows-package': config.CiJob(('installer',), inputs=INSTALLED_GUI_SMOKE, draft=False),
+    'host-windows-package': config.CiJob(('installer',), inputs=(*INSTALLED_GUI_SMOKE, *APP_RELEASE_SMOKE), draft=False),
     'host-linux-tests': config.CiJob(('host-linux',)),
     'agent': config.CiJob(('agent',)),
     'ros': config.CiJob(('ros',), draft=False),

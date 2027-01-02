@@ -100,7 +100,7 @@ AREAS = {
     'ros': Area(('host/ros/',), {package: ros(package) for package in ('drivelink_hardware', 'drivelink_bringup')}),
     # A PC has both builds, of Windows and in WSL, so they need folders of their own.
     'host': Area(('host/',), {'host-windows' if config.WINDOWS else 'host': host},
-                 ('host/agent/', 'host/update/src/http_curl.cpp') if config.WINDOWS else ('host/update/src/http_winhttp.cpp',),
+                 ('host/agent/', 'host/update/src/http_curl.cpp', 'host/update/src/app_setup_other.cpp') if config.WINDOWS else ('host/update/src/http_winhttp.cpp', 'host/update/src/app_setup_windows.cpp'),
                  'only the build of the other system has'),
     # The last builds are there for the files that depend on an option.
     'firmware': Area(('aux_controller/', 'firmware/', 'hwcaps/', 'protocol/'), {

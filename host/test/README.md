@@ -139,6 +139,7 @@ check. After a change to these files, run each with `--mock`.
 |---|---|
 | `install_smoke.py` | A consumer that uses only `find_package` builds against the installed exports; part of the `host-win` and `host-linux` checks |
 | `installed_packages_smoke.py` | The `.deb` packages installed, upgraded, removed and purged, as root in a clean container |
+| `app_release_smoke.py` | The installer of a build updates the real programs to a newer build, goes back and repairs a killed installation, per user and for all users. It refuses a PC that has a DriveLink; its docstring says how to run it there with test setups |
 | `installed_gui_smoke.py` | The installed GUI on every screen, on Windows or Ubuntu, against vdev or a board. It adds mock modules only: never run it with motors or sensors attached |
 | `apt_repo_smoke.py` | The signed apt repository, used as a user would, as root |
 | `deploy_check.py` | The agent packages on a systemd host with a device, as root |
