@@ -19,13 +19,12 @@ bool stopped() { return interrupted != 0; }
 
 struct AppOptions
 {
-    up::Channel channel = up::Channel::Release;
+    up::Channel channel = up::Channel::Main; // also for a development build, which belongs to none
     bool yes = false;
 };
 AppOptions parse(const std::vector<std::string> &args)
 {
     AppOptions options;
-    // A development build belongs to no channel.
     if (const auto own = up::channelOf(DRIVELINK_VERSION_FULL); own != up::Channel::Dev) { options.channel = own; }
     for (size_t i = 2; i < args.size(); ++i)
     {
@@ -60,9 +59,14 @@ up::AppCopy ownCopy()
     }
     return *copy;
 }
-void needYes(const AppOptions &options, const std::string &what)
+// What the command would do, without --yes.
+struct NeedsYes
 {
-    if (!options.yes) { usage(what + ". Add --yes to do it."); }
+    std::string plan;
+};
+void needYes(const AppOptions &options, const std::string &plan)
+{
+    if (!options.yes) { throw NeedsYes{plan}; }
 }
 
 std::optional<up::AppOffer> find(up::Channel channel)
@@ -90,19 +94,20 @@ Json check(const AppOptions &options)
             {"can_update", copy.has_value()}, {"previous", copy && !copy->previous.empty() ? Json(copy->previous) : Json()},
             {"available", offerJson(find(options.channel))}};
 }
-Json install(const AppOptions &options)
+Json install(const AppOptions &options, bool json)
 {
     const auto copy = ownCopy();
     const auto offer = find(options.channel);
     if (!offer) { return {{"version", DRIVELINK_VERSION_FULL}, {"started", false}, {"available", nullptr}}; }
-    needYes(options, "This replaces DriveLink " + std::string(DRIVELINK_VERSION_FULL) + " with " + offer->version);
+    needYes(options, std::string(DRIVELINK_VERSION_FULL) + " with " + offer->version);
     const auto folders = up::userFolders();
     uint64_t shown = 0;
     const auto setup = up::Cache(folders.cache).fetch(offer->setup, [&](uint64_t done, uint64_t size) {
         if (const auto tenth = 10 * done / std::max<uint64_t>(size, 1); tenth != shown)
         {
             shown = tenth;
-            std::cerr << "download " << 10 * tenth << "%\n";
+            if (json) { emit({{"progress", {{"phase", "download"}, {"done", done}, {"size", size}}}}, true); }
+            else { std::cerr << "download " << 10 * tenth << "%\n"; }
         }
     }, stopped);
     const up::AppInstaller installer(copy, folders.state);
@@ -113,7 +118,7 @@ Json rollback(const AppOptions &options)
 {
     const auto copy = ownCopy();
     if (copy.previous.empty()) { throw up::UpdateError(up::Code::Setup, "no version before this one is kept"); }
-    needYes(options, "This replaces DriveLink " + copy.version + " with " + copy.previous);
+    needYes(options, copy.version + " with " + copy.previous);
     const up::AppInstaller installer(copy, up::userFolders().state);
     installer.goBack(false);
     return {{"from", copy.version}, {"to", copy.previous}, {"started", true}, {"log", installer.log().string()}};
@@ -123,12 +128,12 @@ int exitCode(up::Code code)
 {
     switch (code)
     {
-    case up::Code::Address:
     case up::Code::Network:
     case up::Code::Server: return 3;
     case up::Code::Storage: return 1;
-    case up::Code::Cancelled: return 6;
-    default: return 5;
+    case up::Code::InUse:
+    case up::Code::Setup: return 5;
+    default: return 6; // a list or a file that isn't right, or a cancel
     }
 }
 } // namespace
@@ -141,20 +146,27 @@ int runApp(const std::vector<std::string> &args, bool json)
     }
     const auto options = parse(args);
     const InterruptScope scope;
+    const auto fail = [json](const std::string &text, const char *code, const char *next, int exit)
+    {
+        if (json)
+        {
+            std::cout << Json{{"ok", false}, {"error", text}, {"code", code}, {"next", next}, {"exit_code", exit}}.dump() << '\n';
+        }
+        else { std::cerr << "error: " << text << '\n' << "next: " << next << '\n'; }
+        return exit;
+    };
     try
     {
-        emit(args[1] == "check" ? check(options) : args[1] == "update" ? install(options) : rollback(options), json);
+        emit(args[1] == "check" ? check(options) : args[1] == "update" ? install(options, json) : rollback(options), json);
         return 0;
+    }
+    catch (const NeedsYes &needed)
+    {
+        return fail("nothing was changed: this would replace DriveLink " + needed.plan, "needs_yes", "Add --yes to do it.", 2);
     }
     catch (const up::UpdateError &error)
     {
-        const int code = exitCode(error.code);
-        if (json)
-        {
-            std::cout << Json{{"ok", false}, {"error", error.what()}, {"code", up::codeName(error.code)}, {"exit_code", code}}.dump() << '\n';
-        }
-        else { std::cerr << "error: " << error.what() << '\n'; }
-        return code;
+        return fail(error.what(), up::codeName(error.code), "Nothing was changed. Run the command again.", exitCode(error.code));
     }
 }
 } // namespace cli
