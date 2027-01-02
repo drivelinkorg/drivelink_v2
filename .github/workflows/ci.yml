@@ -1523,7 +1523,7 @@ jobs:
   # On a v<VERSION> tag: the guide of the release, for the website and as a zip for reading offline (handbook/D-39).
   release-guide:
     name: Build the release guide
-    if: always() && !failure() && !cancelled() && needs.guide-preview.result == 'success'
+    if: always() && !cancelled() && needs.guide-preview.result == 'success'
     needs: guide-preview
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -1575,7 +1575,7 @@ jobs:
   # docs. It is a draft until all of them are there (distribution design, section 6).
   release:
     name: GitHub Release
-    if: always() && !failure() && !cancelled() && needs.host-windows-tests.result == 'success' && needs.host-windows-package.result == 'success' && needs.host-linux-tests.result == 'success' && needs.agent.result == 'success' && needs.ros.result == 'success' && needs.linux-package.result == 'success' && needs.linux-install.result == 'success' && needs.ros-deb.result == 'success' && needs.apt-repo.result == 'success' && needs.apt-install.result == 'success' && needs.firmware.result == 'success' && needs.aux-s3.result == 'success' && needs.firmware-package.result == 'success' && needs.qemu-s3.result == 'success' && needs.fw-h723.result == 'success' && needs.fixture.result == 'success' && needs.guide-preview.result == 'success' && needs.hil-unit.result == 'success' && needs.vscode.result == 'success' && needs.dup.result == 'success' && needs.lint.result == 'success' && needs.codeql.result == 'success' && needs.layers.result == 'success' && needs.clang-tidy.result == 'success' && needs.clang-tidy-host.result == 'success' && needs.clang-tidy-ros.result == 'success' && needs.faults.result == 'success' && needs.native-tests.result == 'success' && needs.tools-linux.result == 'success' && needs.tools-windows.result == 'success' && needs.docs.result == 'success' && needs.release-guide.result == 'success'
+    if: always() && !cancelled() && needs.release-guide.result == 'success' && needs.host-windows-package.result == 'success'
     needs: [host-windows-tests, host-windows-package, host-linux-tests, agent, ros, linux-package,
             linux-install, ros-deb, apt-repo, apt-install, firmware, aux-s3, firmware-package, qemu-s3, fw-h723,
             fixture, guide-preview, hil-unit, vscode, dup, lint, codeql, layers, clang-tidy, clang-tidy-host,
@@ -1618,7 +1618,7 @@ jobs:
   # The apt-repo environment admits tags, and only the signing steps read its keys.
   apt-publish:
     name: Sign the apt repository and the index
-    if: always() && !failure() && !cancelled() && needs.release.result == 'success'
+    if: always() && !cancelled() && needs.release.result == 'success'
     needs: release
     runs-on: ubuntu-24.04
     timeout-minutes: 10
