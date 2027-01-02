@@ -161,6 +161,22 @@ class ControlTest(unittest.TestCase):
         self.assertTrue(source.is_file())
         self.assertEqual(mode, 0o644)
 
+    def test_cli_gives_the_logged_in_user_the_boards_on_usb(self):
+        source, _ = CLI.files['usr/lib/udev/rules.d/71-drivelink-usb.rules']
+        text = source.read_text(encoding='utf-8')
+        for vendor, product in (('0483', 'df11'), ('1a86', '55d3'), ('303a', '1001'), ('1209', '0010|000f')):
+            self.assertRegex(text, rf'=="{vendor}".*=="{re.escape(product)}"')
+        self.assertEqual(text.count('TAG+="uaccess"'), 2)
+        self.assertNotRegex(text, r'\b(MODE|GROUP)\b')  # no rights for everyone, no group (distribution/D-DU7a-5)
+        # systemd's 73-seat-late.rules acts on the tag.
+        self.assertLess(int(source.name.split('-')[0]), 73)
+
+    def test_every_maintainer_script_is_there(self):
+        for package in package_linux.PACKAGES:
+            for script in package.scripts:
+                text = (package.deploy / script).read_text(encoding='utf-8')
+                self.assertTrue(text.startswith('#!/bin/sh\n') and '\nset -e\n' in text, f'{package.name} {script}')
+
 
 class AgentPackageTest(unittest.TestCase):
     def test_conffile_is_shipped_and_lists_no_devices(self):

@@ -481,12 +481,14 @@ drivelink-cli --endpoint serial://COM3 firmware install --yes
 | Command | Does |
 |---|---|
 | `versions` | Lists the versions of a channel. With `--endpoint`, also what each means for that device |
-| `firmware find` | Lists the serial ports and the boards in a loader, and with `--endpoint` the device with its auxes |
+| `firmware find` | Lists the serial ports and the boards in a loader (an STM32 in DFU, with the reason if this PC can't open it), and with `--endpoint` the device with its auxes |
 | `firmware download` | Fills the cache, for the device or for each `--image NAME` |
 | `firmware check` | Prints the verdict and the plan |
 | `firmware install` | Runs the plan |
 | `firmware recover NODE` | Rewrites an aux's lost bootloader, then installs its app |
 
+- **On Ubuntu** the package gives the user who is logged in at the PC the boards on USB: STM32 chips in DFU and DriveLink's serial ports
+  (`71-drivelink-usb.rules`). Over SSH the ports need the group `dialout`.
 - **No command asks a question.** Without `--yes`, `install` and `recover` print the plan, change nothing and exit with 2 (`needs_yes`).
 - **The version** is the newest that fits, from the channel of this CLI's own build: a release takes Release, any other
   build Main. `--channel` and `--version` choose another. A version's name tells its channel. A device that is newer than the
@@ -511,7 +513,7 @@ drivelink-cli --endpoint serial://COM3 firmware install --yes
 | 3 | `network`, `server`, `connection` |
 | 4 | `timeout` |
 | 5 | `no_version`, `refused`, `needs_first`, `armed`, `other_device`, `no_group`, `rejected` |
-| 6 | The others: a list, package or image that isn't right, `held_back`, `cancelled`, `protocol` |
+| 6 | The others: a list, package or image that isn't right, `held_back`, `unverified`, `cancelled`, `protocol` |
 
 `drivelink-cli-test` is the same program for the tests. It reads the address of its list, its keys and the permission for plain HTTP from the
 environment, and is never installed (distribution/D-DU4b-1). `drivelink-cli` has no such option.

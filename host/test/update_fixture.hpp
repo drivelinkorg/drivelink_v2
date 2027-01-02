@@ -1,7 +1,10 @@
 #pragma once
 #include "drivelink/hwcaps/registry.hpp"
 #include "drivelink/protocol/core_codec.hpp"
+#include "drivelink/error.hpp"
 #include "drivelink/update/compatibility.hpp"
+#include "drivelink/update/error.hpp"
+#include <functional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -91,5 +94,17 @@ inline Index indexOf(const std::vector<std::pair<std::string, uint8_t>> &version
         index.versions.push_back(entry);
     }
     return index;
+}
+// How a call ended: `ok`, a code, `connection`, or the message of another Error.
+inline std::string outcome(const std::function<void()> &run)
+{
+    try {
+        run();
+    } catch (const UpdateError &error) {
+        return codeName(error.code);
+    } catch (const drivelink::Error &error) {
+        return error.kind == drivelink::ErrorKind::Connection ? "connection" : error.what();
+    }
+    return "ok";
 }
 } // namespace update_fixture

@@ -1,6 +1,7 @@
 include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/DriveLinkWarnings.cmake)
 
 include(../cmake/Json.cmake)
+include(../cmake/Libusb.cmake)
 include(GNUInstallDirs)
 set(_planning_catalogue "${CMAKE_CURRENT_SOURCE_DIR}/../data/planning.json")
 configure_file("${_planning_catalogue}" planning.json COPYONLY)
@@ -32,4 +33,5 @@ add_executable(drivelink-cli-test src/update_source_test.cpp)
 foreach(program drivelink-cli drivelink-cli-test)
   drivelink_warnings(${program})
   target_link_libraries(${program} PRIVATE drivelink_cli_core)
+  drivelink_beside_libusb(${program})
 endforeach()

@@ -91,12 +91,14 @@ add_test(NAME host-link COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR
 set_tests_properties(host-link PROPERTIES TIMEOUT 300 COST 100) # 23 s on Windows, which has no PTY part
 # host/update, in a program of its own: no other test links its HTTP and signature code.
 add_executable(update_tests test_update.cpp test_update_app.cpp test_update_compatibility.cpp test_update_plan.cpp
-  test_update_method.cpp)
+  test_update_method.cpp test_update_dfu.cpp)
 drivelink_warnings(update_tests)
 target_compile_definitions(update_tests PRIVATE DRIVELINK_CHANNELS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../packaging/channels")
 target_include_directories(update_tests PRIVATE ../update/src)
 target_include_directories(update_tests SYSTEM PRIVATE ../../firmware/test/native/third_party/doctest)
-target_link_libraries(update_tests PRIVATE drivelink_update drivelink_ed25519 nlohmann_json::nlohmann_json)
+target_link_libraries(update_tests PRIVATE drivelink_update drivelink::fw_update drivelink_ed25519 nlohmann_json::nlohmann_json)
+include(../cmake/Libusb.cmake)
+drivelink_beside_libusb(update_tests)
 add_test(NAME host-update-unit COMMAND update_tests)
 set_tests_properties(host-update-unit PROPERTIES TIMEOUT 60)
 include(update_probe.cmake)

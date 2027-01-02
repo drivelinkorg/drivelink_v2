@@ -131,6 +131,18 @@
       ],
       "note": "Reads the zips of firmware packages, compiled into drivelink-gui and drivelink-cli.",
       "dll_patterns": []
+    },
+    {
+      "name": "libusb",
+      "version": "1.0.30",
+      "license": "LGPL-2.1-or-later",
+      "copyright": "Copyright (c) 2001 Johannes Erdfelt; 2007-2009 Daniel Drake; 2010-2012 Peter Stuge; 2008-2016 Nathan Hjelm; 2009-2013 Pete Batard; 2009-2013 Ludovic Rousseau; 2010-2012 Michael Plante; 2011-2013 Hans de Goede; 2012-2013 Martin Pieuchot; 2012-2013 Toby Gray; 2013-2018 Chris Dickens; and the others named in its AUTHORS file",
+      "url": "https://github.com/libusb/libusb/releases/tag/v1.0.30",
+      "license_files": [
+        "../gui/notices/licenses/LGPL-2.1.txt"
+      ],
+      "note": "Finds and writes STM32 boards in their USB loader, for drivelink-cli. The Windows installer has libusb-1.0.dll, built unchanged from the release's source archive libusb-1.0.30.tar.bz2 by host/cmake/Libusb.cmake; it can be replaced by another build. The Debian packages use the one of Ubuntu's package libusb-1.0-0.",
+      "dll_patterns": []
     }
   ]
 }

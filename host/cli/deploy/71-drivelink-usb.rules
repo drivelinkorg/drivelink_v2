@@ -1,0 +1,20 @@
+# DriveLink (drivelink-cli package): the user who is logged in at this PC may use boards on its USB, without a group.
+#   An STM32 in the USB loader of its ROM (0483:df11), to install firmware.
+#   The serial ports: a CH343 adapter (1a86:55d3) or an ESP32-S3's native USB Serial/JTAG (303a:1001), and the USB ports
+#   of an H723 main (1209:0010) and an F411 aux (1209:000f). These two IDs are shared test IDs of pid.codes, so the
+#   manufacturer must match too.
+# Other users, such as one over SSH, need the group dialout for the ports. The number is below 73, where systemd gives the access.
+# ModemManager is told to leave the ports alone, since it writes AT commands to them.
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="0483", ATTR{idProduct}=="df11", TAG+="uaccess"
+
+SUBSYSTEM!="tty", GOTO="drivelink_usb_end"
+SUBSYSTEMS=="usb", IMPORT{builtin}="usb_id"
+ENV{ID_VENDOR_ID}=="1a86", ENV{ID_MODEL_ID}=="55d3", GOTO="drivelink_usb_port"
+ENV{ID_VENDOR_ID}=="303a", ENV{ID_MODEL_ID}=="1001", GOTO="drivelink_usb_port"
+ENV{ID_VENDOR_ID}=="1209", ENV{ID_MODEL_ID}=="0010|000f", ENV{ID_VENDOR}=="DriveLink", GOTO="drivelink_usb_port"
+GOTO="drivelink_usb_end"
+
+LABEL="drivelink_usb_port"
+ENV{ID_MM_DEVICE_IGNORE}="1", TAG+="uaccess"
+
+LABEL="drivelink_usb_end"

@@ -5,7 +5,7 @@
                                    [--build-dir DIR] [--out DIR] [--jobs N]
 
 Packages (H3c), each for the Ubuntu release and architecture it is built on:
-  drivelink-cli    drivelink-cli and drivelink-vdev (no Qt)
+  drivelink-cli    drivelink-cli and drivelink-vdev (no Qt), udev rules for the boards on USB
   drivelink-agent  drivelink-agent, its systemd unit, udev rules, config and
                    maintainer scripts (user, token, service); Recommends drivelink-cli
   drivelink        drivelink-gui; Depends drivelink-cli at the same version.
@@ -47,6 +47,7 @@ from package_common import Failure, Unavailable, read_lines, run, run_logged, sa
 
 SUPERBUILD = ROOT / 'host/superbuild'
 DEPLOY = ROOT / 'host/agent/deploy'
+CLI_DEPLOY = ROOT / 'host/cli/deploy'
 GUI_FLOOR = (26, 4)  # the first Ubuntu release whose Qt (6.10) meets the GUI's API floor
 MAINTAINER = 'DriveLink maintainers <taruntom1@users.noreply.github.com>'  # package.xml's
 HOMEPAGE = 'https://github.com/drivelinkorg/drivelink_v2'
@@ -80,7 +81,8 @@ class Package:
     replaces: list = field(default_factory=list)
     files: dict = field(default_factory=dict)        # stage path -> (source, mode)
     conffiles: list = field(default_factory=list)
-    scripts: list = field(default_factory=list)      # maintainer scripts in host/agent/deploy
+    scripts: list = field(default_factory=list)      # maintainer scripts in `deploy`
+    deploy: Path = DEPLOY
     gui: bool = False
     same_version: list = field(default_factory=list)  # packages Depended on at exactly this version
 
@@ -94,12 +96,15 @@ PACKAGES = [
                     ' motion controller) over serial, TCP or a drivelink-agent. drivelink-vdev is a\n'
                     ' virtual device for trying it without hardware.',
         notices=ROOT / 'host/notices/THIRD_PARTY_NOTICES.txt',
-        depends=['ca-certificates'],  # libcurl checks DriveLink's website with them; shlibdeps names libcurl itself
+        depends=['ca-certificates'],  # libcurl checks DriveLink's website with them; shlibdeps names libcurl and libusb itself
         # H2g's `drivelink` package held these programs. Its builds and the
         # split ones share VERSION (0.1.0+g<sha>), so no version bound can
         # tell them apart; the new `drivelink` ships none of these files.
         replaces=['drivelink'],
-        files={'usr/share/drivelink-cli/planning.json': (ROOT / 'host/data/planning.json', 0o644)}),
+        files={'usr/share/drivelink-cli/planning.json': (ROOT / 'host/data/planning.json', 0o644),
+               'usr/lib/udev/rules.d/71-drivelink-usb.rules': (CLI_DEPLOY / '71-drivelink-usb.rules', 0o644)},
+        scripts=['postinst'],
+        deploy=CLI_DEPLOY),
     Package(
         name='drivelink-agent',
         programs={'drivelink-agent': 'agent'},
@@ -296,7 +301,7 @@ def stage(package, build_dir, pkg_version):
     meta = root / 'DEBIAN'
     meta.mkdir()
     for script in package.scripts:
-        write(meta / script, maintainer_script((DEPLOY / script).read_text(encoding='utf-8'), pkg_version), 0o755)
+        write(meta / script, maintainer_script((package.deploy / script).read_text(encoding='utf-8'), pkg_version), 0o755)
     if package.conffiles:
         write(meta / 'conffiles', ''.join(f'{path}\n' for path in package.conffiles), 0o644)
     for path in root.rglob('*'):
