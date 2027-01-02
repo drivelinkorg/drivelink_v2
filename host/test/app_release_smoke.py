@@ -82,6 +82,13 @@ class Release(Installation):
         assert self.cli('--help').returncode == 0
         print(f'PASS {version} is complete', flush=True)
 
+    def wait_until_installed(self, setup):
+        """For a setup that goes on after the program that started it."""
+        wait_for(f'{setup.name} is done', lambda: self.copy().get('version') == version_of(setup) and not self.changing(), 180)
+
+    def changing(self):
+        return 'changing=1' in (self.app / 'setup/kept.ini').read_text()
+
     def cli(self, *arguments):
         return subprocess.run([self.app / 'drivelink-cli.exe', *arguments], capture_output=True, text=True, encoding='utf-8',
                               timeout=60, env=self.env)
@@ -114,6 +121,7 @@ def update(at):
         SETTINGS.write_text('[appearance]\ntheme=light\n[update]\ncheckDaily=false\n')  # no request to the network
     answer = at.update(at.new, version_of(at.new), COMMIT, start=int(at.live))
     assert answer == {'offer': version_of(at.new), 'older': False}, answer
+    at.wait_until_installed(at.new)
     if at.live:
         wait_for('the new version starts', at.windows, 120)
         wait_for('it has opened the settings', lambda: settings().get('file', 'version', fallback='') == version_of(at.new))
@@ -132,7 +140,7 @@ def go_back(at):
         assert done.returncode == 0, (done.returncode, done.stdout, done.stderr)
     else:
         at.probe('app-back', at.app, at.state)
-    wait_for('the version before is back', lambda: at.copy().get('version') == version_of(at.old), 120)
+    at.wait_until_installed(at.old)
     at.check(at.old, '', at.new)
     print('PASS went back', flush=True)
 
@@ -145,7 +153,7 @@ def interrupt(at):
     wait_for('the first program is replaced', lambda: not program.exists() or program.stat().st_mtime_ns != before, 120)
     subprocess.run(['taskkill', '/F', '/T', '/PID', str(process.pid)], check=True, capture_output=True)
     process.wait(30)
-    assert 'changing=1' in (at.app / 'setup/kept.ini').read_text(), 'it was killed too late to test anything'
+    assert at.changing(), 'it was killed too late to test anything'
     target, arguments = link(at.go_back_link())
     at.run(Path(target), *(switch for switch in arguments.split() if switch != '/STARTAPP=1'), '/SUPPRESSMSGBOXES', quiet=[])
     at.check(at.old, '', at.new)
@@ -161,7 +169,8 @@ def run(at):
         if at.live:
             at.close_windows()
         at.uninstall()
-    wait_for('the program folder is gone', lambda: not at.app.exists())
+    left = [str(path.relative_to(at.app)) for path in at.app.rglob('*')]
+    assert not at.app.exists(), f'uninstalling left {left or "an empty folder"}'
     assert not at.group().exists(), 'the Start menu entries stayed'
     if at.live:
         assert settings()['appearance']['theme'] == 'light', 'uninstalling removed the settings'

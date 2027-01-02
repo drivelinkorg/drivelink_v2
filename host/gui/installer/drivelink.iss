@@ -73,6 +73,7 @@ Filename: "{app}\drivelink-gui.exe"; Flags: nowait runasoriginaluser; Check: Sta
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\setup"
+Type: dirifempty; Name: "{app}"
 Type: files; Name: "{group}\{#AppTitle} - go back.lnk"
 Type: dirifempty; Name: "{group}"
 

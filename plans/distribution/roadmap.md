@@ -174,6 +174,7 @@ update or safety code (D-25, with the exception D-31).
   works from `Client::info()` and `otaStatus()`.
 - **Notes from earlier phases** (DU10a): `AppUpdater` shows how the GUI runs library calls: an interface that tests replace, jobs on `FileJobs`, the keys
   `update/*` in the settings file. The app's channel (`update/channel`) is the user's choice for DriveLink itself: decide whether the page shares it.
+  On Ubuntu the GUI makes no request yet, so its package `drivelink` doesn't name `ca-certificates`, as `drivelink-cli` does.
 - **Gate:** GUI tests on vdev for both mains with auxes, and as an older device. Screenshots of every state, light and dark. The user has
   seen the page's layout before it is built.
 
