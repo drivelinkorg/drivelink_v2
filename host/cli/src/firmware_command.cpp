@@ -170,7 +170,6 @@ Choice parse(const std::vector<std::string> &args, size_t from, const std::vecto
     }
     if (!choice.backup_file.empty() && !choice.request.backup) { usage("--backup and --no-backup exclude each other"); }
     if (!choice.port.empty() && choice.images.size() > 1) { usage("a board takes one --image"); }
-    if (!choice.port.empty() && !choice.file.empty() && !choice.images.empty()) { usage("--file and --image exclude each other"); }
     if (!choice.file.empty() && !choice.request.version.empty()) { usage("--file and --version exclude each other"); }
     return choice;
 }
@@ -691,9 +690,15 @@ class Firmware
         }
         return board;
     }
-    // The board that shows at the named port by itself. Any other than --board names is refused before something happens to it, and
-    // `choice` then waits for the named one.
+    // The board that shows at the named port by itself, which `choice` then names with its serial. Any other than --board names is
+    // refused before something happens to it, and `choice` then waits for the named one.
     std::optional<update::FoundBoard> shown(Choice &choice) const
+    {
+        auto board = shownAs(choice);
+        if (board && !board->port.empty()) { choice.port = board->port; }
+        return board;
+    }
+    std::optional<update::FoundBoard> shownAs(Choice &choice) const
     {
         if (!isDfu(choice.port) || choice.board.empty()) { return updater().shown(choice.port); }
         const auto wanted = dfuPort(choice.board);
@@ -765,7 +770,6 @@ class Firmware
             auto board = shown(choice);
             if (board)
             {
-                choice.port = board->port.empty() ? choice.port : board->port;
                 if (!board->needs_driver)
                 {
                     board = look(choice, false);
@@ -828,6 +832,7 @@ class Firmware
             throw Stop{{"nothing was changed: the board needs a driver", "needs_yes",
                         "Add --yes to give it the USB driver that Windows has. Windows asks for administrator rights.", 2}};
         }
+        (void)shown(choice);
         try { showBoard(look(choice, true)); }
         catch (const UpdateError &error)
         {

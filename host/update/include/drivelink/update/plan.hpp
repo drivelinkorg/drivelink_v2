@@ -48,7 +48,7 @@ struct Request
     std::string endpoint{};           // of the device: a cable method needs the main's own port there
     bool cable = false;               // the main over that port, also when its link would do (distribution/D-DU6-7)
     // Of a board without a link alone.
-    std::string image{};              // empty for the one it has (distribution/D-DU6-3)
+    std::string image{};              // empty for the one it has (distribution/D-DU6-3). With main_file, the one that it must have
     bool erase_all = false;           // the saved configuration too
 };
 

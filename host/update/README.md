@@ -150,6 +150,8 @@ An F411 has no way into its loader but its buttons, so the plan of a main sends 
 - **A look** changes nothing, so it needs no consent: it reads the chip and the app's descriptor. A board whose app was cut counts as blank. It waits 60 s for
   a board that the user still has to put into its loader, and 5 s for one that has just appeared and can't be opened yet.
 - **The image** is the one that the board has. A blank STM32 doesn't say which board it is, so it always needs `Request::image` (distribution/D-DU7b-1).
+  That name also lifts the refusal of another board with the same chip, such as an F411 on the other bus. A file has to have the named image
+  (distribution/D-DU7b-7).
 - **The Windows driver.** Windows has no driver of its own for ST's loader. `dfu_driver_windows.cpp` assigns Windows' "WinUsb Device" to the one board with the
   serial, with no package or certificate of ours. That needs an administrator: a program without those rights starts the `drivelink-cli` beside
   it, which does only this step (distribution/D-DU7b-6). `look()` does it only with `give_driver`, a run always, and the plan says so first.

@@ -542,7 +542,8 @@ The published versions have no STM32 images yet: use `--file PACKAGE --trust-fil
 - **A board is reset only when you name its port:** by `find --port`, and by `recover --port` or `install --cable` with `--yes`. One in DFU is
   only read, so its plan is complete without `--yes`.
 - **The image** is the one that is on the board. A blank ESP32-S3 gets `esp32s3`, so an aux and a board with PSRAM need `--image`. A blank
-  STM32 always needs it, and the error lists the images for its chip.
+  STM32 always needs it, and the error lists the images for its chip. An image for another board of the same chip is refused unless you name it: an
+  F411 goes from SPI to I2C with `--image f411_i2c`, also together with `--file`, whose image has to be that one.
 - **The saved configuration stays.** `--erase-all` clears the whole flash, with the configuration and the name, or its first 16 MB if it is larger.
   Only the command that has it erases: completing an installation that was cut doesn't. DFU doesn't reach an STM32 board's configuration, so
   `--erase-all` is refused there. `recover` makes no backup.

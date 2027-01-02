@@ -214,7 +214,7 @@ a failure. The user picks the device and confirms. Nothing is flashed because it
 **STM32H723 and STM32F411** (`dfu`):
 
 - DfuSe over libusb. ST's ROM loader says which chip it is, not which board, so a blank board always needs its image named
-  (D-DU7b-1). Reading a board there resets nothing, so the plan does it without a yes (D-DU7b-4).
+  (D-DU7b-1). Only a named image makes another board of one that has firmware, also from a file (D-DU7b-7). Reading a board there resets nothing, so the plan does it without a yes (D-DU7b-4).
 - **Enter DFU:** `reboot-to-loader` when the H723 answers, otherwise the steps with K1, BOOT0 and NRST.
 - Only the sectors of the package are erased, and on the H723 old data behind its app (D-DU7a-12). Never a mass erase. **Never option bytes.**
 - **Order,** so that an interrupted write never looks bootable, as `bench_fw.py` does it. H723: the app's first *sector*, with the vector

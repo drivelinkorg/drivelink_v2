@@ -17,11 +17,12 @@ from package_f411 import installed_record
 from update_integration import package_record
 
 FLASH = 0x08000000
-H723, F411 = 'stm32h723', 'f411_spi'
+H723, F411, F411_I2C = 'stm32h723', 'f411_spi', 'f411_i2c'
 SERIAL, OTHER = 'ABCDEF493035', '000000000001'
 SPELLINGS = ('ABCDEF493035', 'abcdef493035', 'AB:CD:EF:49:30:35')
 PLACES = {H723: {'loader': FLASH, 'app': 0x08020000}, F411: {'bootloader': FLASH, 'record': 0x08008000, 'app': 0x0800C000}}
-BOARDS = {H723: 'weact_mini_stm32h723', F411: 'weact_blackpill_f411_aux_spi'}
+PLACES[F411_I2C] = PLACES[F411]
+BOARDS = {H723: 'weact_mini_stm32h723', F411: 'weact_blackpill_f411_aux_spi', F411_I2C: 'weact_blackpill_f411_aux_i2c'}
 H723_V91 = '@Internal Flash   /0x08000000/16*128Kg'     # AN2606: what the first loader says of itself
 
 
@@ -54,11 +55,11 @@ class Stm32Site(Site):
         def record(full, files):
             for file in files:
                 file['address'] = f'{places[file["role"]]:#010x}'
-            aux = image == F411
+            aux = image != H723
             return package_record.firmware(full, image=image, role='aux' if aux else 'main', mcu_name='stm32f411' if aux else 'stm32h723',
                                            boards=[BOARDS[image]], methods=['dfu', 'aux_update', 'aux_recover'] if aux else ['dfu', 'ota'],
                                            description='A test image', files=files,
-                                           **({'bus': {'type': 'spi'}} if aux else {'needs': {'loader_boot_abi': 2}}))
+                                           **({'bus': {'type': 'spi'} if image == F411 else {'type': 'i2c', 'clock_hz': 400_000}} if aux else {'needs': {'loader_boot_abi': 2}}))
         self.parts[image, version] = {places[role]: data for role, data in content.items()}
         return self.package(version, image, content, record)
 
@@ -152,6 +153,16 @@ def update(args, folder):
         assert cli.last(*recover('--file', package, '--yes'), code=2)['code'] == 'needs_trust'
         cli.last(*recover('--file', package, '--trust-file', '--yes'))
         assert board.has(site.parts[F411, NOW])
+        # The same board with its aux on the other bus: the file alone is refused, and so is one that isn't the named image.
+        board.set(in_loader=True)
+        site.stm32(F411_I2C, NEXT, 30)
+        before, other = (board.folder / 'flash.bin').read_bytes(), site.folder / f'{F411_I2C}-{NEXT}.zip'
+        for more in ((), ('--image', F411)):
+            failed = cli.last(*recover('--file', other, '--trust-file', *more, '--yes'), code=5)
+            assert failed['code'] == 'refused' and (board.folder / 'flash.bin').read_bytes() == before, failed
+        assert cli.last(*recover('--file', other, '--image', F411_I2C, '--yes'), code=2)['code'] == 'needs_trust'
+        cli.last(*recover('--file', other, '--image', F411_I2C, '--trust-file', '--yes'))
+        assert board.has(site.parts[F411_I2C, NEXT])
         plain = subprocess.run([args.test_cli, 'firmware', 'find'], env=site.env, capture_output=True, text=True, encoding='utf-8', timeout=30)
         assert plain.returncode == 0, plain
     return 'an update'
@@ -245,6 +256,10 @@ def driver(args, folder):
         cli.last(*recover('--image', H723, '--yes'))
         assert any('administrator' in progress.get('ask', '') for progress in cli.progress), cli.progress
         assert board.state['driver'] == 'ready' and board.has(site.parts[H723, NEXT])
+        board.set(in_loader=True, driver='missing')
+        plain = subprocess.run([args.test_cli, 'firmware', 'driver', '--port', 'dfu', '--yes'], env=site.env, capture_output=True, text=True,
+                               encoding='utf-8', timeout=30)
+        assert plain.returncode == 0 and f'dfu://{SERIAL} driver' in plain.stderr, plain
 
         board = Board(site, F411, driver='declined')
         for command in (recover('--image', F411, '--yes'), ('firmware', 'driver', '--port', 'dfu', '--yes')):

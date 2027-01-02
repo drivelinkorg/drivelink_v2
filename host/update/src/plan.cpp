@@ -389,6 +389,11 @@ class BoardPlanner
     Plan make()
     {
         if (m_request.main_file) {
+            // The name lifts the check of the board in installed(), so the file has to be what the user named (distribution/D-DU7b-7).
+            const auto &image = m_request.main_file->record.target.image;
+            if (!m_request.image.empty() && m_request.image != image) {
+                throw UpdateError(Code::Refused, "the file has the image " + image + ", not " + m_request.image);
+            }
             return finish(itemOf(m_request.main_file), "");
         }
         if (m_kept && m_kept->from_file) {

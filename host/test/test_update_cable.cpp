@@ -157,6 +157,19 @@ TEST_CASE("update cable: the plan for an STM32 in its USB loader")
          "stm32h723 0.3.2: download dfu", "This completes it"},
     };
     checkPlans(cases);
+    // The same F411 with its aux on the other bus is another board: only a file whose image is named makes it one (distribution/D-DU7b-7).
+    const Controller other_bus{"f411_i2c", true, McuKind::Stm32f411, BoardId::WeactBlackpillF411AuxI2c, {Method::Dfu}};
+    Setup bus;
+    bus.inDfu(kF411, kNow);
+    bus.request.main_file = std::make_shared<const FirmwarePackage>(FirmwarePackage{firmware(other_bus, kNext), {}});
+    CHECK(told(bus.plan()) == "f411_i2c 0.3.3 refused: ");
+    bus.request.image = "f411_i2c";
+    CHECK(told(bus.plan()) == "f411_i2c 0.3.3: dfu");
+    bus.request.image = "f411_spi";
+    CHECK(outcome([&] { (void)bus.plan(); }) == "refused");
+    bus.request.image = "f411_i2c";
+    bus.inDfu(kH723, kNow); // the name doesn't make another chip of it
+    CHECK(told(bus.plan()) == "f411_i2c 0.3.3 refused: ");
     // A blank STM32 doesn't say which board it is, so the message names the images for its chip.
     for (const auto *controller : {&kH723, &kF411}) {
         Setup setup;

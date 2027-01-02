@@ -45,8 +45,9 @@ constexpr const char *kHelp = R"(drivelink-cli --endpoint tcp://127.0.0.1:8765|s
                                         Install on a board on a cable, main or aux: blank, broken, or cut before. PORT is the
                                         serial port of an ESP32-S3, or dfu://SERIAL or dfu (the only one) for an STM32 in its USB
                                         loader. Without --image, the image it has. A blank ESP32-S3 gets esp32s3, and a blank STM32
-                                        needs --image. --erase-all also clears the saved configuration of an ESP32-S3. --board
-                                        refuses any other board
+                                        needs --image. With --file it makes another board of it, such as an F411 on the other bus.
+                                        --erase-all also clears the saved configuration of an ESP32-S3. --board refuses any other
+                                        board
   firmware driver --port dfu[://SERIAL] --yes   Windows: give an STM32 in DFU the USB driver that it needs, as install and
                                         recover do by themselves. --no-prompt fails without administrator rights
     CHOICE: [--channel release|main] [--version VERSION]   (default: the newest that fits)
