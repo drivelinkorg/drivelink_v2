@@ -65,7 +65,7 @@ void infoToV12(Payload &reply, uint8_t version)
     skip(kS3IdBytes);
     skip(r.readU8()); // the name
     skip(4);
-    reply.resize(reply.size() - r.remaining());
+    erase(reply, reply.size() - r.remaining(), r.remaining());
     erase(reply, id_length);
 }
 } // namespace
