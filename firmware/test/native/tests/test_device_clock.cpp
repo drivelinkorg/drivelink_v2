@@ -442,15 +442,17 @@ TEST_CASE("device clock: a steady start keeps the lag of a loop back")
     REQUIRE(loop.start() == core_os::kOk);
     loop.keepBody();
     std::this_thread::sleep_for(10ms); // the lag
-    const auto pc = std::chrono::steady_clock::now();
-    const auto device = rtos_util::native::deviceUs();
+    // Round each PC timestamp as DeviceClock does, so we never check after its steady limit expires.
+    const auto pc = std::chrono::time_point_cast<std::chrono::microseconds>(std::chrono::steady_clock::now());
     rtos_util::native::beginSteady();
+    const auto device = rtos_util::native::deviceUs();
     loop.pause = false;
     while (true) {
         const auto gone = rtos_util::native::deviceUs() - device;
-        const auto pc_gone = std::chrono::steady_clock::now() - pc;
-        if (pc_gone >= std::chrono::microseconds(ClockRule::kSteadyUs)) { break; }
-        REQUIRE(gone <= std::chrono::duration_cast<std::chrono::microseconds>(pc_gone).count() + 1);
+        const auto pc_now = std::chrono::time_point_cast<std::chrono::microseconds>(std::chrono::steady_clock::now());
+        const auto pc_gone = (pc_now - pc).count();
+        if (pc_gone >= ClockRule::kSteadyUs) { break; }
+        REQUIRE(gone <= pc_gone);
     }
     rtos_util::native::endSteady();
     const uint32_t seen = loop.ticks;
