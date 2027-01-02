@@ -292,7 +292,8 @@ private slots:
         shown = view({.version = {}, .main_only = true});
         QVERIFY(!shown["canLeaveAuxes"].toBool());
         QCOMPARE(shown["verdict"].toString(), QString("fits_with_note"));
-        QVERIFY(!shown["findings"].toList().isEmpty());
+        QVERIFY(shown["findings"].toList()[0].toMap()["text"].toString().startsWith("arm: "));
+        QCOMPARE(shown["badge"].toString(), QString("Fits, with a note"));
 
         // An older device has no backup, and says so.
         auto older = deviceOf("0.3.0", false);
@@ -714,7 +715,7 @@ private slots:
         h.site->locked([&] { h.site->listFailure = "the server can't be reached"; });
         QVERIFY(h.load());
         QVERIFY(h.click("navFirmware"));
-        QVERIFY(waitFor([&] { return h.text("firmwareListError").contains("can't be reached"); }));
+        QVERIFY(waitFor([&] { return h.text("firmwareListError").startsWith("The server can't be reached"); }));
         QVERIFY(!h.item("connectPage"));
         QVERIFY(h.shot("list-failed"));
         h.site->locked([&] { h.site->listFailure.clear(); });
@@ -750,6 +751,7 @@ private slots:
         QVERIFY(h.click("firmwareMainOnly"));
         QVERIFY(waitFor([&] { return h.enabled("firmwareInstall"); }));
         QVERIFY(h.text("firmwareMainOnlyWarning").contains("ARM stays blocked"));
+        QCOMPARE(h.text("firmwareBadge"), QString("Fits, with a note"));
         QVERIFY(h.shot("main-only"));
         h.site->locked([&] { h.site->add(next, kSimAux, imageBytes(20'000, next.c_str())); });
         QVERIFY(h.click("firmwareMainOnly") && h.click("firmwareRefresh"));

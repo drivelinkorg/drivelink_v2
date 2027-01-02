@@ -222,11 +222,14 @@ Flickable {
                 Layout.alignment: Qt.AlignTop
                 title: page.firmware.selected || qsTr("No version selected")
                 actions: DLBadge {
-                    visible: (page.entry.label || "").length > 0
-                    text: page.entry.label || ""
-                    tone: page.badgeTone(page.entry.tone)
+                    // The plan follows the choices below, the row in the list doesn't.
+                    readonly property bool ofPlan: page.planned && !page.entry.withdrawn && !page.entry.installed
+                    objectName: "firmwareBadge"
+                    visible: text.length > 0
+                    text: (ofPlan ? page.plan.badge : page.entry.label) || ""
+                    tone: page.badgeTone(ofPlan ? page.plan.badgeTone : page.entry.tone)
                 }
-                Caption { text: page.entry.published ? qsTr("Published %1").arg(page.entry.published) : qsTr("Choose a version on the left.") }
+                Caption { text: page.entry.published ? qsTr("Published %1").arg(page.entry.published) : page.firmware.versions.length ? qsTr("Choose a version on the left.") : qsTr("The list has no version to show.") }
 
                 Callout {
                     objectName: "firmwareVerdict"

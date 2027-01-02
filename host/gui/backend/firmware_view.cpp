@@ -4,6 +4,9 @@
 #include <QCoreApplication>
 #include <algorithm>
 #include <filesystem>
+#include <optional>
+#include <tuple>
+#include <utility>
 
 namespace drivelink::gui {
 namespace {
@@ -15,13 +18,22 @@ const QString kOk = QStringLiteral("ok"), kInfo = QStringLiteral("info"), kPendi
 
 QString tr(const char *text) { return QCoreApplication::translate("Firmware", text); }
 QString text(const std::string &value) { return QString::fromStdString(value); }
-// The library's messages begin like the rest of a line in a terminal.
-QString sentence(QString value)
+// The rules know an aux only by its number.
+QString withLabel(const up::Device &device, const std::optional<uint8_t> &aux, const std::string &value)
 {
-    if (!value.isEmpty()) {
-        value[0] = value[0].toUpper();
+    const auto *const node = aux ? device.aux(*aux) : nullptr;
+    return !node || node->label.empty() ? sentence(text(value)) : text(node->label) + QStringLiteral(": ") + text(value);
+}
+
+std::pair<QString, QString> badgeOf(const up::Plan &plan)
+{
+    switch (plan.assessment.verdict) {
+    case up::Verdict::Fits: return {tr("Fits"), kOk};
+    case up::Verdict::FitsWithNote: return {tr("Fits, with a note"), kOk};
+    case up::Verdict::NeedsFirst: return {tr("Needs a step first"), kPending};
+    case up::Verdict::Refused: break;
     }
-    return value;
+    return {tr("Doesn't fit"), kFault};
 }
 
 bool offersLeavingAuxes(const up::Plan &plan)
@@ -147,6 +159,15 @@ QVariantList stepRows(const FirmwareJob &job)
 }
 } // namespace
 
+// The library's messages begin like the rest of a line in a terminal.
+QString sentence(QString value)
+{
+    if (!value.isEmpty()) {
+        value[0] = value[0].toUpper();
+    }
+    return value;
+}
+
 QVariantMap versionRow(const up::IndexVersion &entry, const up::Device *device, const up::Plan *plan)
 {
     const bool installed = device && device->info.firmware_version == entry.version;
@@ -160,12 +181,7 @@ QVariantMap versionRow(const up::IndexVersion &entry, const up::Device *device, 
     } else if (device && !plan) {
         label = tr("No firmware for this board");
     } else if (plan) {
-        switch (plan->assessment.verdict) {
-        case up::Verdict::Fits: label = tr("Fits"); tone = kOk; break;
-        case up::Verdict::FitsWithNote: label = tr("Fits, with a note"); tone = kOk; break;
-        case up::Verdict::NeedsFirst: label = tr("Needs a step first"); tone = kPending; break;
-        case up::Verdict::Refused: label = tr("Doesn't fit"); tone = kFault; break;
-        }
+        std::tie(label, tone) = badgeOf(*plan);
     }
     return {{"version", text(entry.version)}, {"published", text(entry.published).left(10)}, {"changelog", text(entry.changelog).trimmed()},
             {"withdrawn", entry.withdrawn.has_value()}, {"installed", installed}, {"label", label}, {"tone", tone}};
@@ -179,17 +195,14 @@ QVariantMap planView(const up::Plan &plan, const up::Device &device)
         if (finding.level == up::Verdict::NeedsFirst && !plan.refused()) {
             continue;
         }
-        findings.append(QVariantMap{{"text", sentence(text(finding.text))}, {"tone", finding.level == up::Verdict::Refused ? kFault : kInfo}});
+        findings.append(QVariantMap{{"text", withLabel(device, finding.aux, finding.text)}, {"tone", finding.level == up::Verdict::Refused ? kFault : kInfo}});
     }
     for (const auto &note : plan.notes) {
         findings.append(QVariantMap{{"text", text(note)}, {"tone", kInfo}});
     }
     QVariantList steps;
     for (const auto &step : plan.steps) {
-        // The rules know an aux only by its number.
-        const auto *const node = step.byUser() && step.aux ? device.aux(*step.aux) : nullptr;
-        const auto label = node ? text(node->label) : QString();
-        steps.append(QVariantMap{{"text", label.isEmpty() ? text(step.text) : label + QStringLiteral(": ") + text(step.text)},
+        steps.append(QVariantMap{{"text", withLabel(device, step.byUser() ? step.aux : std::nullopt, step.text)},
                                  {"erases", text(step.erases)}, {"command", text(step.command)},
                                  {"byUser", step.byUser()}, {"kind", QString::fromLatin1(up::stepName(step.kind))}});
     }
@@ -198,8 +211,9 @@ QVariantMap planView(const up::Plan &plan, const up::Device &device)
         size += item.download ? item.download->size : 0;
     }
     const auto *const first = plan.usersStep();
+    const auto [badge, badge_tone] = badgeOf(plan);
     return {{"version", text(plan.version)}, {"verdict", QString::fromLatin1(up::verdictName(plan.assessment.verdict))},
-            {"headline", headlineOf(plan)}, {"tone", toneOf(plan)}, {"findings", findings}, {"steps", steps}, {"size", size},
+            {"badge", badge}, {"badgeTone", badge_tone}, {"headline", headlineOf(plan)}, {"tone", toneOf(plan)}, {"findings", findings}, {"steps", steps}, {"size", size},
             {"from", text(device.info.firmware_version)}, {"canBackUp", !device.info.update_only},
             {"canLeaveAuxes", offersLeavingAuxes(plan)}, {"needsApp", first && first->kind == up::StepKind::UpdateApp}};
 }

@@ -10,11 +10,14 @@
 
 namespace drivelink::gui {
 
+// The text of an error of host/update as a sentence of its own.
+QString sentence(QString value);
+
 // {version, published, changelog, withdrawn, installed, label, tone}. `plan` is none without a device, or when the
 // version has no firmware for it.
 QVariantMap versionRow(const update::IndexVersion &entry, const update::Device *device, const update::Plan *plan);
 
-// {version, verdict, headline, tone, findings: [{text, tone}], steps: [{text, erases, command, byUser, kind}], size,
+// {version, verdict, badge, badgeTone, headline, tone, findings: [{text, tone}], steps: [{text, erases, command, byUser, kind}], size,
 // canLeaveAuxes, needsApp}.
 QVariantMap planView(const update::Plan &plan, const update::Device &device);
 

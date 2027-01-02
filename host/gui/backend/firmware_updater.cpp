@@ -138,7 +138,7 @@ QVariantMap FirmwareUpdater::list() const
     const auto &kept = found->second;
     const QString state = kept.loading ? QStringLiteral("loading") : kept.none ? QStringLiteral("none")
                           : !kept.failure.text.isEmpty() ? QStringLiteral("failed") : kept.listing ? QStringLiteral("ready") : QString();
-    QVariantMap map{{"state", state}, {"error", kept.failure.text}, {"next", kept.failure.next}};
+    QVariantMap map{{"state", state}, {"error", sentence(kept.failure.text)}, {"next", kept.failure.next}};
     if (kept.listing) {
         map["offline"] = QString::fromStdString(kept.listing->offline);
         map["published"] = QString::fromStdString(kept.listing->index.published).left(10);
@@ -184,7 +184,7 @@ QVariantMap FirmwareUpdater::device() const
                           : !m_deviceFailure.text.isEmpty() ? QStringLiteral("failed") : m_device ? QStringLiteral("ready")
                                                                                                   : QStringLiteral("waiting");
     return {{"state", state}, {"older", m_target && std::get<2>(*m_target)}, {"boards", m_device ? boardRows(*m_device) : QVariantList()},
-            {"error", m_deviceFailure.text}, {"next", m_deviceFailure.next}};
+            {"error", sentence(m_deviceFailure.text)}, {"next", m_deviceFailure.next}};
 }
 
 std::optional<FirmwareUpdater::Target> FirmwareUpdater::target() const
@@ -414,7 +414,7 @@ void FirmwareUpdater::showPlan()
             m_plan = m_source->plan(*m_device, request, *versions);
             m_planView = planView(*m_plan, *m_device);
         } catch (const up::UpdateError &error) {
-            m_planView = {{"error", QString::fromUtf8(error.what())}};
+            m_planView = {{"error", sentence(QString::fromUtf8(error.what()))}};
         }
     }
     m_blocked = whyBlocked();
