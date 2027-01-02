@@ -20,7 +20,7 @@ AuxNode f411Node(uint8_t instance, const std::string &version)
         node.installed.mcu = static_cast<uint16_t>(kF411.mcu);
         node.installed.board = static_cast<uint16_t>(kF411.board);
     }
-    node.bus = AuxBus{};
+    node.installed.bus = AuxBus{};
     return node;
 }
 
@@ -86,6 +86,11 @@ TEST_CASE("update plan: the steps and their order")
         {"the newest version", [](Setup &) {}, "download backup install:ota", kNext},
         {"a named version", [](Setup &s) { s.request.version = kNow; s.device.info.firmware_version = kNext; },
          "download backup install:ota", kNow},
+        {"a device that is newer than the list", [](Setup &s) { s.device.info.firmware_version = "0.3.9"; }, "", ""},
+        {"the same, and its version is withdrawn", [](Setup &s) {
+             s.device.info.firmware_version = kNext;
+             s.index.versions[0].withdrawn = "x";
+         }, "download backup install:ota", kNow},
         {"without a backup", [](Setup &s) { s.request.backup = false; }, "download install:ota", kNext},
         {"installed already", [](Setup &s) { s.device.info.firmware_version = kNext; }, "", kNext},
         {"installed already, once more", [](Setup &s) { s.device.info.firmware_version = kNext; s.request.reinstall = true; },
@@ -117,9 +122,21 @@ TEST_CASE("update plan: the steps and their order")
              s.request.aux_files[5] = fileOf(kF411, kNext);
          }, set.c_str(), kNext},
         {"an aux that doesn't answer", [](Setup &s) { addAux(s, ""); }, "update_aux:5 download backup install:ota", kNext},
-        {"an aux on a bus that isn't known", [](Setup &s) { addAux(s); s.device.auxes[0].bus.reset(); },
+        {"the same, with a file for it", [](Setup &s) { addAux(s, ""); s.request.aux_files[5] = fileOf(kF411, kNext); },
+         "update_aux:5 download backup install:ota install:aux_update:5", kNext},
+        {"a file for an aux on another bus", [](Setup &s) {
+             addAux(s);
+             s.device.auxes[0].installed.bus = AuxBus{true, 400'000};
+             s.request.aux_files[5] = fileOf(kF411, kNext);
+         }, "", kNext},
+        {"a file for an aux whose bus isn't known", [](Setup &s) {
+             addAux(s);
+             s.device.auxes[0].installed.bus.reset();
+             s.request.aux_files[5] = fileOf(kF411, kNext);
+         }, set.c_str(), kNext},
+        {"an aux on a bus that isn't known", [](Setup &s) { addAux(s); s.device.auxes[0].installed.bus.reset(); },
          "update_aux:5 download backup install:ota", kNext},
-        {"an aux on I2C, and firmware for SPI", [](Setup &s) { addAux(s); s.device.auxes[0].bus = AuxBus{true, 400'000}; },
+        {"an aux on I2C, and firmware for SPI", [](Setup &s) { addAux(s); s.device.auxes[0].installed.bus = AuxBus{true, 400'000}; },
          "update_aux:5 download backup install:ota", kNext},
         {"an aux that only a cable reaches", [](Setup &s) {
              addAux(s);
@@ -159,6 +176,13 @@ TEST_CASE("update plan: the steps and their order")
          "download backup install:aux_recover:5 install:aux_update:5", kNow},
         {"recover with a file", [](Setup &s) { addAux(s, ""); s.request.recover = 5; s.request.aux_files[5] = fileOf(kF411, kNow); },
          "backup install:aux_recover:5 install:aux_update:5", ""},
+        {"recover with a bootloader alone, which has a version of its own", [](Setup &s) {
+             addAux(s, "");
+             auto boot = firmware(kF411, "0.1.0");
+             boot.methods = {Method::AuxRecover};
+             s.request.recover = 5;
+             s.request.aux_files[5] = std::make_shared<FirmwarePackage>(FirmwarePackage{boot, {}});
+         }, "backup install:aux_recover:5", ""},
     };
     for (const auto &expected : cases) {
         CAPTURE(expected.name);
@@ -195,6 +219,30 @@ TEST_CASE("update plan: what it says to the user")
         CHECK(plan.upToDate());
         REQUIRE(plan.notes.size() == 1);
         CHECK(plan.notes[0].contains("ARM is blocked"));
+    }
+    SUBCASE("a device that is newer than the list stays as it is")
+    {
+        Setup s;
+        s.device.info.firmware_version = "0.3.9";
+        const auto plan = s.plan();
+        CHECK(plan.upToDate());
+        REQUIRE(plan.notes.size() == 1);
+        CHECK(plan.notes[0].contains("Name a version"));
+    }
+    SUBCASE("a file for another bus or clock")
+    {
+        Setup s;
+        addAux(s);
+        s.device.auxes[0].installed.bus = AuxBus{true, 100'000};
+        s.request.aux_files[5] = fileOf(kF411, kNext);
+        const auto plan = s.plan();
+        CHECK(plan.refused());
+        REQUIRE(plan.assessment.find(Reason::OtherBus));
+        CHECK(plan.assessment.find(Reason::OtherBus)->text.contains("I2C with 100 kHz"));
+        CHECK(fitsBus({true, 100'000}, {true, 100'000}));
+        CHECK(fitsBus({true, 100'000}, {true, 0}));
+        CHECK_FALSE(fitsBus({true, 100'000}, {true, 400'000}));
+        CHECK_FALSE(fitsBus({}, {true, 0}));
     }
     SUBCASE("unsaved changes are lost at the restart")
     {
@@ -282,7 +330,7 @@ TEST_CASE("update plan: nothing that fits what was asked")
          }},
         {"recover, and only SPI firmware for I2C", [](Setup &s) {
              addAux(s, "");
-             s.device.auxes[0].bus = AuxBus{true, 100'000};
+             s.device.auxes[0].installed.bus = AuxBus{true, 100'000};
              s.request.recover = 5;
          }},
     };

@@ -17,8 +17,7 @@ bool has(const std::vector<Method> &list, Method method) { return std::ranges::f
 // The image fits how the aux is wired. A bus that isn't known fits nothing: a wrong image can't be reached afterwards.
 bool fits(const std::optional<AuxBus> &wired, const PackageRecord &record)
 {
-    const auto &built = record.target.bus;
-    return wired && built && wired->i2c == built->i2c && (built->clock_hz == 0 || built->clock_hz == wired->clock_hz);
+    return wired && record.target.bus && fitsBus(*wired, *record.target.bus);
 }
 
 std::string nameOf(const Index &index) { return "the channel " + std::string(channelName(index.channel)); }
@@ -35,6 +34,9 @@ const IndexVersion &versionOf(const Index &index, const std::string &version)
 
 Item itemOf(const IndexVersion &entry, const IndexPackage &package)
 {
+    if (!package.record) {
+        throw UpdateError(Code::NoVersion, entry.version + " has a package that this DriveLink can't read: " + package.name);
+    }
     // The index's own rule: a firmware package has one download.
     return {std::nullopt, {}, Candidate{*package.record, false, entry.withdrawn}, package.downloads.at(0), nullptr};
 }
@@ -87,12 +89,21 @@ class Planner
         return finish(&entry);
     }
 
-    // The newest that this program can operate (distribution/D-DU4b-3). Without one, the plan for the newest says why.
+    // The newest that this program can operate (distribution/D-DU4b-3). Without one, the plan for the newest says why. Never
+    // an older one than the device has, unless that was withdrawn (distribution/D-DU4b-8).
     Plan newest() const
     {
+        const auto &now = m_device.info.firmware_version;
+        const auto *const installed = m_index->version(now);
+        const bool back = installed && installed->withdrawn;
         const IndexVersion *first = nullptr;
+        bool older = false;
         for (const auto &entry : m_index->versions) {
             if (entry.withdrawn || !offers(entry)) {
+                continue;
+            }
+            if (!back && isOlder(entry.version, now)) {
+                older = true;
                 continue;
             }
             first = first ? first : &entry;
@@ -100,6 +111,12 @@ class Planner
             if (!plan.refused() && !plan.assessment.find(Reason::UpdateApp)) {
                 return plan;
             }
+        }
+        if (!first && older) {
+            auto plan = finish(nullptr);
+            plan.notes.push_back("The device has " + now + ", which is newer than " + nameOf(*m_index) +
+                                 ". Name a version to go back to it.");
+            return plan;
         }
         if (!first) {
             throw UpdateError(Code::NoVersion, nameOf(*m_index) + " has no firmware for this board");
@@ -151,7 +168,7 @@ class Planner
         const auto board = node.installed.board;
         const auto found = std::ranges::find_if(entry.packages, [&](const IndexPackage &package) {
             const auto &record = package.record;
-            return record && record->kind == Kind::Firmware && record->target.aux && fits(node.bus, *record) &&
+            return record && record->kind == Kind::Firmware && record->target.aux && fits(node.installed.bus, *record) &&
                    (board != 0 ? findBy(record->target.boards, board, &NamedId::id) != nullptr
                                : m_request.recover && has(record->methods, Method::AuxRecover));
         });
@@ -186,10 +203,13 @@ class Planner
             return itemOf(file->second);
         }
         const auto *const package = entry && !m_request.main_only && !m_request.main_file ? auxPackage(*entry, node) : nullptr;
+        if (!package) {
+            return std::nullopt;
+        }
         // HELLO has only the numbers, which name a release completely and a Main build not.
-        const bool current = !node.bootloader && channelOf(entry ? entry->version : "") == Channel::Release &&
+        const bool current = !node.bootloader && channelOf(entry->version) == Channel::Release &&
                              sameNumbers(node.installed.version, entry->version);
-        if (!package || (current && !m_request.reinstall && !m_request.recover)) {
+        if (current && !m_request.reinstall && !m_request.recover) {
             return std::nullopt;
         }
         return itemOf(*entry, *package);

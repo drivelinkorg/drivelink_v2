@@ -484,12 +484,13 @@ drivelink-cli --endpoint serial://COM3 firmware install --yes
 
 - **No command asks a question.** Without `--yes`, `install` and `recover` print the plan, change nothing and exit with 2 (`needs_yes`).
 - **The version** is the newest that fits, from the channel of this CLI's own build: a release takes Release, any other
-  build Main. `--channel` and `--version` choose another. A version's name tells its channel.
+  build Main. `--channel` and `--version` choose another. A version's name tells its channel. A device that is newer than the
+  list stays as it is, unless its version was withdrawn: to go back, name the version.
 - **Without a network** the last list that was read is used, and the output says so (`offline`). Files in the cache need no download.
 - **Files.** `--file` takes a package or a single image for the main, `--aux LABEL=FILE` one for an aux. They aren't from
-  DriveLink's list, so installing them also needs `--trust-file`.
-- **Auxes.** If an aux has no firmware in the version and would then block ARM, nothing is installed (`needs_first`). Give its file with `--aux`, or
-  leave the auxes alone with `--main-only`.
+  DriveLink's list, so installing them also needs `--trust-file`. A file for another bus or bus clock than the aux's is refused.
+- **Auxes.** If an aux has no firmware in the version, or doesn't answer, it would block ARM after the main's update. Then nothing is installed
+  (`needs_first`). Give its file with `--aux`, bring it back, or leave the auxes alone with `--main-only`.
 - **Backup.** The configuration goes to a new file in DriveLink's [data folder](../update/README.md#folders), or to `--backup FILE`. If that fails, nothing is
   flashed. `--no-backup` skips it. `config apply FILE` restores it. A device of an older core version can't be backed up.
 - **`--allow-core-mismatch`** installs firmware of a core version that this CLI can't operate. Nothing lifts the check of the MCU and the board.
@@ -500,11 +501,11 @@ drivelink-cli --endpoint serial://COM3 firmware install --yes
 
 | Exit | Codes |
 |---|---|
-| 1 | `storage`, `backup` |
+| 1 | `storage`, `backup`, `internal` (an error of this program) |
 | 2 | `usage`, `needs_yes`, `needs_trust` |
 | 3 | `network`, `server`, `connection` |
 | 4 | `timeout` |
-| 5 | `no_version`, `refused`, `needs_first`, `armed`, `other_device`, `rejected` |
+| 5 | `no_version`, `refused`, `needs_first`, `armed`, `other_device`, `no_group`, `rejected` |
 | 6 | The others: a list, package or image that isn't right, `held_back`, `cancelled`, `protocol` |
 
 `drivelink-cli-test` is the same program for the tests. It reads the address of its list, its keys and the permission for plain HTTP from the

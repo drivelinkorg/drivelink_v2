@@ -37,6 +37,8 @@ struct InstalledAux : InstalledController
 {
     uint8_t instance = 0;
     bool exact_version = false; // false: `version` is only MAJOR.MINOR.PATCH, which is all an aux's HELLO has
+    // How it is wired, which decides the image as much as the board does. Nothing for a bus that isn't known.
+    std::optional<AuxBus> bus{};
 };
 struct Installed
 {
@@ -46,6 +48,8 @@ struct Installed
     std::vector<InstalledAux> auxes;
 };
 InstalledMain installedMain(const DeviceInfo &info);
+// Firmware for `built` reaches an aux on `wired`.
+bool fitsBus(const AuxBus &wired, const AuxBus &built) noexcept;
 
 // Firmware that could be installed.
 struct Candidate
@@ -81,6 +85,7 @@ enum class Reason
     // Refused
     OtherMcu,
     OtherBoard,
+    OtherBus,
     OtherSystem,
     CoreNewer, // no app in the index can operate it
     CoreOlder,

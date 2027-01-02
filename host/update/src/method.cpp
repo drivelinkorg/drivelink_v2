@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <stdexcept>
 
 #include "drivelink/aux_update.hpp"
 #include "drivelink/protocol/gen/type_link_aux.hpp"
@@ -70,7 +71,8 @@ class Ota final : public UpdateMethod
                                  },
                                  job.cancelled);
             } catch (const Error &error) {
-                if (stopped(job.cancelled) && (error.kind == ErrorKind::Usage || error.kind == ErrorKind::Cancelled)) {
+                if (stopped(job.cancelled) && !error.outcome_unknown &&
+                    (error.kind == ErrorKind::Usage || error.kind == ErrorKind::Cancelled)) {
                     throw UpdateError(Code::Cancelled, error.what());
                 }
                 throw;
@@ -94,7 +96,10 @@ class Ota final : public UpdateMethod
 
 protocol::aux_update::NodeRef nodeOf(const Item &item)
 {
-    return {protocol::defs::link_aux::kTypeId, item.aux.value()};
+    if (!item.aux) {
+        throw std::invalid_argument("this way is for an aux");
+    }
+    return {protocol::defs::link_aux::kTypeId, *item.aux};
 }
 
 // What both ways to an aux through its main share.
@@ -143,7 +148,7 @@ class AuxUpdate final : public ThroughMain
     std::string afterFailure(const Item &item) const override
     {
         return "Aux " + item.label + " runs its old firmware or waits in its bootloader, and ARM may be blocked. Install again: it "
-               "goes on where it stopped.";
+               "goes on where it stopped. If the aux doesn't answer, check its power and wiring first, or recover it.";
     }
 };
 

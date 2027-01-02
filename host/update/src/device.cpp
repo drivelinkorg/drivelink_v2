@@ -13,6 +13,7 @@
 #include "drivelink/protocol/gen/type_bus_sim.hpp"
 #include "drivelink/protocol/gen/type_bus_spi.hpp"
 #include "drivelink/protocol/gen/type_link_aux.hpp"
+#include "drivelink/update/error.hpp"
 #include "drivelink/update/package.hpp"
 
 namespace drivelink::update {
@@ -62,20 +63,28 @@ std::optional<AuxBus> busOf(Client &client, uint32_t ref)
 class Hello
 {
   public:
-    enum : size_t { LinkVersion, Version, Mcu, Program, Board, Count };
+    enum : size_t { LinkVersion, Version, Mcu, Program, Board, ReplyAge, Count };
 
     Hello(Client &client, const Instance &aux_instance) : m_client(client), m_group(freeGroup(client))
     {
         std::array<Ref, Count> refs;
         for (size_t i = 0; i < Count; ++i) {
-            constexpr std::array items{aux::kLinkVersion, aux::kFwVersion, aux::kMcu, aux::kProgram, aux::kBoardId};
+            constexpr std::array items{aux::kLinkVersion, aux::kFwVersion, aux::kMcu, aux::kProgram, aux::kBoardId,
+                                            aux::kReplyAgeUs};
             refs[i] = {aux_instance.type, aux_instance.instance, items[i]};
         }
-        // It sends from here on. Another mutation would change the epoch.
-        const auto set = client.subConfigure(m_group, aux_instance.loop, 1, refs);
         try {
+            // It sends from here on. Another mutation would change the epoch.
+            const auto set = client.subConfigure(m_group, aux_instance.loop, 1, refs);
             const auto buffer = client.session().subscribeBuffer(m_group, set.epoch, Count, 8, set.generation);
             wait(*buffer);
+        } catch (const Error &error) {
+            if (error.kind != ErrorKind::Rejected) { // a lost reply too: the device may send
+                giveBack();
+            } else if (error.detail == static_cast<uint8_t>(protocol::defs::Detail::Capacity)) {
+                noGroup(); // an agent shows only the groups of its own client as used
+            }
+            throw;
         } catch (...) {
             giveBack();
             throw;
@@ -83,8 +92,16 @@ class Hello
         giveBack();
     }
     uint32_t operator[](size_t i) const { return m_sample.values[i]; }
+    // It answers now. The main keeps what HELLO said also when the aux is gone. A HELLO of another link version has no board.
+    bool answers() const { return m_sample.values[LinkVersion] != 0 && m_sample.values[Board] != 0 && m_sample.values[ReplyAge] < kFreshUs; }
 
   private:
+    static constexpr uint32_t kFreshUs = 500'000;
+
+    [[noreturn]] static void noGroup()
+    {
+        throw UpdateError(Code::NoGroup, "the auxes can't be read: every subscription group of the device is in use");
+    }
     static uint8_t freeGroup(Client &client)
     {
         for (const auto &group : client.groups().groups) {
@@ -92,14 +109,19 @@ class Hello
                 return group.id;
             }
         }
-        throw Error(ErrorKind::Usage, "the auxes can't be read: every subscription group of the device is in use. Close "
-                                      "another program that shows its values, or clear one with sub-clear");
+        noGroup();
     }
     void wait(const GroupBuffer &buffer)
     {
-        const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(3);
-        while (!buffer.latest(m_sample)) {
-            if (std::chrono::steady_clock::now() > end) {
+        // An aux that restarts, or whose main has just started, needs a moment.
+        const auto start = std::chrono::steady_clock::now();
+        for (bool any = false;;) {
+            any = buffer.latest(m_sample) || any;
+            const auto waited = std::chrono::steady_clock::now() - start;
+            if (any && (answers() || waited > std::chrono::seconds(1))) {
+                return;
+            }
+            if (waited > std::chrono::seconds(3)) {
                 throw Error(ErrorKind::Timeout, "the device sent no values of its auxes");
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
@@ -107,10 +129,18 @@ class Hello
     }
     void giveBack() noexcept
     {
-        try {
-            m_client.session().removeBuffer(m_group);
-            (void)m_client.groupClear(m_group, false);
-        } catch (const std::exception &) { // the link is gone; the group ends with the device's next start
+        for (int attempt = 0; attempt < 2; ++attempt) {
+            try {
+                m_client.session().removeBuffer(m_group);
+                (void)m_client.groupClear(m_group, false);
+                return;
+            } catch (const Error &error) {
+                if (error.kind != ErrorKind::Timeout) {
+                    return; // the link is gone, and the group with the device's next start
+                }
+            } catch (const std::exception &) {
+                return;
+            }
         }
     }
 
@@ -125,13 +155,13 @@ AuxNode readAux(Client &client, const Instance &instance)
     node.label = instance.label;
     node.installed.instance = instance.instance;
     if (const auto wiring = parameter(client, {aux::kTypeId, instance.instance, aux::kBus})) {
-        node.bus = busOf(client, *wiring);
+        node.installed.bus = busOf(client, *wiring);
     }
     if (instance.state != kRunning) {
         return node;
     }
     const Hello hello(client, instance);
-    if (hello[Hello::LinkVersion] == 0) {
+    if (!hello.answers()) {
         return node;
     }
     const auto version = hello[Hello::Version];

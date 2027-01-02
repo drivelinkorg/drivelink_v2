@@ -8,6 +8,7 @@
 #include "files.hpp"
 #include "update_fixture.hpp"
 #include <array>
+#include <fstream>
 #include <memory>
 
 namespace {
@@ -166,6 +167,9 @@ TEST_CASE("update backup: files are named for the device and never replaced")
     CHECK(second != first);
     CHECK(outcome([&] { writeBackup(first, "b: 2\n"); }) == "backup");
     CHECK(readText(first, 100) == "a: 1\n");
+    std::ofstream(folder.path / "mine.yaml.new") << "here first";
+    CHECK(outcome([&] { writeBackup(folder.path / "mine.yaml", "b: 2\n"); }) == "backup");
+    CHECK(readText(folder.path / "mine.yaml.new", 100) == "here first");
     writeBackup(folder.path / "new" / "deep" / "file.yaml", "c: 3\n");
     // A file where a folder should be.
     CHECK(outcome([&] { writeBackup(first / "file.yaml", "d: 4\n"); }) == "backup");

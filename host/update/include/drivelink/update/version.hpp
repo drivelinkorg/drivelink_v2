@@ -29,6 +29,8 @@ struct Version
 std::optional<Version> parseVersion(std::string_view text);
 // Version::sameNumbers() for two texts. False when one is no version.
 bool sameNumbers(std::string_view a, std::string_view b);
+// By compareVersions(). False when one is no version.
+bool isOlder(std::string_view version, std::string_view than);
 // The channel of a full version; Dev for anything that is neither a release nor a Main build.
 Channel channelOf(std::string_view version);
 // 0.3.2 < 0.3.3-main.2975 < 0.3.3-main.2982 < 0.3.3. A dev build counts as the release it names.

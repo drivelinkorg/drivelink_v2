@@ -15,6 +15,10 @@ def bad(_, folder):
     raise AssertionError('broken')
 
 
+def skipped(*_):
+    raise unittest.SkipTest('not here')
+
+
 class CasesTest(unittest.TestCase):
     def run_all(self, *cases):
         out = io.StringIO()
@@ -23,6 +27,9 @@ class CasesTest(unittest.TestCase):
 
     def test_all_pass(self):
         self.assertEqual(self.run_all(good), (0, 'PASS good 7\n'))
+
+    def test_a_skipped_case_is_no_pass(self):
+        self.assertEqual(self.run_all(skipped), (0, 'SKIP skipped not here\n'))
 
     def test_a_failure_hides_no_other_verdict(self):
         code, out = self.run_all(bad, good)

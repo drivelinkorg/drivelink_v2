@@ -10,7 +10,7 @@ const char *codeName(Code code) noexcept
                                       "record",    "package", "image",   "address",     "network",
                                       "server",    "too_large", "wrong_file", "storage",   "cancelled",
                                       "no_version", "refused", "needs_first", "armed", "other_device",
-                                      "backup",    "held_back"};
+                                      "no_group",  "backup",    "held_back"};
     static_assert(names.size() == static_cast<size_t>(Code::HeldBack) + 1);
     const auto i = static_cast<size_t>(code);
     return i < names.size() ? names[i] : "unknown";
@@ -39,6 +39,7 @@ std::string nextStep(Code code)
     case Code::Image: return "Use a firmware package or image of DriveLink.";
     case Code::Armed: return "Disarm the device and try again.";
     case Code::OtherDevice: return "Look at the new plan before you install.";
+    case Code::NoGroup: return "Close another program that shows the device's values, or clear a group with sub-clear.";
     case Code::Backup: return "Nothing was installed. Repair the configuration, or go on without a backup.";
     case Code::HeldBack:
         return "Look at the device. Then confirm the new firmware, or restart the device to go back to the old one.";

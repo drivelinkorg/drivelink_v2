@@ -426,8 +426,7 @@ int run(Options options, bool json, Attempt &attempt)
     }
     if (firmware)
     {
-        if (options.lease) { usage("--lease does not apply to " + args[0]); }
-        return runFirmware(args, options.endpoint, options.session, json);
+        return runFirmware(args, options.endpoint, options.session, options.lease, json);
     }
     if (args[0] == "ota-upload")
     {

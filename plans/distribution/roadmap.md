@@ -238,6 +238,9 @@ update or safety code (D-25, with the exception D-31).
   [open checks](../hardware-checks/README.md) that the same runs prove.
 - **Depends on:** DU8, DU9b, DU10b.
 - **Plan note:** when the check of the S3 aux descriptor has passed, its packages become public (D-37).
+- **Notes from earlier phases** (DU4b): a main can't update an aux that speaks another aux link version (`UpdateDriver` refuses it with
+  `LinkVersion`). So the first release that changes that version cuts off every aux once its main is updated. No release did so yet. Before one does,
+  the plan has to send those auxes to the cable, or the main has to speak the old version for updates.
 - **Gate:** every case passed and logged. What needs equipment that isn't there becomes a deferred check.
 
 ## DU13 — Bench tools on the new code

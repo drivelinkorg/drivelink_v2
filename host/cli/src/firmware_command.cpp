@@ -35,7 +35,8 @@ int exitCodeOf(Code code)
     case Code::Refused:
     case Code::NeedsFirst:
     case Code::Armed:
-    case Code::OtherDevice: return 5;
+    case Code::OtherDevice:
+    case Code::NoGroup: return 5;
     case Code::Storage:
     case Code::Backup: return 1;
     default: return 6; // a list, a package or an image that isn't right, and as for ota-upload a cancel
@@ -180,7 +181,7 @@ Json toJson(const update::Plan &plan)
 std::string textOf(const update::Plan &plan)
 {
     std::string text = plan.version.empty() ? "" : "Version " + plan.version + "\n";
-    if (plan.upToDate()) { text += "The device has it already.\n"; }
+    if (plan.upToDate()) { text += plan.version.empty() ? "Nothing to install.\n" : "The device has it already.\n"; }
     for (const auto &finding : plan.assessment.findings)
     {
         // A step of the user has the same text.
@@ -248,8 +249,8 @@ std::vector<std::string_view> with(std::vector<std::string_view> options, std::i
 class Firmware
 {
   public:
-    Firmware(const std::vector<std::string> &args, const std::string &endpoint, const SessionOptions &session, bool json)
-        : m_args(args), m_link{endpoint, session}, m_json(json), m_updater(makeUpdater(buildVersion()))
+    Firmware(const std::vector<std::string> &args, const std::string &endpoint, const SessionOptions &session, bool lease, bool json)
+        : m_args(args), m_link{endpoint, session}, m_lease(lease), m_json(json)
     {
         m_link.options.update_mode = true;
     }
@@ -269,8 +270,15 @@ class Firmware
     }
 
   private:
+    // Made when it is needed: a folder that can't be found is a failure like the others.
+    const update::Updater &updater() const
+    {
+        if (!m_updater) { m_updater.emplace(makeUpdater(buildVersion())); }
+        return *m_updater;
+    }
     void command()
     {
+        if (m_lease) { usage("--lease does not apply to " + m_args[0]); }
         if (m_args[0] == "versions") { return versions(); }
         const auto &name = m_args.size() > 1 ? m_args[1] : std::string();
         if (name == "find") { return find(); }
@@ -316,7 +324,7 @@ class Firmware
         {
             const auto agent = update::refusingAgent(error);
             if (!agent) { throw; }
-            m_plan = update::planForAgent(m_updater.app(), *agent);
+            m_plan = update::planForAgent(updater().app(), *agent);
             showPlan();
             return false;
         }
@@ -328,9 +336,9 @@ class Firmware
         const auto own = named != update::Channel::Dev ? named : update::channelOf(buildVersion());
         return choice.channel.value_or(own == update::Channel::Dev ? update::Channel::Main : own);
     }
-    void readList(const Choice &choice)
+    const update::Index &readList(const Choice &choice)
     {
-        m_list = m_updater.list(channelFor(choice), [] { return interrupted != 0; });
+        m_list = updater().list(channelFor(choice), [] { return interrupted != 0; });
         m_data["channel"] = update::channelName(m_list->index.channel);
         m_data["published"] = m_list->index.published;
         if (!m_list->offline.empty())
@@ -338,6 +346,7 @@ class Firmware
             m_data["offline"] = m_list->offline;
             say("Note: this is the list of " + m_list->index.published + ", because the newest can't be read: " + m_list->offline + "\n");
         }
+        return m_list->index;
     }
 
     std::shared_ptr<const update::FirmwarePackage> open(const std::string &file) const
@@ -379,17 +388,17 @@ class Firmware
     void makePlan(Choice &choice)
     {
         // A file needs no list, which only says more about it.
-        try { readList(choice); }
+        try { (void)readList(choice); }
         catch (const UpdateError &error)
         {
             if (choice.file.empty() || error.code == Code::Cancelled) { throw; }
         }
         openFiles(choice);
-        m_plan = m_updater.plan(m_device, choice.request, m_list ? &m_list->index : nullptr);
+        m_plan = updater().plan(m_device, choice.request, m_list ? &m_list->index : nullptr);
         showPlan();
     }
     // Ends the command when the plan can't run now.
-    void requireRunnable() const
+    void requireRunnable(const Choice &choice = {}) const
     {
         if (m_plan.refused())
         {
@@ -403,12 +412,18 @@ class Firmware
         }
         if (const auto *const step = m_plan.usersStep())
         {
-            const bool aux = step->aux && (step->kind == update::StepKind::UpdateAux || step->kind == update::StepKind::UseCable);
+            const bool of_aux = step->kind == update::StepKind::UpdateAux || step->kind == update::StepKind::UseCable;
+            const auto *const node = step->aux && of_aux ? m_device.aux(*step->aux) : nullptr;
             std::string next = "Do that, then run the command again.";
-            if (aux)
+            if (!choice.node.empty())
             {
-                next = "Name its firmware with --aux " + m_device.aux(*step->aux)->label +
-                       "=FILE, or leave the auxes with --main-only: ARM is blocked until they fit.";
+                next = "Name the main controller's version with --version, or a file of it with --file.";
+            }
+            else if (node)
+            {
+                next = (node->installed.version.empty() ? "Check its power and wiring, or bring it back with firmware recover " + node->label
+                                                       : "Name its firmware with --aux " + node->label + "=FILE") +
+                       ". Or leave the auxes with --main-only: ARM is blocked until they fit.";
             }
             else if (!step->command.empty()) { next = "On the robot: " + step->command; }
             throw Stop{{step->text, update::codeName(Code::NeedsFirst), next, exitCodeOf(Code::NeedsFirst)}};
@@ -423,7 +438,7 @@ class Firmware
             try
             {
                 ProgressLines lines(m_plan, m_json);
-                return m_updater.load(m_plan, {.backup_file = {}, .progress = std::ref(lines), .cancelled = [] { return interrupted != 0; }});
+                return updater().load(m_plan, {.backup_file = {}, .progress = std::ref(lines), .cancelled = [] { return interrupted != 0; }});
             }
             catch (const UpdateError &error)
             {
@@ -437,8 +452,7 @@ class Firmware
     {
         const auto choice = parse(m_args, 1, {"--channel"});
         if (hasDevice() && !readDevice()) { return requireRunnable(); }
-        readList(choice);
-        const auto &index = m_list->index;
+        const auto &index = readList(choice);
         auto list = Json::array();
         say("Channel " + std::string(update::channelName(index.channel)) + "\n");
         for (const auto &entry : index.versions)
@@ -450,12 +464,13 @@ class Firmware
             out["packages"] = images;
             if (entry.withdrawn)
             {
-                out["withdrawn"] = *entry.withdrawn;
-                line += "  withdrawn: " + *entry.withdrawn;
+                const auto why = entry.withdrawn.value_or("");
+                out["withdrawn"] = why;
+                line += "  withdrawn: " + why;
             }
             else if (hasDevice())
             {
-                const auto verdict = verdictOf(entry.version);
+                const auto verdict = verdictOf(index, entry.version);
                 out["verdict"] = verdict;
                 line += "  " + verdict;
             }
@@ -464,11 +479,11 @@ class Firmware
         }
         m_data["versions"] = list;
     }
-    std::string verdictOf(const std::string &version) const
+    std::string verdictOf(const update::Index &index, const std::string &version) const
     {
         try
         {
-            const auto plan = m_updater.plan(m_device, {.version = version}, &m_list->index);
+            const auto plan = updater().plan(m_device, {.version = version}, &index);
             return plan.upToDate() ? "installed" : update::verdictName(plan.assessment.verdict);
         }
         catch (const UpdateError &) { return "no_firmware"; }
@@ -530,8 +545,7 @@ class Firmware
         {
             if (images)
             {
-                readList(choice);
-                m_plan = update::planDownload(m_list->index, choice.request.version, choice.images);
+                m_plan = update::planDownload(readList(choice), choice.request.version, choice.images);
                 return showPlan();
             }
             makePlan(choice);
@@ -540,6 +554,7 @@ class Firmware
         };
         if (!images && !readDevice()) { return requireRunnable(); }
         plan();
+        if (m_plan.items.empty()) { return; }
         (void)load(plan);
         say("The firmware is in the cache.\n");
     }
@@ -563,9 +578,19 @@ class Firmware
     {
         const InterruptScope interrupt;
         if (!readDevice()) { return requireRunnable(); }
+        if (!choice.backup_file.empty() && m_device.info.update_only)
+        {
+            usage("the configuration of this older device can't be read: leave out --backup");
+        }
         makePlan(choice);
         if (m_plan.upToDate()) { return; }
-        requireRunnable();
+        requireRunnable(choice);
+        if (!choice.yes)
+        {
+            throw Stop{{"nothing was changed: this is only the plan", "needs_yes",
+                        m_plan.usesFiles() && !choice.trust_file ? "If you trust the source of the file, add --trust-file --yes to run it."
+                                                                 : "Add --yes to run it.", 2}};
+        }
         // The library looks again right before it writes; this saves the download.
         if (m_device.armed) { throw UpdateError(Code::Armed, "the device is armed"); }
         if (m_plan.usesFiles() && !choice.trust_file)
@@ -573,17 +598,13 @@ class Firmware
             throw Stop{{"a file isn't from DriveLink's list of versions", "needs_trust",
                         "Nothing was changed. If you trust its source, add --trust-file.", 2}};
         }
-        if (!choice.yes)
-        {
-            throw Stop{{"nothing was changed: this is only the plan", "needs_yes", "Add --yes to run it.", 2}};
-        }
         const auto firmware = load([&]
         {
             makePlan(choice);
-            requireRunnable();
+            requireRunnable(choice);
         });
         ProgressLines lines(m_plan, m_json);
-        const auto result = m_updater.run(m_plan, firmware, m_link,
+        const auto result = updater().run(m_plan, firmware, m_link,
                                           {.backup_file = localPath(choice.backup_file), .progress = std::ref(lines),
                                            .cancelled = [] { return interrupted != 0; }});
         show(result);
@@ -619,8 +640,8 @@ class Firmware
 
     const std::vector<std::string> &m_args;
     update::Link m_link;
-    bool m_json;
-    update::Updater m_updater;
+    bool m_lease, m_json;
+    mutable std::optional<update::Updater> m_updater;
     update::Device m_device;
     std::optional<update::Listing> m_list;
     update::Plan m_plan;
@@ -628,8 +649,9 @@ class Firmware
 };
 } // namespace
 
-int runFirmware(const std::vector<std::string> &args, const std::string &endpoint, const SessionOptions &session, bool json)
+int runFirmware(const std::vector<std::string> &args, const std::string &endpoint, const SessionOptions &session, bool lease,
+                bool json)
 {
-    return Firmware(args, endpoint, session, json).run();
+    return Firmware(args, endpoint, session, lease, json).run();
 }
 } // namespace cli

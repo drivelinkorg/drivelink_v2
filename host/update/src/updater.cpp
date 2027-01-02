@@ -121,13 +121,17 @@ RunResult Updater::run(const Plan &plan, const std::vector<FirmwarePackage> &fir
         if (step.kind != StepKind::Install) {
             continue;
         }
-        const auto &item = plan.items.at(step.item.value());
-        const auto *const method = methodOf(m_methods, step.method.value());
+        if (!step.item || !step.method) {
+            throw std::invalid_argument("an installation needs its item and its method");
+        }
+        const size_t at = *step.item;
+        const auto &item = plan.items.at(at);
+        const auto *const method = methodOf(m_methods, *step.method);
         try {
             if (options.cancelled && options.cancelled()) {
                 throw UpdateError(Code::Cancelled, "cancelled");
             }
-            const Job job{item, firmware.at(*step.item), item.aux ? link : open,
+            const Job job{item, firmware.at(at), item.aux ? link : open,
                           [&](const MethodProgress &progress) {
                               if (options.progress) {
                                   options.progress(i, progress);

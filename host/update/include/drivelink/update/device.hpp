@@ -11,10 +11,8 @@ namespace drivelink::update {
 // An aux controller, as its link.aux instance on the main shows it.
 struct AuxNode
 {
-    InstalledAux installed; // `mcu` and `board` are 0 for an aux that doesn't answer
+    InstalledAux installed; // no version, `mcu` and `board` for an aux that doesn't answer now
     std::string label;
-    // How it is wired, which decides the image as much as the board does. Nothing for a bus that isn't known.
-    std::optional<AuxBus> bus;
     bool bootloader = false; // its app doesn't run
 };
 struct Device
@@ -29,7 +27,7 @@ struct Device
     const AuxNode *aux(uint8_t instance) const;
 };
 // Changes nothing that lasts: for each aux it borrows a free subscription group for a moment, because an aux's version
-// is a signal. Without a free one it throws Error(Usage). Open the session with SessionOptions::update_mode, so that it
+// is a signal. Without a free one it throws UpdateError(NoGroup). An aux that doesn't answer takes a second. Open the session with SessionOptions::update_mode, so that it
 // takes an older device too.
 Device readDevice(Client &client);
 

@@ -32,7 +32,8 @@ enum class Code
     Refused,     // the firmware doesn't fit; see the plan's assessment
     NeedsFirst,  // the user has to do something before it
     Armed,       // the device is armed
-    OtherDevice, // the plan was made for another device, or for its state before a change
+    OtherDevice, // the plan was made for another device
+    NoGroup,     // every subscription group of the device is in use, and the auxes' versions need one
     Backup,      // the configuration couldn't be saved, so nothing was installed
     HeldBack,    // the new firmware runs unconfirmed, because something was lost in the update (distribution/D-42)
 };

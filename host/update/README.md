@@ -47,9 +47,11 @@ if (!plan.refused() && !plan.usersStep()) {                 // show plan.steps, 
 - **A plan** has the user's steps first (update the app, restart the agent, ...). With one of them it can't run. Then come the download, the
   backup and one installation for each controller, the main before its auxes. `run()` reads the device again and stops when it
   isn't the one of the plan or is armed.
+- **The newest version** is never older than the device's, unless that one was withdrawn.
 - **A failure** ends the run. The result has what was done before it, the backup and the next step for the user.
 - **Auxes.** An aux's version is a signal of its `link.aux` instance, so `readDevice()` borrows a free subscription group for each aux and
-  gives it back. HELLO has only the numbers of a version, so a build of Main installs every aux again.
+  gives it back; without a free one it fails with `no_group`. The main keeps what an aux said after the aux is gone, so the time since
+  its last reply decides whether it answers. HELLO has only the numbers of a version, so a build of Main installs every aux again.
 - **A new method** implements `UpdateMethod` and joins `methods()`. The plan then uses it instead of sending the user to the cable, and the suite
   in `test_update_method.cpp` covers it.
 

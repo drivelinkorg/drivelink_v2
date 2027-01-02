@@ -61,8 +61,11 @@ std::filesystem::path backupPath(const std::filesystem::path &folder, const Devi
 void writeBackup(const std::filesystem::path &path, const std::string &yaml)
 {
     try {
-        if (std::error_code error; std::filesystem::exists(path, error)) {
-            throw UpdateError(Code::Backup, shown(path) + " is there already, and a backup never replaces a file");
+        // The second one is the file that writeText() makes first.
+        for (const auto &used : {path, std::filesystem::path(path) += ".new"}) {
+            if (std::error_code error; std::filesystem::exists(used, error)) {
+                throw UpdateError(Code::Backup, shown(used) + " is there already, and a backup never replaces a file");
+            }
         }
         if (path.has_parent_path()) {
             makeFolder(path.parent_path());

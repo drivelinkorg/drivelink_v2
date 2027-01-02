@@ -13,6 +13,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import unittest
 import zipfile
 
 from aux_smoke import BUS_SIM, LINK, wiring
@@ -65,11 +66,11 @@ class Site:
             full, image='esp32s3', role='main', mcu_name='esp32s3', boards=['esp32s3_devkit'], methods=['serial_rom', 'ota'],
             description='A test image', files=files))
 
-    def aux(self, version, size=30_000):
+    def aux(self, version, size=30_000, bus=None):
         def record(full, files):
             made = package_record.firmware(full, image='sim_spi', role='aux', mcu_name='esp32s3', boards=['esp32s3_aux_devkit_spi'],
                                            methods=['dfu', 'aux_update', 'aux_recover'], description='A test aux', files=files,
-                                           bus={'type': 'spi'})
+                                           bus=bus or {'type': 'spi'})
             made['target']['boards'] = [{'id': SIM_SPI_BOARD, 'name': 'sim_spi', 'title': "vdev's aux"}]
             return made
         return self.package(version, 'sim_spi', {'bootloader': aux_image(2500, '1.0.0', name='sim_boot_spi'),
@@ -209,6 +210,12 @@ def refusals(args, folder):
         refused('no_version', 5)  # the channel has no list yet
         site.publish({NEXT: [site.aux(NEXT)]})
         refused('no_version', 5)
+        # The device is newer than the list: nothing goes back unasked.
+        site.publish({'0.0.1': [site.main('0.0.1', before)]})
+        newer = cli.last(*install)['plan']
+        assert newer['up_to_date'] and not newer['steps'] and 'newer than' in newer['notes'][0], newer
+        untouched(cli, before)
+        assert kinds(cli.last('firmware', 'check', *CHANNEL, '--version', '0.0.1')['plan']) == ['download', 'backup', 'ota']
         site.publish({'9.0.0': ([site.main('9.0.0', before)], 'Motors start at full speed.'), NEXT: [site.main(NEXT, before)]})
         assert cli.last('firmware', 'check', *CHANNEL)['plan']['version'] == NEXT
         assert 'full speed' in refused('refused', 5, '--version', '9.0.0')['error']
@@ -217,6 +224,10 @@ def refusals(args, folder):
                           (*CHANNEL, '--aux', f'nobody={site.folder}'), ('--backup', 'x', '--no-backup')):
             failed = cli.last('firmware', 'install', *arguments, code=2)
             assert failed['code'] == 'usage', (arguments, failed)
+
+        failed = subprocess.run([args.test_cli, '--endpoint', cli.endpoint, '--json', '--device', 'x', '--token', 'y', '--lease', 'firmware', 'find'],
+                                env=site.env, capture_output=True, text=True, timeout=30)
+        assert json.loads(failed.stdout)['code'] == 'usage' and failed.returncode == 2, failed
 
         # A backup that can't be written stops it.
         blocked = site.folder / 'a file'
@@ -285,7 +296,7 @@ def sets_that_block_arm(args, folder):
         done = cli.last(*install, '--trust-file', '--aux', f'arm={good}')
         assert len(done['done']) == 3 and done['plan']['items'][1]['from_file'], done
 
-        # Its bootloader goes, and the recovery brings it back with the app of the main's version.
+        # The recovery writes the bootloader again, and then the app of the main's version.
         site.publish({NEXT: [site.main(NEXT, before), site.aux(NEXT)]})
         plan = cli.last('firmware', 'recover', 'arm', *CHANNEL, code=2)['data']['plan']
         assert kinds(plan) == ['download', 'backup', 'aux_recover', 'aux_update'], plan
@@ -293,6 +304,10 @@ def sets_that_block_arm(args, folder):
         assert 'bootloader back' in done['done'][1]['verified'], done
         assert cli.last('firmware', 'find')['device']['auxes'][0]['firmware_version'] == NEXT
         assert cli.last('firmware', 'recover', 'nobody', *CHANNEL, code=2)['code'] == 'usage'
+        # recover has neither --aux nor --main-only, so it doesn't name them.
+        site.publish({NEXT: [site.main(NEXT, before), site.aux(NEXT)], NOW: [site.aux(NOW)]})
+        failed = cli.last('firmware', 'recover', 'arm', *CHANNEL, '--version', NOW, code=5)
+        assert failed['code'] == 'needs_first' and '--version' in failed['next'] and '--aux' not in failed['next'], failed
     return 'a set that blocks ARM, a file for an aux, and a recovery'
 
 
@@ -304,6 +319,8 @@ def older_device(args, folder):
         cli = Cli(args.test_cli, vdev.endpoint, env=site.env)
         plan = cli.last('firmware', 'check', *CHANNEL)['plan']
         assert kinds(plan) == ['download', 'ota'] and any('BNO055' in note for note in plan['notes']), plan
+        failed = cli.last('firmware', 'install', *CHANNEL, '--yes', '--backup', site.folder / 'x.yaml', code=2)
+        assert failed['code'] == 'usage' and "can't be read" in failed['error'], failed
         done = cli.last('firmware', 'install', *CHANNEL, '--yes')
         assert 'confirmed' in done['done'][0]['verified'] and 'backup' not in done, done
         assert 'update_only' not in cli('info')
@@ -348,6 +365,60 @@ def connection_lost(args, folder):
     return 'a connection lost between two installs'
 
 
+def auxes_out_of_reach(args, folder):
+    """What would fail only after the main was installed is found before it."""
+    with setting(args, folder) as (_, site, cli):
+        add_aux(cli)
+        before = cli('info')
+        install = ('firmware', 'install', *CHANNEL, '--yes')
+        site.publish({NEXT: [site.main(NEXT, before), site.aux(NEXT)]})
+        # Firmware for another bus.
+        site.aux(NEXT + '0', bus={'type': 'i2c', 'clock_hz': 400_000})
+        wrong = site.folder / f'sim_spi-{NEXT}0.zip'
+        failed = cli.last(*install, '--trust-file', '--aux', f'arm={wrong}', code=5)
+        assert failed['code'] == 'refused' and 'I2C with 400 kHz' in failed['error'], failed
+        untouched(cli, before)
+
+        # The aux answered once and is gone now. The main keeps what its HELLO said.
+        cli('set', f'{BUS_SIM}:0:2=0')
+        wait_until(lambda: not cli.last('firmware', 'find')['device']['auxes'][0]['answers'], 'the aux to be gone')
+        for more in ((), ('--trust-file', '--aux', f'arm={site.folder / f"sim_spi-{NEXT}.zip"}')):
+            failed = cli.last(*install, *more, code=5)
+            assert failed['code'] == 'needs_first' and "doesn't answer" in failed['error'] and 'recover arm' in failed['next'], failed
+            untouched(cli, before)
+        cli('set', f'{BUS_SIM}:0:2=65535')
+        wait_until(lambda: cli.last('firmware', 'find')['device']['auxes'][0]['answers'], 'the aux to be back')
+        assert len(cli.last(*install)['done']) == 3
+
+        # Every subscription group is in use.
+        groups = [group['id'] for group in cli('groups')['groups'] if group['kind'] == 'subscription']
+        for group in groups:
+            cli('sub-config', group, 0, 10, f'{LINK}:0:{0x100}')
+        failed = cli.last('firmware', 'find', code=5)
+        assert failed['code'] == 'no_group' and 'sub-clear' in failed['next'], failed
+    return 'auxes that would fail only after the main'
+
+
+def last_look(args, folder):
+    """The library looks at the device again right before it writes, whatever its caller checked."""
+    with setting(args, folder) as (_, _, cli):
+        def look():
+            result = subprocess.run([args.probe, 'last-check', cli.endpoint], capture_output=True, text=True, timeout=30)
+            assert result.returncode == 0, result
+            return json.loads(result.stdout)
+        assert look() == {'other': 'other_device', 'same': 'ran'}
+        cli('cmd-config', 0, 0)
+        cli('set', f'0:0:4={WATCHDOG_MS}')
+
+        def armed():
+            cli('arm')
+            seen = look()
+            cli('disarm')
+            return seen['same'] == 'armed'  # 'ran' when the command watchdog was faster
+        wait_until(armed, 'the refusal for an armed device', timeout=20)
+    return 'the last look before writing'
+
+
 def old_list(args, folder):
     """A build that left the list while it was read: the list is read again, once."""
     with setting(args, folder) as (_, site, cli):
@@ -375,7 +446,7 @@ def old_list(args, folder):
 def cancelling(args, folder):
     """Ctrl+C while the image is written: the old firmware stays. Windows has no Ctrl+C for one process alone."""
     if sys.platform == 'win32':
-        return 'cancelling: skipped on Windows'
+        raise unittest.SkipTest('needs POSIX signals')
     with setting(args, folder) as (_, site, cli):
         before = cli('info')
         site.publish({NEXT: [site.main(NEXT, before, size=1_500_000)]})
@@ -406,8 +477,10 @@ def main():
     parser.add_argument('--cli', required=True)
     parser.add_argument('--test-cli', required=True)
     parser.add_argument('--vdev', required=True)
+    parser.add_argument('--probe', required=True)
     args = parser.parse_args()
-    cases = (whole_set, refusals, sets_that_block_arm, older_device, lost_configuration, connection_lost, old_list, cancelling, shipped_program)
+    cases = (whole_set, refusals, sets_that_block_arm, older_device, lost_configuration, connection_lost, auxes_out_of_reach, last_look, old_list,
+             cancelling, shipped_program)
     return run_cases(cases, args, 'firmware-cli-')
 
 

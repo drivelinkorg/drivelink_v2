@@ -57,7 +57,8 @@ add_test(NAME host-older-core COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOUR
 set_tests_properties(host-older-core PROPERTIES TIMEOUT 120)
 
 add_test(NAME host-firmware-cli COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/firmware_cli_integration.py
-  --cli $<TARGET_FILE:drivelink-cli> --test-cli $<TARGET_FILE:drivelink-cli-test> --vdev $<TARGET_FILE:drivelink-vdev>)
+  --cli $<TARGET_FILE:drivelink-cli> --test-cli $<TARGET_FILE:drivelink-cli-test> --vdev $<TARGET_FILE:drivelink-vdev>
+  --probe $<TARGET_FILE:update_probe>)
 set_tests_properties(host-firmware-cli PROPERTIES TIMEOUT 120)
 
 add_executable(model_probe model_probe.cpp)

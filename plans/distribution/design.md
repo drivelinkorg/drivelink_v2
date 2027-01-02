@@ -156,6 +156,7 @@ The check looks at app, agent, main, auxes, loader and stored configuration, and
 - **Main controller and auxes** are offered as one set, because a wrong aux version blocks ARM.
 - **The H723 loader** can't be read over the link. OTA tries the update, and the app holds and rolls back on an old
   loader, as today. The plan then offers DFU with loader and app. No wire change is planned for it.
+- **An aux** that doesn't answer, or a file for another bus or bus clock, is found before the main is installed.
 - **Another core version** (D-49). A newer one needs the app first, if the index has an app of that version for this system, and is refused
   otherwise. An older one is refused, with the newest firmware that fits.
 - **The CLI's override** (D-15) lifts the refusal for the core version. Nothing lifts the one for MCU and board.
@@ -261,7 +262,7 @@ plan is printed and nothing changes (D-DU4b-5). The [CLI's README](../../host/cl
 | `app check`, `app update`, `app rollback` | App updates (DU10a, DU10b) |
 
 - **Backup** (D-33): `firmware install` saves the configuration first, like the GUI. An option skips it.
-- **Version** (D-DU4b-3): the newest that fits, unless one is named. An install that would block ARM because an aux has no
+- **Version** (D-DU4b-3): the newest that fits, unless one is named, and never an older one than the device has (D-DU4b-8). An install that would block ARM because an aux has no
   package stops (D-DU4b-2).
 - Progress is NDJSON with `--json`. Each failure has a fixed code and the next step in words.
 - `ota-upload`, `aux-update` and `aux-recover` stay for a single file.
