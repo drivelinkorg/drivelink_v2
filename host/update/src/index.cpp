@@ -5,6 +5,7 @@
 #include <stdexcept>
 
 #include "built_in.hpp"
+#include "debian.hpp"
 #include "drivelink/client.hpp"
 #include "drivelink/update/error.hpp"
 #include "monocypher-ed25519.h"
@@ -118,7 +119,7 @@ Json openPayload(const std::string &payload)
     bool later = false;
     if (list->is_object() && list->contains("schema") && (*list)["schema"].is_string()) {
         const auto &given = (*list)["schema"].get_ref<const std::string &>();
-        const auto version = schemaVersion(given);
+        const auto version = schemaVersion(given, kIndexMinor);
         if (version == SchemaVersion::OtherMajor) {
             refuse(Code::Newer, "the list of versions has schema " + given + ": update DriveLink first");
         }
@@ -165,13 +166,54 @@ std::vector<std::string> packageProblems(const IndexVersion &entry, const Packag
     return found;
 }
 
+// The name of a ROS package's file of this version: ros-<distro>-drivelink[-<word>...]_<version>~ubuntu<release>_<arch>.deb
+bool isRosFile(std::string_view name, std::string_view version)
+{
+    const auto digits = [](std::string_view text) {
+        return !text.empty() && std::ranges::all_of(text, [](char c) { return c >= '0' && c <= '9'; });
+    };
+    const auto split = name.find('_');
+    if (split == name.npos || !debian::isRosPackage(name.substr(0, split))) {
+        return false;
+    }
+    auto rest = name.substr(split + 1);
+    std::string expected(version);
+    std::ranges::replace(expected, '-', '~');
+    expected += "~ubuntu";
+    if (!rest.starts_with(expected)) {
+        return false;
+    }
+    rest.remove_prefix(expected.size());
+    const auto dot = rest.find('.');
+    const auto end = rest.find('_');
+    return dot != rest.npos && end != rest.npos && dot < end && digits(rest.substr(0, dot)) &&
+           digits(rest.substr(dot + 1, end - dot - 1)) && (rest.substr(end) == "_amd64.deb" || rest.substr(end) == "_arm64.deb");
+}
+
+void checkRos(const IndexVersion &entry, std::vector<std::string> &found)
+{
+    for (auto file = entry.ros.begin(); file != entry.ros.end(); ++file) {
+        if (!isRosFile(file->name, entry.version)) {
+            found.push_back(entry.version + ": " + file->name + " is not a ROS package of this version");
+        }
+        if (std::any_of(entry.ros.begin(), file, [&](const Download &other) { return other.name == file->name; })) {
+            found.push_back(entry.version + ": a ROS package is listed twice");
+        }
+    }
+}
+
 IndexVersion versionOf(const Json &json, std::vector<std::string> &found)
 {
     IndexVersion entry{json["version"].get<std::string>(),   json["commit"].get<std::string>(),
                        json["published"].get<std::string>(), json["changelog"].get<std::string>(),
-                       std::nullopt,                         {}};
+                       std::nullopt,                         {},
+                       {}};
     if (const auto withdrawn = json.find("withdrawn"); withdrawn != json.end()) {
         entry.withdrawn = (*withdrawn)["reason"].get<std::string>();
+    }
+    if (const auto ros = json.find("ros"); ros != json.end()) {
+        std::ranges::transform(*ros, std::back_inserter(entry.ros), downloadOf);
+        checkRos(entry, found);
     }
     for (const auto &item : json["packages"]) {
         IndexPackage package{item["record"]["name"].get<std::string>(), std::nullopt, {}};

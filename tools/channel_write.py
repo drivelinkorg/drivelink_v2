@@ -156,7 +156,7 @@ def collect(dist, full, commit, changelog, out, extra=(), published=None):
     lines = [f'{sha256(path)}  {path.name}\n' for path in sorted(files.iterdir())]
     (files / 'SHA256SUMS').write_text(''.join(lines), encoding='utf-8', newline='\n')
     entry = {'version': full, 'commit': commit, 'published': published or now(), 'changelog': changelog,
-             'packages': packages + apps}
+             'ros': [_download(path) for name, path in debs.items() if name.startswith('ros-')], 'packages': packages + apps}
     (Path(out) / 'entry.json').write_text(json.dumps(entry, indent=1, ensure_ascii=False) + '\n', encoding='utf-8',
                                           newline='\n')
     return entry, private
@@ -164,13 +164,15 @@ def collect(dist, full, commit, changelog, out, extra=(), published=None):
 
 def with_addresses(entry, addresses):
     """The entry with the address of each download. `addresses` is {SHA-256: address}."""
-    lost = [file['name'] for package in entry['packages'] for file in package['downloads']
-            if file['sha256'] not in addresses]
+    groups = [*(package['downloads'] for package in entry['packages']), entry.get('ros', [])]
+    lost = [file['name'] for files in groups for file in files if file['sha256'] not in addresses]
     if lost:
         raise Failure(f'the release has no file {", ".join(lost)}')
-    return {**entry, 'packages': [
-        {**package, 'downloads': [{**file, 'url': addresses[file['sha256']]} for file in package['downloads']]}
-        for package in entry['packages']]}
+
+    def addressed(files):
+        return [{**file, 'url': addresses[file['sha256']]} for file in files]
+    return {**entry, **({'ros': addressed(entry['ros'])} if 'ros' in entry else {}),
+            'packages': [{**package, 'downloads': addressed(package['downloads'])} for package in entry['packages']]}
 
 
 # --- The list ------------------------------------------------------------------

@@ -51,7 +51,7 @@ FileLock::FileLock(const fs::path &path, const CancelCheck &cancelled)
     const bool opened = m_file != INVALID_HANDLE_VALUE;
 #else
 FileLock::FileLock(const fs::path &path, const CancelCheck &cancelled)
-    : m_file(::open(path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644))
+    : m_file(::open(path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600)) // whoever can open it can hold it
 {
     const bool opened = m_file >= 0;
 #endif

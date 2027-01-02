@@ -647,7 +647,7 @@ skill has its stub.
   see: the QML modules and `drivelink-cli (= version)` for the GUI, `passwd` for
   the agent.
 - **Installing them** is CI's `linux-install` job (`installed_packages_smoke.py`,
-  `installed_gui_smoke.py --deb`) or `deploy_check.py` on a host with systemd.
+  `ubuntu_update_smoke.py`, `installed_gui_smoke.py --deb`) or `deploy_check.py` on a host with systemd.
 - **`apt-repo`** runs `tools/apt_repo.py` on `build/deb` (or the directory in
   `DRIVELINK_APT_DEBS`) with a throwaway key (`--complete` in CI for the
   architectures in `DRIVELINK_APT_ARCHES`, or both when unset). Then `verify`

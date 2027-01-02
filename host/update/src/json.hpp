@@ -33,14 +33,15 @@ class Schema
     std::map<std::string, std::regex, std::less<>> m_patterns;
 };
 
-// `major.minor` of a schema version, compared with our own major.
+// `major.minor` of a schema version, compared with our own. The index and the record each have a minor one.
 enum class SchemaVersion
 {
     Ours,       // the same version, or an older minor one
     LaterMinor, // has fields we may not know
     OtherMajor
 };
-SchemaVersion schemaVersion(std::string_view given);
+SchemaVersion schemaVersion(std::string_view given, std::string_view own_minor);
 inline constexpr std::string_view kSchemaMajor = "1";
-inline constexpr std::string_view kSchemaMinor = "0";
+inline constexpr std::string_view kRecordMinor = "0";
+inline constexpr std::string_view kIndexMinor = "1"; // 1.1 added the ROS packages of a version
 } // namespace drivelink::update

@@ -77,6 +77,7 @@ by the library. An unknown major schema version is refused with "update DriveLin
 
 - **Content:** channel, a sequence number that only grows, the time, and for each version its records, download
   addresses, changelog and, where needed, a withdrawal with its reason.
+- **ROS packages** of a version are listed beside its records (format 1.1, D-DU10b-2), because on Ubuntu they have to change with the others.
 - **Downloads** come from the GitHub release. Pages holds only the index, because of its limits.
 - **Keys** (D-11): one for Release and one for Main, each with an offline spare. The four public keys
   are in one file of the repo, which the library builds in. DU2 defines the file and DU3 fills it; a channel without a key isn't offered.
@@ -313,14 +314,15 @@ plan is printed and nothing changes (D-DU4b-5). The [CLI's README](../../host/cl
 - **Before signing,** a setup downloaded in a browser is likely to meet the SmartScreen prompt. The website says so.
 - **Signing** (D-10) needs a code signing policy on the website and an approval for each release.
 
-**Ubuntu** (D-8, D-32): a small helper that runs through polkit, with fixed actions:
+**Ubuntu** (D-8, D-32, [DU10b](decisions/DU10b.md)): a small helper that runs through polkit, with two commands:
 
-- upgrade DriveLink's packages, change the channel, or add the DriveLink source for a package installed without it;
-- install a version from the index, older ones included. Apt doesn't go back by itself, so this also serves the
-  change from Main to Release.
+- install a version from the index, older ones included, and set the apt source to its channel. Apt doesn't go back by itself, so this also
+  serves the change from Main to Release;
+- set the apt source alone, also for a package installed without it.
 
-Its only argument is a channel or a version. It checks signature and hashes itself, as administrator, and takes no path and no package name from the
-app.
+Its only argument is a channel or a version. The app downloads and hands over the index and the packages; the helper checks signature and hashes itself, as
+administrator, and takes no path and no package name from the app. The window stays open until the packages are installed and then starts itself
+again. The agent isn't restarted. Going back downloads the version before again and keeps apt from the one that was left.
 
 **Settings** keep their file. It gets a format number and a copy before the first start of another version.
 

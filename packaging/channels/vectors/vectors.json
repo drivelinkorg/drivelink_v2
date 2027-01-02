@@ -85,6 +85,15 @@
    "unreadable": []
   },
   {
+   "file": "schema-1.0.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "spare_seen": null,
+   "result": "ok",
+   "key": "current",
+   "unreadable": []
+  },
+  {
    "file": "package-needs-newer.json",
    "channel": "main",
    "last_sequence": 0,
@@ -275,6 +284,27 @@
   },
   {
    "file": "downloads-in-other-order.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "spare_seen": null,
+   "result": "content"
+  },
+  {
+   "file": "ros-other-version.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "spare_seen": null,
+   "result": "content"
+  },
+  {
+   "file": "ros-other-package.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "spare_seen": null,
+   "result": "content"
+  },
+  {
+   "file": "ros-twice.json",
    "channel": "main",
    "last_sequence": 0,
    "spare_seen": null,

@@ -75,6 +75,8 @@ and the [systemd unit](deploy/drivelink-agent.service).
 
 - Check `journalctl -u drivelink-agent` for config and device-open failures.
 - Exit status 2 indicates a config error and suppresses automatic restart.
+- **An upgrade doesn't restart it,** because that disarms every device. Ubuntu's needrestart would do so by itself after any installation, so the
+  package excepts the service ([needrestart.conf](deploy/needrestart.conf)). The new version runs after `sudo systemctl restart drivelink-agent`.
 - A LAN listener can still serve TCP if binding the mDNS socket fails. Inspect
   discovery and connectivity independently.
 
