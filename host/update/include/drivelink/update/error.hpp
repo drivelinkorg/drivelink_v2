@@ -27,6 +27,8 @@ enum class Code
     WrongFile, // the download isn't the file that the index names
     Storage,   // the disk is full, or a file can't be written
     Cancelled,
+    InUse, // DriveLink is open, or an update of it runs already
+    Setup, // the app's setup didn't start, or can't work for this copy
     // Of a plan and its run
     NoVersion,   // the index has no version, or no firmware, for what was asked
     Refused,     // the firmware doesn't fit; see the plan's assessment

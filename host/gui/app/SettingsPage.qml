@@ -3,7 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Templates as T
 import DriveLink.Style
 
-// H2g Settings: Appearance (Dark / Light / Follow system), Connection (find
+// H2g Settings: Updates (where DriveLink updates itself), Appearance (Dark / Light / Follow system), Connection (find
 // agents on the network, H3b-2) and About (version, Qt, compiler, licence
 // notice, third-party notices with Copy). Inline, no popups.
 Flickable {
@@ -12,7 +12,10 @@ Flickable {
 
     // The context property of main.cpp, read once the page is built.
     property var settings: appSettings
+    property var updater: null
+    property string updateBlocked
     signal closeRequested()
+    signal installRequested(bool back)
     signal copied(string what)
 
     readonly property bool wide: width >= 1500
@@ -53,12 +56,24 @@ Flickable {
             columnSpacing: Theme.space24
             rowSpacing: Theme.space24
 
-            // Appearance and Connection share the narrow column; About takes the rest.
+            // Updates, Appearance and Connection share the narrow column; About takes the rest.
             Column {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
                 Layout.alignment: Qt.AlignTop
                 spacing: Theme.space24
+
+                Loader {
+                    width: parent.width
+                    active: page.updater !== null && page.updater.supported
+                    visible: active
+                    sourceComponent: UpdateCard {
+                        updater: page.updater
+                        version: page.settings.version
+                        blockedReason: page.updateBlocked
+                        onInstallRequested: function(back) { page.installRequested(back) }
+                    }
+                }
 
                 Card {
                     objectName: "appearanceCard"

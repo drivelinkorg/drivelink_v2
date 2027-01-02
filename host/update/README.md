@@ -2,7 +2,8 @@
 
 `drivelink_update` finds the versions of DriveLink, downloads them, checks them, says whether they fit a device and installs them. It is a
 C++23 library without Qt on top of [libdrivelink](../libdrivelink/README.md), which doesn't know it: the ROS plugin gets none of its HTTP
-or signature code (distribution/D-27). [drivelink-cli](../cli/README.md#versions-and-firmware) uses it.
+or signature code (distribution/D-27). [drivelink-cli](../cli/README.md#versions-and-firmware) uses it for devices, and the GUI and the CLI
+update themselves with it.
 
 The formats it reads are in [packaging/channels](../../packaging/channels/README.md). The schemas and the public keys there are built
 into it.
@@ -21,6 +22,7 @@ The headers are in `include/drivelink/update/`, the namespace is `drivelink::upd
 | `cache.hpp` | `Cache`: `fetch()` downloads a file once, `read()` gives its checked bytes. `userFolders()` |
 | `package.hpp` | `openPackage()` for a firmware package's zip, `openImage()` for a single `.bin` |
 | `compatibility.hpp` | `assess()` and `assessApp()`: what is installed and what is wanted in, a verdict with its reasons out |
+| `app_update.hpp` | Updates of DriveLink itself: `newestApp()`, `AppCopy`, `AppInstaller` ([below](#updates-of-drivelink-itself)) |
 | `device.hpp` | `readDevice()`: the main, its auxes and the agent between, as they are now |
 | `plan.hpp` | `makePlan()`: the ordered steps from what is installed to what is wanted. `planBoard()`: the same for a board on a cable, without a link. Pure |
 | `kept_plan.hpp` | `KeptPlans`: what was being installed on a board when it was cut, by the board's MAC |
@@ -73,8 +75,22 @@ if (!plan.refused() && !plan.usersStep()) {                 // show plan.steps, 
   in a row.
 - **What a reader remembers,** the last sequence and a spare key that it saw, lies with the index in the `state` folder. Without it an old
   index would pass as new. A damaged state file counts as none, and one that can't be read is an error. The `cache` folder can be
-  deleted at any time.
+  deleted at any time. A file in it is named by its hash, and a setup keeps its `.exe`: Inno Setup refuses to start again as
+  administrator from any other name.
 - **No option lifts a check,** except `allow_core_mismatch` for another core version (distribution/D-15).
+
+## Updates of DriveLink itself
+
+On Windows the [setup](../gui/installer/README.md) does the work; its README has the handover. Elsewhere `appSystem()` is empty
+and nothing installs: on Ubuntu apt updates DriveLink until DU10b.
+
+- **`newestApp(index, installed)`** is the version to offer. It passes over withdrawn versions and packages that don't fit. An older version
+  comes up only from another channel than the installed version's, because the user chose that channel.
+- **`ownAppCopy()`** describes the installation that this program belongs to. It is empty for a build folder, which can't update itself.
+- **`AppInstaller`** starts the setup of an offer (`install()`) or the kept one of the version before (`goBack()`). When it returns, the setup
+  runs and the caller has a minute to end. When it throws, nothing has changed and the caller goes on. `takeResult()` tells the next start once
+  whether the update was done.
+- **`AppWindowMark`** is held by each window of the app. No setup replaces files while one exists.
 
 ## Folders
 

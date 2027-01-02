@@ -869,7 +869,8 @@ class CiJobsTest(unittest.TestCase):
         artifact_inputs = {('guide-preview', 'tools/package_fw.py'),
                            ('guide-preview', 'guide/screenshots.json')}  # host-linux-tests renders it
         # A module that a script of the job imports: its importer.
-        imported = {'host/test/ota_fixture.py': 'host/test/installed_gui_smoke.py'}
+        imported = {'host/test/ota_fixture.py': 'host/test/installed_gui_smoke.py',
+                    'host/test/app_installation.py': 'host/test/app_release_smoke.py'}
         for job, spec in ci_affected.CI_JOBS.items():
             script = '\n'.join(str(step.get('run', '')) for step in self.jobs[job]['steps'])
             for path in spec.inputs:

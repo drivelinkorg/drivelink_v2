@@ -1,5 +1,5 @@
 #include "app_settings.hpp"
-#include "device_models.hpp"
+#include "settings_file.hpp"
 #include "drivelink_version.hpp"
 #include <QClipboard>
 #include <QFile>
@@ -23,7 +23,7 @@ QString resourceText(const QString &path) {
 }
 
 AppSettings::AppSettings(QString path, QObject *parent)
-    :QObject(parent),m_path(path.isEmpty()?RecentDevices().path():std::move(path)) {
+    :QObject(parent),m_path(path.isEmpty()?defaultSettingsPath():std::move(path)) {
     QSettings file(m_path,QSettings::IniFormat);
     const auto saved=file.value(kThemeKey).toString();
     m_theme=validTheme(saved)?saved:QStringLiteral("dark");
@@ -67,7 +67,8 @@ bool AppSettings::dark() const {
     return !hints || hints->colorScheme()!=Qt::ColorScheme::Light;
 }
 
-QString AppSettings::version() const {return QStringLiteral(DRIVELINK_VERSION_FULL);}
+QString appVersion() {return QStringLiteral(DRIVELINK_VERSION_FULL);}
+QString AppSettings::version() const {return appVersion();}
 QString AppSettings::qtVersion() const {return QString::fromLatin1(qVersion());}
 
 QString AppSettings::compiler() const {

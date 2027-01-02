@@ -320,7 +320,7 @@ CHECKS = [
                  plans.plan_faults('--changed'), inputs=FAULTS_INPUTS, locks=('linux-deps',), toolchain=FAULTS_TOOLS,
                  reusable=False),   # the commit it compares with and the rest of the builds count too
     config.Check('host-win', 'host build and tests, Qt MinGW', plans.plan_host_win, windows_only=True,
-                 inputs=('host', ':(exclude)host/ros', ':(exclude)host/agent', *UPDATE_TEST_INPUTS, 'protocol', 'hwcaps',
+                 inputs=('host', ':(exclude)host/ros', ':(exclude)host/agent', *UPDATE_TEST_INPUTS, 'tools/package_win.py', 'protocol', 'hwcaps',
                          'firmware/components', *SIM_INPUTS, *RAW_SMOKE_INPUTS,
                          'firmware/test/native/third_party/doctest',
                          'cmake', 'VERSION', 'LICENSE', 'NOTICE', 'tools/setup_windows.py', *VALIDATE_INPUTS),

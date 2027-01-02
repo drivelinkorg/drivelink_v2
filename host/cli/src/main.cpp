@@ -1,4 +1,5 @@
 #include "commands.hpp"
+#include "commands_app.hpp"
 #include "config_command.hpp"
 #include "firmware_command.hpp"
 #include "drivelink/protocol/defs.hpp"
@@ -57,6 +58,10 @@ constexpr const char *kHelp = R"(drivelink-cli --endpoint tcp://127.0.0.1:8765|s
                                Rewrite an aux's lost bootloader (STM32F411), then update its app
   aux-update-status | aux-update-abort
                                NODE is a link.aux instance: its label or TYPE:INSTANCE
+  app check [--channel release|main]
+                               Look for a newer version of DriveLink itself (without --endpoint)
+  app update [--channel release|main] [--yes] | app rollback [--yes]
+                               Install it, or go back to the version before (Windows)
   info | types | items TYPE | enums TYPE ITEM | codes
   instances [pending] | add TYPE LABEL [LOOP] | remove TYPE INSTANCE
   label TYPE INSTANCE LABEL | discard
@@ -408,6 +413,14 @@ int run(Options options, bool json, Attempt &attempt)
     {
         browse(options, json);
         return 0;
+    }
+    if (!args.empty() && args[0] == "app")
+    {
+        if (!options.endpoint.empty() || !options.device.empty() || options.lease)
+        {
+            usage("app works without a device; omit --endpoint, --device and --lease");
+        }
+        return runApp(args, json);
     }
     const bool config_plan = args.size() >= 2 && args[0] == "config" && args[1] == "plan";
     const bool firmware = !args.empty() && (args[0] == "versions" || args[0] == "firmware");

@@ -32,6 +32,7 @@ workflows.
 | Module panels | Layout panel tab | [Panel registration](modules/register.cpp), [IMU panels](modules/imu.i2c/README.md) | `gui-panels` |
 | Embedded file picker | [Picker surface](app/FilePickerSurface.qml), [a caller's request](app/FileRequest.qml) and [shell](app/Shell.qml) | [Requests and model](backend/file_picker.hpp), [filesystem operations](backend/picker_filesystem.hpp), [background reads and writes](backend/file_jobs.hpp) | `gui-file-picker`, `gui-picker-gallery` |
 | Settings and components | [Settings](app/SettingsPage.qml), [gallery](gallery/Gallery.qml) | [Settings storage](backend/app_settings.cpp), [style registration](style/style.cpp) | `gui-settings`, `gui-gallery`, QML component tests (`gui-quick`) |
+| Updates of DriveLink itself | [Card](app/UpdateCard.qml), and the mark, the toast and the restart in the [shell](app/Shell.qml) | [Updater](backend/app_updater.cpp) over [host/update](../update/README.md), [settings file across versions](backend/settings_file.cpp) | `gui-app-update` |
 | Shared model and test code | — | [List-model bases](backend/rows.hpp), [snapshot lookups](backend/snapshot_util.hpp), [subscription-slot rules](backend/connection_internal.hpp) | [Test helpers](tests/test_support.hpp) for every C++ GUI test, [simulated aux](tests/aux_fixture.hpp) for the aux ones |
 
 ## Embedded file picker
@@ -134,6 +135,28 @@ Monitor estimates incoming serial load ([budget model](backend/monitor_model.cpp
 - The status bar shows Disconnecting… during teardown and keeps DISARM available
   while there is a link. Disconnect and window close wait for
   [plant identification](#plant-identification) to write the mode back.
+
+## Updates of DriveLink itself
+
+`host/update` finds, downloads and installs; `AppUpdater` runs it on a job thread and remembers the user's choices. On Ubuntu there is no card
+and no check before DU10b (distribution/D-DU10a-2).
+
+- **When it checks:** at the start of a window and once a day. Never by itself in a development build, and never in a render run. A check that
+  failed is made up for within an hour, and the last good list stays in use.
+- **What it tells:** a dot on Settings, and one toast per version, which waits while the device is armed or arming. A version that the user
+  skipped or went back from isn't offered by itself again; Check now shows it.
+- **Installing:** refused while a device is armed, while an update of a controller runs and while another DriveLink window is open. The shell
+  disconnects first (with the warnings of Disconnect), because Windows can ask for an administrator for any time, and then starts the setup. The app
+  closes only when the setup runs; if it doesn't, Settings says why and nothing has changed.
+- **Every window holds `AppWindowMark`,** also one without a device: no setup replaces the files under it.
+- **The next start** says once what the update did.
+
+**The settings file** has a format number (`file/format`) and the version that last opened it. The first start of another version keeps one
+copy beside it (`.before`), without the agent tokens. A version that meets a newer format uses the copy, if it can read it. Raise
+`kSettingsFormat` when an older version would misread what the new one writes (distribution/D-DU10a-7). `prepareSettings()` must run before
+anything reads the file.
+
+`DRIVELINK_TEST_SHOTS=<folder>` makes `gui_app_update_tests` keep a picture of each state of the card, dark and light.
 
 ## Device settings
 

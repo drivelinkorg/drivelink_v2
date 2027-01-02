@@ -290,11 +290,13 @@ plan is printed and nothing changes (D-DU4b-5). The [CLI's README](../../host/cl
 
 1. Check at start and once a day, show a quiet notice, download on a click, check the signature and hash. Settings offer
    automatic download and no checks.
-2. Refuse while a device is armed or an update runs. Say that the app closes.
-3. Keep the installer of the running version (D-24), start the new one silently, and start the app again.
+2. Refuse while a device is armed, an update runs or another DriveLink window is open. Say that the app closes. Disconnect first.
+3. Start the new setup silently. It waits for the app to end, keeps itself and the setup of the version before (D-24, D-DU10a-6), and starts
+   the app again. The app closes only when the setup runs.
 4. At its first start the new app says that it was updated. If it doesn't get that far, a Start menu entry and the CLI
-   go back to the version before.
+   go back to the version before. Going back is one step.
 
+- **No setup closes a running DriveLink** (D-DU10a-3). It stops before it changes anything, also when winget started it.
 - The same installer and `AppId` serve the website, winget and the app, so there is one installation and Windows always shows the right
   version. An all-users installation asks for administrator rights.
 - The installer removes files of the version before, so that an older version can be installed over a newer one.

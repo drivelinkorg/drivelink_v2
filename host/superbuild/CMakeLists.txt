@@ -54,4 +54,10 @@ if(DRIVELINK_BUILD_GUI)
 endif()
 if(BUILD_TESTING)
   add_subdirectory(../test test)
+elseif(WIN32)
+  # Built by name, for host/test/app_release_smoke.py. Never staged.
+  include(../test/update_probe.cmake)
+  set_target_properties(update_probe PROPERTIES EXCLUDE_FROM_ALL ON)
+  # The app that it starts inherits its PATH, which must not need the compiler's folder.
+  target_link_options(update_probe PRIVATE -static)
 endif()

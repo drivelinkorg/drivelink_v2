@@ -117,8 +117,9 @@ Components
    Source: https://github.com/LoupVaillant/Monocypher/tree/4.0.3
    License text: [BSD-2-Clause] in the appendix
 
-   Checks the signature of the list of versions, compiled into drivelink-cli.
-   Dual-licensed BSD-2-Clause or CC0-1.0; DriveLink uses the first.
+   Checks the signature of the list of versions, compiled into drivelink-gui and
+   drivelink-cli. Dual-licensed BSD-2-Clause or CC0-1.0; DriveLink uses the
+   first.
 
 11. miniz 3.1.2
    License: MIT
@@ -127,7 +128,8 @@ Components
    Source: https://github.com/richgel999/miniz/tree/3.1.2
    License text: [MIT] in the appendix
 
-   Reads the zips of firmware packages, compiled into drivelink-cli.
+   Reads the zips of firmware packages, compiled into drivelink-gui and
+   drivelink-cli.
 
 12. esp-serial-flasher 2.2.0
    License: Apache-2.0
@@ -136,8 +138,8 @@ Components
    License text: [Apache-2.0] in the appendix
 
    Writes the flash of an ESP32-S3 over its serial port, compiled into
-   drivelink-cli. Only the parts for a serial port, without the flasher stubs
-   and the eFuse code.
+   drivelink-gui and drivelink-cli. Only the parts for a serial port, without
+   the flasher stubs and the eFuse code.
 
 13. MD5 of esp-serial-flasher 2.2.0
    License: BSD-3-Clause
@@ -145,7 +147,8 @@ Components
    Source: https://github.com/espressif/esp-serial-flasher/blob/v2.2.0/src/md5_hash.c
    License text: [BSD-3-Clause] in the appendix
 
-   Checks what was written to an ESP32-S3, compiled into drivelink-cli.
+   Checks what was written to an ESP32-S3, compiled into drivelink-gui and
+   drivelink-cli.
 
 
 Appendix: license texts

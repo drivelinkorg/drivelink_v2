@@ -572,7 +572,7 @@ class Firmware
                 say("  An installation of " + kept->image + " " + kept->version + " didn't end well. firmware recover --port completes it.\n");
             }
         };
-        for (const auto &method : update::methods()) { std::ranges::for_each(method->find(), add); }
+        for (const auto &method : updater().methods()) { std::ranges::for_each(method->find(), add); }
         if (!choice.port.empty()) { add(look(choice)); }
         m_data = {{"ports", ports}, {"boards_in_loader", boards}};
         if (!hasDevice()) { return; }

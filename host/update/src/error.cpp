@@ -9,6 +9,7 @@ const char *codeName(Code code) noexcept
                                       "signature", "schema",  "channel", "sequence",    "content",
                                       "record",    "package", "image",   "address",     "network",
                                       "server",    "too_large", "wrong_file", "storage",   "cancelled",
+                                      "in_use",    "setup",
                                       "no_version", "refused", "needs_first", "armed", "other_device",
                                       "no_group",  "backup",    "held_back", "port",       "no_board",
                                       "other_chip", "secured",  "flash",     "no_answer"};
@@ -35,6 +36,8 @@ std::string nextStep(Code code)
     case Code::TooLarge:
     case Code::WrongFile: return "Try again later.";
     case Code::Storage: return "Check the free space and the rights of the folder.";
+    case Code::InUse: return "Nothing was changed. Do that, then run it again.";
+    case Code::Setup: return "Nothing was changed. The setup from DriveLink's website installs any copy by hand.";
     case Code::Record:
     case Code::Package:
     case Code::Image: return "Use a firmware package or image of DriveLink.";

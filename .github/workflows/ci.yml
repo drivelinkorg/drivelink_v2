@@ -243,6 +243,12 @@ jobs:
           "DRIVELINK_LLD=$lld" >> $env:GITHUB_ENV
       - name: Install pytest for the host-hil-vdev tests
         run: python -m pip install --disable-pip-version-check pytest==9.0.3
+      - name: Install Inno Setup 6 when the runner lacks it (host-app-setup)
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Test-Path 'C:/Program Files (x86)/Inno Setup 6/ISCC.exe')) {
+            choco install innosetup --version 6.7.1 --no-progress -y
+          }
       - name: Compiler cache
         id: ccache
         uses: ./.github/actions/ccache
@@ -301,7 +307,7 @@ jobs:
     needs: changes
     if: fromJSON(needs.changes.outputs.run).jobs['host-windows-package']
     runs-on: windows-2025
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       DRIVELINK_VERSION_FULL: ${{ needs.changes.outputs.version }}
       CMAKE_PREFIX_PATH: C:/Qt/6.12.0/mingw_64
@@ -355,6 +361,13 @@ jobs:
           $setup = @(Get-Item build/installer/DriveLink-*-setup.exe)
           if ($setup.Count -ne 1) { throw "expected one installer, found $($setup.Count)" }
           python host/test/installed_gui_smoke.py --installer $setup[0].FullName --vdev --out build/installed-gui
+          exit $LASTEXITCODE
+      - name: Update it to a newer build, go back, repair a killed installation
+        timeout-minutes: 15
+        env:
+          DRIVELINK_DEPS_CACHE: ${{ !startsWith(github.ref, 'refs/tags/v') && format('{0}/drivelink-deps', runner.temp) || '' }}
+        run: |
+          python host/test/app_release_smoke.py --installer (Get-Item build/installer/DriveLink-*-setup.exe).FullName
           exit $LASTEXITCODE
       - name: Upload the screenshots
         if: always()

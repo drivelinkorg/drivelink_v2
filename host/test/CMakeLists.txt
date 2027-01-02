@@ -98,7 +98,7 @@ target_link_libraries(link_probe PRIVATE drivelink)
 add_test(NAME host-link COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/link_integration.py --probe $<TARGET_FILE:link_probe> --cli $<TARGET_FILE:drivelink-cli> --vdev $<TARGET_FILE:drivelink-vdev>)
 set_tests_properties(host-link PROPERTIES TIMEOUT 300 COST 100) # 23 s on Windows, which has no PTY part
 # host/update, in a program of its own: no other test links its HTTP and signature code.
-add_executable(update_tests test_update.cpp test_update_compatibility.cpp test_update_plan.cpp
+add_executable(update_tests test_update.cpp test_update_app.cpp test_update_compatibility.cpp test_update_plan.cpp
   test_update_method.cpp test_update_cable.cpp)
 drivelink_warnings(update_tests)
 target_compile_definitions(update_tests PRIVATE DRIVELINK_CHANNELS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../packaging/channels")
@@ -107,12 +107,20 @@ target_include_directories(update_tests SYSTEM PRIVATE ../../firmware/test/nativ
 target_link_libraries(update_tests PRIVATE drivelink_update drivelink_ed25519 nlohmann_json::nlohmann_json)
 add_test(NAME host-update-unit COMMAND update_tests)
 set_tests_properties(host-update-unit PROPERTIES TIMEOUT 60)
-add_executable(update_probe update_probe.cpp)
-drivelink_warnings(update_probe)
-target_link_libraries(update_probe PRIVATE drivelink_update nlohmann_json::nlohmann_json)
+include(update_probe.cmake)
 add_test(NAME host-update COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/update_integration.py
   --probe $<TARGET_FILE:update_probe>)
 set_tests_properties(host-update PROPERTIES TIMEOUT 120)
+if(WIN32)
+  # Real installations of small setups, each with an AppId of its own. Needs Inno Setup's compiler.
+  add_executable(app_stand_in app_stand_in.cpp)
+  drivelink_warnings(app_stand_in)
+  target_link_options(app_stand_in PRIVATE -static)
+  add_test(NAME host-app-setup COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/app_update_smoke.py
+    --probe $<TARGET_FILE:update_probe> --stand-in $<TARGET_FILE:app_stand_in>)
+  # It runs four installations at a time. Beside them, a vdev in another test stalled for so long that its watchdog disarmed.
+  set_tests_properties(host-app-setup PROPERTIES TIMEOUT 240 COST 60 PROCESSORS 4)
+endif()
 add_executable(async_probe async_probe.cpp)
 drivelink_warnings(async_probe)
 target_link_libraries(async_probe PRIVATE drivelink)

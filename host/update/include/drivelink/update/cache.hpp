@@ -48,6 +48,7 @@ class Cache
     void trim() const;
 
   private:
+    std::filesystem::path pathOf(const Download &download) const;
     std::filesystem::path lockOf(const std::string &name) const;
     void load(const Download &download, const std::filesystem::path &part, const DownloadProgress &progress,
               const CancelCheck &cancelled) const;

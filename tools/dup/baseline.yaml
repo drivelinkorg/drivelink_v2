@@ -4407,6 +4407,15 @@ groups:
     category: coincidental
     reason: "Lists of member functions without arguments; each line declares another stage."
   - kind: renamed
+    tokens: 58
+    files:
+      - host/gui/backend/app_updater.hpp
+      - host/gui/backend/connection.hpp
+    keys:
+      - "c2509e989d68a6a5"
+    category: coincidental
+    reason: "Lists of Qt properties: each class declares its own."
+  - kind: renamed
     tokens: 51
     files:
       - host/gui/backend/aux_status_model.cpp
@@ -5144,6 +5153,15 @@ groups:
       - "a90fd48ac89f8235"
     category: test-arrange
     reason: "The screenshot scripts each start their own threads and vdev processes, with the waits their scenario needs; each script runs alone, so they share no module."
+  - kind: renamed
+    tokens: 51
+    files:
+      - host/gui/tests/test_app_update.cpp
+      - host/gui/tests/test_remote.cpp
+    keys:
+      - "2d01ca438eba9f12"
+    category: coincidental
+    reason: "Waiting for the connection's state between two steps of a test."
   - kind: renamed
     tokens: 55
     files:
@@ -6310,16 +6328,16 @@ groups:
       - host/update/include/drivelink/update/compatibility.hpp
       - host/update/include/drivelink/update/error.hpp
     keys:
-      - "051f0f9da19b33e0"
+      - "04972f6c6bd7a34c"
     category: coincidental
     reason: "Lists of enumerators: the reasons of a compatibility verdict and the codes of an error name unrelated things."
   - kind: renamed
-    tokens: 54
+    tokens: 58
     files:
       - host/update/include/drivelink/update/compatibility.hpp
       - host/update/include/drivelink/update/error.hpp
     keys:
-      - "6d8d7056b1212d83"
+      - "6c22235ad7c2ad9f"
     category: coincidental
     reason: "Lists of enumerators: the reasons of a compatibility verdict and the codes of an error name unrelated things."
   - kind: renamed
@@ -6328,7 +6346,7 @@ groups:
       - host/update/include/drivelink/update/compatibility.hpp
       - host/update/include/drivelink/update/error.hpp
     keys:
-      - "cda6140cdaaff867"
+      - "c0ad45f220156cdd"
     category: coincidental
     reason: "Lists of enumerators: the reasons of a compatibility verdict and the codes of an error name unrelated things."
   - kind: renamed
