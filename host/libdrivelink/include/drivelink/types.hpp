@@ -146,8 +146,13 @@ struct DeviceInfo
     // The board's pin groups closed on the device (hwcaps `pin_group` bits):
     // their pins are refused like reserved ones. All of them until GET_INFO.
     uint8_t closed_groups = hwcaps::pin_group::kAll;
+    // The device has an older core version: nothing but update mode works
+    // (SessionOptions::update_mode). `platform` is then what every device of that
+    // version is, with no hwcaps hash.
+    bool update_only = false;
     bool usbLink() const { return platform.link_transport == static_cast<uint8_t>(hwcaps::LinkTransport::UsbCdc); }
     bool layoutInvalid() const { return (flags & 0x02U) != 0U; }
+    bool configLoaded() const { return (flags & 0x04U) != 0U; } // from flash, at the last boot
     const hwcaps::Board *matchingBoard() const
     {
         const auto *board = hwcaps::findBoard(static_cast<hwcaps::BoardId>(platform.board_id));

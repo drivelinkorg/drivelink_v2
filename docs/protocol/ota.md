@@ -122,8 +122,8 @@ The new app boots pending confirmation.
 1. The host reconnects and checks GET_INFO/core v15, the running slot, and the
    MCU, board ID, `hwcaps` hash and full ELF hash against its uploaded app
    descriptor.
-2. If GET_INFO shows `layout_invalid` (flag bit 1) set after the reboot when it
-   was clear before the upload, automatic confirmation holds back and requires
+2. The host compares the device with how it was before the upload. If something
+   was [lost in the update](#what-holds-back-the-confirm), automatic confirmation holds back and requires
    an explicit user CONFIRM (or a reset to roll back).
 3. Otherwise the host sends CONFIRM.
 
@@ -132,6 +132,26 @@ The new app boots pending confirmation.
 - CONFIRM is idempotent on an already confirmed image.
 - Do not repeat REBOOT merely because its reply was lost: a second reset of an
   unconfirmed candidate is itself a rollback request.
+
+#### What holds back the confirm
+
+The old image still has what was lost, so the user decides (distribution/D-42):
+
+| Reason | Sign in the new image | CLI name |
+|---|---|---|
+| An invalid layout | GET_INFO's `layout_invalid` is set and was clear before | `layout_invalid` |
+| A lost configuration | It reports `core.ConfigLoadFailed`, or `config_loaded_from_nvs` went from set to clear | `config_lost` |
+| A failed module | An instance that ran before is in the state failed | `module_failed` |
+
+- `config_loaded_from_nvs` alone isn't enough: the firmware sets it at boot, so it is clear before and after an update
+  that follows a first SAVE without a restart.
+- `ConfigLoadFailed` counts even if the old image had reported it too, because a configuration can have been saved since
+  (distribution/D-57). A layout that was invalid, or a module that had failed, before the upload holds nothing back.
+- [An older device](#devices-of-older-core-versions) doesn't tell which instances run. There a failed instance counts when
+  fewer run than before (distribution/D-56).
+- **Not noticed:** the device keeps two saved generations and loads the older one without a report when it can't read the newer. An update to
+  firmware that reads only the older one is confirmed, and runs the settings before the last SAVE. No firmware so far writes
+  another layout format. The PR that raises the format has to close this.
 
 ## H723 slots
 
@@ -287,7 +307,7 @@ ESP-IDF remains the authoritative S3 chip and revision validator.
   restart. The CLI then verifies the full image identity and slots before
   confirmation. It never repeats REBOOT, and other protocol/identity errors
   remain fatal.
-- A new image with another core version refuses the CLI after the reboot. The
+- A new image whose core version the host can't speak refuses it after the reboot. The
   update ends at once: the image runs unconfirmed until a CLI of its version sends
   CONFIRM, and a reset rolls it back.
 
@@ -296,6 +316,32 @@ The library holds this workflow (`drivelink/ota.hpp`): the CLI runs it through
 CONFIRM automatically only after the identity check of the image it uploaded
 ("Install without confirming" skips it); an unconfirmed build it did not
 install is confirmed only by the user, and a roll back is one explicit REBOOT.
+
+## Devices of older core versions
+
+A host updates a device of an older core version in **update mode** (distribution/D-1, distribution/D-52). It sends
+GET_INFO, the OTA family, DISARM, REBOOT and, where the version has it, REBOOT_TO_LOADER, in the device's version.
+Everything else is refused before it is sent, ARM first of all. The device itself still refuses every other version.
+
+1. GET_INFO or DISARM in the host's version is refused, and the refusal names the device's version
+   ([core](core.md#messages)). The device applied nothing, so the host sends the request again in that version.
+2. The upload runs as usual. After the REBOOT the new image speaks its own version, and after a rollback the
+   device speaks the older one again, so the host settles the version anew.
+
+What differs from the current messages, with the releases that speak each version:
+
+| Core | Diag | Releases | Differences |
+|---|---|---|---|
+| v12 | v3 | v0.2.0 to v0.3.2, all for the ESP32-S3 main | GET_INFO has a device ID of 6 bytes without its length and ends after `link_trial_ms`, so the host supplies MCU and board. STATUS has no `error_category` (88 bytes). An OtaBackend refusal has no body. FINISH doesn't check the DriveLink descriptor. No REBOOT_TO_LOADER |
+
+- v13 and v14 were never released, and v10 (v0.1.x) isn't supported: flash those boards by cable (distribution/D-40).
+- The configuration can't be read in update mode, so there is no backup. What v0.2.0 to v0.3.2 saved is kept by the update,
+  but two kinds of module need something that those releases didn't have. ARM is refused until they have it, the confirm is
+  held back, and the CLI says so before the upload:
+  - **Motors, encoders and servos** need their hardware unit (`unit`), because the firmware never picks one
+    (multi_controller/D-87). Until then the layout is invalid. Pins, gains and limits stay.
+  - **A BNO055** has its pins in the IMU and needs a `bus.i2c`. Until then it fails. Its calibration stays.
+- The table is `host/libdrivelink/src/core_version.cpp`. `protocol/CLAUDE.md` says what a raised version adds.
 
 ## Partition table and simulator
 

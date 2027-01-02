@@ -54,15 +54,15 @@ FW_PROJECT_INPUTS = (
 )
 FW_APP_INPUTS = (*FW_PROJECT_INPUTS, f':(exclude){config.FW_S3}/notices')
 FW_BENCH_BUILD = f'{config.FW_S3}/build_bench'  # bench_fw.py's folder of the generic bench image
-# What the smoke tests in QEMU read: the S3 images, the runner, and the four scripts with the modules
+# What the smoke tests in QEMU read: the S3 images, the runner, and the scripts with the modules
 # they load. The host library and the CLI, which they also use, are left out on purpose
 # (simulation/D-47): a change to those alone has its own tests, and would run this job on every host PR.
 QEMU_S3_INPUTS = (
     *FW_APP_INPUTS, 'tools/package_fw.py', 'tools/package_common.py', 'tools/bench_fw.py',
-    'tools/qemu_s3.py', 'tools/qemu_s3.json', 'tools/emulator_run.py', 'tools/pinned_download.py',
+    'tools/qemu_s3.py', 'tools/qemu_s3.json', 'tools/qemu_s3_older.json', 'tools/emulator_run.py', 'tools/pinned_download.py',
     'tools/setup_linux.sh',  # the packages that the CLI is built with
     'host/test/hardware_smoke.py', 'host/test/capture_smoke.py', 'host/test/motor_smoke.py',
-    'host/test/ota_smoke.py', 'host/test/ota_fixture.py',
+    'host/test/older_core_smoke.py', 'host/test/ota_smoke.py', 'host/test/ota_fixture.py',
     *(f'host/test/bench/{module}.py' for module in (
         '__init__', 'boards', 'cli', 'console', 'endpoints', 'evidence', 'feed', 'fixture', 'h723_pins', 'inventory',
         'layout', 'lock', 'measured_fixture', 'ota_return', 'runner', 'scenario', 'stacks', 'swd', 'swd_dump',
@@ -428,7 +428,7 @@ CHECKS = [
                  locks=(FW_BENCH_BUILD,), artifacts_dir=FW_BENCH_BUILD,
                  artifacts_glob=('*.bin', 'flasher_args.json', 'bootloader/*.bin', 'partition_table/*.bin'),
                  toolchain=IDF_TOOLS),
-    config.Check('qemu-s3', "four smoke tests on the generic ESP32-S3 images in Espressif's QEMU, tools/qemu_s3.py "
+    config.Check('qemu-s3', "five smoke tests on the generic ESP32-S3 images in Espressif's QEMU, tools/qemu_s3.py "
                  '(through WSL on Windows)', plans.plan_qemu_s3,
                  inputs=QEMU_S3_INPUTS, after=('fw-s3-package', 'fw-s3-bench'),
                  locks=('linux-deps', FW_BENCH_BUILD)),

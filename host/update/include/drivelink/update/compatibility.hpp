@@ -1,6 +1,5 @@
 #pragma once
 #include "drivelink/types.hpp"
-#include "drivelink/protocol/core_codec.hpp"
 #include "drivelink/update/index.hpp"
 #include <cstdint>
 #include <optional>
@@ -139,9 +138,6 @@ struct AssessOptions
     // Lifts the refusal for another core version, and no other one (distribution/D-15).
     bool allow_core_mismatch = false;
 };
-
-// Until the update mode of distribution/D-1 exists, the host speaks to its own core version only.
-inline constexpr uint8_t kOldestUpdateCore = protocol::core_wire::kVersion;
 
 // Throws std::invalid_argument when a package is in the wrong place: an app, or an aux's as the main's.
 Assessment assess(const Installed &installed, const Wanted &wanted, const AssessOptions &options = {});

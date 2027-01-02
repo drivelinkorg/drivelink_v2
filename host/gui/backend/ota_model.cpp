@@ -43,6 +43,18 @@ QString otaPhaseName(Phase phase) {
                                 "unconfirmed","rolledBack","aborted","failed"};
     return QString::fromLatin1(names[int(phase)]);
 }
+QString heldBackMessage(const std::vector<OtaHold> &holds) {
+    QStringList lost;
+    for (const auto hold:holds) {
+        switch (hold) {
+        case OtaHold::LayoutInvalid: lost<<tr("The new build invalidated the saved layout.");break;
+        case OtaHold::ConfigLost: lost<<tr("The new build could not load the saved configuration and runs the factory layout.");break;
+        case OtaHold::ModuleFailed: lost<<tr("A module that ran before the update fails in the new build.");break;
+        }
+    }
+    lost<<tr("So it was not confirmed automatically. Inspect diagnostics, then confirm it yourself to keep it or roll back.");
+    return lost.join(QLatin1Char(' '));
+}
 QString shortDigest(const protocol::Sha256Digest &digest) {
     const auto text=QString::fromStdString(hex(digest));
     return text.left(4)+QStringLiteral("…")+text.right(4);
@@ -102,12 +114,20 @@ QString reconnectDetail(const OtaJob &job,const Progress &p) {
     if (p.current>Reconnect) { return tr("%1 · core v%2").arg(p.version).arg(int(protocol::core_wire::kVersion)); }
     return {};
 }
+QString heldBackDetail(OtaHold hold) {
+    switch (hold) {
+    case OtaHold::LayoutInvalid: return tr("held back: saved layout invalid");
+    case OtaHold::ConfigLost: return tr("held back: saved configuration not loaded");
+    case OtaHold::ModuleFailed: return tr("held back: a module fails that ran before");
+    }
+    return {};
+}
 QString confirmDetail(const OtaJob &job,const Progress &p) {
     switch (job.phase) {
     case Phase::Confirming: return tr("sending CONFIRM");
     case Phase::Confirmed: return tr("confirmed");
     case Phase::Unconfirmed:
-        return job.layoutInvalid?tr("held back: saved layout invalid")
+        return !job.holds.empty()?heldBackDetail(job.holds.front())
                                 :job.confirm?tr("uncertain: check and confirm"):tr("not sent: installed without confirming");
     case Phase::RolledBack: return tr("not sent · rolled back");
     default: return job.confirm?tr("automatic once %1 answers").arg(p.version):tr("skipped: install without confirming");

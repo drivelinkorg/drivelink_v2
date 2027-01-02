@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Run four smoke tests on the real ESP32-S3 images in Espressif's QEMU: the check `qemu-s3`.
+"""Run five smoke tests on the real ESP32-S3 images in Espressif's QEMU: the check `qemu-s3`.
 
-    python3 tools/qemu_s3.py --cli PATH                    # all four
+    python3 tools/qemu_s3.py --cli PATH                    # all five
     python3 tools/qemu_s3.py --cli PATH --only capture ota
     python3 tools/qemu_s3.py --cli PATH --release DIR --bench DIR --jobs 1
     python3 tools/qemu_s3.py --check                       # only whether this system can run them
@@ -10,11 +10,12 @@
     capture     host/test/capture_smoke.py --expect-psram       generic release image
     ota         host/test/ota_smoke.py                          release image, then the bench image as its update
     safe-mode   firmware/test/uart_comm/smoke_core_firmware.py  generic bench image
+    older       host/test/older_core_smoke.py                   the released v0.3.2, then the release image as its update
 
 The release image is the newest package that `fw-s3-package` left in build/firmware, the
 bench image the build of `fw-s3-bench`. The program's version and hash are in
 tools/qemu_s3.json: the first run downloads it to ~/.cache/drivelink/qemu-xtensa, and no
-other QEMU is ever started.
+other QEMU is ever started. v0.3.2 comes the same way from its release, by tools/qemu_s3_older.json.
 
 Each test gets its own QEMU with its own copy of the flash. No test is repeated. Of a failed
 one, its output, the CLI transcript and QEMU's messages stay in build/qemu-s3/<test>/.
@@ -35,6 +36,7 @@ import sys
 import tarfile
 import tempfile
 import time
+import zipfile
 
 import emulator_run
 from emulator_run import POLL_S, SIGNALS, Failed, Missing, last_line, reserved_port  # noqa: F401  (SIGNALS: its tests)
@@ -43,14 +45,14 @@ import s3_images
 
 ROOT = Path(__file__).resolve().parent.parent
 PINS = Path(__file__).resolve().with_name('qemu_s3.json')
+OLDER_PINS = Path(__file__).resolve().with_name('qemu_s3_older.json')
 PACKAGES = ROOT / 'build/firmware'
 BENCH_BUILD = s3_images.TARGET / 'build_bench'
 OUT = ROOT / 'build/qemu-s3'
 
 FLASH_BYTES = 4 << 20       # the flash size of every image (tools/s3_images.py)
 # How many tests run at once. Each keeps almost one CPU busy, and on an overloaded machine a command comes later
-# than the firmware's 1 s command watchdog allows. More than two save nothing: on CI's machine `ota` takes 104 s,
-# the other three 38 s together.
+# than the firmware's 1 s command watchdog allows.
 JOBS = 2
 BOOT_LIMIT_S = 60           # until the device answers; it takes about 2 s
 PROBE_LIMIT_S = 10          # for one question to it
@@ -67,6 +69,7 @@ class Image:
     name: str
     folder: Path
     parts: tuple        # ((offset, file), ...) as the build recorded them, by offset
+    flash_bytes: int = FLASH_BYTES
 
     @property
     def app(self):
@@ -74,7 +77,7 @@ class Image:
         return self.parts[-1][1]
 
 
-def read_image(name, folder):
+def read_image(name, folder, flash_bytes=FLASH_BYTES):
     """The image in a release package (flash_args.json) or in a build folder (flasher_args.json)."""
     found = next((folder / file for file in ('flash_args.json', 'flasher_args.json') if (folder / file).is_file()), None)
     if found is None:
@@ -86,14 +89,14 @@ def read_image(name, folder):
         parts = sorted((int(offset, 0), folder / file) for offset, file in args['flash_files'].items())
     except (AttributeError, KeyError, TypeError, ValueError) as error:
         raise Missing(f'{found}: not a list of flash parts ({type(error).__name__}: {error})') from None
-    if size != f'{FLASH_BYTES >> 20}MB' or not parts:
-        raise Missing(f'{found}: expected the parts of a {FLASH_BYTES >> 20}MB flash, found {len(parts)} for {size}')
-    return Image(name, folder, tuple(parts))
+    if size != f'{flash_bytes >> 20}MB' or not parts:
+        raise Missing(f'{found}: expected the parts of a {flash_bytes >> 20}MB flash, found {len(parts)} for {size}')
+    return Image(name, folder, tuple(parts), flash_bytes)
 
 
 def flash_image(image):
     """The content of the whole flash: each part at its offset and 0xFF, erased flash, between them."""
-    flash, end, before = bytearray(b'\xff' * FLASH_BYTES), 0, None
+    flash, end, before = bytearray(b'\xff' * image.flash_bytes), 0, None
     for offset, path in image.parts:
         try:
             data = path.read_bytes()
@@ -101,12 +104,24 @@ def flash_image(image):
             raise Missing(f'the {image.name} image: {error}') from None
         if offset < end:
             raise Missing(f'the {image.name} image: {path.name} at {offset:#x} overlaps {before}, which ends at {end:#x}')
-        if offset + len(data) > FLASH_BYTES:
+        if offset + len(data) > image.flash_bytes:
             raise Missing(f'the {image.name} image: {path.name} at {offset:#x} ends at {offset + len(data):#x}, '
-                          f'outside the flash of {FLASH_BYTES:#x} bytes')
+                          f'outside the flash of {image.flash_bytes:#x} bytes')
         flash[offset:offset + len(data)] = data
         end, before = offset + len(data), path.name
     return bytes(flash)
+
+
+def older_image(home=None):
+    """The pinned release with an older core version, downloaded when it isn't there."""
+    pin = json.loads(OLDER_PINS.read_text(encoding='utf-8'))
+    folder = (home or Path.home()) / '.cache/drivelink/older-firmware' / pin['version']
+
+    def unpack(archive, out):
+        with zipfile.ZipFile(archive) as package:
+            package.extractall(out)
+    install(folder / 'flash_args.json', folder, unpack, pin['url'], pin['sha256'], 'tools/qemu_s3_older.json')
+    return read_image('older', folder, pin['flash_mb'] << 20)
 
 
 def newest_package(folder=None):
@@ -138,6 +153,8 @@ TESTS = (
         '--cli', cli, '--endpoint', device, '--expect-psram']),
     Test('safe-mode', 'firmware/test/uart_comm/smoke_core_firmware.py', 'bench', 'pty', 120, lambda cli, device, images: [
         '--port', device, '--safe-mode']),
+    Test('older', 'host/test/older_core_smoke.py', 'older', 'tcp', 360, lambda cli, device, images: [
+        '--cli', cli, '--endpoint', device, '--candidate', images['release'].app]),
 )   # the longest first, so that it doesn't run alone at the end
 
 
@@ -303,6 +320,8 @@ def main(argv=None):
             raise Missing(f'{cli} not found: build drivelink-cli first')
         images = {'release': read_image('release', (args.release or newest_package()).resolve()),
                   'bench': read_image('bench', args.bench.resolve())}
+        if any(test.image == 'older' for test in tests):
+            images['older'] = older_image()
         qemu = program()
         check_program(qemu)
         emulator_run.end_on_signals()

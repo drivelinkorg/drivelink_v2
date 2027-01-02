@@ -4,12 +4,14 @@
 #include "drivelink/protocol/gen/type_system.hpp"
 #include "drivelink/protocol/wire_codec.hpp"
 #include "core_version.hpp"
+#include "wire_text.hpp"
 #include <algorithm>
 
 namespace drivelink
 {
 using protocol::wire::Reader;
 using protocol::wire::Writer;
+using detail::readText;
 namespace
 {
 [[noreturn]] void malformed()
@@ -33,21 +35,6 @@ void exact(const Reader &r)
     {
         malformed();
     }
-}
-std::string string(Reader &r)
-{
-    const auto n = r.readU16Le();
-    if (!r.ok() || n > r.remaining())
-    {
-        malformed();
-    }
-    std::string out;
-    out.reserve(n);
-    for (unsigned i = 0; i < n; ++i)
-    {
-        out += static_cast<char>(r.readU8());
-    }
-    return out;
 }
 Bytes refBody(std::span<const Ref> refs, std::span<const uint32_t> values = {})
 {
@@ -141,55 +128,9 @@ DeviceInfo Client::info()
 try
 {
     auto reply = accepted(1, 1);
-    Reader r(reply.body.data(), reply.body.size());
-    DeviceInfo j;
-    j.protocol_version = r.readU8();
-    if (j.protocol_version != protocol::core_wire::kVersion)
-    {
-        Error e(ErrorKind::Protocol, detail::incompatibleCore(j.protocol_version));
-        e.peer_version = j.protocol_version;
-        throw e;
-    }
-    j.firmware_version = string(r);
-    j.build_id = string(r);
-    j.descriptor_hash = r.readU32Le();
-    j.capture_capacity = r.readU32Le();
-    const auto cap = r.readU16Le();
-    j.max_payload = cap;
-    j.running_instances = r.readU8();
-    j.flags = r.readU8();
-    const auto n = r.readU8();
-    if (n > 8) { malformed(); }
-    std::array<bool, 256> seen{};
-
-    for (unsigned i = 0; i < n; ++i)
-    {
-        LoopInfo l;
-        const auto id = r.readU8();
-        if (id == 255 || seen[id]) { malformed(); }
-        seen[id] = true;
-        l.id = id;
-        l.name = string(r);
-        l.rate_hz = r.readU32Le();
-        const auto flags = r.readU8();
-        if (flags & ~1U) { malformed(); }
-        l.flags = flags;
-
-        j.loops.push_back(l);
-    }
-    if (!protocol::readDeviceId(r, j.device_id)) { malformed(); }
-    std::array<char, protocol::kDeviceNameBytes + 1> name{};
-    if (!r.ok() || !protocol::readDeviceName(r, name)) { malformed(); }
-    j.name = name.data();
-    j.link_trial_ms = r.readU32Le();
-    j.platform = protocol::readPlatformIdentity(r);
-    protocol::ImageIdentity image;
-    if (!r.ok() || !protocol::readImageIdentity(r, image)) { malformed(); }
-    j.image = std::string(image.imageName());
-    j.closed_groups = image.closed_groups;
-    exact(r);
-    m_session.setMaxPayload(cap);
-    return j;
+    auto info = detail::decodeInfo(reply.body, m_session.coreVersion());
+    m_session.setMaxPayload(info.max_payload);
+    return info;
 } catch(Error &e) { contextualize(e,1,1,false);throw; }
 
 TaskStatsReport Client::taskStats() try
@@ -260,13 +201,13 @@ try
                 j.instance = r.readU8();
                 j.loop = r.readU8();
                 j.state = r.readU8();
-                j.label = string(r);
+                j.label = readText(r);
             }
             else if constexpr (std::is_same_v<T,TypeDescriptor>)
             {
                 j.type = r.readU8();
                 j.loop_mask = r.readU8();
-                j.name = string(r);
+                j.name = readText(r);
             }
             else if constexpr (std::is_same_v<T,ItemDescriptor>)
             {
@@ -283,10 +224,10 @@ try
                 j.default_bits = r.readU32Le();
                 j.has_min = (limits & 1) != 0;
                 j.has_max = (limits & 2) != 0;
-                j.name = string(r);
-                j.unit = string(r);
-                j.description = string(r);
-                j.ref = string(r);
+                j.name = readText(r);
+                j.unit = readText(r);
+                j.description = readText(r);
+                j.ref = readText(r);
                 j.runs_in = static_cast<ActionPlacement>(r.readU8());
                 j.blob_direction = static_cast<BlobDir>(r.readU8());
                 if(static_cast<uint8_t>(j.runs_in)>2 || static_cast<uint8_t>(j.blob_direction)>3) { malformed(); }
@@ -299,7 +240,7 @@ try
                     for(unsigned a=0;a<pair.second;++a) {
                         ScalarDescriptor arg;
                         arg.value_type=static_cast<ValueType>(r.readU8());
-                        arg.name=string(r);arg.unit=string(r);
+                        arg.name=readText(r);arg.unit=readText(r);
                         if (static_cast<uint8_t>(arg.value_type)>6) { malformed(); }
                         pair.first->push_back(std::move(arg));
                     }
@@ -308,7 +249,7 @@ try
             else if constexpr (std::is_same_v<T,EnumEntry>)
             {
                 j.value = r.readU8();
-                j.name = string(r);
+                j.name = readText(r);
             }
             else
             {
@@ -317,7 +258,7 @@ try
                 j.severity = r.readU8();
                 j.kind = r.readU8();
                 j.flags = r.readU8();
-                j.name = string(r);
+                j.name = readText(r);
             }
             all.push_back(std::move(j));
         }

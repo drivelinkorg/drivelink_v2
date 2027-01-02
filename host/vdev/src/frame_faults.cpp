@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cstring>
+#include <utility>
 
 #include "core/status.hpp"
 #include "diag_protocol.hpp"
@@ -70,6 +71,12 @@ void FrameFaults::setBootEventLost(bool lost)
 {
     std::lock_guard lock(m_mutex);
     m_boot_event_lost = lost;
+}
+
+void FrameFaults::setRewrite(std::function<void(std::span<uint8_t>)> rewrite)
+{
+    std::lock_guard lock(m_mutex);
+    m_rewrite = std::move(rewrite);
 }
 
 FrameFaults::Counts FrameFaults::counts() const
@@ -147,8 +154,13 @@ void FrameFaults::takeFrames(std::vector<uint8_t> &out, Passed &passed)
     {
         passNoise(); // what the scanner skipped in front of the frame
         const auto size = p::frameSize(frame.len);
-        if (losesRequest(frame, passed)) { done += size; }
-        else { pass(size); }
+        if (losesRequest(frame, passed))
+        {
+            done += size;
+            continue;
+        }
+        if (m_rewrite) { m_rewrite(std::span(m_held).subspan(done, size)); }
+        pass(size);
     }
     passNoise();
     m_held.erase(m_held.begin(), m_held.begin() + static_cast<std::ptrdiff_t>(done));

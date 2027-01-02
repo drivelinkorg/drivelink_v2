@@ -15,6 +15,7 @@
 
 namespace drivelink
 {
+namespace detail { struct CoreVersion; }
 class GroupBuffer;
 class CommandGroup;
 struct ItemDescriptor;
@@ -77,6 +78,12 @@ struct SessionOptions
     // A timed-out request ID is reusable after this delay instead of only
     // after reconnect (0 = never). For long-lived links such as the agent's.
     std::chrono::milliseconds retire_quarantine{0};
+    // Accept a device of an older core version that the library can update
+    // (DeviceInfo::update_only). It then takes GET_INFO, OTA, DISARM, REBOOT and,
+    // where its version has it, REBOOT_TO_LOADER; anything else throws Usage
+    // unsent. GET_INFO and DISARM find the version, so call Client::info()
+    // first, and again after a reboot, which can change it.
+    bool update_mode = false;
     // Also deliver subscription-group frames to observe() handlers (bounded,
     // drops counted in droppedNotifications()). Group buffers still work.
     bool observe_streams = false;
@@ -178,6 +185,7 @@ class Session
   private:
     friend class Client;
     Frame waitForStatusFrame(std::chrono::milliseconds timeout);
+    const detail::CoreVersion &coreVersion() const; // the device's, as far as it is known
     Reply requestInGeneration(uint8_t family, uint8_t op, std::span<const uint8_t> body, uint64_t generation);
     struct Impl;
     std::unique_ptr<Impl> m_impl;

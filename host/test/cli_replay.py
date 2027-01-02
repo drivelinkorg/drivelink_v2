@@ -348,7 +348,8 @@ OLDER = f'incompatible core protocol v{V - 1}; expected v{V}'
 def run_starved(cli, command, answers, serial=False):
     """Run `command` against a device whose config task is starved: it never
     answers GET_INFO, and link RX alone serves DISARM. `answers`: 'disarm',
-    'older' (a device of another core version, which refuses every request),
+    'older' (a device of another core version, which refuses every request), a
+    core version (a device that speaks it, and answers DISARM and OTA ABORT in it),
     'close' (the connection drops instead) or 'nothing'.
     `serial` uses a pseudo-terminal, where the CLI also has to find the rate.
     Returns the finished process and the (type, family, op) of every frame."""
@@ -396,6 +397,10 @@ def run_starved(cli, command, answers, serial=False):
                 while len(data) >= 7 and len(data) >= (size := 9 + int.from_bytes(data[4:6], 'little')):
                     kind, payload, data = data[3], data[7:size - 2], data[size:]
                     frames.append((kind, *payload[2:4]))
+                    if isinstance(answers, int):
+                        write(encode_frame(65, bytes([answers, payload[1], *payload[2:4], 0, 0] if payload[0] == answers
+                                                     else [answers, 0, 255, 255, 1, 10])))
+                        continue
                     if frames[-1] != DISARM_FRAME and (answers != 'older' or kind not in (1, 3)):
                         continue
                     if answers == 'disarm':
@@ -434,6 +439,22 @@ def check_older(cli):
         assert run.returncode == body['exit_code'] == 6 and body['error'] == OLDER, (run, frames)
         assert 'outcome_unknown' not in body and set(frames) == {GET_INFO_FRAME}, (body, frames)
         assert serial or len(frames) == 1, frames
+
+
+def check_versions(cli):
+    """What a device of another version can do: a newer one nothing, v12 (v0.2.0 to v0.3.2) an update and DISARM."""
+    for serial in (False, True) if sys.platform.startswith('linux') else (False,):
+        for version, hint, command in ((V + 1, '; update DriveLink first', 'info'), (V + 1, '; update DriveLink first', 'ota-status'),
+                                       (12, '; only a firmware update is possible', 'arm')):
+            run, frames = run_starved(cli, ['--json', command], version, serial)
+            body = json.loads(run.stdout)
+            assert run.returncode == body['exit_code'] == 6, (run, frames)
+            assert body['error'] == f'incompatible core protocol v{version}; expected v{V}{hint}', body
+            assert set(frames) == {GET_INFO_FRAME}, frames
+        # The rate search finds the version as well as the rate.
+        run, frames = run_starved(cli, ['--json', 'disarm'], 12, serial)
+        assert run.returncode == 0 and set(frames) == {DISARM_FRAME}, (run, frames)
+        assert len(frames) >= 3 if serial else len(frames) == 2, frames
 
 
 def check_disarm(cli):
@@ -526,8 +547,9 @@ def main():
     contracts = check_parsing(args.cli)
     check_disarm(args.cli)
     check_older(args.cli)
+    check_versions(args.cli)
     print(f'PASS {len(actual)} deterministic CLI replay outputs (events, action, capture, subscription, CSV, '
-          f'info, types, items, get/set and errors), {contracts} parsing contracts, disarm on a starved device and the refusal of an older one')
+          f'info, types, items, get/set and errors), {contracts} parsing contracts, disarm on a starved device and the refusals of other core versions')
 
 
 if __name__ == '__main__':

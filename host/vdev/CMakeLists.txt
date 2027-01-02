@@ -63,6 +63,7 @@ add_executable(drivelink-vdev
     src/main.cpp
     src/frame_faults.cpp
     src/link_port.cpp
+    src/older_core.cpp
     src/config_task.cpp
     src/file_trace.cpp
     src/core_link_platform_vdev.cpp

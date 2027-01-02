@@ -63,6 +63,10 @@ auto types = client.types();
 - A device of another core version refuses the request, and the constructor throws
   `Protocol` with `peer_version`. At a fixed rate or over TCP the first request,
   such as `info()`, throws it.
+- **`update_mode`** accepts a device of an older core version that the library can update
+  ([list](../../docs/protocol/ota.md#devices-of-older-core-versions)). `info()` then returns with `update_only` set. Only
+  GET_INFO, OTA, DISARM, REBOOT and REBOOT_TO_LOADER work, and anything else throws `Usage` unsent. Call `info()` first, and
+  again after a reboot, which can change the version. `otaUpdate()` sets it by itself. `updatesCore()` tells whether a version is one of them.
 - `detect_with_disarm` searches with DISARM instead, for a session opened to
   disarm: a device whose config task is starved answers only that. The answered
   probe has disarmed the device. A failed search that sent one sets
@@ -247,8 +251,9 @@ See the [recovery contract](../../docs/protocol/ota.md).
 - A reboot reply acknowledges acceptance only. Verify the running ELF identity,
   boot slot and negotiated core version, confirm only the matching candidate,
   then recheck.
-- Hold back automatic confirmation if `layout_invalid` became set after the
-  reboot.
+- Read `readOtaHealth()` before the upload and give it to `confirmOtaCandidate()` in the candidate. It holds back the
+  automatic confirmation for [what the update lost](../../docs/protocol/ota.md#what-holds-back-the-confirm) (`HeldBack`, with the
+  reasons in `holds`), and only the user may lift that (`allow_held`).
 - A failed or cancelled `otaUpload` reads STATUS and aborts only its own upload
   (same size and SHA-256). Another client's is left alone, and so is everything
   when STATUS can't be read: inspect it before deciding whether to abort, since

@@ -28,7 +28,9 @@ drivelink-cli --endpoint tcp://127.0.0.1:8765 action 112:0:768 0.5
 - **Version check.** Every connection reads INFO and checks core v15 before the
   requested command runs, so a mismatched device fails before any mutation
   (`incompatible core protocol v14; expected v15`, exit 6). [`disarm`](#disarm) is
-  the exception.
+  the exception. The message of a newer device says to update DriveLink first.
+- **Older devices.** A device with core v12 (firmware v0.2.0 to v0.3.2) takes `info`, the `ota-` commands, `disarm` and
+  `reboot`, and nothing else ([OTA](#ota)). `info` then has `update_only` in its JSON, and what v12 doesn't report is empty or zero.
 
 ## Output and exit codes
 
@@ -83,8 +85,8 @@ core 0 is stalled: the firmware serves DISARM on link RX, apart from the task
 that answers everything else.
 
 - **Nothing is read first.** DISARM is the first request on the connection. A
-  device of another core version refuses it, and its reply gives the same error
-  as the version check (exit 6).
+  device of another core version refuses it. `disarm` is then sent again in that version, if the CLI can
+  [update](#ota) such a device. Otherwise the reply gives the same error as the version check (exit 6).
 - **Serial rate.** With `--baud auto`, DISARM itself goes out twice at 921600 and then
   at the other rates until a device answers, for up to 5 s. The one that is
   answered has disarmed the device; `disarm` then sends it once more for the
@@ -447,6 +449,12 @@ reboots, verifies the running image and confirms it.
 - It waits up to 30 s for the device to come back, 90 s for an H723, whose loader
   installs the image first.
 - The JSON result is OTA STATUS plus `rebooted` and `confirmed`.
+- **Held back.** If the new image [lost something](../../docs/protocol/ota.md#what-holds-back-the-confirm) that the old one had,
+  it stays unconfirmed: exit 6, with the reason. `ota-confirm` keeps it, and `reboot` goes back. With `--no-confirm` the
+  command succeeds and lists the reasons in `held_back` (`layout_invalid`, `config_lost`, `module_failed`).
+- **An older device** is brought up to date the same way. First it prints a warning, also in `older_warning`: its
+  configuration can't be backed up, motors, encoders and servos need their hardware units set, and a BNO055 needs its
+  I2C bus added. With one of these on the device the confirm is held back.
 - When the file's image name differs from the one the device reports (for
   example an r2-xip file for an r8-xip board), it prints a warning to stderr,
   adds `image_warning` to the JSON and still uploads: an image that doesn't suit

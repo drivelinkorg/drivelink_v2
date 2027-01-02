@@ -2,6 +2,7 @@
 #include "doctest.h"
 
 #include "drivelink/hwcaps/registry.hpp"
+#include "drivelink/protocol/core_codec.hpp"
 #include "drivelink/update/compatibility.hpp"
 #include "drivelink/update/package.hpp"
 #include <algorithm>
@@ -13,7 +14,8 @@ using namespace drivelink::update;
 using drivelink::hwcaps::BoardId;
 using drivelink::hwcaps::McuKind;
 
-constexpr uint8_t kCore = kOldestUpdateCore; // the one core version this host speaks
+constexpr uint8_t kCore = drivelink::protocol::core_wire::kVersion;
+constexpr uint8_t kOlderCore = 12; // v0.2.0 to v0.3.2, which update mode knows
 constexpr uint8_t kAuxLink = 4;
 const std::string kNow = "0.3.2", kNext = "0.3.3", kMain = "0.3.3-main.2982+g1234567";
 
@@ -200,7 +202,7 @@ TEST_CASE("update: the same checks hold for every controller")
         const auto same = assess(installedWith(controller), wantedOf(controller, firmware(controller, kNow)));
         CHECK((controller.aux ? same.aux_methods.at(0) : same.main_methods) == controller.methods);
 
-        // A main of another core version, or none that answers, leaves only the cable.
+        // A main of a core version that update mode doesn't know, or none that answers, leaves only the cable.
         auto cable = controller.methods;
         std::erase_if(cable, [](Method method) { return method != Method::SerialRom && method != Method::Dfu; });
         for (const int core : {-1, kCore - 1, kCore + 1}) {
@@ -417,6 +419,37 @@ TEST_CASE("update: an aux is reached through the main that is installed first")
     CHECK(forced.main_methods == std::vector{Method::SerialRom});
     CHECK(forced.aux_methods.at(0).empty());
     CHECK(forced.find(Reason::NoMethod));
+}
+
+TEST_CASE("update: a main of an older core version is updated over its link, and its auxes after it")
+{
+    auto installed = installedWith(kS3);
+    installed.main->core = kOlderCore;
+    installed.auxes = {installedAux(5, kNow)};
+    const Candidate main{firmware(kS3, kNext)};
+    const WantedAux aux{5, {firmware(kF411, kNext)}};
+    auto result = assess(installed, {main, {aux}});
+    CHECK(result.main_methods == kS3.methods);
+    CHECK(result.aux_methods.at(0) == kF411.methods);
+    CHECK_FALSE(result.find(Reason::CableOnly));
+
+    // Update mode has nothing for an aux.
+    result = assess(installed, {{}, {aux}});
+    CHECK(result.aux_methods.at(0) == std::vector{Method::Dfu});
+    CHECK(result.find(Reason::CableOnly));
+
+    // Nor does firmware that old reach its auxes, when it is installed against the advice.
+    auto current = installedWith(kS3);
+    current.auxes = installed.auxes;
+    result = assess(current, {Candidate{firmware(kS3, "0.3.1", kOlderCore)}, {aux}}, {nullptr, true});
+    CHECK(result.main_methods == kS3.methods);
+    CHECK(result.aux_methods.at(0) == std::vector{Method::Dfu});
+
+    // The agent takes no older device yet.
+    installed.agent = InstalledAgent{4, kCore};
+    result = assess(installed, {main, {}});
+    CHECK(result.main_methods == std::vector{Method::SerialRom});
+    CHECK(result.find(Reason::CableOnly));
 }
 
 TEST_CASE("update: a board that doesn't answer gets the notes about its memory")

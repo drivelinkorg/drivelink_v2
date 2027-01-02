@@ -297,6 +297,8 @@ struct Session::Impl
         std::shared_ptr<detail::Cancellation> cancellation;
         std::shared_ptr<detail::Cancellation> owner;
         std::shared_ptr<size_t> batch_remaining;
+        bool resent=false;  // after a refusal of its core version
+        unsigned begun=0;   // tells the timeout of one attempt from the next one's
         explicit Pending(asio::io_context &io_) : timer(io_) {}
     };
     std::map<uint8_t,std::shared_ptr<Pending>> pending;
@@ -309,6 +311,9 @@ struct Session::Impl
     unsigned sequence=0;
     unsigned baud=0; // of an open serial port
     bool disarm_probed=false; // detectBaud() has sent a DISARM
+    // What the device speaks: the host's own version until a refusal says otherwise (update_mode).
+    // Written on the I/O thread, or before it starts.
+    std::atomic<const detail::CoreVersion *> core{&detail::currentCore()};
     struct AgentPending {
         uint8_t op=0;
         std::chrono::milliseconds timeout{0};
@@ -504,7 +509,7 @@ struct Session::Impl
     // its answer came. The refusal of a device with another core version throws:
     // it carries no ID, so it may answer an earlier probe and doesn't prove the
     // rate, but its version is right.
-    bool answersAt(uint8_t seq,std::chrono::milliseconds wait) {
+    bool answersAt(uint8_t seq,std::chrono::milliseconds wait,bool again_in_its_version=true) {
         // The adapter may still hold bytes of the rate before.
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
 #ifdef _WIN32
@@ -514,7 +519,8 @@ struct Session::Impl
 #endif
         scanner=p::Scanner(p::kMaxPayload);
         const bool disarm=options.detect_with_disarm;
-        const std::array<uint8_t,4> request{p::core_wire::kVersion,seq,static_cast<uint8_t>(p::defs::Family::System),
+        const auto version=core.load()->core;
+        const std::array<uint8_t,4> request{version,seq,static_cast<uint8_t>(p::defs::Family::System),
                                             static_cast<uint8_t>(disarm ? p::defs::SystemOp::Disarm : p::defs::SystemOp::GetInfo)};
         Bytes frame(p::frameSize(request.size()));
         p::encodeFrame(frame.data(),frame.size(),disarm ? msg::kDisarm : msg::kCoreCommand,request.data(),request.size());
@@ -535,8 +541,8 @@ struct Session::Impl
                     p::Scanner::Frame f;
                     while(!found && scanner.next(f)) {
                         if(f.msg_type!=msg::kCoreResponse || f.len<6) {continue;}
-                        if(f.payload[1]!=seq && !detail::refusesCoreVersion(f.payload,f.len)) {continue;}
-                        if(f.payload[0]!=p::core_wire::kVersion) {refused_by=f.payload[0];found=true;continue;}
+                        if(f.payload[1]!=seq && !detail::refusesCoreVersion(f.payload,f.len,version)) {continue;}
+                        if(f.payload[0]!=version) {refused_by=f.payload[0];found=true;continue;}
                         found=f.payload[2]==request[2] && f.payload[3]==request[3];
                     }
                 }
@@ -549,6 +555,8 @@ struct Session::Impl
         timer.cancel();cancel();
         io.run();io.restart();
         if(io_error) {throw detectError(ErrorKind::Connection,"serial port: "+io_error.message());}
+        // In update mode, ask again in the device's own version. That answer carries the ID.
+        if(refused_by && again_in_its_version && adopt(*refused_by)) {return answersAt(static_cast<uint8_t>(sequence++%256),wait,false);}
         if(refused_by) {
             auto e=detectError(ErrorKind::Protocol,detail::incompatibleCore(*refused_by));
             e.outcome_unknown=false; // refused, so nothing was applied
@@ -650,6 +658,17 @@ struct Session::Impl
         }
         return ambiguous;
     }
+    // After a refusal. False when the session can't speak this version, or already does.
+    bool adopt(uint8_t version) {
+        const auto &current=detail::currentCore();
+        const auto *known=version==current.core?&current:detail::findOlderCore(version);
+        if(!options.update_mode || !known || known==core) {return false;}
+        core=known;return true;
+    }
+    bool updateOnly() const {return core!=&detail::currentCore();}
+    void requireCurrent() const {
+        if(updateOnly()) {throw Error(ErrorKind::Usage,detail::notInUpdateMode(*core.load()));}
+    }
     void begin(const std::shared_ptr<Pending> &r) {
         if(closed) { complete(r,std::unexpected(error(r,ErrorKind::Connection,failure)));return; }
         if(r->cancellation->cancelled) { complete(r,std::unexpected(error(r,ErrorKind::Cancelled,"request cancelled")));return; }
@@ -659,6 +678,10 @@ struct Session::Impl
             complete(r,std::unexpected(std::move(rebooted)));
             return;
         }
+        const auto &version=*core.load();
+        if(updateOnly() && (r->kind==msg::kDiagQuery || !detail::updateModeAllows(version,r->family,r->op))) {
+            complete(r,std::unexpected(contextError(ErrorKind::Usage,detail::notInUpdateMode(version),r->family,r->op,false)));return;
+        }
         unsigned tried=0;
         while(tried<256 && (retiredSeq(static_cast<uint8_t>(sequence%256)) || pending.contains(static_cast<uint8_t>(sequence%256)))) { ++sequence;++tried; }
         std::optional<uint8_t> id;
@@ -666,12 +689,12 @@ struct Session::Impl
         else if(r->kind==msg::kDisarm) {id=retiredIdForDisarm();r->ambiguous=id && retired_disarm[*id];}
         if(!id) { complete(r,std::unexpected(error(r,ErrorKind::Connection,"sequence IDs exhausted; reconnect")));return; }
         r->seq=*id;sequence=*id+1U;r->sent=false;
-        const bool core=r->kind!=msg::kDiagQuery;
+        const bool is_core=r->kind!=msg::kDiagQuery;
         // Sized once: GCC 13 at -O2 reports a false -Wstringop-overflow for the
         // grow-then-insert path of a two-byte vector (seen in ros-jazzy, H4a).
         Bytes payload;payload.reserve(4+r->body.size());
-        payload.push_back(core ? p::core_wire::kVersion : p::diag_wire::kVersion);payload.push_back(r->seq);
-        if(core) { payload.push_back(r->family); }payload.push_back(r->op);
+        payload.push_back(is_core ? version.core : version.diag);payload.push_back(r->seq);
+        if(is_core) { payload.push_back(r->family); }payload.push_back(r->op);
         payload.insert(payload.end(),r->body.begin(),r->body.end());
         if(payload.size()>maxPayload()) { complete(r,std::unexpected(error(r,ErrorKind::Usage,"request exceeds device payload cap")));return; }
         r->bytes=std::make_shared<Bytes>(p::frameSize(payload.size()));
@@ -697,8 +720,8 @@ struct Session::Impl
         else {writes.push_back(std::move(queued));}
         if(writes.size()==1) { write(); }
         r->timer.expires_after(r->limits.timeout.count()>0?r->limits.timeout:options.timeout);
-        r->timer.async_wait([this,r](auto ec) {
-            if(ec || r->completed) { return; }
+        r->timer.async_wait([this,r,attempt=++r->begun](auto ec) {
+            if(ec || r->completed || r->begun!=attempt) { return; }
             retireSeq(*r);pending.erase(r->seq);
             // A timed-out frame still queued for TX must never be sent later.
             if(r->policy.auto_retry && r->limits.retry && r->attempts++<options.read_retries && !r->cancellation->cancelled) {
@@ -948,11 +971,17 @@ struct Session::Impl
         writes.push_back(std::move(queued));if(writes.size()==1) {write();}
     }
     // The device has another core version. Its refusal names no request, but it
-    // refuses every core request alike, so all that were sent fail.
+    // refuses every core request alike, so all that were sent fail. In update mode
+    // GET_INFO and DISARM go out again, once, in the device's version: it applied nothing,
+    // and neither does harm twice. What still waits to be sent changes its version too.
     void refusedVersion(uint8_t version) {
-        std::vector<std::shared_ptr<Pending>> refused;
+        const bool adopted=adopt(version);
+        std::vector<std::shared_ptr<Pending>> refused,waiting;
+        if(adopted) {for(const auto &w:writes) {if(w.request && !w.request->sent && !abandoned(w)) {waiting.push_back(w.request);}}}
         for(auto &[seq,r]:pending) {(void)seq;if(r->sent && r->kind!=msg::kDiagQuery) {refused.push_back(r);}}
         for(auto &r:refused) {
+            const bool info=r->family==static_cast<uint8_t>(p::defs::Family::System) && r->op==static_cast<uint8_t>(p::defs::SystemOp::GetInfo);
+            if(adopted && !r->resent && (info || r->kind==msg::kDisarm)) {r->resent=true;again(r);continue;}
             auto refusal=error(r,ErrorKind::Protocol,detail::incompatibleCore(version));
             refusal.peer_version=version;
             // The device applied nothing of the refused request. With several
@@ -960,7 +989,10 @@ struct Session::Impl
             if(refused.size()==1) {refusal.outcome_unknown=false;}
             complete(r,std::unexpected(std::move(refusal)),true);
         }
+        for(auto &r:waiting) {if(!r->completed) {again(r);}}
     }
+    // Encode a request anew: with the version that the session speaks now, and another ID.
+    void again(const std::shared_ptr<Pending> &r) {pending.erase(r->seq);r->bytes.reset();begin(r);}
     // Everything known from before the boot is void: clocks, buffers, commands and requests.
     void rebooted() {
         {std::lock_guard lock(mutex);boot_generation=next_clock_generation.fetch_add(1);clock={};}
@@ -995,21 +1027,21 @@ struct Session::Impl
     void response(const p::Scanner::Frame &f) {
         auto it=pending.find(f.payload[1]);if(it==pending.end()) {return;}auto r=it->second;
         if(!r->sent) {return;} // a late reply to the ID's previous request
-        const bool core=r->kind!=msg::kDiagQuery;
-        if(f.msg_type!=(core?msg::kCoreResponse:msg::kDiagQueryResponse)) {return;}
-        const uint8_t expected=core ? p::core_wire::kVersion : p::diag_wire::kVersion;
-        const bool truncated=f.len<(core?6U:4U);
+        const bool is_core=r->kind!=msg::kDiagQuery;
+        if(f.msg_type!=(is_core?msg::kCoreResponse:msg::kDiagQueryResponse)) {return;}
+        const uint8_t expected=is_core ? core.load()->core : core.load()->diag;
+        const bool truncated=f.len<(is_core?6U:4U);
         const bool wrong_version=f.payload[0]!=expected;
         if(truncated || wrong_version) {
-            auto bad_header=error(r,ErrorKind::Protocol,core && !truncated
+            auto bad_header=error(r,ErrorKind::Protocol,is_core && !truncated
                 ? detail::incompatibleCore(f.payload[0])
                 : "incompatible protocol version or truncated response header");
             if(wrong_version) {bad_header.peer_version=f.payload[0];}
             // A device applies nothing of a core version it doesn't read.
-            if(core && !truncated) {bad_header.outcome_unknown=false;}
+            if(is_core && !truncated) {bad_header.outcome_unknown=false;}
             complete(r,std::unexpected(bad_header),true);return;
         }
-        if(core?(f.payload[2]!=r->family || f.payload[3]!=r->op):f.payload[2]!=r->op) {return;}
+        if(is_core?(f.payload[2]!=r->family || f.payload[3]!=r->op):f.payload[2]!=r->op) {return;}
         if(r->ambiguous) {
             complete(r,std::unexpected(error(r,ErrorKind::Protocol,
                 "DISARM was sent, but its reply cannot be told from an earlier DISARM's; check the arm state and reconnect")),true);
@@ -1029,11 +1061,13 @@ struct Session::Impl
         notify(std::move(frame));
     }
     void receive(const p::Scanner::Frame &f) {
-        if(f.msg_type==msg::kDiagEvent && f.len==17 && f.payload[0]==p::diag_wire::kVersion && f.payload[3]==4) {rebooted();}
+        // Boot looks the same in every diag version, and an update changes the version.
+        const bool readable=f.len && (options.update_mode?detail::knownDiag(f.payload[0]):f.payload[0]==p::diag_wire::kVersion);
+        if(f.msg_type==msg::kDiagEvent && f.len==17 && readable && f.payload[3]==4) {rebooted();}
         if(f.msg_type==msg::kAgentResponse) {agentResponse(f);return;}
         if(f.msg_type==msg::kAgentEvent && agent_link) {agentClockModel(f);}
         if(f.msg_type==msg::kTimeResponse) {timeResponse(f);return;}
-        if(f.msg_type==msg::kCoreResponse && detail::refusesCoreVersion(f.payload,f.len)) {refusedVersion(f.payload[0]);return;}
+        if(f.msg_type==msg::kCoreResponse && detail::refusesCoreVersion(f.payload,f.len,core.load()->core)) {refusedVersion(f.payload[0]);return;}
         if((f.msg_type==msg::kCoreResponse || f.msg_type==msg::kDiagQueryResponse) && f.len>=2) {response(f);return;}
         if(p::isStream(f.msg_type) || p::isEvent(f.msg_type)) {publish(f);}
     }
@@ -1099,6 +1133,7 @@ void Session::close() {
     d.cv.notify_all();
 }
 unsigned Session::baud() const {return m_impl->baud;}
+const detail::CoreVersion &Session::coreVersion() const {return *m_impl->core;}
 Reply Session::request(uint8_t family,uint8_t op,std::span<const uint8_t> body) {
     return requestInGeneration(family,op,body,0);
 }
@@ -1217,6 +1252,7 @@ bool Session::sendCommandGroup(uint8_t group,std::span<const uint8_t> payload) {
     if(group>=p::defs::kCmdGroupChannelCount || payload.size()<4 || payload.size()>maxPayload() || payload.size()>260 || (payload.size()-4)%4) {
         throw Error(ErrorKind::Usage,"invalid command group payload");
     }
+    d.requireCurrent();
     std::lock_guard closing(d.close_mutex);
     {std::lock_guard lock(d.mutex);if(d.closed) {throw Error(ErrorKind::Connection,d.failure);}if(d.pending_streams>=8) {return false;}++d.pending_streams;}
     auto bytes=std::make_shared<Bytes>(p::frameSize(payload.size()));p::encodeFrame(bytes->data(),bytes->size(),static_cast<uint8_t>(p::defs::kCmdGroupChannelFirst+group),payload.data(),payload.size());
@@ -1274,6 +1310,7 @@ void Session::removeBuffer(uint8_t group) {
 std::shared_ptr<CommandGroup> Session::manageCommand(uint8_t group,uint8_t epoch,std::vector<ItemDescriptor> descriptors,
                                                    std::span<const uint32_t> hold,uint16_t watchdog_ms,uint64_t configured_generation,
                                                    bool keepalive) {
+    m_impl->requireCurrent();
     auto command=std::shared_ptr<CommandGroup>(new CommandGroup(group,epoch,std::move(descriptors),hold,watchdog_ms,keepalive));
     const auto expected=configured_generation?configured_generation:generation();
     auto &d=*m_impl;std::lock_guard closing(d.close_mutex);if(d.closed) {throw Error(ErrorKind::Connection,"session closed");}

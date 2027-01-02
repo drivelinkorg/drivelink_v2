@@ -105,7 +105,7 @@ Json toJson(const LoopInfo &v)
 }
 Json toJson(const DeviceInfo &v)
 {
-    return {{"device_id", hex(v.device_id)},
+    Json out{{"device_id", hex(v.device_id)},
             {"name", v.name},
             {"protocol_version", v.protocol_version},
             {"firmware_version", v.firmware_version},
@@ -124,6 +124,8 @@ Json toJson(const DeviceInfo &v)
             {"image", v.image},
             {"closed_groups", v.closed_groups},
             {"loops", toJson(v.loops)}};
+    if (v.update_only) { out["update_only"] = true; }
+    return out;
 }
 Json toJson(const OperationResult &v)
 {

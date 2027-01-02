@@ -33,7 +33,7 @@ struct OtaJob
     bool rollback = false;                  // the reboot was an explicit roll back
     bool rebootUncertain = false;
     bool confirmSent = false;               // identity check/CONFIRM was started (never repeated)
-    bool layoutInvalid = false;             // candidate newly invalidated the saved layout; explicit confirm needed
+    std::vector<OtaHold> holds;             // what the candidate lost; explicit confirm needed
     uint32_t offset = 0, retries = 0;
     QDateTime rebootAt;
     QString resetReason;                    // of the boot after the reboot
@@ -45,6 +45,8 @@ struct OtaJob
     bool terminal() const { return !active(); }
 };
 QString otaPhaseName(OtaJob::Phase);
+// Why an update was not confirmed automatically, and what the user can do.
+QString heldBackMessage(const std::vector<OtaHold> &holds);
 // {visible, phase, title, fileName, size, versions, sha, steps[{label,state,detail}],
 //  progress (0..1 or -1), progressLabel, note, tone, canAbort, canClose,
 //  canConfirm, canRollBack, message}
