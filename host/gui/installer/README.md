@@ -60,4 +60,5 @@ If the setup then changes nothing, it opens the app again. Every window of the a
 
 - `test_package_win` ([tools/tests](../../../tools/tests)): the staging and the list of files.
 - `host-app-setup` ([host/test](../../test/README.md)): real installations of small setups made from this script, with an `AppId`, a name and a
-  folder of their own (`AppGuid` and `AppTitle`; only tests set them).
+  folder of their own (`AppGuid` and `AppTitle`; only tests set them). The interrupted-update fixture sets `PauseAfterTestFile` to pause
+  after replacing `changed.txt`, so the test can terminate Setup while later files still contain the previous version.
