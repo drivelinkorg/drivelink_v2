@@ -715,7 +715,7 @@ def plan_ros_deb_install(jobs):
     smoke += ['--repo', '/out/apt', '--key', '/out/apt-key.asc']
     image = 'drivelink-ros-deb:jazzy'
     deps = f'/cache/deps-{toolchains.deps_cache_key()}'
-    pkg_cmd = [*run, '-e', 'DRIVELINK_VERSION_FULL', '-v', 'drivelink-ros-jazzy:/cache',
+    pkg_cmd = [*run, '-e', 'DRIVELINK_VERSION_FULL', '-e', 'DRIVELINK_COMMIT', '-v', 'drivelink-ros-jazzy:/cache',
                '-e', 'CCACHE_DIR=/cache/ccache', '-e', 'CCACHE_BASEDIR=/src', '-e', 'CCACHE_NOHASHDIR=1',
                '-e', f'DRIVELINK_DEPS_CACHE={deps}', image,
                'python3', 'tools/package_linux.py', '--out', '/out/linux-jazzy',

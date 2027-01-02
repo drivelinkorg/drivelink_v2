@@ -19,4 +19,4 @@ DU2 added the descriptor to the three S3 aux images: data in the first image seg
 
 - Each image starts, prints its board and version, and its build ID is the one in the file.
 - The link reaches the cyclic state on each bus, with no version or board error.
-- The main refuses the aux image before it writes anything.
+- The CLI refuses the aux image for its board before it sends anything.

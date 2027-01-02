@@ -1562,7 +1562,8 @@ jobs:
             package="dist/drivelink-firmware/drivelink-firmware-$version-$name"
             test "$(jq -r .version "$package/flash_args.json")" = "$version"
             test "$(jq -r .image "$package/flash_args.json")" = "$name"
-            # The package's own record must allow a release.
+            # The package's own record must be right and allow a release.
+            python3 tools/package_record.py check "$package"
             test "$(jq -r '[.version, .channel, .name, .public.allowed] | join(" ")' "$package/package.json")" = "$version release $name true"
             cp "$package.zip" "dist/drivelink-firmware/drivelink-symbols-$version-$name.zip" dist/release/
           done

@@ -5,7 +5,7 @@ row and marks the old one "superseded by D-n".
 
 D-1 to D-20 are the user's answers in the interview. D-21 to D-26 are technical choices that the user saw in the
 summary and accepted with the plan. D-27 to D-30 came up while the plan was written; the user accepted them by having
-the plans PR opened. D-31 to D-34 are the user's answers to the findings of the PR review. D-35 to D-38 come from the planning of DU2.
+the plans PR opened. D-31 to D-34 are the user's answers to the findings of the PR review. D-35 to D-38 come from the planning of DU2, D-39 from its review.
 
 | Id | Date | Area | Decision |
 |---|---|---|---|
@@ -47,3 +47,4 @@ the plans PR opened. D-31 to D-34 are the user's answers to the findings of the 
 | D-36 | 2027-01-02 | Packages | One firmware package for each image, all named `drivelink-firmware-<version>-<image>`. Chosen over one package for each controller, whose record would have to describe alternatives. |
 | D-37 | 2027-01-02 | S3 aux | The S3 aux packages are built, checked and uploaded by CI, but stay out of every public channel until DU12 has checked their descriptor on a board. Chosen over attaching them from the next release. |
 | D-38 | 2027-01-02 | Packages | The ROS packages get no package record: apt installs and updates them, and no part of DriveLink does. Symbol archives are attached to releases, for decoding a crash. Accepted with the plan of DU2. |
+| D-39 | 2027-01-02 | Trust | **A reader remembers the spare key.** After it has accepted an index signed with a channel's spare key, it refuses that channel's current key, with a refusal of its own. The checker and the test vectors have this state, so that every reader does the same. Refines D-11. Chosen over leaving the rule to DU4a. |

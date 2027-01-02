@@ -17,7 +17,7 @@
       "type": "object",
       "required": ["allowed"],
       "additionalProperties": false,
-      "properties": {"allowed": {"type": "boolean"}, "reason": {"type": "string", "pattern": ".+"}},
+      "properties": {"allowed": {"type": "boolean"}, "reason": {"type": "string", "minLength": 1}},
       "allOf": [{"if": {"properties": {"allowed": {"const": false}}}, "then": {"required": ["reason"]}}]
     },
     "target": {"type": "object"},
@@ -40,6 +40,7 @@
       "additionalProperties": false,
       "properties": {
         "loader_boot_abi": {"$ref": "#/$defs/number"},
+        "flash_mb": {"$ref": "#/$defs/number"},
         "psram": {"enum": ["octal", "quad"]}
       }
     },
@@ -61,6 +62,20 @@
           "speaks": {"required": ["aux_link"]}
         }
       }
+    },
+    {
+      "if": {"properties": {"kind": {"const": "firmware"}, "target": {"properties": {"role": {"const": "main"}}}}},
+      "then": {
+        "required": ["stores"],
+        "properties": {
+          "methods": {"items": {"enum": ["serial_rom", "dfu", "ota"]}},
+          "speaks": {"required": ["core", "diag"]}
+        }
+      }
+    },
+    {
+      "if": {"properties": {"kind": {"const": "firmware"}, "target": {"properties": {"role": {"const": "aux"}}}}},
+      "then": {"properties": {"methods": {"items": {"enum": ["serial_rom", "dfu", "aux_update", "aux_recover"]}}}}
     },
     {
       "if": {"properties": {"kind": {"const": "app"}}},
@@ -105,7 +120,7 @@
         "mcu": {"$ref": "#/$defs/named"},
         "boards": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/named"}},
         "image": {"type": "string", "pattern": "[!-~]{1,16}"},
-        "description": {"type": "string", "pattern": ".+"},
+        "description": {"type": "string", "minLength": 1},
         "bus": {
           "type": "object",
           "required": ["type"],
@@ -125,7 +140,7 @@
       "properties": {
         "id": {"type": "integer", "minimum": 1, "maximum": 65535},
         "name": {"type": "string", "pattern": "[a-z0-9_]+"},
-        "title": {"type": "string", "pattern": ".+"}
+        "title": {"type": "string", "minLength": 1}
       }
     },
     "system_target": {

@@ -277,6 +277,7 @@ Log: [plans/distribution/decisions.md](../../plans/distribution/decisions.md) (l
 | distribution/D-36 | 2027-01-02 | Packages | One firmware package for each image, all named `drivelink-firmware-<version>-<image>`. Chosen over one package for each controller, whose record would have to describe alternatives. | active |  |
 | distribution/D-37 | 2027-01-02 | S3 aux | The S3 aux packages are built, checked and uploaded by CI, but stay out of every public channel until DU12 has checked their descriptor on a board. Chosen over attaching them from the next release. | active | [docs/development.md](../development.md), [tools/package_fw.py](../../tools/package_fw.py), [tools/tests/test_package_fw.py](../../tools/tests/test_package_fw.py) |
 | distribution/D-38 | 2027-01-02 | Packages | The ROS packages get no package record: apt installs and updates them, and no part of DriveLink does. Symbol archives are attached to releases, for decoding a crash. Accepted with the plan of DU2. | active | [packaging/channels/README.md](../../packaging/channels/README.md) |
+| distribution/D-39 | 2027-01-02 | Trust | **A reader remembers the spare key.** After it has accepted an index signed with a channel's spare key, it refuses that channel's current key, with a refusal of its own. The checker and the test vectors have this state, so that every reader does the same. Refines D-11. Chosen over leaving the rule to DU4a. | active | [packaging/channels/README.md](../../packaging/channels/README.md) |
 
 ## gui_file_picker
 

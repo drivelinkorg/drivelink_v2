@@ -271,7 +271,7 @@ def main(argv=None):
     except Unavailable as error:
         print(f'package_win: unavailable: {error}', file=sys.stderr)
         return 2
-    except Failure as error:
+    except (Failure, ValueError) as error:
         print(f'package_win: failed: {error}', file=sys.stderr)
         return 1
     return 0

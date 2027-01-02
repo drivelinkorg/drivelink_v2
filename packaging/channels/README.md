@@ -12,7 +12,7 @@ read. The design is in [plans/distribution](../../plans/distribution/design.md).
 | [package_record.py](../../tools/package_record.py), [channel_index.py](../../tools/channel_index.py) | Make and check records; check an index |
 
 The schemas use a part of JSON Schema 2020-12, which [json_schema.py](../../tools/json_schema.py) checks. A pattern
-matches the whole text.
+matches the whole text, and lengths count Unicode code points.
 
 ## Package record
 
@@ -33,8 +33,22 @@ matches the whole text.
 | `files` | Name, role, size and SHA-256. A firmware file has its flash address. `merged` holds the other files in one and covers the saved settings |
 | `methods` | How the firmware can be installed: `serial_rom`, `dfu`, `ota`, `aux_update`, `aux_recover` |
 | `speaks` | Versions of the core, agent, aux link and diagnostics protocols and of the app descriptor, as far as the program has them |
-| `needs` | `loader_boot_abi`: the lowest that the H723's loader must have. `psram`: the kind without which the image doesn't start |
+| `needs` | `loader_boot_abi`: the lowest that the H723's loader must have. `flash_mb`: the smallest flash an ESP32-S3 image starts on. `psram`: the kind without which the image doesn't start |
 | `stores` | The formats of the saved layout and parameters that a main writes and reads |
+
+- **`boards` is an identity, `needs` decides.** A board ID is what the image reports and what a device compares
+  before an update. All three S3 main images have the ID of the N16R8 devkit, but `esp32s3-r2-xip` doesn't start on one,
+  because that module has octal PSRAM. So don't offer an image for a board by its ID alone.
+
+### What makes a record right
+
+Besides the schema. A file that differs from its size or SHA-256 is wrong too, once it is there.
+
+- `channel` is the one that `version` has: `main` for `X.Y.Z-main.<count>+g<sha7>`, `release` for `X.Y.Z`, otherwise `dev`.
+- `commit` begins with the hash in the version, if it has one.
+- `name` is `target.image` for firmware, and `<os><release>-<arch>` for an app, without a release for Windows.
+- Firmware has a file with the role `app`.
+- No file name is there twice, and no two files overlap in flash. `merged` may cover the others.
 
 ## Channel index
 
@@ -63,23 +77,46 @@ In this order, and it stops at the first refusal. Nothing in the list is looked 
 
 | | Check | Refusal |
 |---|---|---|
-| 1 | At most 8 MiB, JSON, exactly the fields above | `envelope` |
-| | `format` is 1 | `newer` |
-| 2 | The channel has a key | `no_key` |
-| | The key ID is one of the channel's two | `unknown_key` |
-| 3 | The signature | `signature` |
-| 4 | The list's major schema version is 1 | `newer` |
-| | The list fits its schema | `schema` |
-| 5 | It is of the channel that was asked for | `channel` |
-| 6 | `sequence` isn't lower than that of the index the reader has | `sequence` |
-| 7 | Versions of this channel only, newest first; each record is right, public, of its version, and fits its downloads | `content` |
+| 1 | At most 8 MiB, a JSON object, and `format` is an integer | `envelope` |
+| 2 | `format` is 1 | `newer` |
+| 3 | Exactly the fields above, with a signature of 64 bytes | `envelope` |
+| 4 | The channel has a key | `no_key` |
+| 5 | The key ID is one of the channel's two | `unknown_key` |
+| 6 | It isn't the current key after the [spare key](#the-spare-key) was seen | `old_key` |
+| 7 | The signature | `signature` |
+| 8 | The payload is JSON, and the list's major schema version is 1 | `schema`, `newer` |
+| 9 | The list fits its schema | `schema` |
+| 10 | It is of the channel that was asked for | `channel` |
+| 11 | `sequence` isn't lower than that of the index the reader has | `sequence` |
+| 12 | The [content](#the-content) | `content` |
 
-- **`newer`** means "update DriveLink first".
-- **The spare key** is as good as the current one. A reader that has seen an index signed with it refuses the
-  current key of that channel from then on.
-- **A package that needs a newer DriveLink** doesn't spoil the list: if its record has another major version, or a later minor one
-  with something the reader can't use, such as a new method, the reader shows that package as unusable and the others as
-  usual.
+**`newer`** means "update DriveLink first".
+
+#### The content
+
+- Every version is of this channel, and they are in order, newest first, none twice.
+- No package name is there twice in a version.
+- For each package, unless it [needs a newer DriveLink](#a-package-that-needs-a-newer-drivelink):
+  - the record fits its schema and is [right](#what-makes-a-record-right);
+  - it has the version and the commit of the entry it is in;
+  - `public.allowed` is true;
+  - its downloads are, for firmware, one file `drivelink-firmware-<version>-<name>.zip`; for an app, the files of its
+    record in the same order, with equal name, size and SHA-256.
+
+#### The spare key
+
+The spare key is used when the current one may be stolen or is lost. A reader that accepts an index signed with the
+spare key remembers the ID of that key for the channel. From then on it refuses the current key, as long as its own `keys.json`
+has the remembered key as the spare (distribution/D-39). After an app update that makes it the current key and brings a new
+spare, the memory has no more effect.
+
+#### A package that needs a newer DriveLink
+
+It doesn't spoil the list: the reader shows it as unusable and the others as usual. That is a package whose record has
+
+- another major schema version, or
+- a later minor one and doesn't fit the schema, for example because of a new method. If it does fit, every other rule holds
+  for it, and breaking one is `content`.
 
 ### Versions of the format
 
@@ -89,9 +126,9 @@ In this order, and it stops at the first refusal. Nothing in the list is looked 
 
 ### Test vectors
 
-[`vectors/vectors.json`](vectors/vectors.json) names for each file the channel and last sequence a reader is given and
-what it must say: `ok` with the key and the unusable packages, or the refusal. Every reader runs all of
-them. Their keys are the published test keys of RFC 8032, which protect nothing. After a change of the format write
+[`vectors/vectors.json`](vectors/vectors.json) names for each file the channel and last sequence a reader is given,
+the ID of a spare key it remembers, and what it must say: `ok` with the key and the unusable packages, or the
+refusal. Every reader runs all of them. Their keys are the published test keys of RFC 8032, which protect nothing. After a change of the format write
 them again:
 
     python tools/channel_index.py vectors --write

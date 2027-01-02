@@ -50,7 +50,7 @@ def _array(value, schema, at, root):
         yield from _check(item, schema.get('items', {}), f'{at}[{index}]', root)
 
 
-KEYWORDS = NOTES | {'$ref', 'type', 'const', 'enum', 'pattern', 'maxLength', 'minimum', 'maximum', 'required',
+KEYWORDS = NOTES | {'$ref', 'type', 'const', 'enum', 'pattern', 'minLength', 'maxLength', 'minimum', 'maximum', 'required',
                     'properties', 'additionalProperties', 'items', 'minItems', 'uniqueItems', 'allOf', 'if', 'then'}
 
 
@@ -70,6 +70,8 @@ def _check(value, schema, at, root):
     if isinstance(value, str):
         if 'pattern' in schema and not re.fullmatch(schema['pattern'], value):
             yield f'{at}: {value!r} has the wrong form'
+        if len(value) < schema.get('minLength', 0):
+            yield f'{at}: is shorter than {schema["minLength"]} characters'
         if len(value) > schema.get('maxLength', len(value)):
             yield f'{at}: is longer than {schema["maxLength"]} characters'
     if _is(value, 'integer') and not schema.get('minimum', value) <= value <= schema.get('maximum', value):

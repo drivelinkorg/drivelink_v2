@@ -58,7 +58,7 @@ by the library. An unknown major schema version is refused with "update DriveLin
 | Files | name, role (app, loader, bootloader, partition table, record …), address, size, SHA-256 |
 | Methods | which apply: `serial_rom`, `dfu`, `ota`, `aux_update`, `aux_recover` |
 | Speaks | core, agent and aux link versions, app descriptor format |
-| Needs | lowest H723 loader boot ABI |
+| Needs | lowest H723 loader boot ABI, flash size and PSRAM of an S3 image |
 | Stores | the layout formats it reads and the one it writes |
 
 - The numbers come from the constants in the code. The packaging tool reads them and fails when it doesn't find
@@ -79,7 +79,7 @@ by the library. An unknown major schema version is refused with "update DriveLin
 - **Downloads** come from the GitHub release. Pages holds only the index, because of its limits.
 - **Keys** (D-11): one for Release and one for Main, each with an offline spare. The four public keys
   are in one file of the repo, which the library builds in. DU2 defines the file and DU3 fills it; a channel without a key isn't offered.
-  An index signed with the spare key makes the app drop the first one. The user creates all keys. The private Release key is
+  An index signed with the spare key makes the app drop the first one: it remembers the spare key's ID (D-39). The user creates all keys. The private Release key is
   available only to `v*` tags, the Main key only to `main`.
 - **Against replay:** the library refuses an index with a lower sequence than the one it has. It shows the
   index's age, so that a stale copy is noticed. There is no expiry date.

@@ -2,6 +2,7 @@
 """Check a channel index: the signed list of versions of a channel (distribution/D-11, distribution/D-35).
 
     python tools/channel_index.py check channels/main.json --channel main [--keys FILE] [--last-sequence N]
+                                        [--spare-seen ID]
     python tools/channel_index.py vectors [--write]    # packaging/channels/vectors: compare, or write them
 
 packaging/channels/README.md defines the file, its signature and the rules of a
@@ -60,9 +61,9 @@ def _envelope(data):
         raise Refused('envelope', f'the file has more than {MAX_BYTES} bytes')
     try:
         outer = json.loads(data.decode('utf-8'))
-    except ValueError as error:
+    except (ValueError, RecursionError) as error:
         raise Refused('envelope', f'not a JSON file: {error}') from error
-    if not isinstance(outer, dict) or not isinstance(outer.get('format'), int):
+    if not isinstance(outer, dict) or type(outer.get('format')) is not int:  # true is an int in Python
         raise Refused('envelope', 'not a channel index')
     if outer['format'] != FORMAT:
         raise Refused('newer', f'the file has format {outer["format"]}: update DriveLink first')
@@ -76,13 +77,16 @@ def _envelope(data):
         raise Refused('envelope', 'not a channel index') from error
 
 
-def _signer(name, channel, keys):
-    """(role, public key) of the channel's key with the ID `name`."""
+def _signer(name, channel, keys, spare_seen):
+    """(role, public key) of the channel's key with the ID `name`. The current one is no longer good when
+    `spare_seen`, the ID of the spare key that the reader has seen in use, is this channel's spare."""
     own = {role: bytes.fromhex(text) for role, text in keys[channel].items() if text}
     if not own:
         raise Refused('no_key', f'there is no key for the channel {channel}')
     for role, public in own.items():
         if key_id(public) == name:
+            if role == 'current' and 'spare' in own and key_id(own['spare']) == spare_seen:
+                raise Refused('old_key', f'the key {name} was replaced by the spare key {spare_seen}')
             return role, public
     raise Refused('unknown_key', f'the key {name} does not belong to the channel {channel}')
 
@@ -90,12 +94,12 @@ def _signer(name, channel, keys):
 def _package(entry, package):
     """What is wrong with one package of a version. None: its record needs a newer DriveLink."""
     record, downloads = package['record'], package['downloads']
-    own_major = package_record.SCHEMA_VERSION.split('.')[0]
-    if str(record['schema']).split('.')[0] != own_major:
+    if record['schema'].split('.')[0] != package_record.SCHEMA_VERSION.split('.')[0]:
         return None
-    found = package_record.problems(record)
+    found = package_record.schema_problems(record)
     if found:
         return None if package_record.is_later_minor(record['schema'], package_record.SCHEMA_VERSION) else found
+    found = package_record.problems(record)
     if (record['version'], record['commit']) != (entry['version'], entry['commit']):
         found.append('its record is of another version or commit')
     if not record['public']['allowed']:
@@ -139,17 +143,17 @@ def _content(data):
     return unreadable
 
 
-def read(data, channel, keys, last_sequence=0):
-    """The index in the file's bytes, or Refused. `keys` is keys.json, `last_sequence` the one of the
-    index that the reader has."""
+def read(data, channel, keys, last_sequence=0, spare_seen=None):
+    """The index in the file's bytes, or Refused. `keys` is keys.json. What the reader remembers of the
+    channel: `last_sequence` of the index it has, and `spare_seen`, the ID of a spare key it has seen in use."""
     payload, name, signature = _envelope(data)
-    role, public = _signer(name, channel, keys)
+    role, public = _signer(name, channel, keys, spare_seen)
     if not ed25519.verify(public, payload, signature):
         raise Refused('signature', 'the signature is wrong')
     # From here on the content is ours.
     try:
         content = json.loads(payload)
-    except ValueError as error:
+    except (ValueError, RecursionError) as error:
         raise Refused('schema', f'the list is not JSON: {error}') from error
     given = content.get('schema') if isinstance(content, dict) else None
     if isinstance(given, str) and given.split('.')[0] != SCHEMA_VERSION.split('.')[0]:
@@ -198,7 +202,7 @@ def _vector_entry(full, commit):
                    'image': 'esp32s3', 'description': 'Any ESP32-S3 module with quad flash'},
         'files': [{'name': 'drivelink-app.bin', 'role': 'app', 'address': '0x00020000', 'size': 1024,
                    'sha256': 64 * 'a'}],
-        'methods': ['serial_rom', 'ota'],
+        'methods': ['serial_rom', 'ota'], 'needs': {'flash_mb': 4},
         'speaks': {'core': 15, 'aux_link': 4, 'diag': 4, 'app_descriptor': 2},
         'stores': {'layout': {'writes': 3, 'reads': [2, 3]}, 'instances': {'writes': 1, 'reads': [1]}}}
     setup = {'name': f'DriveLink-{full}-setup.exe', 'size': 2048, 'sha256': 64 * 'b'}
@@ -206,12 +210,18 @@ def _vector_entry(full, commit):
            'kind': 'app', 'name': 'windows-amd64', 'target': {'os': 'windows', 'arch': 'amd64'},
            'files': [{**setup, 'role': 'installer'}],
            'speaks': {'core': 15, 'agent': 4, 'aux_link': 4, 'diag': 4, 'app_descriptor': 2}}
+    debs = [{'name': f'{name}_{full.replace("-", "~")}~ubuntu24.04_arm64.deb', 'size': 256, 'sha256': 64 * digit}
+            for name, digit in (('drivelink-cli', 'e'), ('drivelink-agent', 'f'))]
+    ubuntu = {**app, 'name': 'ubuntu24.04-arm64', 'target': {'os': 'ubuntu', 'release': '24.04', 'arch': 'arm64'},
+              'files': [{**deb, 'role': 'deb'} for deb in debs]}
     base = f'https://example.com/{full.replace("+", "%2B")}/'
     package = {'name': f'drivelink-firmware-{full}-esp32s3.zip', 'size': 512, 'sha256': 64 * 'c'}
     return {'version': full, 'commit': commit, 'published': '2027-01-01T13:00:00Z',
             'changelog': 'Fixes and a µ sign.\n',
             'packages': [{'record': firmware, 'downloads': [{**package, 'url': f'{base}firmware.zip'}]},
-                         {'record': app, 'downloads': [{**setup, 'url': f'{base}setup.exe'}]}]}
+                         {'record': app, 'downloads': [{**setup, 'url': f'{base}setup.exe'}]},
+                         {'record': ubuntu, 'downloads': [{**deb, 'url': f'{base}{deb["name"][:13]}.deb'}
+                                                          for deb in debs]}]}
 
 
 def vector_cases():
@@ -236,17 +246,33 @@ def vector_cases():
 
     good = signed(main, 'main')
     first = main['versions'][0]['version']
-    record = lambda index: index['versions'][0]['packages'][0]['record']
+    spare = key_id(ed25519.public_key(SECRETS['main spare']))
+
+    def packages(index):
+        return index['versions'][0]['packages']
+
+    def record(index):
+        return packages(index)[0]['record']
+
+    def other_commit(index, **fields):
+        # The record and its version agree on a commit that the version's name contradicts.
+        index['versions'][0]['commit'] = 40 * '5'
+        for package in packages(index):
+            package['record']['commit'] = 40 * '5'
+        record(index).update(fields)
     ok = {'result': 'ok', 'key': 'current', 'unreadable': []}
 
     def refused(code, **fields):
         return {'result': code, **fields}
-    return [(name, data, {'channel': 'main', 'last_sequence': 0, **expected}) for name, data, expected in [
+    return [(name, data, {'channel': 'main', 'last_sequence': 0, 'spare_seen': None, **expected}) for name, data, expected in [
         ('main', good, {**ok, 'last_sequence': 7}),
         ('release', signed(release, 'release'), {**ok, 'channel': 'release'}),
         ('spare-key', signed(main, 'main spare'), {**ok, 'key': 'spare'}),
+        ('spare-key-again', signed(main, 'main spare'), {**ok, 'key': 'spare', 'spare_seen': spare}),
+        ('other-spare-seen', good, {**ok, 'spare_seen': 16 * '0'}),
+        ('old-key', good, refused('old_key', spare_seen=spare)),
         ('withdrawn', signed(changed(lambda index: index['versions'][0].update(
-            withdrawn={'reason': 'Motors start at full speed'})), 'main'), {**ok, 'withdrawn': [first]}),
+            withdrawn={'reason': 'Motors start at full speed.\nGo back to 0.3.2.'})), 'main'), {**ok, 'withdrawn': [first]}),
         ('later-minor', signed(changed(lambda index: (index.update(schema='1.9', mirror='x'),
                                                       record(index).update(schema='1.9', colour='blue'))), 'main'), ok),
         ('package-needs-newer', signed(changed(lambda index: record(index).update(schema='2.0')), 'main'),
@@ -255,7 +281,9 @@ def vector_cases():
          {**ok, 'unreadable': [[first, 'esp32s3']]}),
         ('not-json', b'<html>404</html>\n', refused('envelope')),
         ('no-signature', (json.dumps({'format': 1, 'payload': '{}'}) + '\n').encode(), refused('envelope')),
+        ('format-not-a-number', outer(good, format=True), refused('envelope')),
         ('later-format', outer(good, format=2), refused('newer')),
+        ('later-format-other-fields', b'{"format": 2, "payload": "{}", "signatures": []}\n', refused('newer')),
         ('changed', outer(good, payload=json.loads(good)['payload'].replace('bbbb', 'bbbc', 1)), refused('signature')),
         ('unknown-key', outer(good, signature={**json.loads(good)['signature'], 'key': 16 * '0'}), refused('unknown_key')),
         ('key-of-other-channel', signed(main, 'release'), refused('unknown_key')),
@@ -268,6 +296,21 @@ def vector_cases():
          refused('content')),
         ('not-public', signed(changed(lambda index: record(index).update(
             public={'allowed': False, 'reason': 'Shared USB IDs'})), 'main'), refused('content')),
+        ('package-twice', signed(changed(lambda index: packages(index).append(packages(index)[0])), 'main'),
+         refused('content')),
+        ('wrong-commit', signed(changed(other_commit), 'main'), refused('content')),
+        ('later-minor-wrong-commit', signed(changed(lambda index: other_commit(index, schema='1.9', colour='blue')),
+                                            'main'), refused('content')),
+        ('wrong-name', signed(changed(lambda index: record(index)['target'].update(image='esp32s3-r8-xip')), 'main'),
+         refused('content')),
+        ('no-app-file', signed(changed(lambda index: record(index)['files'][0].update(role='bootloader')), 'main'),
+         refused('content')),
+        ('file-twice', signed(changed(lambda index: record(index)['files'].append(
+            {**record(index)['files'][0], 'address': '0x00100000'})), 'main'), refused('content')),
+        ('files-overlap', signed(changed(lambda index: record(index)['files'].append(
+            {**record(index)['files'][0], 'name': 'other.bin', 'address': '0x000203ff'})), 'main'), refused('content')),
+        ('downloads-in-other-order', signed(changed(lambda index: packages(index)[2]['downloads'].reverse()), 'main'),
+         refused('content')),
         ('other-installer', signed(changed(lambda index: index['versions'][0]['packages'][1]['downloads'][0].update(
             sha256=64 * 'd')), 'main'), refused('content')),
     ]]
@@ -279,7 +322,7 @@ def vector_files():
     for name, data, expected in vector_cases():
         files[f'{name}.json'] = data
         listing.append({'file': f'{name}.json', **expected})
-    about = 'Each file with the channel and last sequence a reader is given, and what it must say: ../README.md'
+    about = 'Each file with what a reader is given and remembers, and what it must say: ../README.md'
     files['vectors.json'] = (json.dumps({'about': about, 'keys': vector_keys(), 'cases': listing}, indent=1)
                              + '\n').encode('utf-8')
     return files
@@ -288,7 +331,7 @@ def vector_files():
 def _check(args):
     try:
         index = read(args.file.read_bytes(), args.channel, json.loads(args.keys.read_text(encoding='utf-8')),
-                     args.last_sequence)
+                     args.last_sequence, args.spare_seen)
     except Refused as error:
         print(f'{args.file}: refused ({error.code}): {error}', file=sys.stderr)
         return 1
@@ -321,6 +364,7 @@ def main(argv=None):
     check.add_argument('--channel', required=True, choices=('release', 'main'))
     check.add_argument('--keys', type=Path, default=KEYS, help='default: packaging/channels/keys.json')
     check.add_argument('--last-sequence', type=int, default=0, help='the sequence of the index a reader has')
+    check.add_argument('--spare-seen', metavar='ID', help='the ID of a spare key that a reader has seen in use')
     check.set_defaults(run=_check)
     vectors = sub.add_parser('vectors', help='compare the test vectors with what this tool makes')
     vectors.add_argument('--write', action='store_true')

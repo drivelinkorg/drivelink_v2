@@ -596,12 +596,12 @@ def ros_env():
 
 
 def version_env(env):
-    """env plus DRIVELINK_VERSION_FULL (passed through WSLENV): a Linux build of a
-    Windows worktree cannot ask git for the version."""
+    """env plus DRIVELINK_VERSION_FULL and DRIVELINK_COMMIT (passed through WSLENV): a Linux build of a
+    Windows worktree cannot ask git for them."""
     sys.path.insert(0, str(config.ROOT / 'tools'))
     import version
-    env = dict(env or os.environ, DRIVELINK_VERSION_FULL=version.full())
-    env['WSLENV'] = ':'.join(filter(None, [env.get('WSLENV'), 'DRIVELINK_VERSION_FULL', 'DRIVELINK_JOBS']))
+    env = dict(env or os.environ, DRIVELINK_VERSION_FULL=version.full(), DRIVELINK_COMMIT=version.commit())
+    env['WSLENV'] = ':'.join(filter(None, [env.get('WSLENV'), 'DRIVELINK_VERSION_FULL', 'DRIVELINK_COMMIT', 'DRIVELINK_JOBS']))
     return env
 
 

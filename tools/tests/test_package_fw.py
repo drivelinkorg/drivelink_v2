@@ -251,7 +251,8 @@ class PackageRunTest(unittest.TestCase):
                                     [f'drivelink-symbols-0.4.0-{n}.zip' for n in names]))
             files = {'drivelink-merged.bin', 'bootloader.bin', 'partition-table.bin', 'ota_data_initial.bin',
                      'drivelink-app.bin', 'flash_args.json'}
-            psram = {'generic': None, 'r8-xip': {'psram': 'octal'}, 'r2-xip': {'psram': 'quad'}}
+            needs = {'generic': {'flash_mb': 4}, 'r8-xip': {'flash_mb': 4, 'psram': 'octal'},
+                     'r2-xip': {'flash_mb': 4, 'psram': 'quad'}}
             for image, name in zip(s3_images.IMAGES, names, strict=True):
                 with self.subTest(image=image):
                     folder = out / f'drivelink-firmware-0.4.0-{name}'
@@ -259,7 +260,7 @@ class PackageRunTest(unittest.TestCase):
                     self.assertEqual((record['name'], record['channel'], record['public']),
                                      (name, 'release', {'allowed': True}))
                     self.assertEqual(record['methods'], ['serial_rom', 'ota'])
-                    self.assertEqual(record.get('needs'), psram[image])
+                    self.assertEqual(record['needs'], needs[image])
                     self.assertEqual([(file['role'], file['address']) for file in record['files']], [
                         ('bootloader', '0x00000000'), ('partition_table', '0x00008000'), ('ota_data', '0x0000f000'),
                         ('app', '0x00020000'), ('merged', '0x00000000')])
@@ -286,6 +287,7 @@ class PackageRunTest(unittest.TestCase):
                                      ('aux', bus, ['serial_rom']))
                     self.assertEqual([board['name'] for board in record['target']['boards']],
                                      [f'esp32s3_aux_devkit_{bus["type"]}'])
+                    self.assertEqual(record['needs'], {'flash_mb': 16})
                     self.assertFalse(record['public']['allowed'])  # distribution/D-37
             code, err = self.run_main(['--image', 's3aux_i2c', '--build', str(Path(tmp) / 's3aux_spi'),
                                        '--out', str(out)])

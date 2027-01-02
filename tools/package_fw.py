@@ -59,6 +59,7 @@ APP_DESC_MAGIC = 0xABCD5432
 IMAGE_MAGIC = 0xE9
 # Every main image is built for the 4 MB table (firmware/targets/esp32s3/README.md, Partitions).
 FLASH_SIZE = '4MB'
+FLASH_MB = {'4MB': 4, '16MB': 16}  # esptool's name for it -> the record's needs.flash_mb
 AUX_FLASH_SIZE = '16MB'  # the aux devkit's N16R8 module
 # An app past this share of its slot fails the package, leaving
 # room for the features to come before an OTA update no longer fits.
@@ -99,7 +100,7 @@ def main_image(image):
     return Image(s3_images.name(image), PROJECT, s3_images.build_dir(image, TARGET), 'build/firmware',
                  s3_images.BOARDS[image], FLASH_SIZE,
                  dict(role='main', mcu_name='esp32s3', boards=['esp32s3_devkit'], methods=['serial_rom', 'ota'],
-                      description=s3_images.DESCRIPTIONS[image], needs={'psram': psram} if psram else None))
+                      description=s3_images.DESCRIPTIONS[image], needs={'flash_mb': FLASH_MB[FLASH_SIZE], **({'psram': psram} if psram else {})}))
 
 
 # Image name -> (its folder below the target's build folder, the bus clock of an I2C image).
@@ -115,6 +116,7 @@ def aux_image(name):
                  'how the aux is wired to the main.', AUX_FLASH_SIZE,
                  dict(role='aux', mcu_name='esp32s3', boards=[f'esp32s3_aux_devkit_{bus["type"]}'],
                       methods=['serial_rom'], description=f'ESP32-S3-DevKitC-1 (N16R8), aux on {wired}', bus=bus,
+                      needs={'flash_mb': FLASH_MB[AUX_FLASH_SIZE]},
                       # distribution/D-37: until DU12 has checked the image's descriptor on a board.
                       not_public='Its app descriptor has not been checked on a board yet'))
 

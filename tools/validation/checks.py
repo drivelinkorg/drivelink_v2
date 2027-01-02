@@ -359,7 +359,7 @@ CHECKS = [
                  inputs=('host', 'protocol', 'hwcaps', 'firmware/components', *SIM_INPUTS, 'cmake',
                          'VERSION', 'LICENSE', 'NOTICE', 'packaging/apt',
                          'tools/package_linux.py', 'tools/package_ros.py', 'tools/ros_packages.py',
-                         'tools/package_common.py', 'tools/apt_repo.py', 'tools/version.py',
+                         *RECORD_INPUTS, 'tools/apt_repo.py',
                          'tools/setup_linux.sh', 'tools/ros.Dockerfile', *VALIDATE_INPUTS),
                  after=('deb', 'ros-deb'),
                  locks=('docker-ros-jazzy',)),

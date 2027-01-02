@@ -81,7 +81,8 @@ class VectorTest(unittest.TestCase):
             with self.subTest(case['file']):
                 data = (channel_index.VECTORS / case['file']).read_bytes()
                 try:
-                    index = channel_index.read(data, case['channel'], self.listing['keys'], case['last_sequence'])
+                    index = channel_index.read(data, case['channel'], self.listing['keys'], case['last_sequence'],
+                                               case['spare_seen'])
                 except channel_index.Refused as error:
                     self.assertEqual(error.code, case['result'], error)
                     continue
@@ -93,7 +94,7 @@ class VectorTest(unittest.TestCase):
     def test_every_refusal_has_a_vector(self):
         # Each code of the README but no_key, which depends on the reader's keys.
         self.assertEqual({case['result'] for case in self.listing['cases']},
-                         {'ok', 'envelope', 'newer', 'unknown_key', 'signature', 'schema', 'channel', 'sequence',
+                         {'ok', 'envelope', 'newer', 'unknown_key', 'old_key', 'signature', 'schema', 'channel', 'sequence',
                           'content'})
         readme = (channel_index.CHANNELS / 'README.md').read_text(encoding='utf-8')
         for code in {case['result'] for case in self.listing['cases']} - {'ok'} | {'no_key'}:
@@ -126,6 +127,7 @@ class ReaderTest(unittest.TestCase):
                              'format as text': dict(format='1')}.items():
             self.assertEqual(self.refusal(json.dumps({**good, **change}).encode()), 'envelope', name)
         self.assertEqual(self.refusal(b'[]'), 'envelope')
+        self.assertEqual(self.refusal(b'[' * 200000), 'envelope')
         self.assertEqual(self.refusal(b' ' * (channel_index.MAX_BYTES + 1)), 'envelope')
 
     def test_the_signature_comes_before_the_content(self):
@@ -143,8 +145,11 @@ class ReaderTest(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()) as err:
                 self.assertEqual(channel_index.main(argv), 0)
                 self.assertEqual(channel_index.main([*argv, '--last-sequence', '8']), 1)
+                spare = channel_index.key_id(bytes.fromhex(self.keys['main']['spare']))
+                self.assertEqual(channel_index.main([*argv, '--spare-seen', spare]), 1)
         self.assertIn('main 7, 2 versions, signed with the current key', out.getvalue())
         self.assertIn('refused (sequence)', err.getvalue())
+        self.assertIn('refused (old_key)', err.getvalue())
 
 
 if __name__ == '__main__':

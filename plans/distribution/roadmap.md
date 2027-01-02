@@ -108,8 +108,8 @@ update or safety code (D-25, with the exception D-31).
 - **Depends on:** DU1, DU4b.
 - **Gate:** in QEMU: a blank flash, settings kept, a full erase, a cut during each part, a wrong chip. A new CI job or a part of
   `qemu-s3`, within the limit of design §15.
-- **Notes from earlier phases** (DU2): the S3 aux images are built for 16 MB of flash, the main's for 4 MB, so check the flash
-  size per package. `merged` in a record is for an erased board and covers the saved settings; the library writes the other files.
+- **Notes from earlier phases** (DU2): the S3 aux images are built for 16 MB of flash, the main's for 4 MB: compare the chip's
+  flash size with `needs.flash_mb`. `merged` in a record is for an erased board and covers the saved settings; the library writes the other files.
 
 ## DU7 — Cable flashing of the STM32 boards
 

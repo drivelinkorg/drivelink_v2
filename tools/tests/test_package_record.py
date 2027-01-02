@@ -99,6 +99,11 @@ class RecordTest(unittest.TestCase):
             (['files'], [], 'at least 1'),
             (['files', 0, 'address'], None, 'address is missing'),
             (['files', 0, 'role'], 'installer', 'record.files[0].role'),
+            (['files', 1, 'role'], 'bootloader', 'no app'),
+            (['methods'], ['aux_update'], 'record.methods[0]'),
+            (['speaks', 'core'], None, 'core is missing'),
+            (['stores'], None, 'stores is missing'),
+            (['target', 'image'], 'esp32s3', 'is not the image esp32s3'),
             (['files', 0, 'name'], '../app.bin', 'wrong form'),
             (['files', 0, 'name'], 'app.bin', 'listed twice'),
             (['files', 0, 'size'], 0x20001, 'app.bin overlaps loader.bin'),
@@ -115,6 +120,11 @@ class RecordTest(unittest.TestCase):
     def test_the_merged_image_may_cover_the_parts(self):
         files = self.files(('merged.bin', 'merged', 0), ('app.bin', 'app', 0))
         self.assertEqual(package_record.problems(self.main_record(files=files)), [])
+
+    def test_an_app_is_named_after_its_system(self):
+        record = self.app_record()
+        record['name'] = 'windows-amd64'
+        self.assertEqual(package_record.problems(record), ['record.name: windows-amd64 is not ubuntu24.04-arm64'])
 
     def test_the_files_are_checked(self):
         record = self.main_record()
@@ -154,7 +164,7 @@ class RecordTest(unittest.TestCase):
 class SchemaTest(unittest.TestCase):
     def test_an_unknown_keyword_is_an_error(self):
         # It would otherwise check nothing and nobody would notice.
-        for schema in ({'minLength': 1}, {'type': 'number'}, {'$ref': '#/$defs/other'}):
+        for schema in ({'minItem': 1}, {'type': 'number'}, {'$ref': '#/$defs/other'}):
             with self.assertRaises(json_schema.SchemaError):
                 json_schema.problems('x', schema)
 

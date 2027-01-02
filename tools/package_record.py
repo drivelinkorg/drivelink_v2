@@ -127,9 +127,9 @@ def firmware(full, *, image, role, mcu_name, boards, description, methods, files
 
 def app(full, *, system, release, arch, files):
     """The record of the app's installer, or of its Debian packages for one Ubuntu release and architecture."""
-    name = '-'.join(filter(None, [f'{system}{release or ""}', arch]))
-    record = _common('app', name, full, files, None, versions(), APP_SPEAKS)
-    record['target'] = {'os': system, **({'release': release} if release else {}), 'arch': arch}
+    target = {'os': system, **({'release': release} if release else {}), 'arch': arch}
+    record = _common('app', app_name(target), full, files, None, versions(), APP_SPEAKS)
+    record['target'] = target
     return record
 
 
@@ -157,12 +157,27 @@ def is_later_minor(given, own):
     return bool(found) and found[1] == major and int(found[2]) > int(minor)
 
 
-def problems(record, folder=None):
-    """What is wrong with a record, as readable lines. With a folder, its files are checked too."""
-    found = json_schema.problems(record, json.loads(SCHEMA.read_text(encoding='utf-8')),
-                                 later=is_later_minor(record.get('schema'), SCHEMA_VERSION))
-    if found:
-        return found
+def schema_problems(record):
+    """What doesn't fit the schema. Of a later minor version, fields that we don't know are no problem."""
+    return json_schema.problems(record, json.loads(SCHEMA.read_text(encoding='utf-8')),
+                                later=is_later_minor(record.get('schema'), SCHEMA_VERSION))
+
+
+def app_name(target):
+    return '-'.join(filter(None, [f'{target["os"]}{target.get("release", "")}', target['arch']]))
+
+
+def _contradictions(record):
+    """What the schema can't say. packaging/channels/README.md lists these for other readers."""
+    found = []
+    if record['kind'] == 'app':
+        if record['name'] != app_name(record['target']):
+            found.append(f'record.name: {record["name"]} is not {app_name(record["target"])}')
+    else:
+        if record['name'] != record['target']['image']:
+            found.append(f'record.name: {record["name"]} is not the image {record["target"]["image"]}')
+        if 'app' not in [file['role'] for file in record['files']]:
+            found.append('record.files: no app')
     full = record['version']
     if record['channel'] != version.channel(full):
         found.append(f'record.channel: {full} is a {version.channel(full)} version, not {record["channel"]}')
@@ -171,7 +186,15 @@ def problems(record, folder=None):
         found.append(f'record.commit: {record["commit"]} is not the commit in {full}')
     names = [file['name'] for file in record['files']]
     found += [f'record.files: {name} is listed twice' for name in sorted({n for n in names if names.count(n) > 1})]
-    found += _overlaps(record['files'])
+    return found + _overlaps(record['files'])
+
+
+def problems(record, folder=None):
+    """What is wrong with a record, as readable lines. With a folder, its files are checked too."""
+    found = schema_problems(record)
+    if found:
+        return found
+    found = _contradictions(record)
     if folder is not None:
         for file in record['files']:
             path = Path(folder) / file['name']
