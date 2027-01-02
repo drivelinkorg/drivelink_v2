@@ -188,7 +188,7 @@ ReadRecord readRecord(const Json &json)
     static const Schema schema(built_in::kPackageSchema);
     bool later = false;
     if (json.is_object() && json.contains("schema") && json["schema"].is_string()) {
-        const auto version = schemaVersion(json["schema"].get_ref<const std::string &>());
+        const auto version = schemaVersion(json["schema"].get_ref<const std::string &>(), kRecordMinor);
         if (version == SchemaVersion::OtherMajor) {
             return {};
         }

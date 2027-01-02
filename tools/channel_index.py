@@ -19,6 +19,7 @@ import hashlib
 import itertools
 import json
 from pathlib import Path
+import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -31,7 +32,7 @@ import version
 CHANNELS = ROOT / 'packaging/channels'
 KEYS = CHANNELS / 'keys.json'
 VECTORS = CHANNELS / 'vectors'
-SCHEMA_VERSION = '1.0'
+SCHEMA_VERSION = '1.1'                        # 1.1 added the ROS packages of a version
 FORMAT = 1
 MAX_BYTES = 8 * 1024 * 1024
 
@@ -114,6 +115,14 @@ def _package(entry, package):
     return found
 
 
+def _ros(entry):
+    """What is wrong with the ROS packages of a version: each file is `ros-<distro>-drivelink…` of this version."""
+    names, debian = [file['name'] for file in entry.get('ros', [])], entry['version'].replace('-', '~')
+    found = [f'{name} is not a ROS package of this version' for name in names
+             if not re.fullmatch(rf'ros-[a-z]+-drivelink(-[a-z]+)*_{re.escape(debian)}~ubuntu[0-9]+\.[0-9]+_(amd64|arm64)\.deb', name)]
+    return found + (['a ROS package is listed twice'] if len(set(names)) != len(names) else [])
+
+
 def order(full):
     """A sort key for versions of one channel."""
     main = version.MAIN.fullmatch(full)
@@ -133,6 +142,7 @@ def _content(data):
         packages = [package['record']['name'] for package in entry['packages']]
         if len(set(packages)) != len(packages):
             found.append(f'{entry["version"]}: a package is listed twice')
+        found += [f'{entry["version"]}: {line}' for line in _ros(entry)]
         for package in entry['packages']:
             lines = _package(entry, package)
             if lines is None:
@@ -217,8 +227,10 @@ def vector_entry(full, commit):
               'files': [{**deb, 'role': 'deb'} for deb in debs]}
     base = f'https://example.com/{full.replace("+", "%2B")}/'
     package = {'name': f'drivelink-firmware-{full}-esp32s3.zip', 'size': 512, 'sha256': 64 * 'c'}
+    ros = [{'name': f'ros-jazzy-{name}_{full.replace("-", "~")}~ubuntu24.04_arm64.deb', 'url': f'{base}{name}.deb', 'size': 128,
+            'sha256': 64 * digit} for name, digit in (('drivelink', '1'), ('drivelink-protocol', '2'))]
     return {'version': full, 'commit': commit, 'published': '2027-01-01T13:00:00Z',
-            'changelog': 'Fixes and a µ sign.\n',
+            'changelog': 'Fixes and a µ sign.\n', 'ros': ros,
             'packages': [{'record': firmware, 'downloads': [{**package, 'url': f'{base}firmware.zip'}]},
                          {'record': app, 'downloads': [{**setup, 'url': f'{base}setup.exe'}]},
                          {'record': ubuntu, 'downloads': [{**deb, 'url': f'{base}{deb["name"][:13]}.deb'}
@@ -227,7 +239,7 @@ def vector_entry(full, commit):
 
 def vector_cases():
     """[(name, file bytes, what a reader must say)]."""
-    main = {'schema': '1.0', 'channel': 'main', 'sequence': 7, 'published': '2027-01-01T13:00:00Z',
+    main = {'schema': SCHEMA_VERSION, 'channel': 'main', 'sequence': 7, 'published': '2027-01-01T13:00:00Z',
             'versions': [vector_entry('0.3.3-main.2982+g1234567', '1234567' + 33 * '0'),
                          vector_entry('0.3.3-main.2975+g89abcde', '89abcde' + 33 * '0')]}
     release = {**main, 'channel': 'release', 'versions': [vector_entry('0.4.0', 40 * '4'),
@@ -255,6 +267,14 @@ def vector_cases():
     def record(index):
         return packages(index)[0]['record']
 
+    def ros(index):
+        return index['versions'][0]['ros']
+
+    def before_ros(index):
+        index.update(schema='1.0')
+        for entry in index['versions']:
+            del entry['ros']
+
     def other_commit(index, **fields):
         # The record and its version agree on a commit that the version's name contradicts.
         index['versions'][0]['commit'] = 40 * '5'
@@ -276,6 +296,7 @@ def vector_cases():
             withdrawn={'reason': 'Motors start at full speed.\nGo back to 0.3.2.'})), 'main'), {**ok, 'withdrawn': [first]}),
         ('later-minor', signed(changed(lambda index: (index.update(schema='1.9', mirror='x'),
                                                       record(index).update(schema='1.9', colour='blue'))), 'main'), ok),
+        ('schema-1.0', signed(changed(before_ros), 'main'), ok),
         ('package-needs-newer', signed(changed(lambda index: record(index).update(schema='2.0')), 'main'),
          {**ok, 'unreadable': [[first, 'esp32s3']]}),
         ('package-new-method', signed(changed(lambda index: record(index).update(schema='1.9', methods=['can'])), 'main'),
@@ -313,6 +334,11 @@ def vector_cases():
             {**record(index)['files'][0], 'name': 'other.bin', 'address': '0x000203ff'})), 'main'), refused('content')),
         ('downloads-in-other-order', signed(changed(lambda index: packages(index)[2]['downloads'].reverse()), 'main'),
          refused('content')),
+        ('ros-other-version', signed(changed(lambda index: ros(index)[1].update(
+            name=ros(index)[1]['name'].replace('2982', '2975'))), 'main'), refused('content')),
+        ('ros-other-package', signed(changed(lambda index: ros(index)[1].update(
+            name=ros(index)[1]['name'].replace('ros-jazzy-drivelink', 'ros-jazzy-rclcpp'))), 'main'), refused('content')),
+        ('ros-twice', signed(changed(lambda index: ros(index).append(ros(index)[0])), 'main'), refused('content')),
         ('other-installer', signed(changed(lambda index: index['versions'][0]['packages'][1]['downloads'][0].update(
             sha256=64 * 'd')), 'main'), refused('content')),
     ]]

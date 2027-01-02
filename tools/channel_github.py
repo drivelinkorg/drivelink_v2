@@ -274,9 +274,9 @@ def debs(data, full, out, run=gh):
     # Its own list decides: this checkout may know packages that the older version didn't have.
     if not got or set(got) != set(names.values()):
         raise Failure(f'the release of {full} lacks {", ".join(sorted(set(names.values()) - set(got))) or "every package"}')
-    # The signed index knows the app's packages; the ROS packages are only in SHA256SUMS.
-    for package in entry['packages']:
-        for file in package['downloads']:
+    # In a list of schema 1.0 the ROS packages are only in SHA256SUMS.
+    for files in [*(package['downloads'] for package in entry['packages']), entry.get('ros', [])]:
+        for file in files:
             if file['name'].endswith('.deb') and got.get(file['name']) != file['sha256']:
                 raise Failure(f'{file["name"]} is not the file of the index')
 
