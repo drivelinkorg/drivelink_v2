@@ -127,6 +127,13 @@
    "result": "envelope"
   },
   {
+   "file": "key-not-text.json",
+   "channel": "main",
+   "last_sequence": 0,
+   "spare_seen": null,
+   "result": "envelope"
+  },
+  {
    "file": "format-not-a-number.json",
    "channel": "main",
    "last_sequence": 0,

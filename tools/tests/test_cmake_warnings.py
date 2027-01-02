@@ -38,6 +38,8 @@ VENDORED = {
     ('aux_controller/targets/stm32f411/CMakeLists.txt', 'stm32f411_sys'): "ST's CMSIS system file",
     ('aux_controller/targets/stm32f411/CMakeLists.txt', 'stm32f411_boot_sys'): "ST's CMSIS system file",
     ('fixture/CMakeLists.txt', 'fixture_tinyusb'): 'TinyUSB',
+    ('host/update/CMakeLists.txt', 'drivelink_ed25519'): 'Monocypher',
+    ('host/update/CMakeLists.txt', 'drivelink_unzip'): 'miniz',
 }
 
 # Warning flags outside the helper, by (CMake file, flag).

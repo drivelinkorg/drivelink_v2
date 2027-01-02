@@ -434,6 +434,17 @@ class AffectedTest(unittest.TestCase):
                 for check in ('aux-native', 'ros-deb', 'aux-s3', 'aux-f411', 'fixture'):
                     self.assertNotIn(check, selected)
 
+    def test_what_the_update_library_reads_selects_its_tests_and_the_packages(self):
+        # DU3 changes keys.json alone.
+        for path in ('packaging/channels/keys.json', 'packaging/channels/package.schema.json', 'vendor/miniz/miniz_zip.c',
+                     'vendor/monocypher/monocypher.c'):
+            selected_checks, _, _ = self.change(path)
+            self.assertLessEqual({'host-win', 'host-linux', 'installer', 'deb', 'agent', 'clang-tidy-host'},
+                                 set(selected_checks), path)
+        for path in ('packaging/channels/vectors/main.json', 'tools/channel_index.py', 'tools/package_record.py'):
+            selected_checks, _, _ = self.change(path)
+            self.assertLessEqual({'host-win', 'host-linux'}, set(selected_checks), path)
+
     def test_the_shared_warnings_select_every_check_that_compiles_cpp(self):
         selected, _, _ = self.change('cmake/DriveLinkWarnings.cmake')
         self.assertEqual([name for name in EVERYTHING if name not in selected],
@@ -517,10 +528,10 @@ class AffectedTest(unittest.TestCase):
         self.assertIn('fixture', selected_checks)
         for job in ('native-tests', 'host-linux-tests', 'agent', 'linux-package',
                     'linux-install', 'apt-repo', 'ros', 'ros-deb', 'apt-install',
-                    'fw-h723', 'fixture'):
+                    'fw-h723', 'fixture',
+                    'qemu-s3', 'firmware', 'firmware-package'):  # qemu-s3 builds the CLI, and runs the images of the others
             self.assertTrue(jobs[job], job)
-        for job in ('host-windows-tests', 'host-windows-package', 'firmware', 'guide-preview',
-                    'firmware-package'):
+        for job in ('host-windows-tests', 'host-windows-package', 'guide-preview'):
             self.assertFalse(jobs[job], job)
 
         selected_checks, jobs, _ = self.change('tools/ros.Dockerfile')

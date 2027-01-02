@@ -535,10 +535,10 @@ def wsl_cache_env(env, home, basedir=None, ccache='ccache'):
 
 
 def linux_packages_hint(profile):
-    what = {'agent': 'compilers, CMake, Ninja, ccache, Python 3',
+    what = {'agent': 'compilers, CMake, Ninja, ccache, Python 3, libcurl',
             'base': 'compilers, CMake, Ninja, ccache, Python 3',
-            'ros': 'ROS 2 Lyrical or Jazzy with ros2_control, colcon'}.get(
-        profile, 'compilers, CMake, Ninja, ccache, Qt 6.10')
+            'ros': 'ROS 2 Lyrical or Jazzy with ros2_control, colcon, libcurl'}.get(
+        profile, 'compilers, CMake, Ninja, ccache, libcurl, Qt 6.10')
     return f'Linux {profile} packages missing ({what}); run: sudo sh tools/setup_linux.sh {profile}'
 
 

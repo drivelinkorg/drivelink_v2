@@ -97,6 +97,8 @@ portable = [
     "vendor/.gitattributes",
     "vendor/MANIFEST",
     "vendor/stm32_open_pin_data/",
+    "vendor/monocypher/",
+    "vendor/miniz/",
     "firmware/test/uart_comm/conftest.py",
     "firmware/test/uart_comm/pytest.ini",
     "firmware/test/uart_comm/requirements.txt",
