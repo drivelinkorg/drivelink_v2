@@ -22,6 +22,7 @@ from bench.cases import run_cases
 from fake_rom import C3, MAC, SECURE_BOOT, SECURE_DOWNLOAD, FakeBoard
 from firmware_cli_integration import CHANNEL, NEXT, NOW, Cli, Site, kinds
 from ota_fixture import ota_fixture
+import sim_package
 from update_integration import package_record
 
 BOOTLOADER, TABLE, OTA_DATA, APP = 0x0, 0x8000, 0xF000, 0x20000
@@ -64,7 +65,7 @@ class Cable(Site):
             return package_record.firmware(full, image=image, role='aux' if aux else 'main', mcu_name='esp32s3', boards=[board],
                                            methods=['serial_rom'] if aux else ['serial_rom', 'ota'], description='A test image', files=files,
                                            needs=needs, **({'bus': {'type': 'spi'}} if aux else {}))
-        package = self.package(version, image, content, record)
+        package = self.package(version, image, sim_package.package(version, content, record))
         self.parts[version, image] = {places[role]: data for role, data in content.items()}
         return package
 

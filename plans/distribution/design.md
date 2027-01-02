@@ -284,13 +284,14 @@ plan is printed and nothing changes (D-DU4b-5). The [CLI's README](../../host/cl
   update dialog, and at the end what was verified. The window gives its link to `host/update` for it and takes it back afterwards
   (D-DU9a-3). Without firmware for an aux the user can update the main alone (D-DU9a-5).
 - **Held-back confirm** (D-42): Keep or Go back, then the way to Auto-assign all in Layout.
-- **Local file** through the embedded picker (DU9c).
+- **Local files** through the embedded picker, in a tab of their own with a row per controller, after the yes to their source (D-DU9c-2).
+- **A latched fault** doesn't refuse an installation. The plan carries a note (D-DU9c-1).
 - The Device and Aux pages keep their status cards, and a button there opens this page for that board (D-13).
 - The page follows the [GUI rules](../../host/gui/CLAUDE.md): DISARM stays reachable, no modal popups, images only while
   disarmed, an active update blocks ARM. Cable flashing has its own class without a device connection (F-28).
 - The mismatch card on Connect gets a button that opens this page in update mode (F-2).
 - **Backup and restore** (D-14) use the configuration export and apply that exist. A restore shows its differences
-  first and is never automatic. Restoring is DU9c (D-DU9a-2).
+  first and is never automatic (D-DU9a-2). The backup of another device needs a checkbox more (D-DU9c-3).
 
 ## 14. App updates
 

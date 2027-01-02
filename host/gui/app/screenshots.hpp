@@ -12,9 +12,10 @@
 #include <vector>
 
 namespace drivelink::gui {
+class FirmwareUpdater;
 class Screenshots final : public QObject {
 public:
-    Screenshots(const Options &options,LocalConnection &connection,AppSettings &settings,QQuickWindow &window);
+    Screenshots(const Options &options,LocalConnection &connection,FirmwareUpdater &firmware,AppSettings &settings,QQuickWindow &window);
     // Runs in the event loop, which it ends: 0 when all four images are written, else 2.
     // False when the --out folder can't be made.
     bool start();
@@ -45,11 +46,10 @@ private:
     void addLayoutStages();
     void addLiveEditStages();
     void addSettleStage();
-    // screenshots_update.cpp: firmware and aux updates.
-    void addImageStages(std::function<bool()> allowed,std::function<void()> open,const char *review,const std::function<void()> &start);
+    // screenshots_update.cpp: the Firmware page.
+    void addPickerStages(std::function<bool()> allowed,std::function<void()> open);
     void addFirmwareStages();
-    void addAuxUpdateStages();
-    void addUpdatePhaseStages();
+    void addRestoreStages();
     // screenshots_live.cpp: Monitor, manual command, Tune and plant identification.
     void addCommandStages();
     void addTuneStages();
@@ -61,6 +61,7 @@ private:
 
     const Options &m_options;
     LocalConnection &m_connection;
+    FirmwareUpdater &m_firmware;
     AppSettings &m_settings;
     QQuickWindow &m_window;
     QDir m_directory;

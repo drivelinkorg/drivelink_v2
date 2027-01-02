@@ -33,8 +33,7 @@ void LocalConnection::open(const QString &endpoint,int baud,int lastBaud) {
     // A new connection by the user ends any reboot follow-up of the last one.
     if(!m_reconnecting && !m_afterLoss) {
         clearRebootExpectation();clearLinkTrialState();m_previous.reset();m_notice.clear();m_staleSubs.clear();
-        if(m_ota && m_ota->terminal()) {m_ota.reset();}
-        if(!auxJobActive()) {m_auxJob.reset();}
+        m_rollBack.reset();
     }
     m_auxStatus.reset();m_auxStatusPending=false;m_auxStatusFailed=false;m_auxAborting.invalidate();
     ++m_connectionSerial;m_otaStatus.reset();m_otaStatusPending=false;m_otaStatusFailed=false;

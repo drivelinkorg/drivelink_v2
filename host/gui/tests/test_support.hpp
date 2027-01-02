@@ -256,21 +256,6 @@ inline bool pickFile(FilePicker &picker,const QString &path) {
         return !picker.active();
     });
 }
-// An image as the review gets it, once its job has read the file.
-inline QVariantMap finishedInspection(Connection &c,void (Connection::*finished)(QVariantMap),const std::function<QVariantMap()> &start) {
-    std::optional<QVariantMap> image;
-    const auto watch=QObject::connect(&c,finished,[&](const QVariantMap &view) {image=view;});
-    if(const auto first=start();!first["reading"].toBool()) {image=first;}
-    waitFor([&]{return image.has_value();});
-    QObject::disconnect(watch);
-    return image.value_or(QVariantMap{{"ok",false},{"problem","the inspection did not finish"}});
-}
-inline QVariantMap inspected(Connection &c,const QString &file) {
-    return finishedInspection(c,&Connection::imageInspected,[&] {return c.inspectImage(file);});
-}
-inline QVariantMap inspectedAux(Connection &c,const QString &key,const QString &file) {
-    return finishedInspection(c,&Connection::auxImageInspected,[&] {return c.inspectAuxImage(key,file);});
-}
 // One SET of the given parameters.
 inline void setParams(Client &c,std::initializer_list<std::pair<Ref,uint32_t>> params) {
     std::vector<Ref> refs;std::vector<uint32_t> values;

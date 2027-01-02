@@ -3,8 +3,8 @@ import QtQuick
 import QtQuick.Layouts
 import DriveLink.Style
 
-// The Firmware page (distribution/design.md, section 13): the boards and the versions of a channel on the left, what the
-// selected version means for this device on the right. It works without a device: then it only lists. Everything it
+// The Firmware page (distribution/design.md, section 13): the boards, the versions of a channel or files of this computer,
+// and the backups on the left, what the selected version or the files mean for this device on the right. It works without a device: then it only lists. Everything it
 // says about a version comes from host/update, through `firmware` (FirmwareUpdater).
 Flickable {
     id: page
@@ -16,12 +16,16 @@ Flickable {
     signal settingsRequested()
     signal assignAllRequested()
     signal closeRequested()
+    signal fileRequested(controller: int, launcher: Item) // of this computer, for FirmwareUpdater.chooseFile()
+    signal backupRequested(launcher: Item)
 
+    readonly property bool ofFiles: firmware.channel === "files"
+    readonly property string filesBlocked: backend.armState === 1 || backend.arming ? qsTr("Disarm the device first.") : ""
     readonly property var list: firmware.list
     readonly property var device: firmware.device
     readonly property var plan: firmware.plan
     readonly property bool planned: plan.version !== undefined
-    readonly property var entry: firmware.versions.find(row => row.version === firmware.selected) || ({})
+    readonly property var entry: ofFiles ? ({}) : firmware.versions.find(row => row.version === firmware.selected) || ({})
     // A build that runs unconfirmed, also one that waits since an earlier window.
     readonly property bool unconfirmed: backend.ready && backend.firmware.canConfirm === true && !firmware.installing
 
@@ -125,7 +129,6 @@ Flickable {
                     Caption {
                         objectName: "firmwareDeviceState"
                         text: page.device.state === "none" ? qsTr("No device is connected. Connect one to see which versions fit it.")
-                            : page.device.state === "waiting" && page.backend.armState === 2 ? qsTr("A fault is latched. The boards are read once it is acknowledged.")
                             : page.device.state === "waiting" ? qsTr("The boards are read once the device is disarmed and idle.")
                             : page.device.state === "reading" ? qsTr("Reading the boards…") : ""
                     }
@@ -172,6 +175,7 @@ Flickable {
                     title: qsTr("Versions")
                     actions: DLButton {
                         objectName: "firmwareRefresh"
+                        visible: !page.ofFiles
                         enabled: page.list.state !== "loading"
                         text: qsTr("Refresh"); iconName: "refresh-cw"
                         onClicked: page.firmware.refresh()
@@ -180,7 +184,8 @@ Flickable {
                         spacing: Theme.space4
                         Repeater {
                             model: [{value: "release", name: "firmwareRelease", text: qsTr("Release")},
-                                    {value: "main", name: "firmwareMain", text: qsTr("Main")}]
+                                    {value: "main", name: "firmwareMain", text: qsTr("Main")},
+                                    {value: "files", name: "firmwareFiles", text: qsTr("Files")}]
                             delegate: DLTabButton {
                                 required property var modelData
                                 objectName: modelData.name
@@ -191,12 +196,14 @@ Flickable {
                             }
                         }
                     }
-                    DLProgressBar { width: parent.width; visible: page.list.state === "loading"; indeterminate: true }
-                    Body { objectName: "firmwareListError"; text: page.list.error || ""; color: Theme.stateFault }
-                    Caption { text: page.list.next || "" }
+                    DLProgressBar { width: parent.width; visible: !page.ofFiles && page.list.state === "loading"; indeterminate: true }
+                    Body { objectName: "firmwareListError"; text: page.ofFiles ? "" : page.list.error || ""; color: Theme.stateFault }
+                    Caption { text: page.ofFiles ? "" : page.list.next || "" }
                     Caption {
                         objectName: "firmwareListNote"
-                        text: page.list.state === "none" ? qsTr("This channel has no version yet.")
+                        text: page.ofFiles ? (page.firmware.files.length > 0 ? qsTr("Firmware that you have as a file: a package (.zip) or a single image (.bin).")
+                                                                             : qsTr("Connect a device to install files on it."))
+                            : page.list.state === "none" ? qsTr("This channel has no version yet.")
                             : page.list.offline ? qsTr("The list is from %1. A newer one couldn't be loaded: %2").arg(page.list.published).arg(page.list.offline)
                             : ""
                     }
@@ -204,13 +211,79 @@ Flickable {
                         width: parent.width
                         spacing: Theme.space4
                         Repeater {
-                            model: page.firmware.versions
+                            model: page.ofFiles ? [] : page.firmware.versions
                             delegate: VersionRow {
                                 width: parent.width
                                 selected: page.firmware.selected === modelData.version
                                 badgeTone: page.badgeTone(modelData.tone)
                                 onClicked: page.firmware.selected = modelData.version
                             }
+                        }
+                    }
+                    Repeater {
+                        // By count: the button that opened the picker gets the focus back.
+                        model: page.ofFiles ? page.firmware.files.length : 0
+                        delegate: Item {
+                            id: file
+                            required property int index
+                            readonly property var modelData: page.firmware.files[index] || ({})
+                            readonly property string name: "firmwareFile" + (modelData.controller < 0 ? "Main" : modelData.controller)
+                            readonly property bool chosen: modelData.state !== ""
+                            width: parent.width
+                            height: fileTexts.implicitHeight
+                            Column {
+                                id: fileTexts
+                                width: parent.width - fileActions.width - Theme.space12
+                                spacing: Theme.space4
+                                Body { text: file.modelData.title; font: Theme.fontBodyStrong; wrapMode: Text.NoWrap; elide: Text.ElideRight }
+                                Caption {
+                                    objectName: file.name + "Text"
+                                    wrapMode: Text.WrapAnywhere
+                                    text: !file.chosen ? qsTr("No file chosen")
+                                        : file.modelData.state === "reading" ? qsTr("Reading %1…").arg(file.modelData.name)
+                                        : file.modelData.version ? qsTr("%1 · %2").arg(file.modelData.name).arg(file.modelData.version) : file.modelData.name
+                                }
+                                Caption { objectName: file.name + "Error"; text: file.modelData.error || ""; color: Theme.stateFault }
+                            }
+                            Row {
+                                id: fileActions
+                                anchors.right: parent.right
+                                spacing: Theme.space4
+                                DLReasonHover {
+                                    reason: page.filesBlocked
+                                    DLButton {
+                                        id: chooseFile
+                                        objectName: file.name
+                                        text: file.chosen ? qsTr("Change…") : qsTr("Choose…"); iconName: "folder-open"
+                                        enabled: page.filesBlocked === ""
+                                        onClicked: page.fileRequested(file.modelData.controller, chooseFile)
+                                    }
+                                }
+                                DLIconButton {
+                                    objectName: file.name + "Remove"
+                                    visible: file.chosen
+                                    iconName: "x"; toolTipText: qsTr("Remove")
+                                    onClicked: page.firmware.removeFile(file.modelData.controller)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Card {
+                    objectName: "firmwareBackups"
+                    width: parent.width
+                    title: qsTr("Configuration backup")
+                    contentSpacing: Theme.space12
+                    Caption { text: qsTr("DriveLink saves the configuration to a file before it installs firmware. Restoring one shows its differences first.") }
+                    DLReasonHover {
+                        reason: page.firmware.restore.blocked
+                        DLButton {
+                            id: chooseBackup
+                            objectName: "firmwareRestore"
+                            text: qsTr("Restore a backup…"); iconName: "folder-open"
+                            enabled: page.firmware.restore.blocked === ""
+                            onClicked: page.backupRequested(chooseBackup)
                         }
                     }
                 }
@@ -221,7 +294,7 @@ Flickable {
                 Layout.preferredWidth: 3
                 Layout.fillWidth: true
                 Layout.alignment: Qt.AlignTop
-                title: page.firmware.selected || qsTr("No version selected")
+                title: page.ofFiles ? qsTr("Files of this computer") : page.firmware.selected || qsTr("No version selected")
                 actions: DLBadge {
                     // The plan follows the choices below, the row in the list doesn't.
                     readonly property bool ofPlan: page.planned && !page.entry.withdrawn && !page.entry.installed
@@ -230,7 +303,7 @@ Flickable {
                     text: (ofPlan ? page.plan.badge : page.entry.label) || ""
                     tone: page.badgeTone(ofPlan ? page.plan.badgeTone : page.entry.tone)
                 }
-                Caption { text: page.entry.published ? qsTr("Published %1").arg(page.entry.published) : page.firmware.versions.length ? qsTr("Choose a version on the left.") : qsTr("The list has no version to show.") }
+                Caption { text: page.ofFiles ? (page.planned ? "" : page.firmware.blocked) : page.entry.published ? qsTr("Published %1").arg(page.entry.published) : page.firmware.versions.length ? qsTr("Choose a version on the left.") : qsTr("The list has no version to show.") }
 
                 Callout {
                     objectName: "firmwareVerdict"
@@ -302,6 +375,14 @@ Flickable {
                         objectName: "firmwareMainOnlyWarning"
                         text: page.firmware.mainOnly ? qsTr("ARM stays blocked until every aux controller has the same version as the main controller.") : ""
                     }
+                }
+
+                DLCheckBox {
+                    objectName: "firmwareTrust"
+                    visible: page.planned && page.plan.needsTrust === true && page.plan.verdict !== "refused"
+                    text: qsTr("These files aren't from DriveLink's list. I trust their source")
+                    checked: page.firmware.trusted
+                    onToggled: page.firmware.trusted = checked
                 }
 
                 Row {

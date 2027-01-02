@@ -3,7 +3,7 @@ import DriveLink.Style
 
 // The aux controllers of the running and the pending layout: the list on the
 // left; the selected one's live status, settings, board and channels on the
-// right, with its firmware update. Its settings are Layout's, under the same
+// right. Its settings are Layout's, under the same
 // locks. Not in Figma, by decision (design-figma.md).
 Item {
     id: page
@@ -19,8 +19,7 @@ Item {
     readonly property var channels: node.channels || []
     readonly property var status: backend.auxStatus || ({})
     readonly property real sideWidth: Math.max(360, Math.min(480, detail.width * 0.4))
-    // The shell opens the image picker for this aux, or this node in Layout.
-    signal updateRequested(node: string, launcher: Item)
+    // The shell opens this node in Layout, or the Firmware page.
     signal layoutRequested(string node)
     signal firmwareRequested()
 
@@ -90,8 +89,7 @@ Item {
             width: detail.width
             spacing: Theme.space24
 
-            // The update another host left unfinished, on whichever aux it is. A
-            // recovery starts over, from the CLI: here it is only aborted.
+            // An update or a recovery that was left unfinished, on whichever aux it is. It is only aborted here.
             Callout {
                 objectName: "auxUnfinished"
                 visible: page.unfinished.key !== undefined
@@ -109,24 +107,13 @@ Item {
                     width: parent.width; wrapMode: Text.Wrap
                     objectName: "auxUnfinishedNote"
                     text: page.unfinished.recovery
-                        ? qsTr("This window isn't running it; another host may be. It blocks ARM, configuration changes and reboots. It can't be continued: abort it, then run aux-recover in the CLI again.")
-                        : qsTr("This window isn't running it; another host may be. It blocks ARM, configuration changes and reboots. Continue with the same image, or abort it.")
+                        ? qsTr("This window isn't running it; another host may be. It blocks ARM, configuration changes and reboots. Abort it, then run aux-recover in the CLI again.")
+                        : qsTr("This window isn't running it; another host may be. It blocks ARM, configuration changes and reboots. Abort it, then install the firmware again on the Firmware page.")
                     font: Theme.fontCaption; color: Theme.textSecondary
                 }
                 DLProgressBar { width: parent.width; value: page.unfinished.progress || 0 }
                 Row {
                     spacing: Theme.space8
-                    DLReasonHover {
-                        visible: !page.unfinished.recovery
-                        reason: page.card.actionBlocked || ""
-                        DLButton {
-                            id: continueButton
-                            objectName: "auxContinueButton"
-                            text: qsTr("Continue…"); iconName: "upload"
-                            enabled: !page.card.actionBlocked
-                            onClicked: page.updateRequested(page.unfinished.key, continueButton)
-                        }
-                    }
                     DLReasonHover {
                         reason: page.card.actionBlocked || ""
                         DLButton {
@@ -135,6 +122,13 @@ Item {
                             enabled: !page.card.actionBlocked
                             onClicked: page.backend.discardAuxUpdate()
                         }
+                    }
+                    DLButton {
+                        objectName: "auxUnfinishedFirmware"
+                        visible: !page.unfinished.recovery
+                        kind: DLButton.Ghost
+                        text: qsTr("Firmware page")
+                        onClicked: page.firmwareRequested()
                     }
                 }
             }
@@ -176,20 +170,8 @@ Item {
                     }
                     DLButton {
                         objectName: "auxOpenFirmware"
-                        kind: DLButton.Ghost
-                        text: qsTr("Versions…")
+                        text: qsTr("Install firmware…"); iconName: "download"
                         onClicked: page.firmwareRequested()
-                    }
-                    DLReasonHover {
-                        visible: page.node.staged === false
-                        reason: page.card.updateBlocked || ""
-                        DLButton {
-                            id: updateButton
-                            objectName: "auxUpdateButton"
-                            text: qsTr("Update firmware…"); iconName: "upload"
-                            enabled: !page.card.updateBlocked
-                            onClicked: page.updateRequested(page.node.key, updateButton)
-                        }
                     }
                 }
             }

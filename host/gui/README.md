@@ -21,10 +21,11 @@ workflows.
 | Command line and screenshot mode | — | [Options](app/options.cpp) and their refusals, [screenshot stages](app/screenshots.cpp), those of the [updates](app/screenshots_update.cpp) and of [Monitor and Tune](app/screenshots_live.cpp) | `gui-options`, `gui-screenshots` |
 | Window frame and title bar | [Status bar](style/DLStatusBar.qml), [window buttons](style/DLWindowControls.qml), [edges without a system frame](app/WindowEdges.qml) | [Window frame](app/window_frame.cpp) | `gui-quick`, `gui-settings` |
 | Agent connection and lease | [Agent tab](app/AgentTab.qml), [remote cards](app/RemoteCards.qml), [lease dialogs](app/LeaseDialogs.qml) | [Remote connection](backend/connection_remote.cpp), [remote state](backend/remote_model.cpp) | `gui-remote` |
-| Firmware update | [OTA dialog](app/OtaDialog.qml), on the [shared update dialog](app/UpdateDialog.qml) | [OTA connection](backend/connection_ota.cpp), [OTA model](backend/ota_model.cpp) | `gui-backend` |
-| Firmware page | [Page](app/FirmwarePage.qml), [dialog](app/FirmwareDialog.qml) on the shared update dialog | [Model](backend/firmware_updater.cpp) over [host/update](../update/README.md), [its texts](backend/firmware_view.cpp), [the link it borrows](backend/connection_handover.cpp) | `gui-firmware`, `gui-remote` |
+| Keep or go back from a main update | [Device](app/DevicePage.qml) | [OTA connection](backend/connection_ota.cpp), [OTA model](backend/ota_model.cpp) | `gui-backend` |
+| Firmware page | [Page](app/FirmwarePage.qml), [dialog](app/FirmwareDialog.qml) on the [shared update dialog](app/UpdateDialog.qml) | [Model](backend/firmware_updater.cpp) over [host/update](../update/README.md), [its texts](backend/firmware_view.cpp), [the link it borrows](backend/connection_handover.cpp) | `gui-firmware`, `gui-remote` |
+| Restoring a backup | The Firmware page, [dialog](app/RestoreDialog.qml) | [Model](backend/config_restore.cpp) over the library's [configuration files](../libdrivelink/README.md) | `gui-restore` |
 | Aux controllers | [Aux page](app/AuxControllersPage.qml) | [Aux page connection](backend/connection_aux_page.cpp), [aux status model](backend/aux_status_model.cpp) | `gui-aux-page` |
-| Aux controller updates | [Update dialog](app/AuxUpdateDialog.qml), the Aux page | [Aux update connection](backend/connection_aux_update.cpp), [aux update model](backend/aux_update_model.cpp) | `gui-aux-update` |
+| Unfinished aux updates | The Aux page | [Aux update connection](backend/connection_aux_update.cpp), [aux update model](backend/aux_update_model.cpp) | `gui-aux-update` |
 | Layout, live values and actions | [Layout](app/LayoutPage.qml), [layout dialogs](app/LayoutDialogs.qml), [param row](app/ParamRow.qml), [action row](app/ActionRow.qml) | [Layout operations](backend/connection_layout.cpp), [live operations](backend/connection_live.cpp) | `gui-backend`, QML layout tests |
 | Drive settings | [Param row](style/DLParamRow.qml) | [Drive model](backend/drive_model.cpp) | `gui-drive` |
 | Pin and unit planning | [Hardware dialog](app/LayoutHardwareDialog.qml) | [Planning operations](backend/connection_hardware.cpp), [planning model](backend/layout_hardware.cpp) | `gui-backend` |
@@ -75,14 +76,10 @@ The shell scrim blocks the page and its shortcuts below the status bar.
 inside the picker; Escape elsewhere still takes the ordinary shell route.
 The red DISARM control stays reachable.
 
-**Firmware and aux images** are chosen only while disarmed, also with Choose
-another in an open review (gui_file_picker/D-12). ARM is off from the request
-until the picker closes. The review stays open under the picker, and a cancelled
-picker leads back to it. An accepted file is then read and checked in a
-background job while the review says so. When it is done, the connection, the
-boot, the entry gate and the aux target are checked again; an image that no
-longer fits is not kept, and the review says why (gui_file_picker/D-13).
-Choosing an image installs nothing: only the review's Install does.
+**Firmware files and backups** are chosen only while disarmed (gui_file_picker/D-12). ARM is off from the request
+until the picker closes. A cancelled picker leaves everything as it was. An accepted file is read and checked in a
+background job for the device it was chosen for; when another device is connected by then, it is not kept
+(gui_file_picker/D-13). Choosing a file installs or restores nothing: that takes the page's own button and dialog.
 
 Run `drivelink-style-gallery --picker` to exercise all three modes, or add
 `--size 1920x1080 --out shots/` to render light and dark PNGs without a display.
@@ -130,9 +127,6 @@ Monitor estimates incoming serial load ([budget model](backend/monitor_model.cpp
 - `controllingMotion` covers this GUI's ARM in flight or active control. A
   remote observer can leave while the lease holder keeps driving. Unsaved
   configuration stays on the device until it reboots.
-- A running [aux update](#aux-controller-updates) is aborted before the link
-  closes. The aux is left in its bootloader, with its old firmware, or
-  starting the new one if that was already written.
 - The status bar shows Disconnecting… during teardown and keeps DISARM available
   while there is a link. Disconnect and window close wait for
   [plant identification](#plant-identification) to write the mode back.
@@ -140,8 +134,8 @@ Monitor estimates incoming serial load ([budget model](backend/monitor_model.cpp
 ## Firmware page
 
 It lists the versions of a channel and installs one on the main controller and its auxes. `host/update` decides what fits, downloads and
-installs; [`FirmwareUpdater`](backend/firmware_updater.hpp) runs it on a job thread. A single image file still goes through "Choose image…" on
-the Device and Aux pages until DU9c.
+installs; [`FirmwareUpdater`](backend/firmware_updater.hpp) runs it on a job thread. It is the only way in the GUI to install firmware: the Device
+and Aux pages lead here.
 
 - **Without a device** the page lists the versions and their changes. With one, every version gets its verdict, and the selected one its steps.
 - **The list** is loaded when the page opens and the last answer is over an hour old, and by Refresh. Never in a render run. Without a
@@ -150,8 +144,11 @@ the Device and Aux pages until DU9c.
 - **Reading the device** needs it disarmed: an aux's version is a signal, so `readDevice()` borrows a subscription group for a moment. It runs in
   one job of the session's service executor, where it can't meet a group change of this window. It is read again when the page opens, after
   a restart and after an installation.
-- **In a fault** the page reads and installs nothing, and says to acknowledge it first: `host/update` installs only on a disarmed device
-  (distribution/D-DU9a-7).
+- **In a latched fault** the page installs all the same, and the plan carries a note about it (distribution/D-DU9c-1). Never while armed.
+- **The tab Files** installs files of this computer, one row per controller, each a package (`.zip`) or a single image (`.bin`). The main or an
+  aux can be updated alone. Install needs the checkbox that the user trusts the source, which a changed choice of files takes back. The rows
+  belong to the connected device and go with it. Only the CLI installs an aux image of another version than its main
+  (`aux-update`) or leaves a main unconfirmed (`ota-upload --no-confirm`) (distribution/D-DU9c-5).
 - **An installation** downloads first, while the window is still connected and nothing arms. Then the window gives its link away:
 
 | State (`HandOver`) | What holds |
@@ -165,11 +162,15 @@ the Device and Aux pages until DU9c.
   and installs in update mode. There is no backup, and its auxes show only afterwards. This doesn't work through an agent.
 - **A confirmation that was held back,** because the configuration was lost in the update: the dialog, and a note on the page after it is closed,
   offer Keep and Go back while the device is connected. After Keep a button opens Auto-assign all in Layout.
+- **Restoring a backup** has a card of its own. `ConfigRestore` reads the file in a job, compares it with the device and shows the
+  differences; only Restore and save writes. It needs a disarmed device without a latched fault, unsaved changes or an update, and says
+  which of them is in the way. The dialog follows the device: a change meanwhile shows the new differences, and a restart or a lost link ends it. The backup of another device needs a checkbox more (distribution/D-DU9c-3). Values that the file doesn't name go back to their defaults, and the
+  device isn't restarted by itself. After a lost reply nothing is sent again: choosing the file once more shows what still differs.
 - **The Device page** shows the installation as its last update, and drops the unsaved changes that the restart lost.
 - **The window** doesn't close during an installation, and DriveLink itself isn't updated.
 - **An agent of another version** refuses the connection. The Agent tab shows what to do, with a copy button for the command on the robot.
 
-`DRIVELINK_TEST_SHOTS=<folder>` makes `gui_firmware_tests` keep a picture of each state, dark and light.
+`DRIVELINK_TEST_SHOTS=<folder>` makes `gui_firmware_tests` and `gui_restore_tests` keep a picture of each state, dark and light.
 
 ## Updates of DriveLink itself
 
@@ -322,28 +323,19 @@ Its selection is its own: Layout keeps its node, param filter and custom panel.
 
 ## Aux controller updates
 
-The library's `auxUpdate()` runs the whole update and ABORTs it on a cancel or an error
-([aux-update.md](../../docs/protocol/aux-update.md)).
+The [Firmware page](#firmware-page) installs them. The Aux page shows the state of the device's aux update
+([aux-update.md](../../docs/protocol/aux-update.md)) and deals with one that was cut off.
 
-- **STATUS** is read once per connection and boot, after an update ends, and
+- **STATUS** is read once per connection and boot, and
   every 2 s while the page is shown, the state is unknown or an update that this
   window doesn't run is active. After an ABORT it is read every 200 ms until the
   device lets go. A failed read keeps an active update's block; with no state
   read at all, reboots stay blocked.
-- **An active update**, this window's or not, blocks ARM, configuration changes,
+- **An active update**, whoever runs it, blocks ARM, configuration changes,
   reboots and the main controller's update, each with the reason.
-- **An unfinished update** this window didn't start is offered as Continue (only
-  the image with the same size and SHA-256) or Abort. Nothing continues or
-  aborts it by itself.
-- **A ROM recovery** (`aux-recover` in the CLI) blocks the same way. A stopped one
-  starts over, so the page names it as a recovery and offers only Abort. The GUI
-  doesn't start one.
-- **After a failure or an abort** the dialog says whether the old firmware is
-  erased, and whether the device confirmed the abort. Try again sends the same
-  image, which goes on where it stopped. There is no Abort once the new firmware
-  is starting.
-- **Another version** installs only with the checkbox; ARM then stays blocked by
-  the device.
+- **An unfinished update** is offered as Abort, with the way to the Firmware page, which
+  installs the firmware again (distribution/D-DU9c-4). Nothing aborts it by itself.
+- **A ROM recovery** (`aux-recover` in the CLI) blocks the same way, and the page names it as a recovery.
 - **An interrupted link** aborts nothing: after the reconnect the page shows the
   unfinished update.
 
@@ -522,7 +514,6 @@ prerequisites.
 | `benchBoard` | Normal firmware on the bare board, with no pending or unsaved edits. The case restores layout and name |
 | `benchDeviceSettings` | The board or a vdev. Types a new `limits.loops` in the Device settings card, saves, reboots and restores it the same way |
 | `benchLinkTrial` | `DRIVELINK_GUI_BENCH_LINK_TRIAL=1` (opt-in). Auto-detect connects, runs a baud trial and confirm, and restores the original rate. With `DRIVELINK_GUI_BENCH_BAD_PINS=TX,RX` (ask before driving pins) it also checks a 120 s bad-pin revert |
-| `benchOta` | `DRIVELINK_GUI_BENCH_OTA_IMAGE`, optionally `DRIVELINK_GUI_BENCH_OTA_RESTORE` to reinstall the original app. Start with clean saved configuration |
 | `benchMonitor` | Compares delivered sample rate and losses at several loop rates and restores the board |
 | `benchCommand` | `DRIVELINK_GUI_BENCH_INPUT`, optionally `DRIVELINK_GUI_BENCH_VALUE` (default 0.1, keep it small), `DRIVELINK_GUI_BENCH_RESPONSE` and `DRIVELINK_GUI_BENCH_MIN_RESPONSE`. It arms and commands the input with the sliders |
 | `benchTune` | `DRIVELINK_GUI_BENCH_STAGE_MOCK=1` (a mock fixture), or a selected controller `DRIVELINK_GUI_BENCH_TUNE` and `DRIVELINK_GUI_BENCH_TARGET`. A real motor needs the first-run procedure: wheels off the ground, a current-limited supply, a hand on the power |
@@ -559,11 +550,10 @@ inject faults or provision a supplied device.
 | `monitor`, `monitor-paused`, `monitor-budget` | `--plot KEY,...`, `--rate LOOP:DIVIDER,...`, `--window S`, `--command` |
 | `tune`, `tune-running`, `tune-disarm`, `tune-ab`, `tune-identify` | `--tune`, `--tune-set`, `--signal`, `--tune-runs`, `--identify`, `--identify-response`. The screens `tune-running`, `tune-disarm` and `tune-identify` and the options `--tune-runs` and `--identify` arm the device: only a `tcp://` vdev endpoint |
 | `unsaved`, `notice` | They rename (and reboot) the device: only a `tcp://` vdev endpoint |
-| `update-picker` (the file picker with the image selected), `update` (its review) | `--image FILE`, chosen in the picker like a user does |
-| `update-writing`, `update-confirmed`, `update-rolledback` | `--image FILE`. They install firmware: only a `tcp://` vdev endpoint |
+| `update-picker` (the file picker with the file selected), `update` (the Files tab with it), `aux-update` (the same for the first aux) | `--image FILE`, chosen in the picker like a user does |
+| `update-writing`, `update-confirmed`, `aux-update-writing` (the first aux) | `--image FILE`. They install firmware: only a `tcp://` vdev endpoint |
+| `restore` (the differences of a backup) | `--image FILE`, the backup. Nothing is written |
 | `aux-controllers` | The layout needs an aux controller, running or staged |
-| `aux-update-picker`, `aux-update` (the same two for an aux image) | `--image FILE`, for the first aux |
-| `aux-update-writing`, `aux-update-failed` | `--image FILE`. They update the first aux: only a `tcp://` vdev endpoint |
 
 ### Remote screens
 
@@ -603,8 +593,8 @@ python host/gui/tests/scenarios.py --gui host/superbuild/build/windows-mingw/gui
 - It defaults to offscreen/software rendering, runs the backend checks when
   `--backend` is supplied, and renders four dimension-checked PNGs per scenario
   into separate folders.
-- It writes a non-executable vdev image for the firmware update scenarios, and
-  one for vdev's simulated aux for the aux ones. Three more render
+- It writes firmware packages that vdev and its simulated aux take
+  ([sim_package.py](../test/sim_package.py)), and a backup for `restore`. Three more render
   `aux-controllers`: `aux-staged` before the reboot, `aux-unfinished` after a
   killed CLI left an update behind, and `aux-bootloader` after that update was
   aborted.

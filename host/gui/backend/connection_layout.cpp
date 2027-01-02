@@ -519,6 +519,54 @@ void LocalConnection::runLayoutOp(const QString &op,std::function<int(Client &)>
     }
 }
 
+// --- A configuration backup (ConfigRestore). The library applies, saves and checks it, and takes its changes back when that fails.
+
+QString LocalConnection::restoreBlocked() const {
+    if(!ready()) {return tr("Connect a device first");}
+    if(const auto why=soleUseBlocked(commonBlock());!why.isEmpty()) {return why;}
+    if(armState()!=0) {return tr("Acknowledge the latched fault first");}
+    if(safeMode()) {return tr("Not available in safe mode");}
+    if(linkTrialActive()) {return tr("Serial link is on trial: confirm it or wait for it to revert");}
+    if(unsaved()) {return tr("Save or take back the unsaved changes first");}
+    return {};
+}
+bool LocalConnection::restoreConfiguration(std::shared_ptr<const DeviceSnapshot> reviewed,std::shared_ptr<const DeviceConfig> config,
+                                           const ConfigOptions &options,std::function<void(const ConfigApplyResult &)> done) {
+    auto c=m_context;const auto session=c?c->getSession():nullptr;
+    if(!session || !reviewed || !config || !restoreBlocked().isEmpty()) {return false;}
+    const QPointer<LocalConnection> self(this);
+    m_configAction=QStringLiteral("restore");
+    emit changed();
+    try {
+        Client(*session).async([reviewed=std::move(reviewed),config=std::move(config),options](Client &client) {
+            return applyConfig(client,*reviewed,*config,options);
+        },[self,c,id=deviceId(),done](std::expected<ConfigApplyResult,Error> result) {
+            if(!self) {return;}
+            if(!result) { // the connection closed before or while it ran
+                ConfigApplyResult failed;
+                failed.failed_stage=ConfigApplyStage::Operations;failed.error=result.error();failed.error->outcome_unknown=true;
+                result=std::move(failed);
+            }
+            if(self->current(c)) {
+                self->m_configAction.clear();
+                if(result->saved) {self->forgetChanges(id);}
+                if(const auto model=c->getModel()) {
+                    // NOLINTNEXTLINE(bugprone-empty-catch): the link closed, so there is nothing to read
+                    try {model->reloadAsync();} catch(const Error &) {}
+                }
+                self->updateParams();
+                emit self->changed();
+            }
+            done(*result);
+        });
+        return true;
+    } catch(const Error &) { // no room for another request
+        m_configAction.clear();
+        emit changed();
+        return false;
+    }
+}
+
 void LocalConnection::addInstance(int type,const QString &label,int loop) {
     if(type<=0 || type>255 || loop<0 || loop>255) {return;}
     if(const auto problem=nameProblem(label);!problem.isEmpty() || label.isEmpty()) {

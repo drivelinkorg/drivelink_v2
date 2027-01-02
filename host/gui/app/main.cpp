@@ -116,6 +116,6 @@ int main(int argc,char **argv) {
         appUpdater.start();
         return app.exec();
     }
-    drivelink::gui::Screenshots screenshots(*options,connection,appSettings,*window);
+    drivelink::gui::Screenshots screenshots(*options,connection,firmwareUpdater,appSettings,*window);
     return screenshots.start()?app.exec():2;
 }

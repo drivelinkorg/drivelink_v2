@@ -83,9 +83,17 @@ bool rebootAndLose(LocalConnection &c,const QTemporaryDir &dir,Fixture &fixture,
     fixture.process.kill();fixture.process.waitForFinished(5000);
     return true;
 }
-QString otaText(LocalConnection &c) {
-    const auto ota=c.ota();
-    return QString("phase %1: %2 / %3").arg(ota["phase"].toString(),ota["note"].toString(),c.lastError()["message"].toString());
+// Installs an image as another client does, and leaves the build unconfirmed.
+bool installUnconfirmed(Fixture &fixture,const QString &path) {
+    OtaUpdateOptions options;options.confirm=false;
+    const auto result=otaUpdate(fixture.endpoint.toStdString(),SessionOptions{},loadOtaImage(path.toStdString()),options);
+    return result.rebooted && !result.confirmed;
+}
+bool installUnconfirmed(Fixture &fixture,const QTemporaryDir &dir,uint8_t seed=71,const char *version="7.0.0") {
+    return installUnconfirmed(fixture,writeImage(dir,QStringLiteral("%1.bin").arg(seed),seed,version));
+}
+bool connectUnconfirmed(LocalConnection &c,const QTemporaryDir &dir,const Fixture &fixture) {
+    return connectReady(c,dir,fixture) && waitFor([&]{return c.otaStatus() && c.otaStatus()->pending_confirm && c.firmware()["confirmBlocked"].toString().isEmpty();},15000);
 }
 DeviceSnapshot sample() {
     DeviceSnapshot s;s.info.max_payload=1024;
@@ -1415,19 +1423,15 @@ private slots:
         QVERIFY(error["outcomeUnknown"].toBool());
         QCOMPARE(error["family"].toInt(),1);QCOMPARE(error["op"].toInt(),3);
     }
-    // Closing while an update's reboot is expected ends the update; it isn't
-    // taken for the loss that a reconnect follows.
+    // Closing while a reboot is expected isn't taken for the loss that a reconnect follows.
     void closeWhileRebootExpected() {
         Fixture fixture;QTemporaryDir dir;auto c=std::make_unique<LocalConnection>();c->setSettingsPath(dir.filePath("gui.ini"));
         QStringList toasts;connect(c.get(),&Connection::notification,this,[&](const QString &text,int) {toasts<<text;});
-        c->connectTo(fixture.endpoint);QVERIFY(waitFor([&]{return c->armEnabled() && c->firmware()["known"].toBool();}));
-        fixture.command("drop-reboot 1");
-        inspected(*c,writeImage(dir,"small.bin",33,"3.0.2"));c->startUpdate(true);
-        QVERIFY2(waitFor([&]{return c->ota()["phase"]=="rebooting";},20000),qPrintable(otaText(*c)));
+        c->connectTo(fixture.endpoint);QVERIFY(waitFor([&]{return c->armEnabled() && c->actionBlocked()["reboot"].toString().isEmpty();}));
+        fixture.command("drop-reboot 1");c->reboot();
         QVERIFY(waitFor([&]{return fixture.stats().contains("reboots 1\n");}));
         toasts.clear();c.reset();
-        QCOMPARE(toasts.size(),1);
-        QVERIFY2(toasts[0].contains("The connection closed.") && toasts[0].contains("may be running unconfirmed"),qPrintable(toasts[0]));
+        QVERIFY2(toasts.isEmpty(),qPrintable(toasts.join("; ")));
         QVERIFY(fixture.stats().contains("reboots 1\n"));
     }
     // A Retry that finds no device keeps the link-lost overlay and the device's name.
@@ -1688,18 +1692,17 @@ private slots:
         c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing();}));
     }
 #ifndef Q_OS_WIN
-    // Same-link update (as on a serial port): the link stays open, the GUI
-    // waits for Boot, then checks and confirms on the reloaded model.
-    void firmwareUpdateBootInPlace() {
-        Fixture fixture(false,true);QTemporaryDir dir;LocalConnection c;c.setSettingsPath(dir.filePath("gui.ini"));
-        c.connectTo(fixture.endpoint);QVERIFY(waitFor([&]{return c.armEnabled() && c.firmware()["known"].toBool();}));
+    // A roll back on a link that stays open (as on a serial port): the GUI waits for Boot.
+    void rollBackBootsInPlace() {
+        Fixture fixture(false,true);QTemporaryDir dir;LocalConnection c;
+        QVERIFY(installUnconfirmed(fixture,dir));QVERIFY(connectUnconfirmed(c,dir,fixture));
         const auto start=c.otaStatus()->running_slot;
-        inspected(c,writeImage(dir,"p.bin",71,"7.0.0"));c.startUpdate(true);
+        c.rollBackFirmware();
         bool reconnected=false;
-        QVERIFY2(waitFor([&]{reconnected|=c.reconnecting();return c.ota()["phase"]=="confirmed";},30000),qPrintable(otaText(c)));
-        QVERIFY(!reconnected);QVERIFY(c.otaStatus()->running_slot!=start);QVERIFY(!c.otaStatus()->pending_confirm);
-        QVERIFY(fixture.stats().contains("reboots 1\n"));
-        c.closeUpdate();c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing();}));
+        QVERIFY(waitFor([&]{reconnected|=c.reconnecting();return c.ready() && c.otaStatus() && c.otaStatus()->running_slot!=start;},30000));
+        QVERIFY(!reconnected);QVERIFY(!c.otaStatus()->pending_confirm);
+        QVERIFY(c.firmware()["lastUpdate"].toString().contains("rolled back"));
+        c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing();}));
     }
     void bootDuringCommandSetup() {
         Fixture fixture(false,true);fixture.command("drop-config-reply 1");
@@ -1712,169 +1715,70 @@ private slots:
         c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing();}));
     }
 #endif
-    void otaViewModel() {
-        OtaJob job;job.image=std::make_shared<const OtaImage>(describeOtaImage(otaFixture(4096,3)));
-        job.fileName="a.bin";job.previousVersion="1.0.0";job.deviceId="02444c000001";
-        job.phase=OtaJob::Phase::Writing;job.offset=2048;job.retries=2;
-        auto view=otaView(job,"1.0.0");auto steps=view["steps"].toList();
-        QCOMPARE(view["phase"].toString(),QString("writing"));QCOMPARE(steps.size(),6);
-        QCOMPARE(steps[1].toMap()["state"].toString(),QString("active"));
-        QVERIFY(steps[1].toMap()["detail"].toString().contains("2 chunks retried"));
-        QVERIFY(view["canAbort"].toBool());QVERIFY(!view["canClose"].toBool());QCOMPARE(view["percent"].toInt(),49);
-        job.phase=OtaJob::Phase::Unconfirmed;view=otaView(job,{});steps=view["steps"].toList();
-        QVERIFY(view["canConfirm"].toBool() && view["canRollBack"].toBool() && view["canClose"].toBool());
-        QCOMPARE(steps[4].toMap()["state"].toString(),QString("pass"));QCOMPARE(steps[5].toMap()["state"].toString(),QString("pending"));
-        job.confirm=true;
-        for(const auto &[hold,detail,message]:{std::tuple{OtaHold::LayoutInvalid,"saved layout invalid","invalidated the saved layout"},
-                                               std::tuple{OtaHold::ConfigLost,"configuration not loaded","factory layout"},
-                                               std::tuple{OtaHold::ModuleFailed,"module fails","ran before the update"}}) {
-            job.holds={hold};steps=otaView(job,{})["steps"].toList();
-            QVERIFY(steps[5].toMap()["detail"].toString().contains(detail));
-            QVERIFY(heldBackMessage(job.holds).contains(message) && heldBackMessage(job.holds).contains("roll back"));
-        }
-        job.holds.clear();
-        job.phase=OtaJob::Phase::RolledBack;job.resetReason="Task watchdog";view=otaView(job,{});steps=view["steps"].toList();
-        QCOMPARE(steps[3].toMap()["state"].toString(),QString("pass"));
-        QCOMPARE(steps[4].toMap()["state"].toString(),QString("fail"));QCOMPARE(steps[5].toMap()["state"].toString(),QString("fail"));
-        QCOMPARE(view["tone"].toString(),QString("fault"));QVERIFY(view["canCopy"].toBool());
-        QVERIFY(view["explanation"].toString().contains("Task watchdog"));
-        job.rollback=true;view=otaView(job,{});steps=view["steps"].toList();   // the user's roll back
-        QCOMPARE(steps[4].toMap()["state"].toString(),QString("pass"));QCOMPARE(steps[5].toMap()["state"].toString(),QString("pending"));
-        QCOMPARE(view["tone"].toString(),QString("pending"));QVERIFY(view["explanation"].toString().isEmpty());job.rollback=false;
-        job.phase=OtaJob::Phase::Writing;job.failedAt=OtaJob::Phase::Writing;
-        job.phase=OtaJob::Phase::Failed;job.failedAt=OtaJob::Phase::Rebooting;job.message="refused";
-        view=otaView(job,{});steps=view["steps"].toList();
-        QCOMPARE(steps[2].toMap()["state"].toString(),QString("pass"));QCOMPARE(steps[3].toMap()["state"].toString(),QString("fail"));
-        QCOMPARE(view["note"].toString(),QString("refused"));
+    void firmwareCard() {
         FirmwareFacts facts;facts.version="1.0.0";OtaStatus status;status.running_slot=1;status.boot_slot=1;
         status.pending_confirm=true;status.capacity=0x400000;facts.status=status;
         auto card=firmwareView(facts);
         QVERIFY(card["canConfirm"].toBool());QVERIFY(!card["canAbort"].toBool());
-        QVERIFY(card["note"].toString().contains("did not install"));QVERIFY(card["running"].toString().contains("not confirmed"));
-        facts.knownCandidate=true;QVERIFY(!firmwareView(facts)["note"].toString().contains("did not install"));
+        QVERIFY(card["note"].toString().contains("meant to install"));QVERIFY(card["running"].toString().contains("not confirmed"));
         facts.layoutInvalid=true;QVERIFY(firmwareView(facts)["note"].toString().contains("invalidated the saved layout"));
         facts.layoutInvalid=false;
         status.pending_confirm=false;status.state=2;status.size=4096;facts.status=status;card=firmwareView(facts);
         QVERIFY(card["canAbort"].toBool());QVERIFY(card["state"].toString().contains("prepared"));
         status.boot_slot=0;facts.status=status;QVERIFY(!firmwareView(facts)["canAbort"].toBool()); // already committed
     }
-    // Upload, one REBOOT, reconnect, identity check and one CONFIRM; then an
-    // unconfirmed install confirmed explicitly, and one rolled back.
-    void firmwareUpdate() {
-        Fixture fixture;QTemporaryDir dir;LocalConnection c;c.setSettingsPath(dir.filePath("gui.ini"));
-        c.connectTo(fixture.endpoint);QVERIFY(waitFor([&]{return c.armEnabled() && c.firmware()["known"].toBool();}));
-        const auto start=*c.otaStatus();QCOMPARE(start.state,uint8_t(0));QVERIFY(!start.pending_confirm);
-        QVERIFY(!inspected(c,dir.filePath("missing.bin"))["ok"].toBool());
-        // Another image's file is offered with a warning (vdev runs esp32s3).
-        const auto other=inspected(c,writeImage(dir,"r2.bin",20,"2.0.9",4096,"esp32s3-r2-xip"));
-        QVERIFY(other["ok"].toBool());QCOMPARE(other["image"].toString(),QString("esp32s3-r2-xip"));
-        QVERIFY(other["imageWarning"].toString().contains("esp32s3-r2-xip"));
-        const auto a=writeImage(dir,"a.bin",21,"2.1.0");
-        const auto info=inspected(c,QUrl::fromLocalFile(a).toString());
-        QVERIFY2(info["ok"].toBool(),qPrintable(info["problem"].toString()));QCOMPARE(info["version"].toString(),QString("2.1.0"));
-        QCOMPARE(info["image"].toString(),QString("esp32s3"));QVERIFY(info["imageWarning"].toString().isEmpty());
-        c.startUpdate(true);
-        QVERIFY(c.ota()["active"].toBool());QVERIFY(!c.armEnabled());QVERIFY(c.armBlockedReason().contains("firmware update"));
-        QVERIFY(c.actionBlocked()["save"].toString().contains("firmware update"));
-        QVERIFY(!c.updateBlocked().isEmpty());
-        QVERIFY2(waitFor([&]{return c.ota()["phase"]=="confirmed";},30000),qPrintable(otaText(c)));
-        QVERIFY(c.ready());QVERIFY(!c.otaStatus()->pending_confirm);QVERIFY(c.otaStatus()->running_slot!=start.running_slot);
-        QCOMPARE(QString::fromStdString(c.snapshot()->info.build_id),info["buildId"].toString());
-        QCOMPARE(c.rebootNotice()["cause"].toString(),QString("Firmware update"));
-        QVERIFY(c.firmware()["lastUpdate"].toString().contains("2.1.0"));
-        QVERIFY(fixture.stats().contains("reboots 1\n"));
-        c.closeUpdate();QVERIFY(c.ota().isEmpty());c.dismissRebootNotice();
-        QVERIFY2(waitFor([&]{return c.armEnabled();}),qPrintable(c.armBlockedReason()));
-        // Installed without confirming: pending, ARM refused by the device;
-        // the user's Confirm sends it once after the identity check.
-        const auto confirmedSlot=c.otaStatus()->running_slot;
-        inspected(c,writeImage(dir,"b.bin",22,"2.2.0"));c.startUpdate(false);
-        QVERIFY2(waitFor([&]{return c.ota()["phase"]=="unconfirmed";},30000),qPrintable(otaText(c)));
-        QVERIFY(c.otaStatus()->pending_confirm);QVERIFY(c.firmware()["canConfirm"].toBool());
-        QVERIFY(waitFor([&]{return !c.armEnabled();}));QVERIFY(fixture.stats().contains("reboots 2\n"));
-        QVERIFY(!c.updateBlocked().isEmpty());
-        c.confirmFirmware();
-        QVERIFY2(waitFor([&]{return c.ota()["phase"]=="confirmed";},10000),qPrintable(otaText(c)));
-        QVERIFY(!c.otaStatus()->pending_confirm);QVERIFY(c.otaStatus()->running_slot!=confirmedSlot);
-        c.closeUpdate();c.dismissRebootNotice();QVERIFY(waitFor([&]{return c.armEnabled();}));
-        // Installed without confirming, then rolled back with one REBOOT.
-        const auto keptSlot=c.otaStatus()->running_slot;const auto keptBuild=c.snapshot()->info.build_id;
-        inspected(c,writeImage(dir,"c.bin",23,"9.9.9"));c.startUpdate(false);
-        QVERIFY2(waitFor([&]{return c.ota()["phase"]=="unconfirmed";},30000),qPrintable(otaText(c)));
-        c.rollBackFirmware();
-        QVERIFY2(waitFor([&]{return c.ota()["phase"]=="rolledBack";},30000),qPrintable(otaText(c)));
-        QCOMPARE(c.otaStatus()->running_slot,keptSlot);QVERIFY(!c.otaStatus()->pending_confirm);
-        QCOMPARE(c.snapshot()->info.build_id,keptBuild);
+    // A build that wasn't confirmed: confirmed by the user, then another one rolled back with one REBOOT.
+    void confirmAndRollBack() {
+        Fixture fixture;QTemporaryDir dir;LocalConnection c;
+        QVERIFY(installUnconfirmed(fixture,dir,21,"2.1.0"));QVERIFY(connectUnconfirmed(c,dir,fixture));
+        QVERIFY(c.firmware()["canConfirm"].toBool());QVERIFY(c.firmware()["note"].toString().contains("meant to install"));
+        QVERIFY(waitFor([&]{return !c.armEnabled();}));QVERIFY(!c.updateBlocked().isEmpty());
+        c.confirmFirmware();c.confirmFirmware(); // once
+        QVERIFY2(waitFor([&]{return c.otaStatus() && !c.otaStatus()->pending_confirm && c.armEnabled();},15000),qPrintable(c.armBlockedReason()));
+        c.confirmFirmware();QVERIFY(c.lastError()["text"].toString().contains("No unconfirmed build"));
+        const auto kept=c.snapshot()->info.build_id;const auto slot=c.otaStatus()->running_slot;
+        c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing() && !c.linked();}));
+
+        // The same version: what ran is known by its build.
+        QVERIFY(installUnconfirmed(fixture,dir,22,"2.1.0"));QVERIFY(connectUnconfirmed(c,dir,fixture));
+        QVERIFY(c.snapshot()->info.build_id!=kept);
+        c.rollBackFirmware();QVERIFY(!c.armEnabled());c.rollBackFirmware();
+        QVERIFY(waitFor([&]{return c.ready() && c.otaStatus() && c.otaStatus()->running_slot==slot && !c.otaStatus()->pending_confirm;},30000));
+        QCOMPARE(c.snapshot()->info.build_id,kept);
         QCOMPARE(c.rebootNotice()["cause"].toString(),QString("Roll back firmware update"));
-        QVERIFY(c.firmware()["lastUpdate"].toString().contains("rolled back"));
-        QVERIFY(fixture.stats().contains("reboots 4\n"));
-        c.closeUpdate();c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing();}));
-    }
-    // Abort while writing (DISARM stays live), and a lost REBOOT that is
-    // never repeated: the prepared image waits and blocks plain reboots.
-    void firmwareUpdateAbortAndLostReboot() {
-        Fixture fixture;QTemporaryDir dir;LocalConnection c;c.setSettingsPath(dir.filePath("gui.ini"));
-        c.connectTo(fixture.endpoint);QVERIFY(waitFor([&]{return c.armEnabled() && c.firmware()["known"].toBool();}));
-        inspected(c,writeImage(dir,"big.bin",31,"3.0.0",256*1024));c.setOtaPauseAt(40);c.startUpdate(true);
-        QVERIFY2(waitFor([&]{return c.ota()["phase"]=="writing" && c.ota()["percent"].toInt()>=40;},15000),qPrintable(otaText(c)));
-        QVERIFY(c.ota()["active"].toBool());QVERIFY(!c.reason().startsWith("Firmware update"));
-        const auto disarms=fixture.disarms();c.disarm();
-        QVERIFY(waitFor([&]{return fixture.disarms()>disarms;}));    // fast DISARM bypasses the busy service queue
-        // Exercise the interval when the post-abort STATUS read is still in flight.
-        fixture.command("slow 400");
-        c.abortUpdate();QVERIFY(!c.ota()["canAbort"].toBool());
-        QVERIFY2(waitFor([&]{return c.ota()["phase"]=="aborted";},10000),qPrintable(otaText(c)));
-        c.setOtaPauseAt(-1);c.closeUpdate();
-        QVERIFY2(waitFor([&]{return c.updateBlocked().isEmpty();}),qPrintable(c.updateBlocked()));
-        fixture.command("slow 0");
-        QVERIFY(fixture.stats().contains("reboots 0\n"));
-        // No reply and no reboot: wait out the window; REBOOT is not sent again.
-        c.setReconnectWindow(3000);fixture.command("drop-reboot 1");
-        inspected(c,writeImage(dir,"small.bin",32,"3.0.1"));c.startUpdate(true);
-        QVERIFY2(waitFor([&]{return c.ota()["phase"]=="failed";},20000),qPrintable(otaText(c)));
-        QVERIFY(c.ota()["note"].toString().contains("did not reboot"));
-        QVERIFY(fixture.stats().contains("reboots 1\n"));
-        QVERIFY(waitFor([&]{return c.otaStatus() && c.otaStatus()->state==2;}));
-        QVERIFY(c.actionBlocked()["reboot"].toString().contains("prepared"));
-        QVERIFY(c.firmware()["canAbort"].toBool());
-        c.closeUpdate();c.abortPreparedUpdate();
-        QVERIFY(waitFor([&]{return c.otaStatus() && c.otaStatus()->state==0 && !c.configBusy();}));
-        QVERIFY(c.actionBlocked()["reboot"].toString().isEmpty());
-        QVERIFY(fixture.stats().contains("reboots 1\n"));
+        QVERIFY2(c.firmware()["lastUpdate"].toString().contains("rolled back"),qPrintable(c.firmware()["lastUpdate"].toString()));
+        QVERIFY(fixture.stats().contains("reboots 3\n"));
         c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing();}));
     }
-    // Stop and disconnect while the device has not come back: the update
-    // ends as failed instead of waiting for a link that will not open.
-    void firmwareUpdateDisconnectWhileReconnecting() {
-        Fixture fixture;QTemporaryDir dir;LocalConnection c;c.setSettingsPath(dir.filePath("gui.ini"));
-        c.connectTo(fixture.endpoint);QVERIFY(waitFor([&]{return c.armEnabled() && c.firmware()["known"].toBool();}));
-        inspected(c,writeImage(dir,"r.bin",61,"6.0.0"));c.startUpdate(true);
-        QVERIFY2(waitFor([&]{return c.reconnecting();},15000),qPrintable(otaText(c)));
-        fixture.process.kill();fixture.process.waitForFinished(5000);
-        QVERIFY(waitFor([&]{return c.reconnecting() && !c.linked();}));
-        c.disconnectDevice();
-        QVERIFY2(waitFor([&]{return c.ota()["phase"]=="failed" && !c.closing() && !c.reconnecting();}),qPrintable(otaText(c)));
-        QVERIFY(c.ota()["note"].toString().contains("unconfirmed"));QVERIFY(c.ota()["canClose"].toBool());
-        c.closeUpdate();QVERIFY(c.ota().isEmpty());
+    // A lost REBOOT is never repeated by itself: the build stays unconfirmed, and the user can ask again.
+    void lostRollBack() {
+        Fixture fixture;QTemporaryDir dir;LocalConnection c;
+        QVERIFY(installUnconfirmed(fixture,dir));QVERIFY(connectUnconfirmed(c,dir,fixture));
+        c.setReconnectWindow(1500);fixture.command("drop-reboot 1");
+        c.rollBackFirmware();
+        QVERIFY(waitFor([&]{return fixture.stats().contains("reboots 2\n");}));QVERIFY(!c.firmware()["confirmBlocked"].toString().isEmpty());
+        QVERIFY(waitFor([&]{return c.firmware()["confirmBlocked"].toString().isEmpty();},30000));
+        QVERIFY(c.otaStatus()->pending_confirm);QVERIFY(fixture.stats().contains("reboots 2\n"));
+        QVERIFY(!c.firmware()["lastUpdate"].toString().contains("rolled back"));
+        c.rollBackFirmware();
+        QVERIFY(waitFor([&]{return c.ready() && c.otaStatus() && !c.otaStatus()->pending_confirm;},30000));
+        c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing();}));
     }
-    // Feedback 415: an H723's loader programs the new app before it starts, so an
-    // update waits longer for the device than an ordinary reboot does.
-    void firmwareUpdateWaitsForTheH723Loader() {
+    // Feedback 415: an H723's loader programs the app before it starts, so a roll
+    // back waits longer for the device than an ordinary reboot does.
+    void rollBackWaitsForTheH723Loader() {
         const auto &board=hwcaps::kBoardWeactMiniStm32h723;
         Fixture fixture(false,false,false,0,nullptr,hwcaps::nameOf(board.id));
-        QTemporaryDir dir;LocalConnection c;c.setReconnectWindow(1000);QVERIFY(connectReady(c,dir,fixture));
-        QVERIFY2(waitFor([&]{return c.updateBlocked().isEmpty();}),qPrintable(c.updateBlocked()));
-        const auto image=inspected(c,writeBytes(dir,"h723.bin",h723OtaFixture(uint16_t(board.id),board.hash)));
-        QVERIFY2(image["ok"].toBool(),qPrintable(image["problem"].toString()));c.startUpdate(true);
-        QVERIFY2(waitFor([&]{return c.reconnecting();},15000),qPrintable(otaText(c)));
+        QTemporaryDir dir;LocalConnection c;c.setReconnectWindow(1000);
+        QVERIFY(installUnconfirmed(fixture,writeBytes(dir,"h723.bin",h723OtaFixture(uint16_t(board.id),board.hash))));
+        QVERIFY(connectUnconfirmed(c,dir,fixture));
+        c.rollBackFirmware();QVERIFY(waitFor([&]{return c.reconnecting();},15000));
         fixture.process.kill();fixture.process.waitForFinished(5000);
-        QTest::qWait(3000);
-        QVERIFY2(c.reconnecting() && c.ota()["phase"]=="reconnecting",qPrintable(otaText(c)));
-        c.disconnectDevice();
-        QVERIFY2(waitFor([&]{return c.ota()["phase"]=="failed" && !c.closing() && !c.reconnecting();}),qPrintable(otaText(c)));
+        QTest::qWait(3000);QVERIFY(c.reconnecting());
+        c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing() && !c.reconnecting();}));
     }
-    // A prepared image and an unconfirmed build that another client left.
-    void foreignOtaStates() {
+    // A prepared image that another client left blocks reboots and is only aborted.
+    void preparedImage() {
         Fixture fixture;QTemporaryDir dir;
         const auto image=loadOtaImage(writeImage(dir,"x.bin",41,"4.0.0").toStdString());
         {Session s(fixture.endpoint.toStdString());Client client(s);client.info();QCOMPARE(client.otaUpload(image.bytes).state,uint8_t(2));}
@@ -1885,70 +1789,7 @@ private slots:
         QVERIFY(c.actionBlocked()["saveAndReboot"].toString().contains("prepared"));
         QVERIFY(c.updateBlocked().contains("unfinished"));
         c.abortPreparedUpdate();QVERIFY(waitFor([&]{return c.otaStatus() && c.otaStatus()->state==0 && !c.configBusy();}));
-        c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing() && !c.linked();}));
-        OtaUpdateOptions options;options.confirm=false;
-        const auto installed=otaUpdate(fixture.endpoint.toStdString(),SessionOptions{},image,options);
-        QVERIFY(installed.rebooted);QVERIFY(!installed.confirmed);
-        c.connectTo(fixture.endpoint);QVERIFY(waitFor([&]{return c.ready() && c.firmware()["known"].toBool();}));
-        QVERIFY(c.otaStatus()->pending_confirm);QVERIFY(c.firmware()["note"].toString().contains("did not install"));
-        QVERIFY(waitFor([&]{return !c.armEnabled();}));
-        c.confirmFirmware();
-        QVERIFY(waitFor([&]{return c.otaStatus() && !c.otaStatus()->pending_confirm && !c.configBusy();},10000));
-        QVERIFY(c.ota().isEmpty());QVERIFY(waitFor([&]{return c.armEnabled();}));
-        QVERIFY(fixture.stats().contains("reboots 1\n"));
-        c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing();}));
-    }
-    // The H2b-2 bare-board OTA check, skipped unless both
-    // DRIVELINK_GUI_BENCH_ENDPOINT and DRIVELINK_GUI_BENCH_OTA_IMAGE are set.
-    // Installs the image through the GUI backend and confirms it; with
-    // DRIVELINK_GUI_BENCH_OTA_RESTORE it then installs that image (the
-    // board's original application) the same way.
-    void benchOta() {
-        const auto endpoint=qEnvironmentVariable("DRIVELINK_GUI_BENCH_ENDPOINT");
-        if(!endpoint.isEmpty()) {
-            const auto contention=drivelink::gui::test::benchContention();
-            if(!contention.isEmpty()) QFAIL(qPrintable(contention)); // an operator-requested bench run must not pass unrun
-        }
-        const auto candidate=qEnvironmentVariable("DRIVELINK_GUI_BENCH_OTA_IMAGE");
-        if(endpoint.isEmpty() || candidate.isEmpty()) {QSKIP("set DRIVELINK_GUI_BENCH_ENDPOINT and DRIVELINK_GUI_BENCH_OTA_IMAGE");}
-        const auto restore=qEnvironmentVariable("DRIVELINK_GUI_BENCH_OTA_RESTORE");
-        QTemporaryDir dir;LocalConnection c;c.setSettingsPath(dir.filePath("gui.ini"));
-        c.connectTo(endpoint);
-        QVERIFY2(waitFor([&]{return c.ready() && c.firmware()["known"].toBool();},30000),qPrintable(c.lastError()["message"].toString()));
-        QVERIFY2(!c.unsaved() && !c.pendingReboot(),"refusing to run with unsaved or pending changes");
-        QVERIFY2(c.updateBlocked().isEmpty(),qPrintable(c.updateBlocked()));
-        const auto name=c.deviceName();const auto layout=c.snapshot()->configured.size();
-        auto install=[&](const QString &path) {
-            const auto before=*c.otaStatus();
-            const auto info=inspected(c,path);
-            QVERIFY2(info["ok"].toBool(),qPrintable(info["problem"].toString()));
-            qInfo("bench OTA: %s %s build %s from slot %d",qPrintable(info["fileName"].toString()),qPrintable(info["version"].toString()),
-                  qPrintable(info["buildId"].toString()),before.running_slot);
-            QElapsedTimer timer;timer.start();c.startUpdate(true);
-            QVERIFY2(waitFor([&]{return c.ota()["active"].toBool() && c.ota()["phase"]=="writing";},10000),qPrintable(otaText(c)));
-            QVERIFY(!c.armEnabled());
-            QVERIFY2(waitFor([&]{return !c.ota()["active"].toBool();},240000),qPrintable(otaText(c)));
-            const auto ota=c.ota();
-            for(const auto &step:ota["steps"].toList()) {
-                qInfo("bench OTA:   %s [%s] %s",qPrintable(step.toMap()["label"].toString()),qPrintable(step.toMap()["state"].toString()),
-                      qPrintable(step.toMap()["detail"].toString()));
-            }
-            QVERIFY2(ota["phase"]=="confirmed",qPrintable(otaText(c)));
-            QVERIFY(waitFor([&]{return c.otaStatus().has_value();}));
-            const auto after=*c.otaStatus();
-            qInfo("bench OTA: confirmed in %.1f s, slot %d -> %d, build %s, reset reason '%s'",double(timer.elapsed())/1000.0,before.running_slot,
-                  after.running_slot,c.snapshot()->info.build_id.c_str(),qPrintable(c.rebootNotice()["reason"].toString()));
-            QVERIFY(after.running_slot!=before.running_slot);QVERIFY(!after.pending_confirm);QCOMPARE(after.state,uint8_t(0));
-            QCOMPARE(QString::fromStdString(c.snapshot()->info.build_id),info["buildId"].toString());
-            QCOMPARE(c.rebootNotice()["cause"].toString(),QString("Firmware update"));
-            QVERIFY(c.rebootNotice()["lost"].toStringList().isEmpty());
-            c.closeUpdate();c.dismissRebootNotice();
-            QCOMPARE(c.deviceName(),name);QCOMPARE(c.snapshot()->configured.size(),layout);
-            QVERIFY2(waitFor([&]{return c.armEnabled();},15000),qPrintable(c.armBlockedReason()));
-        };
-        install(candidate);
-        if(QTest::currentTestFailed()) {return;}
-        if(!restore.isEmpty()) {install(restore);}
+        QVERIFY(c.actionBlocked()["reboot"].toString().isEmpty());QVERIFY(fixture.stats().contains("reboots 0\n"));
         c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing() && !c.linked();}));
     }
     // The H2b bare-board check, skipped unless DRIVELINK_GUI_BENCH_ENDPOINT
@@ -2041,177 +1882,6 @@ private slots:
         c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing() && !c.linked();}));
         Session s(endpoint.toStdString());Client raw(s);QCOMPARE(QString::fromStdString(raw.info().name),original);
         for(const auto &g:raw.groups().groups) {QVERIFY(!g.configured);}
-    }
-    // An image is read in a job. Its result counts only for the choice, the
-    // connection and the disarmed state it was made for, and is never installed.
-    void imageInspection() {
-        Fixture fixture;QTemporaryDir dir;
-        const auto first=writeImage(dir,"first.bin",41,"4.1.0"),second=writeImage(dir,"second.bin",42,"4.2.0");
-        BlockedIo leftover;
-        {
-            LocalConnection c;ConnectionFailureLog log(c);c.setSettingsPath(dir.filePath("gui.ini"));
-            const auto idle=[&]{return c.armEnabled() && c.updateBlocked().isEmpty();};
-            QSignalSpy results(&c,&Connection::imageInspected);
-            const auto last=[&]{return results.last().first().toMap();};
-            const auto notKept=[&] {c.startUpdate();return c.ota().isEmpty();};
-            const auto hold=[&](BlockedIo &io,const QString &path) {
-                c.imageFiles().setBeforeIoForTest(io.hook(path));
-                const auto view=c.inspectImage(path);
-                c.imageFiles().setBeforeIoForTest({});
-                return view["reading"].toBool() && !view["ok"].toBool() && waitFor([&]{return io.started();});
-            };
-            // Finishes the held read and lets a wrong result arrive.
-            const auto release=[&](BlockedIo &io,const QString &path) {
-                io.unblock();const bool ended=waitFor([&]{return !c.imageFiles().holds(path);});
-                QCoreApplication::processEvents();return ended;
-            };
-            QVERIFY(inspected(c,first)["problem"].toString().contains("not kept")); // no device
-            c.connectTo(fixture.endpoint);QVERIFY(waitFor(idle));
-            results.clear();
-            QVERIFY(c.inspectImage("https://example.com/first.bin")["problem"].toString().contains("local"));
-            QVERIFY(c.inspectImage("https://example.com/first.bin")["reading"].isNull());
-
-            // Larger than the slot: described, but not kept.
-            const auto large=inspected(c,writeImage(dir,"large.bin",40,"4.0.0",size_t(4)<<20));
-            QVERIFY(!large["ok"].toBool());QVERIFY(large["problem"].toString().contains("exceeds"));QVERIFY(notKept());
-            results.clear();
-
-            // Cancelled, and the file is still held: it can't be read twice.
-            BlockedIo cancelled;QVERIFY(hold(cancelled,first));c.cancelInspection();
-            QVERIFY(c.inspectImage(first)["problem"].toString().contains("has not finished"));
-            QVERIFY(release(cancelled,first));QCOMPARE(results.size(),0);QVERIFY(notKept());
-
-            // Another image chosen meanwhile: only that one counts.
-            BlockedIo replaced;QVERIFY(hold(replaced,first));
-            QCOMPARE(inspected(c,second)["version"].toString(),QString("4.2.0"));
-            QVERIFY(release(replaced,first));QCOMPARE(results.size(),1);QVERIFY(last()["ok"].toBool());
-
-            // Armed while it was read (nothing stops that): refused.
-            BlockedIo armed;QVERIFY(hold(armed,first));QVERIFY(armAndWait(c));QVERIFY(release(armed,first));
-            QVERIFY(!last()["ok"].toBool());QVERIFY2(last()["problem"].toString().contains("armed"),qPrintable(last()["problem"].toString()));
-            c.disarm();QVERIFY(waitFor(idle));QVERIFY(notKept());
-
-            // The same device after a new connection: not the state it was chosen in.
-            BlockedIo stale;QVERIFY(hold(stale,first));
-            c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing() && !c.linked();}));
-            c.connectTo(fixture.endpoint);QVERIFY2(waitFor(idle,15000),qPrintable(c.updateBlocked()));
-            QVERIFY(release(stale,first));
-            QVERIFY(!last()["ok"].toBool());QVERIFY2(last()["problem"].toString().contains("reconnected"),qPrintable(last()["problem"].toString()));
-            QVERIFY(notKept());QVERIFY(fixture.stats().contains("reboots 0\n"));
-            QVERIFY(hold(leftover,first)); // the connection goes away under a read
-        }
-        leftover.unblock();QTest::qWait(50);
-    }
-    // The firmware picker in the shell: cancelling, replacing, a slow drive,
-    // blocked ARM, clickable DISARM and a lost link. Nothing is installed.
-    void firmwarePickerInShell() {
-        initShellResources();
-        Fixture fixture;ShellWindow shell;auto &c=shell.connection;ConnectionFailureLog log(c);
-        QVERIFY(shell.show(1920,1080));auto *window=shell.window;auto &picker=*shellPicker(window);
-        const auto image=writeImage(shell.dir,"first.bin",43,"4.3.0"),other=writeImage(shell.dir,"other.bin",44,"4.4.0");
-        c.connectTo(fixture.endpoint);
-        const auto idle=[&]{return c.armEnabled() && c.updateBlocked().isEmpty();};
-        QVERIFY(waitFor(idle));
-        auto *dialog=window->property("otaDialog").value<QQuickItem *>();QVERIFY(dialog);
-        const auto choice=[&]{return dialog->property("choice").toMap();};
-        const auto shown=[&](const char *name) {return shownItem(window,name);};
-        const auto enabled=[&](const char *name) {auto *item=shown(name);return item && item->isEnabled();};
-
-        // Escape in the picker cancels only the picker; ARM is off just while it is open.
-        const auto windows=QGuiApplication::topLevelWindows().size();
-        QVERIFY(opensPicker(window,"chooseImageButton"));QCOMPARE(picker.mode(),int(FilePicker::OpenFile));
-        QCOMPARE(QGuiApplication::topLevelWindows().size(),windows);
-        QVERIFY(pickerBlocksArm(window,c));
-        auto disarms=fixture.disarms();
-        QVERIFY(clickItem(window,"disarmButton"));QVERIFY(waitFor([&]{return fixture.disarms()>disarms;}));
-        QVERIFY(picker.active());QVERIFY(waitFor([&]{return pickerBlocksArm(window,c);}));
-        disarms=fixture.disarms();
-        QVERIFY(escapeCancelsPicker(window));QVERIFY(waitFor(idle));QVERIFY(!dialog->isVisible());
-        QVERIFY(shown("chooseImageButton")->hasActiveFocus());QCOMPARE(fixture.disarms(),disarms);
-
-        // A slow drive: the review says so, and DISARM works. ARM is free again,
-        // so an armed device refuses the image that then arrives.
-        const auto chooseHeld=[&](BlockedIo &io,const QString &file) {
-            c.imageFiles().setBeforeIoForTest(io.hook(file));
-            const bool reading=opensPicker(window,"chooseImageButton") && pickFile(picker,file) &&
-                waitFor([&]{return io.started() && shown("otaReading");});
-            c.imageFiles().setBeforeIoForTest({});return reading;
-        };
-        BlockedIo slow;QVERIFY(chooseHeld(slow,image));
-        QVERIFY(!enabled("otaInstall") && !shown("otaProblem"));QVERIFY(waitFor([&]{return c.armEnabled();}));
-        QVERIFY(armAndWait(c));QVERIFY(waitFor([&]{return !enabled("otaChooseAnother");}));
-        slow.unblock();QVERIFY(waitFor([&]{return shown("otaProblem") && !shown("otaReading");}));
-        QVERIFY2(choice()["problem"].toString().contains("armed"),qPrintable(choice()["problem"].toString()));
-        disarms=fixture.disarms();QVERIFY(clickItem(window,"disarmButton"));
-        QVERIFY(waitFor([&]{return c.armState()==0 && fixture.disarms()>disarms;}));
-        QVERIFY(dialog->isVisible());QVERIFY(waitFor([&]{return enabled("otaChooseAnother");}));QVERIFY(!enabled("otaInstall"));
-
-        // Choose another: the review waits under the picker, and stays when it is cancelled.
-        const auto chooseAnother=[&](const QString &file,const char *version) {
-            return opensPicker(window,"otaChooseAnother") && pickFile(picker,file) &&
-                waitFor([&]{return enabled("otaInstall") && choice()["version"].toString()==version;});
-        };
-        QVERIFY(waitFor(idle));QVERIFY(chooseAnother(image,"4.3.0"));
-        QVERIFY(opensPicker(window,"otaChooseAnother"));QVERIFY(dialog->isVisible() && !dialog->isEnabled());
-        QVERIFY(pickerBlocksArm(window,c));disarms=fixture.disarms();
-        QVERIFY(escapeCancelsPicker(window));QVERIFY(waitFor(idle));QCOMPARE(fixture.disarms(),disarms);
-        QVERIFY(waitFor([&]{return enabled("otaInstall") && shown("otaChooseAnother")->hasActiveFocus();}));
-        QCOMPARE(choice()["version"].toString(),QString("4.3.0"));QVERIFY(chooseAnother(other,"4.4.0"));
-        QVERIFY(c.ota().isEmpty());QVERIFY(fixture.stats().contains("reboots 0\n"));
-
-        // Escape with the focus outside the picker disarms and closes both.
-        QVERIFY(opensPicker(window,"otaChooseAnother"));disarms=fixture.disarms();
-        shown("disarmButton")->forceActiveFocus(Qt::TabFocusReason);QTest::keyClick(window,Qt::Key_Escape);
-        QVERIFY(waitFor([&]{return fixture.disarms()>disarms;}));
-        QVERIFY(!picker.active() && !dialog->isVisible());QVERIFY(waitFor(idle));
-
-        // The link is lost: the picker closes, and so does a review still reading.
-        BlockedIo lost;QVERIFY(chooseHeld(lost,other));
-        QVERIFY(opensPicker(window,"otaChooseAnother"));
-        fixture.process.kill();QVERIFY(waitFor([&]{return c.linkLost();},20000));
-        QVERIFY(waitFor([&]{return !picker.active() && !dialog->isVisible() && shown("linkLostOverlay");}));
-        QVERIFY(!window->property("imagePickerOpen").toBool());
-        lost.unblock();QVERIFY(waitFor([&]{return !c.imageFiles().holds(other);}));
-        QCoreApplication::processEvents();QVERIFY(!dialog->isVisible());
-        c.disconnectDevice();QVERIFY(waitFor([&]{return !c.closing();}));
-    }
-    // The OTA dialog in the real shell: it blocks the page like a dialog,
-    // Install starts the update, DISARM in the status bar stays clickable.
-    void otaDialogInShell() {
-        initShellResources();
-        Fixture fixture;ShellWindow shell;auto &dir=shell.dir;auto &connection=shell.connection;
-        QVERIFY(shell.load());auto *window=shell.window;
-        connection.connectTo(fixture.endpoint);
-        QVERIFY(waitFor([&]{return connection.armEnabled() && connection.firmware()["known"].toBool();}));
-        auto *card=window->findChild<QQuickItem *>("chooseImageButton");QVERIFY(card);QVERIFY(card->isEnabled());
-        auto *dialog=window->property("otaDialog").value<QQuickItem *>();QVERIFY(dialog);QVERIFY(!dialog->isVisible());
-        dialog->setProperty("choice",inspected(connection,writeImage(dir,"s.bin",51,"5.0.0")));
-        QVERIFY(waitFor([&]{return dialog->isVisible() && window->property("modalOpen").toBool();}));
-        auto *scrim=window->findChild<QQuickItem *>("pageScrim");auto *bar=window->findChild<QQuickItem *>("statusBar");
-        QVERIFY(scrim && bar && scrim->isVisible());QCOMPARE(scrim->mapToScene({0,0}).y(),bar->height());
-        // Esc closes the choice (and disarms); nothing was started.
-        QTest::keyClick(window,Qt::Key_Escape);QVERIFY(waitFor([&]{return !dialog->isVisible();}));
-        QVERIFY(connection.ota().isEmpty());
-        dialog->setProperty("choice",inspected(connection,writeImage(dir,"s.bin",51,"5.0.0")));
-        QVERIFY(waitFor([&]{return dialog->isVisible();}));
-        const auto click=[&](const char *name) {return clickItem(window,name);};
-        connection.setOtaPauseAt(20);QVERIFY(click("otaInstall")); // held, so the link is up for the DISARM
-        QVERIFY(waitFor([&]{return connection.ota()["percent"].toInt()>=20;}));
-        // Escape and the button both disarm, and leave the running update alone. The hold
-        // also holds back the confirmation, so the button is pressed under the next one.
-        auto before=fixture.disarms();QTest::keyClick(window,Qt::Key_Escape);
-        QVERIFY(waitFor([&]{return fixture.disarms()>before;}));QVERIFY(connection.ota()["active"].toBool() && dialog->isVisible());
-        connection.setOtaPauseAt(60);QVERIFY(waitFor([&]{return connection.ota()["percent"].toInt()>=60;}));
-        before=fixture.disarms();
-        QVERIFY(click("disarmButton"));QVERIFY(waitFor([&]{return fixture.disarms()>before;}));
-        connection.setOtaPauseAt(-1);
-        QVERIFY2(waitFor([&]{return connection.ota()["phase"]=="confirmed";},30000),qPrintable(otaText(connection)));
-        QVERIFY(dialog->isVisible());
-        // The reboot notice waits for the dialog, then shows.
-        auto *notice=window->findChild<QQuickItem *>("rebootNotice");QVERIFY(notice);QVERIFY(!notice->isVisible());
-        QVERIFY(click("otaClose"));
-        QVERIFY(waitFor([&]{return !dialog->isVisible() && notice->isVisible();}));
-        connection.disconnectDevice();QVERIFY(waitFor([&]{return !connection.closing();}));
     }
     // The Layout page's live half in the shell: the cards, a source row's
     // value and age, the inline action form (checked before sending) and a

@@ -172,7 +172,7 @@ functions enabled by `DRIVELINK_GUI_BENCH_*` variables.
 
 | ID | Test | Verifies | Hardware | Auto |
 |---|---|---|---|---|
-| GU-01 | `benchBoard`, `benchDeviceSettings`, `benchLinkTrial`, `benchOta` (`test_backend.cpp:1732, 2245, 2809, 1680`) | GUI backend on a real link; OTA; link trial | Bare board | U once started with variables |
+| GU-01 | `benchBoard`, `benchDeviceSettings`, `benchLinkTrial` (`test_backend.cpp`) | GUI backend on a real link; link trial | Bare board | U once started with variables |
 | GU-02 | `benchDrive`, `benchMonitor` (`test_drive.cpp:318`, `test_monitor.cpp:959`) | Pin drive editor, monitor | Bare board | U once started |
 | GU-03 | `benchCommand`, `benchTune`, `benchIdentify` (`test_monitor.cpp:1081`, `test_tune.cpp:1869, 2013`) | Commands, tuning, plant identification | Motor | P, deferred |
 | GU-04 | `benchCalibration` (`test_panels.cpp:840`) | BNO055 calibration panel | BNO055 | P, deferred |

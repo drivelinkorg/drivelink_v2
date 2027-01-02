@@ -5,6 +5,7 @@
 #include "drivelink/update/updater.hpp"
 #include <QVariantList>
 #include <QVariantMap>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -17,12 +18,27 @@ QString sentence(QString value);
 // version has no firmware for it.
 QVariantMap versionRow(const update::IndexVersion &entry, const update::Device *device, const update::Plan *plan);
 
+// The version that a plan installs. One of files alone has none of its own, so it is that of its first file.
+QString planVersion(const update::Plan &plan);
+
 // {version, verdict, badge, badgeTone, headline, tone, findings: [{text, tone}], steps: [{text, erases, command, byUser, kind}], size,
-// canLeaveAuxes, needsApp}.
+// canLeaveAuxes, needsApp, files, needsTrust, items: [{label, from, to}]}.
 QVariantMap planView(const update::Plan &plan, const update::Device &device);
 
 // Rows of the card Boards: {title, detail, version, tone}.
 QVariantList boardRows(const update::Device &device);
+
+// A file of this computer for one controller.
+inline constexpr int kMainFile = -1;
+struct ChosenFile {
+    QString name;
+    uint64_t serial = 0; // of its reading; the result of an earlier one is dropped
+    bool reading = false;
+    UpdateFailure failure;
+    std::shared_ptr<const update::FirmwarePackage> package;
+};
+// {controller, title, installed, name, version, state: "", "reading", "failed" or "ready", error}.
+QVariantMap fileRow(const update::Device &device, int controller, const ChosenFile *file);
 
 // One installation, from its confirmation to its result.
 struct FirmwareJob {

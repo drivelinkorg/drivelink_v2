@@ -24,11 +24,11 @@ needs = "H723 wired to the S3's USB adapter and to the fixture"
 moves = "T13a"
 
 [[check]]
-name = "GUI on a board: connection, settings, link trial and OTA"
+name = "GUI on a board: connection, settings and link trial"
 path = "host/gui/tests/test_backend.cpp"
-command = "gui_backend_tests benchBoard|benchDeviceSettings|benchLinkTrial|benchOta"
+command = "gui_backend_tests benchBoard|benchDeviceSettings|benchLinkTrial"
 needs = "Bare board, DRIVELINK_GUI_BENCH_* variables"
-moves = "T13a, the link trial and OTA"
+moves = "T13a, the link trial"
 
 [[check]]
 name = "GUI pin drive editor and monitor on a board"

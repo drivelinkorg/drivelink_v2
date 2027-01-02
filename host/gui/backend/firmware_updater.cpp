@@ -3,9 +3,11 @@
 #include "app_updater.hpp"
 #include "connection.hpp"
 #include "drivelink/update/error.hpp"
+#include <QFileInfo>
 #include <algorithm>
 #include <chrono>
 #include <exception>
+#include <thread>
 
 namespace drivelink::gui {
 namespace {
@@ -15,6 +17,7 @@ using State = FirmwareJob::State;
 
 // Names of the jobs.
 const QString kInstall = QStringLiteral("firmware-install"), kRead = QStringLiteral("firmware-read"), kCache = QStringLiteral("firmware-cache");
+const QString kFiles = QStringLiteral("files"); // the channel that isn't one
 constexpr qint64 kFreshSeconds = 3600;
 
 QString listJob(up::Channel channel) { return QStringLiteral("firmware-list-") + QLatin1String(up::channelName(channel)); }
@@ -37,9 +40,17 @@ class LibraryFirmware : public FirmwareSource {
 public:
     explicit LibraryFirmware(const QString &version) : m_app(up::ownApp(version.toStdString())) {}
     up::Listing list(up::Channel channel, const up::CancelCheck &cancelled) const override { return updater().list(channel, cancelled); }
-    up::Plan plan(const up::Device &device, const up::Request &request, const up::Index &index) const override
+    up::Plan plan(const up::Device &device, const up::Request &request, const up::Index *index) const override
     {
-        return up::makePlan(m_app, device, request, &index, up::methods());
+        return up::makePlan(m_app, device, request, index, up::methods());
+    }
+    up::FirmwarePackage open(const QString &path, const std::vector<up::Index> &lists) const override
+    {
+        up::KnownBuilds known{{}, m_app.version, m_app.speaks};
+        for (const auto &list : lists) {
+            known.indexes.push_back(&list);
+        }
+        return up::openFile(std::filesystem::path(path.toStdU16String()), known);
     }
     bool downloaded(const up::Plan &plan, const up::CancelCheck &cancelled) const override
     {
@@ -109,15 +120,25 @@ FirmwareUpdater::~FirmwareUpdater()
 
 QString FirmwareUpdater::channel() const
 {
-    return QString::fromLatin1(up::channelName(m_channel));
+    return m_showsFiles ? kFiles : QString::fromLatin1(up::channelName(m_channel));
 }
 
 void FirmwareUpdater::setChannel(const QString &channel)
 {
-    const auto wanted = up::channelFromName(channel.toStdString());
-    if (!wanted || *wanted == up::Channel::Dev || *wanted == m_channel || installing()) {
+    if (channel == this->channel() || installing()) {
         return;
     }
+    if (channel == kFiles) {
+        m_showsFiles = true;
+        m_mainOnly = false;
+        showPlan();
+        return;
+    }
+    const auto wanted = up::channelFromName(channel.toStdString());
+    if (!wanted || *wanted == up::Channel::Dev) {
+        return;
+    }
+    m_showsFiles = m_mainOnly = false;
     m_channel = *wanted;
     m_selected.clear();
     rebuild();
@@ -209,6 +230,7 @@ void FirmwareUpdater::setShown(bool shown)
     // Chosen in Settings since the last time.
     if (const auto chosen = updateChannel(m_path, m_version); chosen != m_settingsChannel && !installing()) {
         m_settingsChannel = m_channel = chosen;
+        m_showsFiles = false;
         m_selected.clear();
     }
     m_readWanted = true; // an aux can have changed without a restart of the main
@@ -245,7 +267,11 @@ void FirmwareUpdater::follow()
     if (m_shown && m_target && m_readWanted && !m_reading) {
         readDevice();
     }
+    const bool fault = m_connection.ready() && m_connection.armState() == 2;
     if (other) {
+        rebuild();
+    } else if (m_device && m_connection.ready() && m_device->fault != fault) {
+        m_device->fault = fault; // it latched, or was acknowledged, after the device was read
         rebuild();
     } else if (const auto why = whyBlocked(); why != m_blocked) {
         m_blocked = why;
@@ -306,7 +332,116 @@ void FirmwareUpdater::deviceRead(const Target &from, DeviceRead read)
     m_reading = false;
     m_device = std::move(read.device);
     m_deviceFailure = std::move(read.failure);
+    if (m_device) {
+        keepFilesOf(*m_device);
+    }
     rebuild();
+}
+
+// --- Files of this computer
+
+QVariantList FirmwareUpdater::files() const
+{
+    QVariantList rows;
+    if (!m_device) {
+        return rows;
+    }
+    const auto add = [&](int controller) {
+        const auto chosen = m_files.find(controller);
+        rows.append(fileRow(*m_device, controller, chosen == m_files.end() ? nullptr : &chosen->second));
+    };
+    add(kMainFile);
+    for (const auto &node : m_device->auxes) {
+        add(node.installed.instance);
+    }
+    return rows;
+}
+
+// What was chosen for a device that restarted stays, and for another device nothing.
+void FirmwareUpdater::keepFilesOf(const up::Device &device)
+{
+    const auto before = m_files.size();
+    std::erase_if(m_files, [&](const auto &chosen) {
+        return m_filesOf != device.info.device_id || (chosen.first != kMainFile && !device.aux(uint8_t(chosen.first)));
+    });
+    m_trusted = m_trusted && m_files.size() == before;
+    m_filesOf = device.info.device_id;
+}
+
+void FirmwareUpdater::chooseFile(int controller, const QString &fileOrUrl)
+{
+    if (!m_device || installing() || (controller != kMainFile && !m_device->aux(uint8_t(controller)))) {
+        return;
+    }
+    const auto path = chosenPath(fileOrUrl);
+    // Named after this reading: another file can be chosen while a drive that hangs still holds the one before.
+    const auto serial = ++m_fileSerial;
+    const auto job = QStringLiteral("firmware-file-%1").arg(serial);
+    ChosenFile file;
+    file.name = QFileInfo(path).fileName();
+    file.serial = serial;
+    file.failure.text = path.isEmpty() ? tr("This isn't a file of this computer") : m_jobs.blocked(job);
+    file.reading = file.failure.text.isEmpty();
+    m_files[controller] = file;
+    m_trusted = false;
+    showPlan();
+    if (!file.reading) {
+        return;
+    }
+    std::vector<up::Index> lists;
+    for (const auto &[channel, kept] : m_lists) {
+        if (kept.listing) {
+            lists.push_back(kept.listing->index);
+        }
+    }
+    m_jobs.start(FileJobs::Read, job, [source = m_source, path, lists = std::move(lists)](const picker::Stopped & /*stopped*/) {
+        return attempt([&] { return source->open(path, lists); });
+    }, [this, controller, serial](Outcome<up::FirmwarePackage> outcome) {
+        const auto chosen = m_files.find(controller);
+        if (chosen == m_files.end() || chosen->second.serial != serial) {
+            return; // removed, replaced, or of another device
+        }
+        chosen->second.reading = false;
+        chosen->second.failure = std::move(outcome.failure);
+        if (outcome.value) {
+            chosen->second.package = std::make_shared<const up::FirmwarePackage>(std::move(*outcome.value));
+        }
+        showPlan();
+    });
+}
+
+void FirmwareUpdater::removeFile(int controller)
+{
+    if (!installing() && m_files.erase(controller)) {
+        m_trusted = false;
+        showPlan();
+    }
+}
+
+void FirmwareUpdater::setTrusted(bool on)
+{
+    if (on != m_trusted && !installing()) {
+        m_trusted = on;
+        m_blocked = whyBlocked();
+        emit changed();
+    }
+}
+
+QString FirmwareUpdater::filesBlocked() const
+{
+    if (!m_device) {
+        return tr("Connect a device first.");
+    }
+    if (m_files.empty()) {
+        return tr("Choose a file for a controller.");
+    }
+    if (std::ranges::any_of(m_files, [](const auto &chosen) { return chosen.second.reading; })) {
+        return tr("Wait until the file is read.");
+    }
+    if (std::ranges::any_of(m_files, [](const auto &chosen) { return !chosen.second.package; })) {
+        return tr("Choose another file in place of the one that can't be used, or remove it.");
+    }
+    return {};
 }
 
 // --- The plans
@@ -324,7 +459,7 @@ void FirmwareUpdater::rebuild()
             const up::Plan *plan = nullptr;
             if (m_device) {
                 try {
-                    plan = &m_plans.emplace(entry.version, m_source->plan(*m_device, {.version = entry.version}, *versions)).first->second;
+                    plan = &m_plans.emplace(entry.version, m_source->plan(*m_device, {.version = entry.version}, versions)).first->second;
                 } catch (const up::UpdateError &) { // NOLINT(bugprone-empty-catch): no firmware for this board, as the row says
                 }
             }
@@ -338,7 +473,7 @@ void FirmwareUpdater::rebuild()
         }
         if (m_selected.isEmpty() && m_device) {
             try { // the newest that fits
-                m_selected = QString::fromStdString(m_source->plan(*m_device, {}, *versions).version);
+                m_selected = QString::fromStdString(m_source->plan(*m_device, {}, versions).version);
             } catch (const up::UpdateError &) { // NOLINT(bugprone-empty-catch): then the first one tells why
             }
         }
@@ -410,13 +545,20 @@ void FirmwareUpdater::showPlan()
     m_plan.reset();
     m_planView = {};
     const auto *const versions = index();
-    if (versions && m_device && !m_selected.isEmpty()) {
+    if (m_showsFiles ? filesBlocked().isEmpty() : versions && m_device && !m_selected.isEmpty()) {
         up::Request request;
-        request.version = m_selected.toStdString();
+        if (m_showsFiles) {
+            request.files_only = true;
+            for (const auto &[controller, chosen] : m_files) {
+                (controller == kMainFile ? request.main_file : request.aux_files[uint8_t(controller)]) = chosen.package;
+            }
+        } else {
+            request.version = m_selected.toStdString();
+        }
         request.main_only = m_mainOnly;
         request.backup = m_backup;
         try {
-            m_plan = m_source->plan(*m_device, request, *versions);
+            m_plan = m_source->plan(*m_device, request, versions);
             m_planView = planView(*m_plan, *m_device);
         } catch (const up::UpdateError &error) {
             m_planView = {{"error", sentence(QString::fromUtf8(error.what()))}};
@@ -429,16 +571,22 @@ void FirmwareUpdater::showPlan()
 QString FirmwareUpdater::whyBlocked() const
 {
     if (!m_plan) {
-        return tr("Choose a version for a connected device.");
+        if (const auto error = m_planView["error"].toString(); !error.isEmpty()) {
+            return error;
+        }
+        return m_showsFiles ? filesBlocked() : tr("Choose a version for a connected device.");
     }
     if (m_plan->refused()) {
-        return tr("This version can't be installed on this device.");
+        return m_planView["headline"].toString();
     }
     if (const auto *const step = m_plan->usersStep()) {
         return QString::fromStdString(step->text);
     }
     if (m_plan->upToDate()) {
         return tr("The device has this version.");
+    }
+    if (m_plan->usesFiles() && !m_trusted) {
+        return tr("Confirm first that you trust the source of these files.");
     }
     return m_reading ? tr("Wait until the device is read.") : m_connection.handOverBlocked();
 }
@@ -453,10 +601,16 @@ QVariantMap FirmwareUpdater::job() const
 up::RunOptions FirmwareUpdater::runOptions() const
 {
     up::RunOptions options;
-    options.progress = [progress = m_progress](size_t step, const up::MethodProgress &now) {
-        const std::lock_guard lock(progress->mutex);
-        progress->step = step;
-        progress->now = now;
+    options.progress = [progress = m_progress, pause = m_pause](size_t step, const up::MethodProgress &now) {
+        {
+            const std::lock_guard lock(progress->mutex);
+            progress->step = step;
+            progress->now = now;
+        }
+        const auto held = [&] { return *pause >= 0 && now.phase != "download" && now.size && now.done * 100 >= now.size * uint64_t(*pause); };
+        while (held() && !progress->cancelled) {
+            std::this_thread::sleep_for(20ms);
+        }
     };
     options.cancelled = [progress = m_progress] { return progress->cancelled.load(); };
     return options;
@@ -549,6 +703,10 @@ void FirmwareUpdater::startRun()
             noteUpdate(false);
         }
         if (!m_job->result.failure) {
+            if (m_job->plan.version.empty()) { // installed, so they are no choice any more
+                m_files.clear();
+                m_trusted = false;
+            }
             endJob(State::Done);
             return;
         }
@@ -579,7 +737,7 @@ void FirmwareUpdater::failJob(UpdateFailure failure)
 void FirmwareUpdater::noteUpdate(bool wentBack)
 {
     const auto id = QString::fromStdString(hex(m_job->plan.device));
-    m_connection.noteUpdate(id, m_job->before, QString::fromStdString(m_job->plan.version), wentBack);
+    m_connection.noteUpdate(id, m_job->before, planVersion(m_job->plan), wentBack);
 }
 
 void FirmwareUpdater::endJob(State state)
@@ -661,7 +819,6 @@ void FirmwareUpdater::goBack()
 {
     if (m_job && m_job->state == State::HeldBack && m_confirmBlocked.isEmpty()) {
         m_connection.rollBackFirmware();
-        noteUpdate(true);
         closeJob(); // the shell shows the restart
     }
 }
