@@ -4416,7 +4416,7 @@ groups:
       - host/gui/backend/app_updater.cpp
       - host/gui/backend/firmware_updater.cpp
     keys:
-      - "c628486c7f429919"
+      - "2f95cb1cd0bdecc4"
     category: coincidental
     reason: "Two constructors that connect a progress timer to their own job"
   - kind: renamed
@@ -4425,7 +4425,7 @@ groups:
       - host/gui/backend/app_updater.hpp
       - host/gui/backend/connection.hpp
     keys:
-      - "c2509e989d68a6a5"
+      - "71a999ef514dcfea"
     category: coincidental
     reason: "Lists of Qt properties: each class declares its own."
   - kind: renamed
@@ -6401,21 +6401,12 @@ groups:
     category: coincidental
     reason: "Lists of enumerators: the reasons of a compatibility verdict and the codes of an error name unrelated things."
   - kind: renamed
-    tokens: 58
-    files:
-      - host/update/include/drivelink/update/compatibility.hpp
-      - host/update/include/drivelink/update/error.hpp
-    keys:
-      - "388d9ac309c09b56"
-    category: coincidental
-    reason: "Lists of enumerators: the reasons of a compatibility verdict and the codes of an error name unrelated things."
-  - kind: renamed
     tokens: 61
     files:
       - host/update/include/drivelink/update/compatibility.hpp
       - host/update/include/drivelink/update/error.hpp
     keys:
-      - "3d2aac750636496c"
+      - "4daee9fea8dd1543"
     category: coincidental
     reason: "Lists of enumerators: the reasons of a compatibility verdict and the codes of an error name unrelated things."
   - kind: renamed
@@ -6424,7 +6415,25 @@ groups:
       - host/update/include/drivelink/update/compatibility.hpp
       - host/update/include/drivelink/update/error.hpp
     keys:
-      - "c1ea8ef9cc35e313"
+      - "4fd85212ca02960c"
+    category: coincidental
+    reason: "Lists of enumerators: the reasons of a compatibility verdict and the codes of an error name unrelated things."
+  - kind: renamed
+    tokens: 50
+    files:
+      - host/update/include/drivelink/update/compatibility.hpp
+      - host/update/include/drivelink/update/error.hpp
+    keys:
+      - "6b47424851edfe7f"
+    category: coincidental
+    reason: "Lists of enumerators: the reasons of a compatibility verdict and the codes of an error name unrelated things."
+  - kind: renamed
+    tokens: 62
+    files:
+      - host/update/include/drivelink/update/compatibility.hpp
+      - host/update/include/drivelink/update/error.hpp
+    keys:
+      - "98b0e95f5a86bef3"
     category: coincidental
     reason: "Lists of enumerators: the reasons of a compatibility verdict and the codes of an error name unrelated things."
   - kind: renamed
@@ -7191,6 +7200,15 @@ groups:
       - "572800b4b8815dce"
     category: test-arrange
     reason: "The device id and device name encoder cases, each with its own value and expected bytes."
+  - kind: renamed
+    tokens: 56
+    files:
+      - tools/channel_index.py
+      - tools/package_record.py
+    keys:
+      - "4fc6d2282b96830c"
+    category: coincidental
+    reason: "Import lists of two tools: they need the same modules of the standard library."
   - kind: renamed
     tokens: 55
     files:
