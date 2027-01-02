@@ -18,7 +18,7 @@ const QString kAutoDownload = QStringLiteral("update/autoDownload");
 const QString kSkipped = QStringLiteral("update/skipped");
 const QString kTold = QStringLiteral("update/told");
 const QString kCheckedAt = QStringLiteral("update/checkedAt");
-constexpr qint64 kDaySeconds = 24 * 60 * 60;
+constexpr qint64 kDaySeconds = 86400;
 constexpr int kInfo = 0, kOk = 1, kFault = 2; // DLToast.Tone
 
 QString text(std::string_view value)
@@ -272,11 +272,11 @@ template <class Work, class Done> void AppUpdater::run(Phase phase, Work work, D
             outcome.error = QString::fromUtf8(error.what());
         }
         return outcome;
-    }, [this, done = std::move(done)](Outcome<T> outcome) mutable {
+    }, [this, done = std::move(done)](const Outcome<T> &outcome) mutable {
         if (m_again) {
             check(*std::exchange(m_again, std::nullopt));
         } else {
-            done(std::move(outcome));
+            done(outcome);
         }
     });
 }

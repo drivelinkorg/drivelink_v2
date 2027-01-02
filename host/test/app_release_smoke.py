@@ -103,7 +103,8 @@ class Release(Installation):
         script = 'Get-Process drivelink-gui -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Id)|$($_.Path)" }'
         done = subprocess.run(['powershell', '-NoProfile', '-Command', script], capture_output=True, text=True, timeout=60)
         found = (line.split('|', 1) for line in done.stdout.splitlines())
-        return [int(pid) for pid, path in found if path and Path(path) == self.app.resolve() / 'drivelink-gui.exe']
+        # Windows names it by the path that started it, which may hold short names (RUNNER~1).
+        return [int(pid) for pid, path in found if path and Path(path).resolve() == (self.app / 'drivelink-gui.exe').resolve()]
 
     def close_windows(self):
         for pid in self.windows():
