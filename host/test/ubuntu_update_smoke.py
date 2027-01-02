@@ -95,6 +95,7 @@ class Publisher:
             hosts.write(f'127.0.0.1 {SITE}\n')
         server = ThreadingHTTPServer(('127.0.0.1', 443), functools.partial(SimpleHTTPRequestHandler, directory=self.folder / 'site'))
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
         context.load_cert_chain(certificate, key)
         server.socket = context.wrap_socket(server.socket, server_side=True)
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -316,7 +317,7 @@ def polkit():
         Path('/run/polkit').mkdir(exist_ok=True)
         server = socket.socket(socket.AF_UNIX)
         server.bind('/run/polkit/agent-helper.socket')
-        os.chmod('/run/polkit/agent-helper.socket', 0o666)
+        shutil.chown('/run/polkit/agent-helper.socket', USER)
         server.listen()
 
         def serve():
@@ -353,7 +354,7 @@ def at_terminal(pc, work, answer, *words):
         os.initgroups(USER, user.pw_gid)
         os.setgid(user.pw_gid)
         os.setuid(user.pw_uid)
-        os.dup2(os.open(user.pw_dir + '/out.json', os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644), 1)
+        os.dup2(os.open(user.pw_dir + '/out.json', os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 1)
         os.execve(CLI, [CLI, '--json', 'app', *words], {**pc.env, 'HOME': user.pw_dir, 'USER': USER, 'DRIVELINK_TEST_FOLDER': user.pw_dir + '/dl'})
     seen, typed, end = '', False, time.monotonic() + 120
     while time.monotonic() < end:
