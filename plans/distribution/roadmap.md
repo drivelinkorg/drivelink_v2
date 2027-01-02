@@ -102,6 +102,7 @@ update or safety code (D-25, with the exception D-31).
   the steps in their order and the methods that can work. An aux's HELLO has only MAJOR.MINOR.PATCH, so the check can't always tell its build. A download
   that fails with `Code::Server` and `http_status` 404 means that the index is old (DU3): refresh it and choose again. A channel
   without an index answers 404 too.
+- **Plan:** [phase-du4b.md](phase-du4b.md)
 
 ## DU5 — Updating devices of older versions
 
