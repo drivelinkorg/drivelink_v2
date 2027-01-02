@@ -870,15 +870,16 @@ class CiJobsTest(unittest.TestCase):
                            ('guide-preview', 'guide/screenshots.json')}  # host-linux-tests renders it
         # A module that a script of the job imports: its importer.
         imported = {'host/test/ota_fixture.py': 'host/test/installed_gui_smoke.py',
-                    'host/test/app_installation.py': 'host/test/app_release_smoke.py'}
+                    'host/test/app_installation.py': 'host/test/app_release_smoke.py',
+                    **{f'tools/{name}.py': 'host/test/ubuntu_update_smoke.py' for name in ('channel_index', 'ed25519', 'package_record')}}
         for job, spec in ci_affected.CI_JOBS.items():
             script = '\n'.join(str(step.get('run', '')) for step in self.jobs[job]['steps'])
             for path in spec.inputs:
                 with self.subTest(job=job, path=path):
                     if path in imported:
                         self.assertIn(imported[path], script)
-                        self.assertIn(f'from {Path(path).stem} import',
-                                      (config.ROOT / imported[path]).read_text(encoding='utf-8'))
+                        self.assertRegex((config.ROOT / imported[path]).read_text(encoding='utf-8'),
+                                         rf'(?m)^(from {Path(path).stem} import|import {Path(path).stem}$)')
                     elif (job, path) not in artifact_inputs:
                         self.assertIn(path, script)
                     self.assertTrue((config.ROOT / path).is_file())

@@ -52,6 +52,8 @@ Basic.ApplicationWindow {
     // Updates of DriveLink itself: null in tests without them.
     readonly property var updater: typeof appUpdater === "undefined" ? null : appUpdater
     readonly property bool appUpdateStarting: updater !== null && updater.phase === "starting"
+    // For apt's channel the device stays connected, but the prompt covers DISARM: nothing may be armed under it.
+    readonly property bool passwordPrompt: updater !== null && updater.phase === "source"
     readonly property string appUpdateBlocked: underControl ? qsTr("Disarm the device first.")
         : connection.ota.active === true ? qsTr("Wait for the firmware update.")
         : connection.auxUpdate.active === true ? qsTr("Wait for the aux controller update.")
@@ -64,7 +66,7 @@ Basic.ApplicationWindow {
     // "install" or "back" while the device is disconnected for it.
     property string appUpdateWanted
     property bool leavingForUpdate: false
-    // The device is disconnected before the setup starts, because Windows can ask for an administrator for any time.
+    // The device is disconnected before the setup starts, because the system can ask for an administrator for any time.
     function installAppUpdate(back) {
         if (appUpdateBlocked !== "") return
         const reason = updater.installBlocked(back)
@@ -335,8 +337,8 @@ Basic.ApplicationWindow {
               : shell.remote && !shell.lease.mine && shell.backend.armState === 0 && shell.backend.ready
                 ? qsTr("ARM needs lease")
               : shell.backend.reason
-        armEnabled: shell.backend.armEnabled
-        armBlockedReason: shell.backend.armBlockedReason
+        armEnabled: shell.backend.armEnabled && !shell.passwordPrompt
+        armBlockedReason: shell.passwordPrompt ? qsTr("Close Ubuntu's password prompt first.") : shell.backend.armBlockedReason
         ackEnabled: shell.backend.ackEnabled
         ackBlockedReason: shell.backend.ackBlockedReason
         pendingReboot: shell.backend.pendingReboot
@@ -352,7 +354,7 @@ Basic.ApplicationWindow {
         faultsText: shell.backend.activeFaults === 1 ? qsTr("1 active fault")
                   : qsTr("%1 active faults").arg(shell.backend.activeFaults)
         onDisarmRequested: { shell.backend.disarm(); safetyKeys.cancelEdit() }
-        onArmRequested: shell.backend.arm()
+        onArmRequested: if (!shell.passwordPrompt) shell.backend.arm()
         onAckFaultRequested: shell.backend.acknowledge()
         onSaveRequested: shell.backend.save()
         onRevertRequested: shell.backend.revert()
@@ -786,16 +788,21 @@ Basic.ApplicationWindow {
             }
             DLButton { objectName: "stopReconnectButton"; text: qsTr("Stop and disconnect"); onClicked: connection.disconnectDevice() }
         }
-        // Until the setup runs: Windows can ask for an administrator meanwhile. Then the app closes.
+        // Until the setup runs, or the packages are installed: the system can ask for an administrator meanwhile. Then the app
+        // closes.
         Card {
+            id: appUpdateOverlay
             objectName: "appUpdateOverlay"
             anchors.centerIn: parent
             width: 560
             visible: shell.appUpdateStarting
-            title: qsTr("Starting the setup")
+            readonly property bool ubuntu: shell.updater !== null && shell.updater.ubuntu
+            title: ubuntu ? qsTr("Installing") : qsTr("Starting the setup")
             Text {
                 width: parent.width; wrapMode: Text.Wrap
-                text: qsTr("DriveLink closes as soon as the setup runs, and starts again when it is done. Windows may ask for your permission first.")
+                text: appUpdateOverlay.ubuntu
+                    ? qsTr("Ubuntu asks for the password of an administrator, and then installs the packages. DriveLink starts again when they are installed. Other DriveLink windows go on with the version they have.")
+                    : qsTr("DriveLink closes as soon as the setup runs, and starts again when it is done. Windows may ask for your permission first.")
                 font: Theme.fontBodyDefault; color: Theme.textSecondary
             }
             DLProgressBar { width: parent.width; indeterminate: true }

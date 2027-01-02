@@ -10,6 +10,7 @@
 #include "style.hpp"
 #include <QGuiApplication>
 #include <QIcon>
+#include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickWindow>
@@ -114,7 +115,10 @@ int main(int argc,char **argv) {
     connectDevice(connection,*options);
     if(!render) {
         appUpdater.start();
-        return app.exec();
+        const int result=app.exec();
+        // After an update on Ubuntu, with the same options. On Windows the setup opens the app.
+        if(!appUpdater.restartProgram().isEmpty()) {QProcess::startDetached(appUpdater.restartProgram(),app.arguments().mid(1));}
+        return result;
     }
     drivelink::gui::Screenshots screenshots(*options,connection,appSettings,*window);
     return screenshots.start()?app.exec():2;

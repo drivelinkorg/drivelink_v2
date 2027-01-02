@@ -14,12 +14,14 @@
 
 namespace drivelink::gui {
 
-// What the updater needs from host/update. Every call may block, except copy(), othersOpen() and takeResult().
+// What the updater needs from host/update. Every call may block, except othersOpen(). copy(), aptSource() and takeResult()
+// only read local files and, on Ubuntu, ask dpkg: an AppUpdater calls them in its constructor and in start().
 class AppUpdates {
 public:
     virtual ~AppUpdates() = default;
     // Whether DriveLink updates itself on this system at all.
     virtual bool supported() const = 0;
+    virtual bool ubuntu() const = 0; // packages and apt instead of a setup
     virtual std::optional<update::AppCopy> copy() const = 0;
     // From the last good index, without a network.
     virtual std::optional<update::AppOffer> known(update::Channel channel) const = 0;
@@ -27,8 +29,10 @@ public:
     virtual bool downloaded(const update::AppOffer &offer, const update::CancelCheck &cancelled) const = 0;
     virtual void download(const update::AppOffer &offer, const update::DownloadProgress &progress,
                           const update::CancelCheck &cancelled) const = 0;
-    virtual void install(const update::AppOffer &offer) const = 0;
-    virtual void goBack() const = 0;
+    virtual update::AppRun install(const update::AppOffer &offer) const = 0;
+    virtual update::AppRun goBack() const = 0;
+    virtual std::optional<update::AptSource> aptSource() const = 0; // nothing where apt doesn't update this copy
+    virtual void setAptSource(update::Channel channel, const update::CancelCheck &cancelled) const = 0;
     virtual bool othersOpen() = 0; // other windows of the app
     virtual std::optional<update::AppUpdateResult> takeResult() = 0;
 };
@@ -40,14 +44,16 @@ update::Channel updateChannel(const QString &settingsPath, const QString &versio
 class AppUpdater : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool supported READ supported CONSTANT)
-    // This copy came from the setup, so it can replace itself.
+    // Its packages are replaced while it runs, and it starts itself again. Otherwise a setup waits for its end.
+    Q_PROPERTY(bool ubuntu READ ubuntu CONSTANT)
+    // This copy came from the setup or from the packages, so it can replace itself.
     Q_PROPERTY(bool installable READ installable CONSTANT)
     // Checks by itself: not a development build.
     Q_PROPERTY(bool automatic READ automatic CONSTANT)
     Q_PROPERTY(QString channel READ channel WRITE setChannel NOTIFY settingsChanged) // "release" or "main"
     Q_PROPERTY(bool checkDaily READ checkDaily WRITE setCheckDaily NOTIFY settingsChanged)
     Q_PROPERTY(bool autoDownload READ autoDownload WRITE setAutoDownload NOTIFY settingsChanged)
-    Q_PROPERTY(QString phase READ phase NOTIFY changed) // "", "checking", "downloading" or "starting"
+    Q_PROPERTY(QString phase READ phase NOTIFY changed) // "", "checking", "downloading", "starting" or "source"
     Q_PROPERTY(double progress READ progress NOTIFY changed)
     Q_PROPERTY(QDateTime checkedAt READ checkedAt NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
@@ -58,6 +64,10 @@ class AppUpdater : public QObject {
     // The offer is newer than this version and the user has not declined it: the rail shows a dot.
     Q_PROPERTY(bool marked READ marked NOTIFY changed)
     Q_PROPERTY(QString previous READ previous CONSTANT) // what goBack() installs
+    // The channel that apt gets DriveLink from: "release", "main" or "". On Ubuntu only, as the file that keeps DriveLink
+    // from changing it.
+    Q_PROPERTY(QString aptChannel READ aptChannel NOTIFY changed)
+    Q_PROPERTY(QString aptInTheWay READ aptInTheWay NOTIFY changed)
     // What is waiting to be told once: a new version, or what the last update did. tell() takes it.
     Q_PROPERTY(bool news READ news NOTIFY newsChanged)
 public:
@@ -69,6 +79,7 @@ public:
 
     bool supported() const { return m_supported; }
     bool installable() const { return m_copy.has_value(); }
+    bool ubuntu() const { return m_supported && m_updates->ubuntu(); }
     bool automatic() const;
     QString channel() const;
     void setChannel(const QString &channel);
@@ -84,18 +95,25 @@ public:
     QString hidden() const;
     bool marked() const;
     QString previous() const { return m_copy ? QString::fromStdString(m_copy->previous) : QString(); }
+    QString aptChannel() const;
+    QString aptInTheWay() const { return m_apt ? QString::fromStdString(m_apt->in_the_way) : QString(); }
     bool news() const { return !m_news.isEmpty(); }
+    // What main() starts when the app has ended; empty unless new packages were installed under it.
+    QString restartProgram() const { return m_restart; }
 
     Q_INVOKABLE void checkNow();
     Q_INVOKABLE void download();
     Q_INVOKABLE void cancel(); // a check or a download
     Q_INVOKABLE void skip();   // doesn't offer this version again
-    // Why nothing can be installed now because of this app's own windows; "" when it can.
     // Why install(back) would do nothing; empty when it can start. Ask before the device is disconnected for it.
     Q_INVOKABLE QString installBlocked(bool back) const;
-    // Starts the setup of the downloaded offer, or the kept one of the version before. Emits `quitRequested` once it
-    // runs; on a failure nothing has changed, and `error` says why. The caller has disconnected the device.
+    // Installs the downloaded offer, or the version before. Emits `quitRequested` once the setup runs (Windows) or the
+    // packages are installed (Ubuntu); on a failure `error` says why. The caller has disconnected the device.
     Q_INVOKABLE void install(bool back);
+    // Lets apt get DriveLink from the chosen channel. Ubuntu asks for a password, and its prompt covers the screen: only
+    // while nothing is armed.
+    Q_INVOKABLE void setAptSource();
+    Q_INVOKABLE static QString channelOf(const QString &version);
     // {text, tone} as the shell's toasts take them.
     Q_INVOKABLE QVariantMap tell();
 
@@ -107,7 +125,7 @@ signals:
     void newsChanged();
     void quitRequested();
 private:
-    enum class Phase { Idle, Checking, Downloading, Starting };
+    enum class Phase { Idle, Checking, Downloading, Starting, Source };
     // What a job brings back: its value, or the text of its failure.
     template <class T> struct Outcome { T value{}; QString error; bool cancelled = false; };
     struct Found { std::optional<update::AppOffer> offer; bool downloaded = false; };
@@ -125,6 +143,8 @@ private:
     const std::shared_ptr<AppUpdates> m_updates;
     const bool m_supported;
     std::optional<update::AppCopy> m_copy;
+    std::optional<update::AptSource> m_apt;
+    QString m_restart;
     update::Channel m_channel = update::Channel::Main; // also for a development build
     bool m_checkDaily = true, m_autoDownload = false;
     bool m_asked = false; // show the offer even if it was declined

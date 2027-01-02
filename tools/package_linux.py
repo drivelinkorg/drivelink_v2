@@ -5,7 +5,8 @@
                                    [--build-dir DIR] [--out DIR] [--jobs N]
 
 Packages (H3c), each for the Ubuntu release and architecture it is built on:
-  drivelink-cli    drivelink-cli and drivelink-vdev (no Qt), udev rules for the boards on USB
+  drivelink-cli    drivelink-cli and drivelink-vdev (no Qt), udev rules for the boards on USB, and the
+                   helper that installs updates of DriveLink as administrator, with its polkit actions
   drivelink-agent  drivelink-agent, its systemd unit, udev rules, config and
                    maintainer scripts (user, token, service); Recommends drivelink-cli
   drivelink        drivelink-gui; Depends drivelink-cli at the same version.
@@ -73,7 +74,7 @@ Categories=Development;Electronics;
 @dataclass
 class Package:
     name: str
-    programs: dict           # program -> build folder
+    programs: dict           # program -> build folder, in /usr/bin
     description: str
     notices: Path
     depends: list = field(default_factory=list)      # beyond dpkg-shlibdeps
@@ -85,6 +86,7 @@ class Package:
     deploy: Path = DEPLOY
     gui: bool = False
     same_version: list = field(default_factory=list)  # packages Depended on at exactly this version
+    helpers: dict = field(default_factory=dict)      # as programs, in /usr/libexec: nobody starts them by hand
 
 
 PACKAGES = [
@@ -102,8 +104,12 @@ PACKAGES = [
         # tell them apart; the new `drivelink` ships none of these files.
         replaces=['drivelink'],
         files={'usr/share/drivelink-cli/planning.json': (ROOT / 'host/data/planning.json', 0o644),
-               'usr/lib/udev/rules.d/71-drivelink-usb.rules': (CLI_DEPLOY / '71-drivelink-usb.rules', 0o644)},
-        scripts=['postinst'],
+               'usr/lib/udev/rules.d/71-drivelink-usb.rules': (CLI_DEPLOY / '71-drivelink-usb.rules', 0o644),
+               'usr/share/polkit-1/actions/io.github.drivelinkorg.drivelink.policy':
+                   (CLI_DEPLOY / 'io.github.drivelinkorg.drivelink.policy', 0o644)},
+        scripts=['postinst', 'postrm'],
+        recommends=['pkexec'],  # asks for the administrator's password; with sudo the CLI doesn't need it
+        helpers={'drivelink-update-helper': 'update'},
         deploy=CLI_DEPLOY),
     Package(
         name='drivelink-agent',
@@ -119,8 +125,9 @@ PACKAGES = [
         recommends=['drivelink-cli'],
         files={'usr/lib/systemd/system/drivelink-agent.service': (DEPLOY / 'drivelink-agent.service', 0o644),
                'usr/lib/udev/rules.d/70-drivelink.rules': (DEPLOY / '70-drivelink.rules', 0o644),
-               'etc/drivelink/agent.json': (DEPLOY / 'agent.json', 0o644)},
-        conffiles=['/etc/drivelink/agent.json'],
+               'etc/drivelink/agent.json': (DEPLOY / 'agent.json', 0o644),
+               'etc/needrestart/conf.d/drivelink-agent.conf': (DEPLOY / 'needrestart.conf', 0o644)},
+        conffiles=['/etc/drivelink/agent.json', '/etc/needrestart/conf.d/drivelink-agent.conf'],
         scripts=['postinst', 'prerm', 'postrm']),
     Package(
         name='drivelink',
@@ -130,7 +137,7 @@ PACKAGES = [
                     ' serial, TCP or a drivelink-agent. The command line client and the virtual\n'
                     ' device are in drivelink-cli.',
         notices=ROOT / 'host/gui/notices/THIRD_PARTY_NOTICES.txt',
-        depends=QML_PACKAGES,
+        depends=[*QML_PACKAGES, 'pkexec'],  # the app's own updates
         recommends=['qt6-wayland'],  # the GUI on a Wayland session; xcb is in libqt6gui6
         files={'usr/share/applications/drivelink.desktop': (DESKTOP, 0o644),
                'usr/share/icons/hicolor/256x256/apps/drivelink.png':
@@ -176,6 +183,12 @@ def package_version(full, distro, release):
 
 def packages_for(distro, release):
     return [p for p in PACKAGES if not p.gui or gui_supported(distro, release)]
+
+
+def package_programs(package):
+    """{stage path: build folder} of every program in the package."""
+    return {**{f'usr/bin/{name}': folder for name, folder in package.programs.items()},
+            **{f'usr/libexec/{name}': folder for name, folder in package.helpers.items()}}
 
 
 def deb_name(package, pkg_version, arch):
@@ -271,15 +284,14 @@ def stage(package, build_dir, pkg_version):
     """Wipe and fill <build_dir>/deb/<package>; return its path."""
     root = build_dir / 'deb' / package.name
     shutil.rmtree(root, ignore_errors=True)
-    bin_dir = root / 'usr/bin'
-    bin_dir.mkdir(parents=True)
-    for program, folder in package.programs.items():
-        source = build_dir / folder / program
+    for target, folder in package_programs(package).items():
+        source = build_dir / folder / Path(target).name
         if not source.is_file():
             raise Failure(f'missing build output {source}; build first (omit --skip-build)')
-        shutil.copyfile(source, bin_dir / program)
-        run_logged(['strip', '--strip-unneeded', bin_dir / program], build_dir / 'deb/strip.log')
-        (bin_dir / program).chmod(0o755)
+        (root / target).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, root / target)
+        run_logged(['strip', '--strip-unneeded', root / target], build_dir / 'deb/strip.log')
+        (root / target).chmod(0o755)
     # The licence and notices live in /usr/share/<package>: minimised systems
     # (Ubuntu's container images) drop /usr/share/doc except `copyright`.
     licence = lf((ROOT / 'LICENSE').read_text(encoding='utf-8'))
@@ -321,7 +333,7 @@ def check_bundled(roots):
 
 
 def shlibs(root, package):
-    programs = [root / 'usr/bin' / name for name in package.programs]
+    programs = [root / target for target in package_programs(package)]
     with tempfile.TemporaryDirectory(prefix='drivelink-shlibdeps-') as scratch:
         (Path(scratch) / 'debian').mkdir()
         (Path(scratch) / 'debian/control').write_text(

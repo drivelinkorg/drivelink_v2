@@ -27,7 +27,7 @@ workflow.
 | DU9b | Firmware page: new boards and recovery | DU6, DU7b, DU8, DU9a | 6 | 8 | planned | |
 | DU9c | Firmware page: local files and restoring | DU9a | 5 | 7 | planned | |
 | DU10a | App updates on Windows, and the shared parts | DU3, DU4a | 7 | 9 | merged | [#625](https://github.com/drivelinkorg/drivelink_v2/pull/625) |
-| DU10b | App updates on Ubuntu | DU10a | 6 | 7 | planned | |
+| DU10b | App updates on Ubuntu | DU10a | 7 | 7 | in progress | |
 | DU11 | winget and code signing | DU1, DU10a | 4 | 6 | planned | |
 | DU12 | Hardware acceptance | DU8, DU9b, DU9c, DU10b | 6 | 10 | planned | |
 | DU13 | Bench tools on the new code | DU12 | 5 | 4 | planned | |

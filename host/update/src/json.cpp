@@ -83,7 +83,7 @@ std::optional<Json> parseJson(std::string_view text)
     }
 }
 
-SchemaVersion schemaVersion(std::string_view given)
+SchemaVersion schemaVersion(std::string_view given, std::string_view own_minor)
 {
     const auto dot = given.find('.');
     if (given.substr(0, dot) != kSchemaMajor) {
@@ -95,7 +95,7 @@ SchemaVersion schemaVersion(std::string_view given)
         return SchemaVersion::Ours; // the schema's own pattern refuses it
     }
     const auto digits = minor.substr(std::min(minor.find_first_not_of('0'), minor.size()));
-    const auto own = kSchemaMinor.substr(std::min(kSchemaMinor.find_first_not_of('0'), kSchemaMinor.size()));
+    const auto own = own_minor.substr(std::min(own_minor.find_first_not_of('0'), own_minor.size()));
     const bool later = digits.size() != own.size() ? digits.size() > own.size() : digits > own;
     return later ? SchemaVersion::LaterMinor : SchemaVersion::Ours;
 }

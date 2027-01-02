@@ -263,8 +263,9 @@ update or safety code (D-25, with the exception D-31).
 
 ### DU10b — Ubuntu
 
-- **Scope:** the polkit helper with its actions (D-8, D-32), channels, adding the source, going back. About 1500 lines.
+- **Scope:** the polkit helper with its actions (D-8, D-32), channels, adding the source, going back. About 2500 lines.
 - **Depends on:** DU10a.
+- **Plan:** [phase-du10b.md](phase-du10b.md)
 - **Gate:** in containers of both Ubuntu releases: update, Main to Release, an older version, adding the source. The helper refuses every other
   action, a changed file, and a package that isn't DriveLink's. `ci:full`.
 - **Notes from earlier phases** (DU3): the Main suites are `noble-main` and `resolute-main`, component `main`, at the same address, signed with
@@ -299,6 +300,8 @@ update or safety code (D-25, with the exception D-31).
 - **Depends on:** DU8, DU9b, DU9c, DU10b.
 - **Notes from earlier phases** (DU10a): also update a DriveLink for all users from a standard Windows account, with the password of another
   account at the administrator prompt. DU10a tested the prompt only from an administrator's account.
+- **Notes from earlier phases** (DU10b): containers showed the password prompt only in a terminal. The one on a desktop is in
+  [ubuntu-update-desktop.md](../hardware-checks/ubuntu-update-desktop.md).
 - **Notes from earlier phases** (DU7a): only fake boards showed a write-protected sector, an unfinished update in the H723's journal and old data behind
   its app, and DFU ran on a board only from Windows. Add those cases. (DU7b) The file [stm32-dfu-cli.md](../hardware-checks/stm32-dfu-cli.md) has what was left open of the CLI.
 - **Plan note:** when the check of the S3 aux descriptor has passed, its packages become public (D-37).

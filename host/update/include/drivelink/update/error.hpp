@@ -1,6 +1,8 @@
 #pragma once
+#include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 
 namespace drivelink::update {
 // Why an operation of this library failed. The first ten are the refusals of a channel index
@@ -29,6 +31,9 @@ enum class Code
     Cancelled,
     InUse, // DriveLink is open, or an update of it runs already
     Setup, // the app's setup didn't start, or can't work for this copy
+    Denied,    // nobody gave the administrator's password
+    Apt,       // apt didn't install the packages
+    AptSource, // DriveLink's apt source is in a file that isn't DriveLink's alone
     // Of a plan and its run
     NoVersion,   // the index has no version, or no firmware, for what was asked
     Refused,     // the firmware doesn't fit; see the plan's assessment
@@ -49,6 +54,7 @@ enum class Code
 };
 // The fixed name of a code: `envelope`, `newer`, `no_key`, ... as in the README and in JSON output.
 const char *codeName(Code code) noexcept;
+std::optional<Code> codeFromName(std::string_view name) noexcept;
 // What the user can do about it, in a sentence; empty when the message says it all.
 std::string nextStep(Code code);
 

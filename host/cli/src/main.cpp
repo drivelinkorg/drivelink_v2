@@ -66,7 +66,9 @@ constexpr const char *kHelp = R"(drivelink-cli --endpoint tcp://127.0.0.1:8765|s
   app check [--channel release|main]
                                Look for a newer version of DriveLink itself (without --endpoint)
   app update [--channel release|main] [--yes] | app rollback [--yes]
-                               Install it, or go back to the version before (Windows)
+                               Install it, or go back to the version before. On Ubuntu this changes
+                               all DriveLink packages and asks for an administrator's password
+  app source release|main      Ubuntu: the channel that apt gets DriveLink from
   info | types | items TYPE | enums TYPE ITEM | codes
   instances [pending] | add TYPE LABEL [LOOP] | remove TYPE INSTANCE
   label TYPE INSTANCE LABEL | discard

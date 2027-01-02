@@ -26,7 +26,7 @@ up::AppOffer offerOf(const std::string &version, bool older = false)
     offer.version = version;
     offer.published = "2027-01-01T12:00:00Z";
     offer.changelog = "- The card for updates <b>of the app</b>\n- Setups keep the version before";
-    offer.setup = {"DriveLink-" + version + "-setup.exe", "https://example.org/setup.exe", 20'600'000, {}};
+    offer.files = {{"DriveLink-" + version + "-setup.exe", "https://example.org/setup.exe", 20'600'000, {}}};
     offer.older = older;
     return offer;
 }
@@ -35,6 +35,8 @@ up::AppOffer offerOf(const std::string &version, bool older = false)
 struct StandIn : AppUpdates {
     mutable std::mutex mutex;
     bool here = true, others = false;
+    std::optional<up::AptSource> apt; // with it, this is Ubuntu
+    up::AppRun run;
     std::optional<up::AppCopy> own = up::AppCopy{"C:/DriveLink", kOwn.toStdString(), "0.3.3-main.4+g4444444", {}, false};
     std::map<up::Channel, up::AppOffer> offers;
     std::string failure; // of the next network calls
@@ -60,6 +62,7 @@ struct StandIn : AppUpdates {
     }
 
     bool supported() const override { return here; }
+    bool ubuntu() const override { return apt.has_value(); }
     std::optional<up::AppCopy> copy() const override { return own; }
     std::optional<up::AppOffer> known(up::Channel channel) const override { return locked([&] { return offered(channel); }); }
     std::optional<up::AppOffer> find(up::Channel channel, const up::CancelCheck & /*cancelled*/) const override
@@ -77,7 +80,7 @@ struct StandIn : AppUpdates {
     void download(const up::AppOffer &offer, const up::DownloadProgress &progress, const up::CancelCheck &cancelled) const override
     {
         locked([&] { calls.append("download " + QString::fromStdString(offer.version)); });
-        progress(offer.setup.size / 4, offer.setup.size);
+        progress(offer.size() / 4, offer.size());
         while (held) {
             QThread::msleep(5);
             if (cancelled()) {
@@ -86,7 +89,7 @@ struct StandIn : AppUpdates {
         }
         locked([&] { needNetwork(); cached.insert(offer.version); });
     }
-    void startSetup(const QString &call) const
+    up::AppRun startSetup(const QString &call) const
     {
         locked([&] { calls.append(call); });
         while (held) {
@@ -95,9 +98,16 @@ struct StandIn : AppUpdates {
         if (!setupFailure.empty()) {
             throw up::UpdateError(up::Code::Setup, setupFailure);
         }
+        return run;
     }
-    void install(const up::AppOffer &offer) const override { startSetup("install " + QString::fromStdString(offer.version)); }
-    void goBack() const override { startSetup("back"); }
+    up::AppRun install(const up::AppOffer &offer) const override { return startSetup("install " + QString::fromStdString(offer.version)); }
+    up::AppRun goBack() const override { return startSetup("back"); }
+    std::optional<up::AptSource> aptSource() const override { return locked([&] { return apt; }); }
+    void setAptSource(up::Channel channel, const up::CancelCheck & /*cancelled*/) const override
+    {
+        startSetup(QStringLiteral("source ") + up::channelName(channel));
+        locked([&] { const_cast<StandIn *>(this)->apt->channel = channel; });
+    }
     bool othersOpen() override { return others; }
     std::optional<up::AppUpdateResult> takeResult() override { return std::exchange(result, std::nullopt); }
 };
@@ -142,6 +152,12 @@ struct UpdateShell : Rig {
     bool marked() const { return item("navSettings")->property("marked").toBool(); }
     bool click(const char *name) { return clickItem(window, name); }
     bool shot(const char *name) { return shotInBothThemes(engine, window, name); }
+    // Confirms the open question, and holds the work it starts: the window can't be closed meanwhile.
+    bool confirmAndHold()
+    {
+        library->held = true;
+        return click("updateConfirm") && waitFor([&] { return item("appUpdateOverlay") != nullptr; }) && !window->close();
+    }
 };
 } // namespace
 
@@ -366,7 +382,7 @@ private slots:
         updater.install(false);
         QCOMPARE(updater.phase(), QString("starting"));
         QVERIFY(rig.idle());
-        QCOMPARE(updater.error(), QString("Nothing was installed: the administrator prompt was declined"));
+        QCOMPARE(updater.error(), QString("The installation failed: the administrator prompt was declined"));
         QCOMPARE(quits.count(), 0);
         rig.library->setupFailure.clear();
         updater.install(false);
@@ -456,11 +472,8 @@ private slots:
         QVERIFY(h.updater->phase().isEmpty());
         h.library->others = false;
         h.library->setupFailure = "the administrator prompt was declined";
-        h.library->held = true;
         QVERIFY(h.click("updateBack"));
-        QVERIFY(h.click("updateConfirm"));
-        QVERIFY(waitFor([&] { return h.item("appUpdateOverlay") != nullptr; }));
-        QVERIFY(!h.window->close()); // while Windows asks
+        QVERIFY(h.confirmAndHold()); // while Windows asks
         QVERIFY(h.shot("starting"));
         h.library->held = false;
         QVERIFY(waitFor([&] { return h.text("updateError").contains("declined"); }));
@@ -470,6 +483,66 @@ private slots:
         QVERIFY(!h.item("updateOffer"));
         QVERIFY(!h.marked());
         QVERIFY(h.updater->hidden() == "0.3.3-main.9+g9999999");
+    }
+    void onUbuntuItStartsItselfAgain()
+    {
+        UpdateShell h;
+        h.library->apt = up::AptSource{};
+        h.library->own = up::AppCopy{"/usr/bin", kOwn.toStdString(), "0.3.2", {}, true, {"drivelink", "drivelink-cli"}};
+        h.library->cached.insert("0.3.3-main.9+g9999999");
+        QVERIFY(h.load());
+        QVERIFY(h.click("navSettings"));
+        QVERIFY(waitFor([&] { return h.item("updateAptChannel") != nullptr; }));
+        QCOMPARE(h.item("updateAptChannel")->property("value").toString(), QString("None"));
+        QVERIFY(h.shot("ubuntu-not-checked"));
+
+        QCOMPARE(h.text("updateSource"), QString("Use Main for apt"));
+        h.library->setupFailure = "the password prompt was closed";
+        QVERIFY(h.click("updateSource"));
+        QVERIFY(waitFor([&] { return h.text("updateError").contains("prompt was closed"); }));
+        QVERIFY(h.item("updateSource"));
+        h.library->setupFailure.clear();
+        h.library->held = true;
+        QVERIFY(h.click("updateSource"));
+        QVERIFY(h.window->property("passwordPrompt").toBool()); // blocks ARM, as the prompt covers DISARM
+        h.library->held = false;
+        QVERIFY(waitFor([&] { return h.item("updateAptChannel")->property("value").toString() == "Main"; }) && h.idle());
+        QVERIFY(!h.item("updateSource")); // apt and this window agree
+        QCOMPARE(h.library->seen().last(), QString("source main"));
+
+        QVERIFY(h.click("updateBack"));
+        QVERIFY(h.text("updateQuestionApt").contains("channel Release"));
+        QVERIFY(h.text("updateQuestionApt").contains("It doesn't install "));
+        QVERIFY(h.shot("ubuntu-back"));
+        QVERIFY(h.click("updateDecline"));
+        QVERIFY(h.click("updateCheck"));
+        QVERIFY(waitFor([&] { return h.item("updateInstall") != nullptr; }));
+        QVERIFY(h.click("updateInstall"));
+        QVERIFY(h.text("updateQuestionApt").contains("channel Main"));
+        QVERIFY(h.shot("ubuntu-question"));
+        h.library->run = {true, true};
+        QSignalSpy quits(h.updater.get(), &AppUpdater::quitRequested);
+        QVERIFY(h.confirmAndHold()); // the packages are being replaced
+        QVERIFY(h.shot("ubuntu-installing"));
+        QVERIFY(h.updater->restartProgram().isEmpty());
+        h.library->held = false;
+        QVERIFY(waitFor([&] { return quits.count() == 1; }));
+        QCOMPARE(h.updater->restartProgram(), QString("/usr/bin/drivelink-gui"));
+
+        h.library->result = up::AppUpdateResult{"0.3.2", kOwn.toStdString(), true, true};
+        h.open().start();
+        QVERIFY(h.updater->tell().value("text").toString().contains("changed from 0.3.2"));
+        QVERIFY(h.updater->tell().value("text").toString().contains("systemctl restart drivelink-agent"));
+    }
+    void aptsSourceInAnotherFile()
+    {
+        UpdateShell h;
+        h.library->apt = up::AptSource{up::Channel::Release, "/etc/apt/sources.list.d/mine.list"};
+        QVERIFY(h.load());
+        QVERIFY(h.click("navSettings"));
+        QVERIFY(waitFor([&] { return h.item("updateAptChannel") != nullptr; }));
+        QVERIFY(!h.item("updateSource"));
+        QCOMPARE(h.updater->aptInTheWay(), QString("/etc/apt/sources.list.d/mine.list"));
     }
     void theCardOfADevelopmentBuild()
     {

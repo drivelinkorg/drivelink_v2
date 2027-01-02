@@ -64,20 +64,21 @@ void *namedMutex(const std::wstring &name)
 std::wstring quoted(const fs::path &path) { return L"\"" + path.wstring() + L"\""; }
 } // namespace
 
-void runSetup(const SetupCall &call, const CancelCheck &cancelled)
+AppRun runSetup(const SetupCall &call, const CancelCheck &cancelled)
 {
-    if (call.setup.extension() != ".exe") {
-        throw UpdateError(Code::Setup, "the setup " + shown(call.setup) + " needs a name that ends with .exe"); // as pathOf() in cache.cpp
+    const auto &[expected, setup_file] = call.files.at(0);
+    if (setup_file.extension() != ".exe") {
+        throw UpdateError(Code::Setup, "the setup " + shown(setup_file) + " needs a name that ends with .exe"); // as pathOf() in cache.cpp
     }
     // Others may read it, and nobody can write, replace, rename or delete it, nor move its folder. An all-users setup
     // starts again as administrator from this path, so the file must still be the one that was checked.
-    Handle file(CreateFileW(call.setup.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL,
+    Handle file(CreateFileW(setup_file.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL,
                             nullptr));
     if (!file) {
-        throw UpdateError(Code::Setup, "can't open the setup " + shown(call.setup));
+        throw UpdateError(Code::Setup, "can't open the setup " + shown(setup_file));
     }
-    if (call.expected && !isFile(call.setup, call.expected->size, call.expected->sha256, cancelled)) {
-        throw UpdateError(Code::WrongFile, call.expected->name + " isn't in the cache: download it again");
+    if (call.check && !isFile(setup_file, expected.size, expected.sha256, cancelled)) {
+        throw UpdateError(Code::WrongFile, expected.name + " isn't in the cache: download it again");
     }
 
     const auto id = std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(GetTickCount64());
@@ -85,7 +86,7 @@ void runSetup(const SetupCall &call, const CancelCheck &cancelled)
     if (!handoff) {
         throw UpdateError(Code::Setup, "Windows refused a name for the update");
     }
-    std::wstring command = quoted(call.setup) + L" /SILENT /NORESTART /HANDOFF=" + id + L" /LOG=" + quoted(call.log) +
+    std::wstring command = quoted(setup_file) + L" /SILENT /NORESTART /HANDOFF=" + id + L" /LOG=" + quoted(call.log) +
                            (call.all_users ? L" /ALLUSERS" : L" /CURRENTUSER");
     command += call.back ? L" /GOBACK=1" : L"";
     command += call.start_app ? L" /STARTAPP=1" : L"";
@@ -94,7 +95,7 @@ void runSetup(const SetupCall &call, const CancelCheck &cancelled)
     PROCESS_INFORMATION process{};
     // Its folder must not be the program's, which the setup may have to change.
     const auto folder = call.log.parent_path();
-    if (!CreateProcessW(call.setup.c_str(), command.data(), nullptr, nullptr, FALSE, 0, nullptr, folder.c_str(), &startup,
+    if (!CreateProcessW(setup_file.c_str(), command.data(), nullptr, nullptr, FALSE, 0, nullptr, folder.c_str(), &startup,
                         &process)) {
         throw UpdateError(Code::Setup, "Windows didn't start the setup (error " + std::to_string(GetLastError()) + ")");
     }
@@ -113,6 +114,16 @@ void runSetup(const SetupCall &call, const CancelCheck &cancelled)
     }
     handoff.keepUntilTheEnd();
     file.keepUntilTheEnd();
+    return {};
+}
+
+std::vector<std::string> neededBy(const fs::path & /*package*/) { return {}; }
+
+std::optional<AptSource> aptSource() { return std::nullopt; }
+
+void setAptSource(Channel /*channel*/, const Source & /*source*/, const CancelCheck & /*cancelled*/)
+{
+    throw UpdateError(Code::Setup, "only Ubuntu has apt");
 }
 
 std::optional<System> appSystem() { return System{"windows", "", "amd64"}; }
@@ -122,6 +133,12 @@ fs::path ownProgram()
     std::array<wchar_t, 32768> name{};
     const auto length = GetModuleFileNameW(nullptr, name.data(), static_cast<DWORD>(name.size()));
     return length == 0 || length == name.size() ? fs::path() : fs::path(name.data());
+}
+
+std::optional<AppCopy> ownAppCopy()
+{
+    const auto program = ownProgram();
+    return program.empty() ? std::nullopt : readAppCopy(program.parent_path());
 }
 
 AppWindowMark::AppWindowMark() : m_mutex(namedMutex(kWindowMutex)) {}

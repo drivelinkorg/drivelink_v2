@@ -51,6 +51,7 @@ struct IndexVersion
     std::string version, commit, published, changelog;
     std::optional<std::string> withdrawn; // the reason; a withdrawn version isn't offered
     std::vector<IndexPackage> packages;
+    std::vector<Download> ros; // the ROS packages of every Ubuntu release; empty in a list of schema 1.0
     const IndexPackage *package(std::string_view name) const; // or nullptr
 };
 struct Index

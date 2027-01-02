@@ -83,16 +83,57 @@ if (!plan.refused() && !plan.usersStep()) {                 // show plan.steps, 
 
 ## Updates of DriveLink itself
 
-On Windows the [setup](../gui/installer/README.md) does the work; its README has the handover. Elsewhere `appSystem()` is empty
-and nothing installs: on Ubuntu apt updates DriveLink until DU10b.
+On Windows the [setup](../gui/installer/README.md) does the work; its README has the handover. On Ubuntu a [helper](#on-ubuntu) does.
 
-- **`newestApp(index, installed)`** is the version to offer. It passes over withdrawn versions and packages that don't fit. An older version
-  comes up only from another channel than the installed version's, because the user chose that channel.
+- **`newestApp(index, installed, packages)`** is the version to offer. It passes over withdrawn versions and packages that don't fit. An older version
+  comes up only from another channel than the installed version's, because the user chose that channel. On Ubuntu `packages` names the installed ones, and a version that lacks one of them isn't offered.
 - **`ownAppCopy()`** describes the installation that this program belongs to. It is empty for a build folder, which can't update itself.
-- **`AppInstaller`** starts the setup of an offer (`install()`) or the kept one of the version before (`goBack()`). When it returns, the setup
-  runs and the caller has a minute to end. When it throws, nothing has changed and the caller goes on. `takeResult()` tells the next start once
-  whether the update was done.
-- **`AppWindowMark`** is held by each window of the app. No setup replaces files while one exists.
+- **`AppInstaller`** downloads an offer (`fetch()`) and installs it (`install()`), or goes back to the version before (`goBack()`). On Windows the
+  setup runs when they return, and the caller has a minute to end. On Ubuntu (`AppRun::done`) the packages are installed, and the caller starts
+  itself again. When it throws, the caller goes on. `takeResult()` tells the next start once whether the update was done.
+- **`AppWindowMark`** is held by each window of the app. No Windows setup replaces files while one exists. On Ubuntu a running program keeps its
+  files, so other windows are in nobody's way.
+
+### On Ubuntu
+
+The app downloads, and `/usr/libexec/drivelink-update-helper` checks and installs as administrator (distribution/D-DU10b-1). Package
+`drivelink-cli` has it, with the [polkit actions](../cli/deploy/io.github.drivelinkorg.drivelink.policy) for its two commands. polkit asks for the
+password of an administrator each time, in the desktop's window. A command in a terminal asks there, also on a desktop (`Source::terminal`). The library starts polkit's `pkttyagent` for it,
+because pkexec's own prompt refuses every password where there is no desktop. With `sudo` nothing is asked.
+
+| Command | What |
+|---|---|
+| `install VERSION` | Takes the index and the packages over its standard input, checks the signature and every hash, and lets apt install them |
+| `source release\|main` | Sets only DriveLink's apt source and its key |
+
+- **The app isn't trusted.** The helper takes no path, address or package name from it. Which packages are wanted follows from the installed ones, and their
+  names, sizes and hashes from the signed index, the [ROS packages](../../packaging/channels/README.md) included. It clears its
+  environment, and links no HTTP and no USB code. What it receives lies in a folder of root's.
+- **All of DriveLink's packages change together,** in one run of apt that may go to an older version, but remove nothing.
+- **The apt source** becomes the one of the version's channel (distribution/D-DU10b-4), so that the next `apt upgrade` doesn't undo the
+  choice. It is `/etc/apt/sources.list.d/drivelink.sources`. If another file has the source too, or this one has something else in it, the
+  helper refuses and names the file (`apt_source`).
+- **Going back** is one step. The package's `postinst` records the version before at every upgrade, also at one by apt (distribution/D-DU10b-5). The app downloads that
+  version again. An apt preference keeps exactly the version that was left from coming back (distribution/D-DU10b-3), and the next installation removes it.
+- **If apt fails** before it installed anything, the source and the preference are as before. `/var/lib/drivelink/update/apt.log` has what apt said.
+- **It can be cancelled** until the helper has everything. From then on it goes to its end, also when the app is gone. Only the end of the user's last
+  session can stop apt halfway, because systemd then ends what ran in it. `sudo apt --fix-broken install` repairs that.
+- **One run at a time.** The helper never waits for a lock, and only root can open its locks.
+- **The agent isn't restarted,** because that disarms every device (distribution/D-DU10b-6). `AppRun::restart_agent` says that it still runs the version before. The
+  agent's package also keeps [needrestart](../agent/README.md) from doing it.
+- **`drivelink-update-helper-test`** is the same program with the keys in `/etc/drivelink-update-test/`. It is never packaged.
+
+`debian.cpp` has the names, versions and files that both sides know, `system_update.cpp` what the helper does, `app_setup_linux.cpp` the app's side.
+The app and the helper speak lines of text:
+
+```text
+helper  {"phase": "ready"}              after the password
+app     index <size>\n<bytes>
+app     file <sha256> <size>\n<bytes>   for each package
+app     end\n
+helper  {"phase": "install"}            no way back from here
+helper  {"ok": true, "agent": true}     or {"ok": false, "code": "...", "error": "..."}
+```
 
 ## Folders
 
@@ -189,7 +230,7 @@ libusb and `ca-certificates`. On Windows a program that links the library needs 
 
 ## Tests
 
-`host-update-unit`, `host-update`, `host-firmware-cli`, `host-firmware-cable` and `host-firmware-dfu`; see [host/test](../test/README.md). The second one runs `update_probe` against a
+On Ubuntu `ubuntu_update_smoke.py` updates real packages in a clean container. Besides that there are `host-update-unit`, `host-update`, `host-firmware-cli`, `host-firmware-cable` and `host-firmware-dfu`; see [host/test](../test/README.md). The second one runs `update_probe` against a
 server on this PC, the third one installs on vdev, and the last two on fake ROM loaders. The [QEMU job](../../docs/qemu.md) flashes the real image through the real
 ROM. `Source` gives a test its own keys, index address and plain HTTP, and no shipped program sets it.
 `fake_dfu.hpp` is an STM32 with its ROM loader, and an H723 there runs the real engine of its own loader. `update_probe dfu-install` writes a real board.

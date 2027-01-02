@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from unittest import mock
+from xml.etree import ElementTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import package_linux
@@ -94,7 +95,7 @@ class DependsTest(unittest.TestCase):
     def test_the_gui_needs_the_cli_at_its_own_version(self):
         depends = package_linux.all_depends(GUI, ['libc6 (>= 2.38)'], '0.1.0~ubuntu26.04')
         self.assertEqual(depends[:2], ['libc6 (>= 2.38)', 'drivelink-cli (= 0.1.0~ubuntu26.04)'])
-        self.assertTrue(set(package_linux.QML_PACKAGES) <= set(depends))
+        self.assertTrue({*package_linux.QML_PACKAGES, 'pkexec'} <= set(depends))
 
     def test_the_agent_and_cli_depends(self):
         self.assertEqual(package_linux.all_depends(AGENT, ['libc6'], 'v'), ['libc6', 'passwd'])
@@ -126,20 +127,20 @@ class ControlTest(unittest.TestCase):
     def test_split_fields(self):
         cli = fields_of(package_linux.control(CLI, '1', 'amd64', ['libc6'], 1))
         self.assertEqual(cli['Replaces'], 'drivelink')  # takes over H2g's /usr/bin/drivelink-cli
-        self.assertNotIn('Recommends', cli)
+        self.assertEqual(cli['Recommends'], 'pkexec')
         agent = fields_of(package_linux.control(AGENT, '1', 'amd64', ['libc6'], 1))
         self.assertEqual(agent['Recommends'], 'drivelink-cli')
         self.assertNotIn('Replaces', agent)
 
     def test_no_test_program_is_shipped(self):
-        # drivelink-cli-test takes another index and other keys (distribution/D-51).
+        # drivelink-cli-test and drivelink-update-helper-test take another index and other keys (distribution/D-51).
         for package in package_linux.PACKAGES:
-            self.assertFalse([name for name in package.programs if 'test' in name], package.name)
+            self.assertFalse([path for path in package_linux.package_programs(package) if 'test' in path], package.name)
 
     def test_no_two_packages_ship_one_file(self):
         owned = {}
         for package in package_linux.PACKAGES:
-            paths = [f'usr/bin/{p}' for p in package.programs] + list(package.files) + [
+            paths = list(package_linux.package_programs(package)) + list(package.files) + [
                 f'usr/share/{package.name}/LICENSE.txt', f'usr/share/{package.name}/NOTICE.txt',
                 f'usr/share/doc/{package.name}/copyright']
             for path in paths:
@@ -171,6 +172,19 @@ class ControlTest(unittest.TestCase):
         # systemd's 73-seat-late.rules acts on the tag.
         self.assertLess(int(source.name.split('-')[0]), 73)
 
+    def test_the_update_helper_asks_for_the_administrator_every_time(self):
+        self.assertIn('usr/libexec/drivelink-update-helper', package_linux.package_programs(CLI))
+        source, mode = CLI.files['usr/share/polkit-1/actions/io.github.drivelinkorg.drivelink.policy']
+        self.assertEqual(mode, 0o644)
+        actions = ElementTree.fromstring(source.read_text(encoding='utf-8')).findall('action')
+        commands = []
+        for action in actions:
+            values = {item.get('key').rsplit('.', 1)[1]: item.text for item in action.findall('annotate')}
+            self.assertEqual(values['path'], '/usr/libexec/drivelink-update-helper')
+            commands.append(values['argv1'])
+            self.assertEqual({item.text for item in action.find('defaults')}, {'auth_admin'}, action.get('id'))
+        self.assertEqual(sorted(commands), ['install', 'source'])
+
     def test_every_maintainer_script_is_there(self):
         for package in package_linux.PACKAGES:
             for script in package.scripts:
@@ -181,7 +195,7 @@ class ControlTest(unittest.TestCase):
 class AgentPackageTest(unittest.TestCase):
     def test_conffile_is_shipped_and_lists_no_devices(self):
         import json
-        self.assertEqual(AGENT.conffiles, ['/etc/drivelink/agent.json'])
+        self.assertEqual(AGENT.conffiles, ['/etc/drivelink/agent.json', '/etc/needrestart/conf.d/drivelink-agent.conf'])
         source, mode = AGENT.files['etc/drivelink/agent.json']
         config = json.loads(source.read_text(encoding='utf-8'))
         self.assertEqual(config, {'bind': '127.0.0.1', 'port': 47620, 'token_file': 'token', 'devices': []})
@@ -210,6 +224,10 @@ class AgentPackageTest(unittest.TestCase):
         postinst = (deploy / 'postinst').read_text(encoding='utf-8')
         self.assertNotIn('systemctl stop', postinst)
         self.assertEqual(postinst.count('systemctl start'), 1)
+
+    def test_needrestart_leaves_the_agent_alone(self):
+        source, _ = AGENT.files['etc/needrestart/conf.d/drivelink-agent.conf']
+        self.assertIn('\n$nrconf{override_rc}->{qr(^drivelink-agent\\.service$)} = 0;\n', source.read_text(encoding='utf-8').replace('\r\n', '\n'))
 
     def test_unit_runs_the_installed_config_as_drivelink(self):
         unit = (package_linux.DEPLOY / 'drivelink-agent.service').read_text(encoding='utf-8')
