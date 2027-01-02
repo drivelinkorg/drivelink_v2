@@ -24,7 +24,7 @@ inline constexpr size_t kMaxPackageBytes = size_t{64} * 1024 * 1024; // the zip,
 FirmwarePackage openPackage(std::span<const uint8_t> zip, const PackageRecord *expected = nullptr);
 
 // A single image, which has an app descriptor but no record. `record` holds what is known of it. Its core version
-// stays empty when nothing tells it (distribution/D-44).
+// stays empty when nothing tells it (distribution/D-48).
 struct FirmwareImage
 {
     FileBytes bytes;

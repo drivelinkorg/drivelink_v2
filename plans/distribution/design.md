@@ -93,7 +93,8 @@ by the library. An unknown major schema version is refused with "update DriveLin
 
 **Main** (D-6, D-12, D-28). The workflow runs daily and by hand:
 
-1. Find the newest commit of `main` whose full CI run passed. Stop if it is published.
+1. Find the newest commit of `main` whose full CI run passed. Stop if it is published, or if a workflow file has changed since: GitHub
+   lets no workflow's token tag such a commit. The very first publish is started by hand.
 2. Download that run's packages and check the version, records and hashes.
 3. Create a draft pre-release with the tag `main.<count>`, upload, publish. The tag must not match `v*`.
 4. Write and sign the index with the newest 14, rebuild the Main apt suites with the newest build, deploy Pages.
@@ -104,14 +105,20 @@ by the library. An unknown major schema version is refused with "update DriveLin
 - **Pages has three writers** then: release, docs and Main. Reading `gh-pages`, changing one part, pushing and deploying is one
   unit, in one reusable workflow that all three call. Its concurrency group queues every run (`queue: max`) and cancels none: by default
   GitHub drops an older waiting run, which could be a release. The release does this in two jobs today.
-- `docs.yml` and `guide.py combine` keep only the apt tree today and learn `channels/`.
+- `docs.yml` updates `gh-pages` too. It only deployed before, so a Main publish would have put the last release's guide back.
+- An index with a sequence that isn't higher is refused, so a run that worked from an old copy can't undo another.
+
+**Withdrawal** (D-44): a workflow started by hand, from `main` for a Main build and from a `v*` tag for a release, because only these can read the keys.
+It marks the version in the index and puts apt back to the newest version that isn't withdrawn. For a release the web flasher goes back
+too (D-46). The index is published even when one of them can't go back.
 
 **Release.** The job collects every file, the docs zip included, in a draft and publishes last (F-22). Release notes name
 the last release as their start, so that a `main.` tag in between doesn't shorten them. `tools/release.py` drafts
-the text for users (D-20) and the user edits it before the tag.
+the text for users (D-20, D-43) and the user edits it before the tag.
 
 **apt** (D-8). The suites `noble-main` and `resolute-main` stand beside `noble` and `resolute`, with a signing key of
-their own. Each holds its newest version only. An older one is installed from its `.deb` files.
+their own. Each holds its newest version only, with the ROS packages (D-45). An older one is installed from its `.deb` files. The lists are dated when they are
+signed, because apt ignores one that is older than the one it has.
 
 ## 7. Update library
 
@@ -122,12 +129,12 @@ their own. Each holds its newest version only. An older one is installed from it
 | HTTP | HTTPS only: WinHTTP on Windows, Ubuntu's libcurl on Linux. System proxy. Resumes a cut download, stops at the size from the index. Sends nothing that identifies the user, the device or the installed version |
 | Index | Checks the signature, schema and sequence before anything reads it. Keeps the last good one for offline use |
 | Cache | One folder per user, files named by SHA-256, checked again before each use, oldest removed above 1 GiB. A file appears only when complete. What the reader remembers of an index lies in another folder, so that clearing the cache is harmless |
-| Local files | Read through the descriptor or the record. Marked as not from DriveLink; needs an extra yes (D-11). A descriptor has no core version, so a bare `.bin` may get a note that it is unknown (D-44) |
+| Local files | Read through the descriptor or the record. Marked as not from DriveLink; needs an extra yes (D-11). A descriptor has no core version, so a bare `.bin` may get a note that it is unknown (D-48) |
 | Compatibility | One pure function: installed set and wanted package in, verdict out (§8) |
 | Plans | The ordered steps of an operation, with what is erased and what the user has to do |
 | Methods | One interface for all five (§10) |
 
-- Monocypher checks Ed25519 and miniz reads zip files, both vendored (D-43). Every new dependency gets its licence checked and its notice added; libusb (LGPL, to be confirmed) is linked dynamically, as Qt is.
+- Monocypher checks Ed25519 and miniz reads zip files, both vendored (D-47). Every new dependency gets its licence checked and its notice added; libusb (LGPL, to be confirmed) is linked dynamically, as Qt is.
 - A new controller needs its `hwcaps` entry, a package record and, only if it is flashed in a new way, a method. The GUI
   and CLI list what the records describe.
 
@@ -148,7 +155,7 @@ The check looks at app, agent, main, auxes, loader and stored configuration, and
 - **Main controller and auxes** are offered as one set, because a wrong aux version blocks ARM.
 - **The H723 loader** can't be read over the link. OTA tries the update, and the app holds and rolls back on an old
   loader, as today. The plan then offers DFU with loader and app. No wire change is planned for it.
-- **Another core version** (D-45). A newer one needs the app first, if the index has an app of that version for this system, and is refused
+- **Another core version** (D-49). A newer one needs the app first, if the index has an app of that version for this system, and is refused
   otherwise. An older one is refused, with the newest firmware that fits.
 - **The CLI's override** (D-15) lifts the refusal for the core version. Nothing lifts the one for MCU and board.
 

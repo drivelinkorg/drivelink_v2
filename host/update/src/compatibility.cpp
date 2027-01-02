@@ -156,7 +156,7 @@ class Assessor
 
     uint8_t appCore() const { return m_installed.app.speaks.core.value_or(protocol::core_wire::kVersion); }
 
-    // Whether the app can operate the firmware afterwards (distribution/D-15, distribution/D-45).
+    // Whether the app can operate the firmware afterwards (distribution/D-15, distribution/D-49).
     void core(const PackageRecord &record)
     {
         const auto own = appCore();

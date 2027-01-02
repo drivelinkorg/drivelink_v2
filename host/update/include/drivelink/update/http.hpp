@@ -13,7 +13,7 @@ struct HttpOptions
 {
     std::chrono::milliseconds connect{15000}; // until the connection stands
     std::chrono::milliseconds stall{30000};   // without a single byte
-    // Plain http to 127.0.0.1 and ::1, for a test's server. No shipped program sets it (distribution/D-47).
+    // Plain http to 127.0.0.1 and ::1, for a test's server. No shipped program sets it (distribution/D-51).
     bool plain_http_to_this_pc = false;
 };
 

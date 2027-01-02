@@ -1,0 +1,77 @@
+name: Pages
+
+# The only workflow that changes the website (distribution design, section 6). docs.yml, a release and
+# main-channel.yml each hand it an artifact with their part. Reading gh-pages, replacing the part, pushing and
+# deploying is one job, and runs wait for each other: none is dropped and none works from an old copy.
+on:
+  workflow_call:
+    inputs:
+      artifact:
+        description: The artifact that holds the new files
+        required: true
+        type: string
+      parts:
+        description: Whose files they are, such as "release docs" (tools/pages_tree.py)
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  write:
+    name: Replace one part of the website
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # GitHub drops an older waiting job by default, which could be a release.
+    concurrency:
+      group: pages
+      queue: max
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: gh-pages
+          path: build/gh-pages
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.artifact }}
+          path: build/part
+      - name: Replace the part and check the indexes and the apt suites
+        env:
+          PARTS: ${{ inputs.parts }}
+        run: |
+          set -eu
+          args=()
+          for part in $PARTS; do args+=(--part "$part"); done
+          python3 tools/pages_tree.py compose --site build/gh-pages --new build/part "${args[@]}" --out build/pages
+          python3 tools/pages_tree.py check --tree build/pages
+      - name: Push it to gh-pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PARTS: ${{ inputs.parts }}
+        run: |
+          python3 tools/pages_tree.py push --tree build/pages --replaces "$(git -C build/gh-pages rev-parse HEAD)" \
+            --message "Website: $PARTS of $GITHUB_REF_NAME at $GITHUB_SHA"
+      - name: Name this attempt's Pages artifact
+        id: pages-artifact
+        run: echo "name=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          name: ${{ steps.pages-artifact.outputs.name }}
+          path: build/pages
+          include-hidden-files: true
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          artifact_name: ${{ steps.pages-artifact.outputs.name }}

@@ -2,19 +2,19 @@
 
 The plan for phase DU4a of [Distribution](roadmap.md#du4a--find-download-check), agreed on 2027-01-02. Progress,
 results and the handoff are in the PR description. It implements the first part of design §7, and §8, with D-11, D-15, D-22,
-D-23, D-27, D-35, D-39 and D-43 to D-47.
+D-23, D-27, D-35, D-39 and D-47 to D-51.
 
 **Goal:** a library that finds the versions of a channel, downloads them, checks them and says whether they fit a device,
 with the same answers on Windows and Ubuntu. DU4b, DU9a and DU10a build on it.
 
 **Not in scope:** plans, methods, backup and CLI commands (DU4b); speaking older core versions (DU5); keys and a real index (DU3).
-No shipped program links the library yet (D-46).
+No shipped program links the library yet (D-50).
 
 **Size:** about 3500 lines without the vendored sources. Difficulty 7, importance 10.
 
 ## Steps
 
-1. **Dependencies and component.** Monocypher 4.0.3 and miniz 3.1.2 in `vendor/` (D-43), libcurl's development package in
+1. **Dependencies and component.** Monocypher 4.0.3 and miniz 3.1.2 in `vendor/` (D-47), libcurl's development package in
    `tools/setup_linux.sh`, `host/update/` with its README in the superbuild.
    *Tests:* the vectors of RFC 8032.
 2. **Record and index.** The JSON schemas and `keys.json` are built in, and a small checker takes the same part of JSON Schema as
@@ -30,10 +30,10 @@ No shipped program links the library yet (D-46).
    appears only when complete. The last good index, its sequence and the spare key that was seen lie in a folder of their own, so
    that clearing the cache doesn't weaken the protection against replay.
    *Tests:* wrong hash, changed file, old index, offline, full disk, two processes at once.
-5. **Packages and local files.** Package zips from the cache or a local file, and bare `.bin` files through their descriptor (D-44). Limits
+5. **Packages and local files.** Package zips from the cache or a local file, and bare `.bin` files through their descriptor (D-48). Limits
    on sizes and counts, no names outside the record.
    *Tests:* damaged and hostile zips, a package of each controller, bare images.
-6. **Compatibility.** One pure function (design §8, D-45) with a verdict and its reasons.
+6. **Compatibility.** One pure function (design §8, D-49) with a verdict and its reasons.
    *Tests:* one table of cases for all controllers.
 7. **Docs and CI.** READMEs, `docs/`, the inputs of the checks, and the notices' plan for DU4b.
    *Tests:* `quick`.

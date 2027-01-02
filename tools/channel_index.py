@@ -114,7 +114,7 @@ def _package(entry, package):
     return found
 
 
-def _order(full):
+def order(full):
     """A sort key for versions of one channel."""
     main = version.MAIN.fullmatch(full)
     return (*map(int, (main[1] if main else full).split('.')), int(main[2]) if main else 0)
@@ -127,7 +127,7 @@ def _content(data):
     for name in names:
         if version.channel(name) != data['channel']:
             raise Refused('content', f'{name} is not a version of the channel {data["channel"]}')
-    if any(_order(after) >= _order(before) for before, after in itertools.pairwise(names)):
+    if any(order(after) >= order(before) for before, after in itertools.pairwise(names)):
         raise Refused('content', 'the versions are not in order, newest first')
     for entry in data['versions']:
         packages = [package['record']['name'] for package in entry['packages']]
@@ -193,7 +193,7 @@ def vector_keys():
             for channel in ('release', 'main')}
 
 
-def _vector_entry(full, commit):
+def vector_entry(full, commit):
     """A version with a firmware package and an app package, with made-up files."""
     firmware = {
         'schema': '1.0', 'kind': 'firmware', 'name': 'esp32s3', 'version': full, 'channel': version.channel(full),
@@ -228,10 +228,10 @@ def _vector_entry(full, commit):
 def vector_cases():
     """[(name, file bytes, what a reader must say)]."""
     main = {'schema': '1.0', 'channel': 'main', 'sequence': 7, 'published': '2027-01-01T13:00:00Z',
-            'versions': [_vector_entry('0.3.3-main.2982+g1234567', '1234567' + 33 * '0'),
-                         _vector_entry('0.3.3-main.2975+g89abcde', '89abcde' + 33 * '0')]}
-    release = {**main, 'channel': 'release', 'versions': [_vector_entry('0.4.0', 40 * '4'),
-                                                          _vector_entry('0.3.3', 40 * '3')]}
+            'versions': [vector_entry('0.3.3-main.2982+g1234567', '1234567' + 33 * '0'),
+                         vector_entry('0.3.3-main.2975+g89abcde', '89abcde' + 33 * '0')]}
+    release = {**main, 'channel': 'release', 'versions': [vector_entry('0.4.0', 40 * '4'),
+                                                          vector_entry('0.3.3', 40 * '3')]}
 
     def signed(index, key):
         text = index if isinstance(index, str) else json.dumps(index, ensure_ascii=False, separators=(',', ':'))

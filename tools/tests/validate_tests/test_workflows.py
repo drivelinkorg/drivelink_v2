@@ -34,10 +34,80 @@ class WorkflowPinsTest(unittest.TestCase):
         self.assertGreater(found, 0)
 
     def test_only_the_deploy_job_of_docs_yml_can_write(self):
-        doc = parse_yaml_subset((config.ROOT / '.github/workflows/docs.yml').read_text(encoding='utf-8'))
+        doc = workflow('docs.yml')
         self.assertEqual(doc['permissions'], {'contents': 'read'})
         self.assertNotIn('permissions', doc['jobs']['build'])
-        self.assertEqual(doc['jobs']['deploy']['permissions'], {'pages': 'write', 'id-token': 'write'})
+        self.assertEqual(doc['jobs']['deploy']['uses'], './.github/workflows/pages.yml')
+
+
+def workflow(name):
+    return parse_yaml_subset((config.ROOT / '.github/workflows' / name).read_text(encoding='utf-8'))
+
+
+class PublishingTest(unittest.TestCase):
+    """Who can change what is published, and who can read a signing key (distribution design, sections 5 and 6)."""
+    PUBLISHERS = {('ci.yml', 'guide-deploy'): 'release docs', ('docs.yml', 'deploy'): 'docs',
+                  ('main-channel.yml', 'pages'): 'main',
+                  ('withdraw.yml', 'pages'): "${{ github.ref_type == 'tag' && 'release' || 'main' }}"}
+
+    @classmethod
+    def setUpClass(cls):
+        cls.texts = {path.name: path.read_text(encoding='utf-8')
+                     for path in (config.ROOT / '.github/workflows').glob('*.yml')}
+        cls.jobs = {(name, job): spec for name in ('ci.yml', 'docs.yml', 'main-channel.yml', 'pages.yml', 'withdraw.yml')
+                    for job, spec in workflow(name)['jobs'].items()}
+
+    def test_one_job_writes_the_website_and_drops_no_run(self):
+        write = self.jobs['pages.yml', 'write']
+        self.assertEqual(write['concurrency'], {'group': 'pages', 'queue': 'max'})
+        for name, text in self.texts.items():
+            self.assertEqual('actions/deploy-pages@' in text, name == 'pages.yml', name)
+            self.assertEqual('pages_tree.py push' in text, name == 'pages.yml', name)
+        callers = {job: spec['with']['parts'] for job, spec in self.jobs.items()
+                   if spec.get('uses') == './.github/workflows/pages.yml'}
+        self.assertEqual(callers, self.PUBLISHERS)
+        # A caller that held the group would wait for itself.
+        for name in ('docs.yml', 'main-channel.yml', 'withdraw.yml', 'ci.yml'):
+            self.assertNotEqual(workflow(name)['concurrency']['group'], 'pages')
+
+    def test_the_keys_are_read_in_their_environments_by_single_steps(self):
+        readers = {}
+        for name, text in self.texts.items():
+            self.assertNotIn('secrets: inherit', text, name)
+            if name not in {file for file, _ in self.jobs}:
+                self.assertNotIn('SIGNING_KEY', text, name)
+        for job, spec in self.jobs.items():
+            self.assertNotIn('SIGNING_KEY', str(spec.get('env', {})), job)
+            steps = [step for step in spec.get('steps', []) if 'secrets.' in str(step) and 'SIGNING_KEY' in str(step)]
+            if steps:
+                readers[job] = spec['environment']
+                self.assertFalse([step for step in steps if 'uses' in step or 'GH_TOKEN' in step['env']], job)
+                self.assertNotIn('permissions', spec, job)   # only to read
+        self.assertEqual(readers, {
+            ('ci.yml', 'apt-publish'): 'apt-repo', ('main-channel.yml', 'sign'): 'main-channel',
+            ('withdraw.yml', 'sign'): "${{ github.ref_type == 'tag' && 'apt-repo' || 'main-channel' }}"})
+
+    def test_a_withdrawal_reaches_the_index_without_apt(self):
+        sign = self.jobs['withdraw.yml', 'sign']
+        steps = {step['id']: step for step in sign['steps'] if 'id' in step}
+        self.assertEqual(set(steps), {'apt', 'suites', 'flasher'})
+        self.assertEqual([str(step['continue-on-error']).lower() for step in steps.values()], 3 * ['true'])
+        self.assertNotIn('continue-on-error', next(step for step in sign['steps'] if step.get('name') == 'Sign the index'))
+        for name in steps:
+            self.assertIn(f"steps.{name}.outcome == 'failure'", ' '.join(sign['outputs'].values()))
+        for output in sign['outputs']:
+            self.assertIn(f"needs.sign.outputs.{output} == 'true'", self.jobs['withdraw.yml', 'complete']['if'])
+
+    def test_a_pull_request_publishes_nothing(self):
+        reached = {'prepare', 'dry-run'}
+        for (name, job), spec in self.jobs.items():
+            if name == 'main-channel.yml' and job not in reached:
+                condition = str(spec.get('if', ''))
+                self.assertTrue("github.event_name != 'pull_request'" in condition
+                                or spec['needs'] in ('release', 'sign'), job)
+            elif name == 'main-channel.yml':
+                self.assertNotIn('write', str(spec.get('permissions', {})), job)
+                self.assertNotIn('environment', spec, job)
 
 
 class WorkflowTimeoutsTest(unittest.TestCase):
@@ -70,6 +140,9 @@ class WorkflowTimeoutsTest(unittest.TestCase):
                 if indent == 2 and stripped.endswith(':'):
                     current_job = stripped[:-1]
                     jobs[current_job] = None
+                elif indent == 4 and stripped.startswith('uses:'):   # the called workflow sets its own
+                    del jobs[current_job]
+                    current_job = None
                 elif indent == 4 and current_job and stripped.startswith('timeout-minutes:'):
                     value = stripped.partition(':')[2].strip()
                     jobs[current_job] = int(value)
@@ -257,7 +330,7 @@ class WorkflowCacheTest(unittest.TestCase):
     def test_tag_builds_disable_caches_and_document_toolcache_exceptions(self):
         # Every compiler/FetchContent cache restore/save and GHCR image job must be off on v* tags;
         # only the two documented toolcache exceptions (windows-qt and setup-node npm) use actions/cache.
-        toolcache_exceptions = {'guide-preview', 'apt-publish', 'vscode'}
+        toolcache_exceptions = {'guide-preview', 'release-guide', 'vscode'}
         for job, spec in self.jobs.items():
             steps = spec.get('steps', [])
             if not isinstance(steps, list):

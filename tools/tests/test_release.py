@@ -48,6 +48,8 @@ class ReleaseRepoTest(unittest.TestCase):
             self.write(rel, text + f'set_source_files_properties({" ".join(sources)}\n'
                        f'    PROPERTIES COMPILE_DEFINITIONS "{define}=\\"${{DRIVELINK_VERSION_FULL}}\\"")\n')
 
+        for version in ('0.2.1', '0.2.2'):
+            self.write(f'packaging/releases/{version}.md', 'Motors start sooner.\n')
         run_git(self.root, 'add', '-A')
         run_git(self.root, 'commit', '-m', 'Initial commit')
         run_git(self.root, 'push', '-u', 'origin', 'main')
@@ -141,6 +143,38 @@ class ReleaseRepoTest(unittest.TestCase):
         self.assertEqual(remote_main, local_head)
         remote_tag = release.git(self.remote, 'rev-parse', 'refs/tags/v0.2.2^{commit}').stdout.strip()
         self.assertEqual(remote_tag, local_head)
+
+    def test_a_release_needs_its_text(self):
+        path = 'packaging/releases/0.2.2.md'
+        args = release.arguments(['0.2.2', '--validate', 'none', '--yes', '--no-push'])
+        for text, message in (('', 'between 1 and'), (release.DRAFT + '\n- x\n', 'still the draft'),
+                              ('x' * (release.MAX_NOTES + 1), 'between 1 and')):
+            self.write(path, text)
+            run_git(self.root, 'commit', '-q', '-a', '-m', 'Text')
+            with self.assertRaisesRegex(release.ReleaseError, message):
+                quiet(release.execute, args, root=self.root)
+        run_git(self.root, 'rm', '-q', path)
+        run_git(self.root, 'commit', '-q', '-m', 'No text')
+        with self.assertRaisesRegex(release.ReleaseError, 'is missing'):
+            quiet(release.execute, args, root=self.root)
+        # A new file is committed with the version.
+        self.write(path, 'Motors start sooner.\n')
+        self.assertEqual(quiet(release.execute, args, root=self.root), 0)
+        files = release.git(self.root, 'show', '--name-only', '--format=', 'v0.2.2').stdout.split()
+        self.assertIn(path, files)
+
+    def test_the_draft_lists_the_prs_since_the_last_release(self):
+        run_git(self.root, 'tag', 'v0.2.1')
+        for message in (['Merge pull request #7 from a/b', 'Faster µ loop'], ['Fix a typo'], ['Tune the gains (#8)']):
+            run_git(self.root, 'commit', '--allow-empty', *(part for text in message for part in ('-m', text)))
+        self.assertEqual(release.merged_prs(self.root, 'v0.2.1'), ['Tune the gains (#8)', 'Faster µ loop (#7)'])
+        run_git(self.root, 'rm', '-q', 'packaging/releases/0.2.2.md')
+        self.assertEqual(quiet(release.run_notes, ['0.2.2'], root=self.root), 0)
+        text = (self.root / 'packaging/releases/0.2.2.md').read_text(encoding='utf-8')
+        self.assertEqual(text, release.DRAFT + '\n\n- Tune the gains (#8)\n- Faster µ loop (#7)\n')
+        for args, message in ((['0.2.2', '--check'], 'still the draft'), (['0.2.2'], 'exists already')):
+            with self.assertRaisesRegex(release.ReleaseError, message):
+                quiet(release.run_notes, args, root=self.root)
 
 
 if __name__ == '__main__':

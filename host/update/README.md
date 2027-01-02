@@ -2,7 +2,7 @@
 
 `drivelink_update` finds the versions of DriveLink, downloads them, checks them and says whether they fit a device. It is a
 C++23 library without Qt on top of [libdrivelink](../libdrivelink/README.md), which doesn't know it: the ROS plugin gets none of its HTTP
-or signature code (distribution/D-27). The superbuild builds it. No shipped program uses it yet (distribution/D-46).
+or signature code (distribution/D-27). The superbuild builds it. No shipped program uses it yet (distribution/D-50).
 
 The formats it reads are in [packaging/channels](../../packaging/channels/README.md). The schemas and the public keys there are built
 into it.
@@ -50,7 +50,7 @@ if (candidate && answer.verdict != Verdict::Refused) {
   hashed again before each use. `Cache::read()` hashes the very bytes that it returns, so use them, not the path, for firmware.
 - **Downloads** use HTTPS only, also after a redirect, with the system's proxy: on Windows the one of the system settings, on Linux the
   variables `https_proxy` and `no_proxy`. The request names DriveLink without a version and carries no cookie.
-  Plain HTTP works only to this PC, with an option that no shipped program sets (distribution/D-47).
+  Plain HTTP works only to this PC, with an option that no shipped program sets (distribution/D-51).
 - **A cut download** goes on where it stopped, also in a later call. It ends when an attempt gets no further, four times
   in a row.
 - **What a reader remembers,** the last sequence and a spare key that it saw, lies with the index in the `state` folder. Without it an old
@@ -72,10 +72,10 @@ Above its limit the cache loses the files used longest ago, but none of the last
 `assess()` takes everything that is to be installed together, because a main and its auxes are one set. Its findings are
 sorted: refusals, then steps in the order to take them, then notes.
 
-- **Another core version** (distribution/D-45): a newer one needs the app first, if the index has an app of that version for this system.
+- **Another core version** (distribution/D-49): a newer one needs the app first, if the index has an app of that version for this system.
   Otherwise it is refused, as an older one is, and the finding names the newest firmware that fits.
 - **A single `.bin`** has no core version in its descriptor. `openImage()` finds it out from the index or from this app's own version, and
-  otherwise the verdict has the note `core_unknown` (distribution/D-44).
+  otherwise the verdict has the note `core_unknown` (distribution/D-48).
 - **What the link doesn't tell** (an H723's loader, PSRAM, flash size, the format of the saved layout) is a note, unless the caller knows it.
 - `kOldestUpdateCore` is the oldest core version that the host can update over the link. Until the update mode of
   distribution/D-1 exists, a device of another core version gets only the methods over a cable.
