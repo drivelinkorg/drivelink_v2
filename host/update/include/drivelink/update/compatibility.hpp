@@ -24,14 +24,15 @@ struct InstalledController
 {
     uint16_t mcu = 0, board = 0;
     std::string version, image; // as it reports them; empty when unknown
+    // What a link doesn't tell, as far as something else did.
+    std::optional<uint8_t> flash_mb;
+    std::optional<std::string> psram; // `octal`, `quad`, or empty for none
 };
 struct InstalledMain : InstalledController
 {
-    uint8_t core = 0;
+    uint8_t core = 0; // 0 for one that doesn't answer over its link
     bool saved_layout = true; // false: nothing is lost with it
-    // What the link doesn't tell, as far as something else did.
-    std::optional<uint8_t> loader_boot_abi, layout_format, instances_format, flash_mb;
-    std::optional<std::string> psram; // `octal`, `quad`, or empty for none
+    std::optional<uint8_t> loader_boot_abi, layout_format, instances_format;
 };
 struct InstalledAux : InstalledController
 {

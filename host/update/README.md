@@ -24,7 +24,8 @@ The headers are in `include/drivelink/update/`, the namespace is `drivelink::upd
 | `compatibility.hpp` | `assess()` and `assessApp()`: what is installed and what is wanted in, a verdict with its reasons out |
 | `app_update.hpp` | Updates of DriveLink itself: `newestApp()`, `AppCopy`, `AppInstaller` ([below](#updates-of-drivelink-itself)) |
 | `device.hpp` | `readDevice()`: the main, its auxes and the agent between, as they are now |
-| `plan.hpp` | `makePlan()`: the ordered steps from what is installed to what is wanted. Pure |
+| `plan.hpp` | `makePlan()`: the ordered steps from what is installed to what is wanted. `planBoard()`: the same for a board on a cable, without a link. Pure |
+| `kept_plan.hpp` | `KeptPlans`: what was being installed on a board when it was cut, by the board's MAC |
 | `method.hpp` | `UpdateMethod`: one way to get firmware onto a controller. `methods()` lists those of this build |
 | `dfu.hpp` | STM32 boards in the USB loader of their ROM: `usbDfuBus()` lists and opens them, `dfuSerial()` names a board by its unique ID |
 | `backup.hpp` | The configuration of a device in a file, before its firmware changes |
@@ -55,6 +56,8 @@ if (!plan.refused() && !plan.usersStep()) {                 // show plan.steps, 
 - **Auxes.** An aux's version is a signal of its `link.aux` instance, so `readDevice()` borrows a free subscription group for each aux and
   gives it back; without a free one it fails with `no_group`. The main keeps what an aux said after the aux is gone, so the time since
   its last reply decides whether it answers. HELLO has only the numbers of a version, so a build of Main installs every aux again.
+- **A board on a cable** that doesn't answer has a port instead of a `Device`. `look(port)` resets it and says what it is, `planBoard()` makes its
+  plan, and `load()` and `run()` are the same. Without a `FoundBoard` the plan has the step `look` and may say less.
 - **A new method** implements `UpdateMethod` and joins `methods()`. The plan then uses it instead of sending the user to the cable, and the suite
   in `test_update_method.cpp` covers it.
 
@@ -114,6 +117,29 @@ sorted: refusals, then steps in the order to take them, then notes.
   Update mode has nothing for auxes, so they wait until their main is updated. Through the agent an older main gets only the methods over a
   cable until DU8, as every main of an unknown version does.
 
+## The cable of an ESP32-S3
+
+The method `serial_rom` (`serial_rom.cpp`) speaks with the chip's ROM loader over a serial port, through esp-serial-flasher (`rom_loader.cpp`) and our own
+port (`board_port.cpp`). It is for a main and an aux.
+
+- **The reset.** `board_port.cpp` is the only code that moves DTR and RTS, and only for `look()` and a run. Opening a link never does. On the S3's
+  own USB port and on a board without the reset circuit the user presses the buttons: `MethodProgress::ask` says which, and the method
+  waits for 60 s.
+- **Refused before anything is written:** another chip, secure boot, flash encryption, secure download mode, too little flash, the wrong PSRAM.
+- **What is written:** the parts of the package, never `merged`, so the saved configuration stays. A part that is on the board already is
+  skipped. The app goes first and `ota_data` last. Each part is checked by its MD5, and a wrong one is written once more.
+- **The start of the app** is erased first and written last, so an app that was cut is none: the board isn't taken for one with the new version.
+- **Full erase** (`Request::erase_all`) clears the configuration and the name too. It is done only for a request that asks for it, never because
+  an earlier one did. The ROM loader reaches 16 MB: what a larger flash has beyond stays, and the result says so.
+- **The image** is the one that is on the board, or `esp32s3` for a blank one. An aux needs its own, by `Request::image`.
+- **Afterwards** a main has to answer with the build ID of the file, or the result is `unverified`. An aux, and a main on its own USB port, are checked by the MD5s only.
+- **After a cut** the ROM loader is still there. The plan is kept in `state/boards/<MAC>.json` from the first change until every part is checked, or
+  until the device is updated over its link. The next `planBoard()` for that board takes up its image and version. A file has to be named again.
+- **Starting again.** The firmware starts after a look, a run and a failure if the reset circuit works. Else `FoundBoard::in_loader` says that the
+  user has to press RESET.
+- **eFuses can't be burned:** the library's sources for that aren't in `vendor/`, and `host-no-efuse-writer` looks for them in our programs.
+- **Another way in for tests:** a `tcp://` port works only with `MethodSettings::tcp`, which no shipped program sets.
+
 ## DFU
 
 The method `dfu` writes an H723 or an F411 through the USB loader in its ROM. Its endpoint is `dfu://SERIAL`; an H723 with a normal
@@ -138,18 +164,21 @@ endpoint is sent into its loader first. Plans don't use it before phase DU7b and
 |---|---|---|
 | Monocypher 4.0.3 | [vendor](../../vendor/README.md) | Ed25519 signatures |
 | miniz 3.1.2 | [vendor](../../vendor/README.md), only its reading part. `miniz/miniz_export.h` replaces the header that its own build makes | Zip files |
+| esp-serial-flasher 2.2.0 | [vendor](../../vendor/README.md), only the parts for a serial port, without the stubs and the eFuse code. `esp_serial_flasher/serial_only.c` stands for its other buses | The ROM loader of an ESP32-S3 |
+| Asio | As libdrivelink | The serial port |
 | nlohmann JSON | As the CLI | JSON |
 | WinHTTP | Windows | HTTPS |
 | libcurl | Ubuntu's package: `libcurl4-openssl-dev` to build | HTTPS |
 | libusb 1.0 | Windows: a DLL from its pinned source archive, 1.0.30 (`host/cmake/Libusb.cmake`). Ubuntu's package: `libusb-1.0-0-dev` to build | DFU |
 
-The notices of Monocypher, miniz and libusb are in `host/notices` and `host/gui/notices`. The Debian package depends on libcurl, libusb and
-`ca-certificates`. On Windows a program that links the library needs `libusb-1.0.dll` beside it: `drivelink_beside_libusb(program)` in CMake.
+The notices of Monocypher, miniz, esp-serial-flasher and libusb are in `host/notices` and `host/gui/notices`. The Debian package depends on libcurl,
+libusb and `ca-certificates`. On Windows a program that links the library needs `libusb-1.0.dll` beside it: `drivelink_beside_libusb(program)` in CMake.
 
 ## Tests
 
-`host-update-unit`, `host-update` and `host-firmware-cli`; see [host/test](../test/README.md). The second one runs `update_probe` against a server on this PC,
-the third one installs on vdev. `Source` gives a test its own keys, index address and plain HTTP, and no shipped program sets it.
+`host-update-unit`, `host-update`, `host-firmware-cli` and `host-firmware-cable`; see [host/test](../test/README.md). The second one runs `update_probe` against a
+server on this PC, the third one installs on vdev, and the last one on a fake ROM loader. The [QEMU job](../../docs/qemu.md) flashes the real image through the real
+ROM. `Source` gives a test its own keys, index address and plain HTTP, and no shipped program sets it.
 `fake_dfu.hpp` is an STM32 with its ROM loader, and an H723 there runs the real engine of its own loader. `update_probe dfu-install` writes a real board.
 Over HTTPS it tests only that a certificate nobody trusts is refused: a download that succeeds needs a trusted one, so that was
 tried by hand.

@@ -483,3 +483,71 @@ sources:
   - src: miniz_zip.h
     dst: miniz_zip.h
     sha256: b062a5def545445c73fd1d664e35a89165dfb0d996ab848f507244e819cfcf04
+- name: esp_serial_flasher
+  upstream: https://github.com/espressif/esp-serial-flasher
+  ref: v2.2.0
+  commit: 63a700edcd1e25f8d77f34b7d62529652fcdeaee
+  license: Apache-2.0 AND BSD-3-Clause
+  license_file: LICENSE
+  raw_url_template: https://raw.githubusercontent.com/espressif/esp-serial-flasher/{commit}/{src}
+  files:
+  - src: LICENSE
+    dst: LICENSE
+    sha256: cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
+  - src: include/esp_loader.h
+    dst: include/esp_loader.h
+    sha256: 7b9b512f8db7c27b723dfb6d0041d4a0bb773b3773cd3532f9b4b7d9ad67a710
+  - src: include/esp_loader_error.h
+    dst: include/esp_loader_error.h
+    sha256: 009014c051a0cb07bf038cc20789cf73eae2ddd7fa3f85ba6aaee67523fc23a7
+  - src: include/esp_loader_io.h
+    dst: include/esp_loader_io.h
+    sha256: a8ca7bab6aadb693806287e23c17679ce0f7140671c7d1f0b130306e342b4621
+  - src: include/md5_ctx.h
+    dst: include/md5_ctx.h
+    sha256: 00c1698703c22ee1156cbd865d6f83e7fed042976ba39ddf688319d84f28d4da
+  - src: private_include/esp_loader_protocol.h
+    dst: private_include/esp_loader_protocol.h
+    sha256: e45114cd3f0c053afe2e44a6ad7c058bb8fab16e83de5a186aaddafc2e143b68
+  - src: private_include/esp_loader_security.h
+    dst: private_include/esp_loader_security.h
+    sha256: 53e7d97c070c48bb1ae6833f9c3eaaa3c9e33887a8c47e11fe3e38d2e9cfcdfc
+  - src: private_include/esp_targets.h
+    dst: private_include/esp_targets.h
+    sha256: 52231816f4f116ce8f8b9cbe968d2e3fef50ed9fe257c220d165daa02b31f3c9
+  - src: private_include/loader_log.h
+    dst: private_include/loader_log.h
+    sha256: 70e89460b8f749be1d0bafff6ff830dc1beefe90dd0a7c88b30d587b8a4ffa01
+  - src: private_include/md5_hash.h
+    dst: private_include/md5_hash.h
+    sha256: f04a6d81b7e43f6a5c07d83dfdf817769805621e6883e43c3352e44f9324b191
+  - src: private_include/protocol.h
+    dst: private_include/protocol.h
+    sha256: 62df4b58d900526fa314cb2a2d9e08733e3b5e3eaa172dae5f01c7e7e0a97208
+  - src: private_include/protocol_prv.h
+    dst: private_include/protocol_prv.h
+    sha256: 267544454d7a807093494254fa9219cfab80169d17b58ead42db2599111896d1
+  - src: private_include/slip.h
+    dst: private_include/slip.h
+    sha256: ca5b7d2f90a23c3908eefb0399eca5a7abfd5beaa3fbfc61e29ccbc969e4a5c5
+  - src: src/esp_loader.c
+    dst: src/esp_loader.c
+    sha256: d092911c1723f2fc0ca35163ac2d317e3f275a9e1bff3ad7ff8618c47166ab85
+  - src: src/esp_loader_security.c
+    dst: src/esp_loader_security.c
+    sha256: 632febe28c2fe25b91ea702835cd9555686c8287c08cff043149c6410ed5a8db
+  - src: src/esp_targets.c
+    dst: src/esp_targets.c
+    sha256: 8c2ad1daff11c9a38facc4bb2ac42b7a2a14967e080e7674f848eab0f711dbe1
+  - src: src/md5_hash.c
+    dst: src/md5_hash.c
+    sha256: 9e577ae555dab8931c4900322864cc810fd43c759511b2014881861b295f19cc
+  - src: src/protocol_serial.c
+    dst: src/protocol_serial.c
+    sha256: 489c750857152903124cdd905817aa67f6ef69b57485f55709b41134cb195a26
+  - src: src/protocol_uart.c
+    dst: src/protocol_uart.c
+    sha256: 6b3345a45398ec616d9e9a9649b411c0cf26e26c515b8ec0f821582ed26547d7
+  - src: src/slip.c
+    dst: src/slip.c
+    sha256: 1370b32f412b548d46da4121f145b4f3a64cdaa80bd9a05b82c269275c6ee50b

@@ -4,6 +4,7 @@ One row per hardware run, newest first, kept short: the date, the step, what ran
 
 | Date | Step | What was run | Result |
 |---|---|---|---|
+| 2027-01-02 | DU6 B0-B5 | Main S3 on COM3, CLI of `19c270a3`: `find`, `recover` and `install --cable` with two r8-xip packages | pass (3 installs keep the name, a cut in the app recovered, full erase; no reset without `--port`). Flash restored from its backup, same configuration. Evidence: `C:/hil/state/du6-20270102/` |
 | 2027-01-02 | DU7a B1 | H723 (bare): `dfu-install` of the package of `fb6d5e72` after the review fixes, as a new build and as the same build again | pass (24.7 s and 21.7 s, build `17aba6495f4a52ff` confirmed). Evidence: `C:/hil/state/du7a-20270102/` (`b1-h723-review.log`) |
 | 2027-01-02 | DU7a B1 | F411 (bare) in ROM DFU: `update_probe dfu-install` of the SPI package of `17aae824`, twice | pass on the second run (10.2 s, build `77ba165621c8096a` confirmed). The first wrote the same image, but compared the wrong build ID (D-DU7a-10). Evidence: `C:/hil/state/du7a-20270102/` (`b1-f411.log`) |
 | 2027-01-02 | DU7a B1 | H723 (bare): `update_probe dfu-install` of the package of `ff94171e` through its normal port, twice | pass (21.8 s and 21.6 s, build `082e09afb0d3b815` confirmed) after a fix: its port's USB serial number was missing on Windows. Evidence: `C:/hil/state/du7a-20270102/` (`b1-h723.log`) |

@@ -34,7 +34,7 @@ SANITIZER_INPUTS = ('cmake', 'tools/sanitizers.py', 'tools/setup_linux.sh', *VAL
 # readers that they compare it with.
 UPDATE_LIBRARY_INPUTS = (
     'packaging/channels/package.schema.json', 'packaging/channels/index.schema.json', 'packaging/channels/keys.json',
-    'vendor/monocypher', 'vendor/miniz',
+    'vendor/monocypher', 'vendor/miniz', 'vendor/esp_serial_flasher',
 )
 UPDATE_TEST_INPUTS = (
     *UPDATE_LIBRARY_INPUTS, 'packaging/channels', 'tools/channel_index.py', 'tools/ed25519.py', 'tools/package_record.py',
@@ -54,9 +54,10 @@ FW_PROJECT_INPUTS = (
 )
 FW_APP_INPUTS = (*FW_PROJECT_INPUTS, f':(exclude){config.FW_S3}/notices')
 FW_BENCH_BUILD = f'{config.FW_S3}/build_bench'  # bench_fw.py's folder of the generic bench image
-# What the smoke tests in QEMU read: the S3 images, the runner, and the scripts with the modules
-# they load. The host library and the CLI, which they also use, are left out on purpose
-# (simulation/D-47): a change to those alone has its own tests, and would run this job on every host PR.
+# What the smoke tests in QEMU read: the S3 images, the runner, the scripts with the modules
+# they load, and the code that flashes over a cable, whose tests they are. The rest of the host library and the
+# CLI, which they also use, is left out on purpose (simulation/D-47): a change to those alone has its own tests, and
+# would run this job on every host PR.
 QEMU_S3_INPUTS = (
     *FW_APP_INPUTS, 'tools/package_fw.py', 'tools/package_common.py', 'tools/bench_fw.py',
     'tools/qemu_s3.py', 'tools/qemu_s3.json', 'tools/qemu_s3_older.json', 'tools/emulator_run.py', 'tools/pinned_download.py',
@@ -68,6 +69,10 @@ QEMU_S3_INPUTS = (
         'layout', 'lock', 'measured_fixture', 'ota_return', 'runner', 'scenario', 'stacks', 'swd', 'swd_dump',
         'vdev', 'wait')),
     'firmware/test/uart_comm/smoke_core_firmware.py', 'firmware/test/uart_comm/protocol.py',
+    'host/test/cable_qemu_smoke.py', 'host/test/fake_rom.py', 'packaging/channels/keys.json',
+    *(f'host/update/src/{name}' for name in ('board_port.cpp', 'board_port.hpp', 'rom_loader.cpp', 'rom_loader.hpp', 'serial_rom.cpp',
+                                             'serial_rom.hpp')),
+    'host/update/esp_serial_flasher', 'vendor/esp_serial_flasher',
 )
 # What a package record is made with: it reads the version numbers in the code and the boards' names.
 RECORD_INPUTS = (
@@ -428,7 +433,7 @@ CHECKS = [
                  locks=(FW_BENCH_BUILD,), artifacts_dir=FW_BENCH_BUILD,
                  artifacts_glob=('*.bin', 'flasher_args.json', 'bootloader/*.bin', 'partition_table/*.bin'),
                  toolchain=IDF_TOOLS),
-    config.Check('qemu-s3', "five smoke tests on the generic ESP32-S3 images in Espressif's QEMU, tools/qemu_s3.py "
+    config.Check('qemu-s3', "nine smoke tests on the generic ESP32-S3 images in Espressif's QEMU, tools/qemu_s3.py "
                  '(through WSL on Windows)', plans.plan_qemu_s3,
                  inputs=QEMU_S3_INPUTS, after=('fw-s3-package', 'fw-s3-bench'),
                  locks=('linux-deps', FW_BENCH_BUILD)),

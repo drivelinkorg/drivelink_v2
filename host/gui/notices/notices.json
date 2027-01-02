@@ -679,6 +679,30 @@
       "dll_patterns": [
         "libusb-1.0.dll"
       ]
+    },
+    {
+      "name": "esp-serial-flasher",
+      "version": "2.2.0",
+      "license": "Apache-2.0",
+      "copyright": "Copyright 2018-2026 Espressif Systems (Shanghai) CO LTD",
+      "url": "https://github.com/espressif/esp-serial-flasher/tree/v2.2.0",
+      "license_files": [
+        "licenses/Apache-2.0.txt"
+      ],
+      "note": "Writes the flash of an ESP32-S3 over its serial port, compiled into drivelink-gui and drivelink-cli. Only the parts for a serial port, without the flasher stubs and the eFuse code.",
+      "dll_patterns": []
+    },
+    {
+      "name": "MD5 of esp-serial-flasher",
+      "version": "2.2.0",
+      "license": "BSD-3-Clause",
+      "copyright": "Copyright (c) 2003-2005, Jouni Malinen",
+      "url": "https://github.com/espressif/esp-serial-flasher/blob/v2.2.0/src/md5_hash.c",
+      "license_files": [
+        "licenses/BSD-3-Clause.txt"
+      ],
+      "note": "Checks what was written to an ESP32-S3, compiled into drivelink-gui and drivelink-cli.",
+      "dll_patterns": []
     }
   ]
 }

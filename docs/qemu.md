@@ -2,7 +2,7 @@
 
 `tools/qemu_s3.py` boots the real ESP32-S3 images in Espressif's QEMU and runs smoke tests on
 them, four of them unchanged from the bench. The CI job `qemu-s3` does so on every pull request that touches the S3 firmware, one of the
-tests or the runner, drafts included (simulation/D-47). It replaces no bench run:
+tests, the runner or the code that flashes over a cable, drafts included (simulation/D-47). It replaces no bench run:
 [what a pass doesn't show](#what-a-pass-doesnt-show) is at the end.
 
 | Test | Script | Image | Shows |
@@ -12,6 +12,10 @@ tests or the runner, drafts included (simulation/D-47). It replaces no bench run
 | `ota` | `host/test/ota_smoke.py` | generic release image, updated to the generic bench image | Refused, interrupted and complete updates, confirm, rollback, the way back |
 | `safe-mode` | `firmware/test/uart_comm/smoke_core_firmware.py --safe-mode` | generic bench image | Three crashes, safe mode, recovery |
 | `older` | `host/test/older_core_smoke.py` | the released v0.3.2, updated to the generic release image | Update, confirm and rollback from core v12, with a saved name, motor parameters and a BNO055 |
+| `cable-blank` | `host/test/cable_qemu_smoke.py` | erased flash, then the generic release package | `firmware recover --port` through the chip's ROM loader, cut in the app and completed by another run |
+| `cable-parts` | the same | generic release image, with a damaged part | A cut in the bootloader, the partition table and the choice of the slot, each repaired with the saved name kept |
+| `cable-settings` | the same | generic bench image, then the release package | An update by cable that asks for the buttons and keeps the saved name |
+| `cable-erase` | the same | generic release image | A full erase: the saved name is gone |
 
 The XiP images aren't run (simulation/D-48).
 
@@ -43,6 +47,9 @@ python3 tools/qemu_s3.py --cli host/superbuild/build/linux-no-gui/cli/drivelink-
 - **Each test** gets its own QEMU and its own copy of the 4 MB flash, built from the parts at the offsets that the
   build recorded. The safe-mode test opens a serial port and gets a pseudo terminal, the others TCP on
   `127.0.0.1`.
+- **The cable tests** start QEMU themselves: in the ROM loader, as with BOOT held, and then the firmware. They take `drivelink-cli-test`, which
+  is built beside the CLI, and the zip of the release package. QEMU needs a file for the emulated eFuses in the loader (`loader_options()`): without it
+  most starts crash.
 - **Two run at a time** (`--jobs`). Each test
   keeps almost one CPU busy, and on an overloaded machine a command comes later than the firmware's 1 s command
   watchdog allows.
@@ -91,3 +98,4 @@ time limit counts as a failure. `build/qemu-s3/<test>/` keeps the files, which C
 - **The stack floor.** Free stack differs from the board's by up to 500 bytes.
 - **PSRAM other than octal,** a board without PSRAM, and **the XiP images**.
 - **USB,** the RTC watchdog and the device ID, which reads as zeros.
+- **The automatic reset** over DTR and RTS, and a real serial port.

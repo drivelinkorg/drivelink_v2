@@ -1,13 +1,13 @@
 #include "drivelink/update/method.hpp"
 
 #include <algorithm>
-#include <array>
 #include <stdexcept>
 
 #include "drivelink/aux_update.hpp"
 #include "drivelink/protocol/gen/type_link_aux.hpp"
 #include "dfu_method.hpp"
 #include "method_common.hpp"
+#include "serial_rom.hpp"
 
 namespace drivelink::update {
 namespace {
@@ -153,10 +153,20 @@ class AuxRecover final : public ThroughMain
 };
 } // namespace
 
+std::vector<std::unique_ptr<const UpdateMethod>> makeMethods(const MethodSettings &settings)
+{
+    std::vector<std::unique_ptr<const UpdateMethod>> all;
+    all.push_back(std::make_unique<Ota>());
+    all.push_back(std::make_unique<AuxUpdate>());
+    all.push_back(std::make_unique<AuxRecover>());
+    all.push_back(makeSerialRom(settings));
+    all.push_back(dfuMethod(usbDfuBus(), connectedBoards()));
+    return all;
+}
+
 Methods methods()
 {
-    static const std::array<std::unique_ptr<const UpdateMethod>, 4> all{
-        std::make_unique<Ota>(), std::make_unique<AuxUpdate>(), std::make_unique<AuxRecover>(), dfuMethod(usbDfuBus(), connectedBoards())};
+    static const auto all = makeMethods({});
     return all;
 }
 

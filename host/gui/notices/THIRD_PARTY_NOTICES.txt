@@ -70,6 +70,8 @@ x-io Fusion                                 v1.3.4                         MIT
 Monocypher                                  4.0.3                          BSD-2-Clause
 miniz                                       3.1.2                          MIT
 libusb                                      1.0.30                         LGPL-2.1-or-later
+esp-serial-flasher                          2.2.0                          Apache-2.0
+MD5 of esp-serial-flasher                   2.2.0                          BSD-3-Clause
 
 
 Components
@@ -635,6 +637,25 @@ Components
    source archive libusb-1.0.30.tar.bz2 by host/cmake/Libusb.cmake; it can be
    replaced by another build. The Debian packages use the one of Ubuntu's
    package libusb-1.0-0.
+
+57. esp-serial-flasher 2.2.0
+   License: Apache-2.0
+   Copyright: Copyright 2018-2026 Espressif Systems (Shanghai) CO LTD
+   Source: https://github.com/espressif/esp-serial-flasher/tree/v2.2.0
+   License text: [Apache-2.0] in the appendix
+
+   Writes the flash of an ESP32-S3 over its serial port, compiled into
+   drivelink-gui and drivelink-cli. Only the parts for a serial port, without
+   the flasher stubs and the eFuse code.
+
+58. MD5 of esp-serial-flasher 2.2.0
+   License: BSD-3-Clause
+   Copyright: Copyright (c) 2003-2005, Jouni Malinen
+   Source: https://github.com/espressif/esp-serial-flasher/blob/v2.2.0/src/md5_hash.c
+   License text: [BSD-3-Clause] in the appendix
+
+   Checks what was written to an ESP32-S3, compiled into drivelink-gui and
+   drivelink-cli.
 
 
 Appendix: license texts

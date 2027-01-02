@@ -58,6 +58,8 @@ runs them as the gate does.
 | `host-link` | `link_integration.py`, `link_probe` | Link trials and baud detection, over TCP and on Linux also a PTY |
 | `host-config-apply` | `config_apply_integration.py`, `config_apply_probe` | The configuration apply API |
 | `host-firmware-cli` | `firmware_cli_integration.py`, `drivelink-cli-test` | `versions` and the `firmware` commands with a signed list on this PC: a main and its aux as one set, backup and restore, refusals, files, an aux recovery, an older device, a held back confirm, a lost connection and, on Linux, Ctrl+C |
+| `host-firmware-cable` | `cable_cli_integration.py`, `fake_rom.py`, `drivelink-cli-test` | `find --port`, `recover --port` and `install --cable` against a fake ROM loader of an ESP32-S3: blank board, update, full erase, refusals, an aux, wrong parts, a lost port and a stop in each part, the buttons and, on Linux, a pseudo terminal |
+| `host-no-efuse-writer` | `no_efuse_writer.py` | No built program contains code that can burn an eFuse |
 | `host-config-cli` | `config_cli_integration.py` | Declarative configuration through the CLI |
 | `host-config-plan` | `config_plan_integration.py` | Offline and connected planning through the CLI |
 | `host-planning` | `planning_integration.py`, `planning_probe` | The shipped planning catalogue against vdev discovery |

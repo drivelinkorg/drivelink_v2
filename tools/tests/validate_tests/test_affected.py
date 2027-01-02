@@ -439,7 +439,7 @@ class AffectedTest(unittest.TestCase):
     def test_what_the_update_library_reads_selects_its_tests_and_the_packages(self):
         # DU3 changes keys.json alone.
         for path in ('packaging/channels/keys.json', 'packaging/channels/package.schema.json', 'vendor/miniz/miniz_zip.c',
-                     'vendor/monocypher/monocypher.c'):
+                     'vendor/monocypher/monocypher.c', 'vendor/esp_serial_flasher/src/slip.c'):
             selected_checks, _, _ = self.change(path)
             self.assertLessEqual({'host-win', 'host-linux', 'installer', 'deb', 'agent', 'clang-tidy-host'},
                                  set(selected_checks), path)

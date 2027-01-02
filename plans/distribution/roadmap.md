@@ -142,6 +142,7 @@ update or safety code (D-25, with the exception D-31).
 - **Notes from earlier phases** (DU7a): `dfu` takes a board in its loader as the endpoint `dfu://SERIAL`, so `Link` stayed as it was; do the same for a
   port. The code `unverified` is for a board that was written and doesn't show its new firmware. The udev rules of `drivelink-cli` already give the
   logged-in user the CH343 and the S3's own USB port.
+- **Plan:** [phase-du6.md](phase-du6.md)
 
 ## DU7 — Cable flashing of the STM32 boards
 
@@ -173,6 +174,11 @@ update or safety code (D-25, with the exception D-31).
   "it has no driver that DriveLink can use", with an empty endpoint. `run()` sends an H723 with a normal endpoint into DFU itself. The serial comes from
   the chip's unique ID (`dfuSerial()`), so a board keeps it through DFU, and a kept plan can find it again. An H723 goes into its loader before the PC is known to open it: on a PC without
   the driver it stays there until a reset, so the plan should do the driver step first. An H723 with the loader V9.1 is refused (D-DU7a-11): say so for a blank board.
+- **Notes from earlier phases** (DU6): `dfu` gets the same frame as `serial_rom`: `UpdateMethod::takes()`, `look()` and `afterFailure()`, `planBoard()` for a
+  board without a link, `KeptPlans` by the board's identity, `MethodProgress::ask` for the button steps. `BoardPlanner` in `plan.cpp` chooses only among the images
+  of one chip, by what `look()` found: ST's ROM loader doesn't say which board it is, so the image has to be asked for. `firmware recover --port` takes a serial
+  port; a board in DFU needs another name. `Updater::run()` keeps a plan and words a failure by `Job::changes` and `Job::complete`, which `dfu` doesn't call yet,
+  and `BoardPlanner` passes over `dfu`.
 
 ## DU8 — Cable flashing through the agent
 
@@ -183,6 +189,9 @@ update or safety code (D-25, with the exception D-31).
   device is older. In that state diagnostics are refused as well, so the agent can't poll them. `drivelink-vdev --core-version 12` is an older
   device. A confirm is held back by `confirmOtaCandidate()`, for which the client needs `readOtaHealth()` from before the upload.
   `assess()` in `host/update` offers an older main behind an agent only the cable: lift that in `updates()` of `compatibility.cpp`.
+- **Notes from earlier phases** (DU6): `Planner::ways()` refuses the cable for a device behind an agent, and `SerialRom` opens the port itself, so the agent has to
+  close its session first, as `Updater::run()` does. A run takes about a minute on a board and blocks its thread. The kept plan lies in the state folder of whoever
+  runs the library, so the agent has its own. `MethodProgress::ask` has to reach the client.
 - **Gate:** the user has agreed to the messages, the setting, and what replaces lease and disarmed check for a blank board, before they are written. Agent tests with fake loaders: setting
   off, lease lost, client gone, agent stopped during a write, two devices, a package without its signed index. `ci:full`.
 
@@ -215,6 +224,9 @@ update or safety code (D-25, with the exception D-31).
   board, the driver step, erase warnings, continuing after a cut.
 - **Depends on:** DU6, DU7b, DU8, DU9a.
 - **Gate:** GUI tests with the fake loaders for each controller and each failure of design §10.
+- **Notes from earlier phases** (DU6): `Updater::look()` resets the board, so it belongs behind a click that says so. Show `FoundBoard::text`, the kept plan from
+  `Updater::kept()`, `MethodProgress::ask` while it is set, and the erase warning of the step (`Step::erases`). `host/test/fake_rom.py` stands for a board, and
+  `makeMethods({.tcp = true})` lets a test use it.
 
 ### DU9c — Local files and restoring
 
@@ -286,6 +298,8 @@ update or safety code (D-25, with the exception D-31).
 - **Notes from earlier phases** (DU4b): a main can't update an aux that speaks another aux link version (`UpdateDriver` refuses it with
   `LinkVersion`). So the first release that changes that version cuts off every aux once its main is updated. No release did so yet. Before one does,
   the plan has to send those auxes to the cable, or the main has to speak the old version for updates.
+- **Notes from earlier phases** (DU6): only the bare main S3 on Windows was flashed by cable. An S3 aux, a real port on Ubuntu and a board without the reset circuit are in
+  [s3-cable-flashing.md](../hardware-checks/s3-cable-flashing.md).
 - **Gate:** every case passed and logged. What needs equipment that isn't there becomes a deferred check.
 
 ## DU13 — Bench tools on the new code

@@ -9,7 +9,7 @@ namespace drivelink::update {
 
 Updater::Updater(InstalledApp app, Source source, Folders folders, Methods methods)
     : m_app(std::move(app)), m_source(std::move(source)), m_folders(std::move(folders)), m_methods(methods),
-      m_channels(m_folders.state, m_source.keys, m_source.http), m_cache(m_folders.cache, CacheOptions{.http = m_source.http, .free_space = {}})
+      m_channels(m_folders.state, m_source.keys, m_source.http), m_kept(m_folders.state / "boards"), m_cache(m_folders.cache, CacheOptions{.http = m_source.http, .free_space = {}})
 {
 }
 
@@ -35,6 +35,26 @@ Listing Updater::list(Channel channel, const CancelCheck &cancelled) const
 Plan Updater::plan(const Device &device, const Request &request, const Index *index) const
 {
     return makePlan(m_app, device, request, index, m_methods);
+}
+
+FoundBoard Updater::look(const std::string &port, const MethodReport &progress, const CancelCheck &cancelled) const
+{
+    for (const auto &method : m_methods) {
+        if (!method->takes(port)) {
+            continue;
+        }
+        if (auto board = method->look(port, progress, cancelled)) {
+            return std::move(*board);
+        }
+    }
+    throw UpdateError(Code::Port, port + " isn't a serial port of this computer");
+}
+
+Plan Updater::planBoard(const std::string &port, const FoundBoard *board, const std::string &id, const Request &request,
+                        const Index *index) const
+{
+    const auto kept = m_kept.find(board ? board->id : id);
+    return update::planBoard(m_app, port, board, request, index, kept ? &*kept : nullptr, m_methods);
 }
 
 std::vector<FirmwarePackage> Updater::load(const Plan &plan, const RunOptions &options) const
@@ -82,6 +102,28 @@ void Updater::check(const Plan &plan, const Device &device) const
     }
 }
 
+// The device itself, while it still answers: whether it is the right one, and the backup.
+void Updater::prepare(const Plan &plan, const Link &link, const RunOptions &options, RunResult &result) const
+{
+    Session session(link.endpoint, link.options);
+    Client client(session);
+    const auto device = readDevice(client);
+    check(plan, device);
+    for (size_t i = 0; i < plan.steps.size(); ++i) {
+        if (plan.steps[i].kind != StepKind::Backup) {
+            continue;
+        }
+        auto path = options.backup_file;
+        if (path.empty()) {
+            path = backupPath(m_folders.backups, device.info,
+                              std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now()));
+        }
+        writeBackup(path, readConfiguration(client));
+        result.backup = path;
+        result.done.push_back({i, "The configuration is saved."});
+    }
+}
+
 RunResult Updater::run(const Plan &plan, const std::vector<FirmwarePackage> &firmware, const Link &link,
                        const RunOptions &options) const
 {
@@ -97,24 +139,10 @@ RunResult Updater::run(const Plan &plan, const std::vector<FirmwarePackage> &fir
     RunResult result;
     Link open = link;
     open.options.update_mode = true;
-    {
-        Session session(open.endpoint, open.options);
-        Client client(session);
-        const auto device = readDevice(client);
-        check(plan, device);
-        for (size_t i = 0; i < plan.steps.size(); ++i) {
-            if (plan.steps[i].kind != StepKind::Backup) {
-                continue;
-            }
-            auto path = options.backup_file;
-            if (path.empty()) {
-                path = backupPath(m_folders.backups, device.info,
-                                  std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now()));
-            }
-            writeBackup(path, readConfiguration(client));
-            result.backup = path;
-            result.done.push_back({i, "The configuration is saved."});
-        }
+    if (plan.port.empty()) {
+        prepare(plan, open, options, result);
+    } else if (plan.port != link.endpoint || plan.items.at(0).board.empty()) {
+        throw std::invalid_argument("a plan for a board runs at its port, and only once the board is known");
     }
     for (size_t i = 0; i < plan.steps.size(); ++i) {
         const auto &step = plan.steps[i];
@@ -127,6 +155,9 @@ RunResult Updater::run(const Plan &plan, const std::vector<FirmwarePackage> &fir
         const size_t at = *step.item;
         const auto &item = plan.items.at(at);
         const auto *const method = methodOf(m_methods, *step.method);
+        const bool cable = *step.method == Method::SerialRom; // `dfu` doesn't call Job::changes before DU7b
+        bool changed = false; // by a cable method
+        bool complete = false;
         try {
             if (options.cancelled && options.cancelled()) {
                 throw UpdateError(Code::Cancelled, "cancelled");
@@ -137,10 +168,26 @@ RunResult Updater::run(const Plan &plan, const std::vector<FirmwarePackage> &fir
                                   options.progress(i, progress);
                               }
                           },
-                          options.cancelled};
+                          options.cancelled,
+                          [&](const std::string &board) {
+                              const auto &target = item.firmware.record;
+                              m_kept.keep({board, target.target.image, target.version, item.firmware.local, item.erase_all});
+                              changed = true;
+                          },
+                          [&](const std::string &board) {
+                              m_kept.drop(board);
+                              complete = true;
+                          }};
             result.done.push_back({i, method->run(job)});
+            if (!cable && !item.aux) {
+                m_kept.drop(hex(plan.device)); // what was cut before is done another way
+            }
         } catch (const UpdateError &error) {
-            const auto next = nextStep(error.code);
+            // Once it writes, what the board is left with matters more than the cause.
+            auto next = complete ? std::string("Everything is on the board. Press RESET on it. If it still doesn't answer, install another version.") : changed ? std::string() : nextStep(error.code);
+            if (next.empty() && cable && !changed) {
+                next = "Nothing was changed.";
+            }
             result.failure = {i, std::current_exception(), next.empty() ? method->afterFailure(item) : next};
             break;
         } catch (const Error &) {

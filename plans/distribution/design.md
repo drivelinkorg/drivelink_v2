@@ -199,14 +199,16 @@ a failure. The user picks the device and confirms. Nothing is flashed because it
 
 - esp-serial-flasher with our own port for Windows and Linux. This is the only code that moves DTR and RTS; opening a
   link still never does.
-- It checks the chip, flash size and security state, and reads the MAC as identity. Without the reset circuit the app
-  shows the button steps.
-- It writes the separate parts, so settings stay (F-11). A full erase is a choice of its own, with its warning.
-- The generic image is the default. The app suggests a PSRAM image only if the chip reports which PSRAM it has.
-- The MD5 of each part is checked, then the app connects and compares the build ID.
-- It raises the serial rate before it writes: large blocks time out at 115200. The stub failed now and then in QEMU, the ROM loader never
-  ([T-2](trials.md#t-2-s3-by-cable-in-qemu)). On a real port neither failed in eleven flashes
-  ([T-7](trials.md#t-7-the-s3-over-a-real-port)). DU6 decides what a failed part does: again, in smaller blocks, or with the ROM loader.
+- It checks the chip, flash size, PSRAM and security state, and reads the MAC as identity. A board with secure boot or flash encryption is refused
+  (D-DU6-5). Without the reset circuit the app shows the button steps and waits for them (D-DU6-7).
+- **A board is reset only when the user asked for it** (D-DU6-2). Identifying one that doesn't answer needs a reset.
+- It writes the separate parts, so settings stay (F-11). Parts that are on the board already are skipped, the app goes first and `ota_data` last
+  (D-DU6-6). A full erase is a choice of its own, with its warning.
+- Without a choice it takes the image that is on the board, and the generic one for a blank board (D-DU6-3). The app suggests a PSRAM image
+  only if the chip reports which PSRAM it has.
+- The MD5 of each part is checked, then the app connects and compares the build ID. An S3 aux has no link for that (D-DU6-8).
+- The chip's ROM loader writes, without Espressif's stub (D-DU6-1): the stub failed now and then in QEMU, the ROM loader never
+  ([T-2](trials.md#t-2-s3-by-cable-in-qemu)). It raises the serial rate before it writes. A failed part is written once more.
 - The library's eFuse sources stay out of our build, so that no code of ours can burn one.
 
 **STM32H723 and STM32F411** (`dfu`):
@@ -233,8 +235,8 @@ a failure. The user picks the device and confirms. Nothing is flashed because it
   STM32CubeProgrammer's driver, which is WinUSB, it changes nothing. Each board needs the step once. A client clears the DFU error
   state before it reads or writes: the F411 starts in it.
 
-**After an interruption** the ROM loaders remain. The app keeps the plan, recognises the board in its loader and offers to
-start that plan again.
+**After an interruption** the ROM loaders remain. The library keeps the plan by the board's identity, until every part is checked, and
+takes it up when it sees that board again. A file from the user has to be named again, and is never kept.
 
 ## 11. Through the agent
 
@@ -262,7 +264,7 @@ plan is printed and nothing changes (D-DU4b-5). The [CLI's README](../../host/cl
 | `firmware find` | Lists the connected device with its auxes, boards in a loader and the ports |
 | `firmware download` | Fills the cache |
 | `firmware check` | Gives the verdict and the plan, changes nothing |
-| `firmware install`, `firmware recover` | Runs the plan |
+| `firmware install`, `firmware recover` | Runs the plan. `recover --port` is for a board on a cable, `install --cable` for a device that answers |
 | `app check`, `app update`, `app rollback` | App updates (DU10a, DU10b) |
 
 - **Backup** (D-33): `firmware install` saves the configuration first, like the GUI. An option skips it.

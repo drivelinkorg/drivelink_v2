@@ -10,6 +10,7 @@
 
 namespace drivelink::update {
 namespace {
+constexpr char kGenericMain[] = "esp32s3"; // for a blank board (distribution/D-DU6-3)
 constexpr char kRestartAgent[] = "sudo systemctl restart drivelink-agent";
 
 bool has(const std::vector<Method> &list, Method method) { return std::ranges::find(list, method) != list.end(); }
@@ -207,8 +208,9 @@ class Planner
             return std::nullopt;
         }
         // HELLO has only the numbers, which name a release completely and a Main build not.
-        const bool current = !node.bootloader && channelOf(entry->version) == Channel::Release &&
-                             sameNumbers(node.installed.version, entry->version);
+        // The user installs one over its own cable, and has to get past that step: there the numbers have to do.
+        const bool exact = channelOf(entry->version) == Channel::Release || !(package->record && has(package->record->methods, Method::AuxUpdate));
+        const bool current = !node.bootloader && exact && sameNumbers(node.installed.version, entry->version);
         if (current && !m_request.reinstall && !m_request.recover) {
             return std::nullopt;
         }
@@ -276,12 +278,26 @@ class Planner
             return !recover ? std::vector<const UpdateMethod *>{} : update ? std::vector{recover, update} : std::vector{recover};
         }
         for (const auto &method : m_methods) {
-            // DFU needs a board in its loader, which a plan can't name before DU7b.
-            if (method->id() != Method::AuxRecover && method->id() != Method::Dfu && has(possible, method->id())) {
+            const auto id = method->id();
+            const bool cable = id == Method::SerialRom;
+            // DFU needs a board in its loader, which a plan can't name before DU7b. The port of the device is the main's: an
+            // aux has a cable of its own.
+            if (id != Method::AuxRecover && id != Method::Dfu && has(possible, id) &&
+                (cable ? !aux && !m_device.agent && method->takes(m_request.endpoint) : !m_request.cable || aux)) {
                 return {method.get()};
             }
         }
         return {};
+    }
+
+    std::string cableText(const Item &item) const
+    {
+        const auto name = item.aux ? "aux " + item.label : std::string("the main controller");
+        if (!has(item.firmware.record.methods, Method::SerialRom) || !methodOf(m_methods, Method::SerialRom)) {
+            return "This DriveLink can't install this firmware on " + name + ": it needs a cable, which isn't supported yet, or another file.";
+        }
+        return "Connect " + name + " to this computer with a cable of its own, and install " + item.firmware.record.target.image + " " +
+               item.firmware.record.version + " over its serial port.";
     }
 
     void ownSteps(Plan &plan) const
@@ -291,13 +307,12 @@ class Planner
             const auto &item = plan.items[i];
             const auto found = ways(plan, i);
             if (found.empty()) {
-                plan.steps.push_back({.kind = StepKind::UseCable,
-                                      .text = "This DriveLink can't install this firmware on " +
-                                              (item.aux ? "aux " + item.label : std::string("the main controller")) +
-                                              ": it needs a cable, which isn't supported yet, or another file.",
-                                      .item = i, .aux = item.aux});
+                plan.steps.push_back({.kind = StepKind::UseCable, .text = cableText(item), .item = i, .aux = item.aux});
             }
             for (const auto *const method : found) {
+                if (method->id() == Method::SerialRom) {
+                    plan.items[i].board = hex(m_device.info.device_id);
+                }
                 auto step = method->plan(item);
                 step.kind = StepKind::Install;
                 step.method = method->id();
@@ -343,12 +358,211 @@ class Planner
     const Index *m_index;
     Methods m_methods;
 };
+// A board on a cable. Its firmware is what it is for, so there is one item and no device.
+class BoardPlanner
+{
+  public:
+    BoardPlanner(const InstalledApp &app, const std::string &port, const FoundBoard *board, const Request &request, const Index *index,
+                 const KeptPlan *kept, Methods methods)
+        : m_app(app), m_port(port), m_board(board), m_request(request), m_index(index), m_methods(methods)
+    {
+        // What the user names now counts more than what was cut.
+        if (kept && m_request.version.empty() && m_request.image.empty() && !m_request.main_file) {
+            m_request.image = kept->image;
+            m_kept = kept;
+        }
+    }
+
+    Plan make()
+    {
+        if (m_request.main_file) {
+            return finish(itemOf(m_request.main_file), "");
+        }
+        if (m_kept && m_kept->from_file) {
+            throw UpdateError(Code::NoVersion, "an installation of a file with " + m_kept->image + " " + m_kept->version +
+                                                   " began on this board and didn't end well. Name the file again, or a version");
+        }
+        if (!m_index) {
+            throw UpdateError(Code::NoVersion, "there is no list of versions to choose from");
+        }
+        if (!m_board && m_request.image.empty()) {
+            return beforeLooking();
+        }
+        chooseImage();
+        if (m_kept && m_index->version(m_kept->version)) {
+            m_request.version = m_kept->version;
+            m_notes.push_back("An installation of " + m_kept->image + " " + m_kept->version + " began on this board and didn't end well. This completes it.");
+        } else if (m_kept) {
+            m_notes.push_back("An installation of " + m_kept->version + " began on this board and didn't end well. " + nameOf(*m_index) +
+                              " has that version no longer.");
+        }
+        if (m_kept && m_kept->erase_all && !m_request.erase_all) {
+            m_notes.emplace_back("It was to erase everything on the board, which this doesn't: what is there of the saved configuration stays. "
+                                 "Ask for the full erase again if you want it.");
+        }
+        return m_request.version.empty() ? newest() : named();
+    }
+
+  private:
+    Plan beforeLooking()
+    {
+        Plan plan;
+        plan.port = m_port;
+        plan.steps = {lookStep(),
+                      {.kind = StepKind::Install,
+                       .text = "Install " + (m_request.version.empty() ? "the newest version" : m_request.version) +
+                               " of the image that it has, or of " + kGenericMain + " when it is blank or can't be read." +
+                               (m_request.version.empty() ? " If an installation was cut on this board, this completes it." : ""),
+                       .erases = m_request.erase_all ? "Everything on the board, with its saved configuration and its name."
+                                                     : "The firmware on the board. Its saved configuration stays.",
+                       .method = Method::SerialRom}};
+        return plan;
+    }
+    Step lookStep() const
+    {
+        return {.kind = StepKind::Look, .text = "Reset the board on " + m_port + " into its loader and read what it is. That stops what it runs."};
+    }
+
+    void chooseImage()
+    {
+        if (!m_request.image.empty()) {
+            return;
+        }
+        m_request.image = m_board->installed.image;
+        if (m_request.image.empty()) {
+            m_request.image = kGenericMain;
+            m_notes.push_back("The board is blank or can't be read, so this is the image for a main controller. An aux needs its own, named with its image.");
+        }
+    }
+
+    const IndexPackage *packageOf(const IndexVersion &entry) const
+    {
+        const auto *const package = entry.package(m_request.image);
+        return package && package->record && package->record->kind == Kind::Firmware ? package : nullptr;
+    }
+    Plan named() const
+    {
+        const auto &entry = versionOf(*m_index, m_request.version);
+        const auto *const package = packageOf(entry);
+        if (!package) {
+            throw UpdateError(Code::NoVersion, entry.version + " has no firmware image " + m_request.image);
+        }
+        return finish(itemOf(entry, *package), entry.version);
+    }
+    // The newest that this program can operate, as for a device (distribution/D-DU4b-3).
+    Plan newest() const
+    {
+        std::optional<Plan> first;
+        for (const auto &entry : m_index->versions) {
+            const auto *const package = entry.withdrawn ? nullptr : packageOf(entry);
+            if (!package) {
+                continue;
+            }
+            auto plan = finish(itemOf(entry, *package), entry.version);
+            if (!plan.refused() && !plan.assessment.find(Reason::UpdateApp)) {
+                return plan;
+            }
+            first = first ? std::move(first) : std::optional(std::move(plan));
+        }
+        if (!first) {
+            throw UpdateError(Code::NoVersion, nameOf(*m_index) + " has no firmware image " + m_request.image);
+        }
+        return std::move(*first);
+    }
+
+    // The board, for the rules that hold for a device too.
+    Installed installed(const PackageRecord &record) const
+    {
+        Installed installed{m_app, std::nullopt, std::nullopt, {}};
+        auto now = m_board ? m_board->installed : InstalledMain{};
+        now.saved_layout = now.saved_layout && !m_request.erase_all;
+        // An image that the user named may make another board of it: an aux of a main.
+        if (now.board != 0 && !m_request.image.empty() && m_request.image != now.image &&
+            std::ranges::find(record.target.boards, now.board, &NamedId::id) == record.target.boards.end()) {
+            now.board = 0;
+            now.saved_layout = false;
+        }
+        if (record.target.aux) {
+            InstalledAux aux;
+            InstalledController &controller = aux;
+            const InstalledController &read = now; // without what only a main has
+            controller = read;
+            aux.exact_version = true;
+            installed.auxes.push_back(std::move(aux));
+        } else {
+            installed.main = std::move(now);
+        }
+        return installed;
+    }
+
+    Plan finish(Item item, const std::string &version) const
+    {
+        Plan plan;
+        plan.version = version;
+        plan.port = m_port;
+        plan.notes = m_notes;
+        item.erase_all = m_request.erase_all;
+        item.board = m_board ? m_board->id : "";
+        const auto &record = item.firmware.record;
+        Wanted wanted;
+        if (record.target.aux) {
+            wanted.auxes.push_back({0, item.firmware});
+        } else {
+            wanted.main = item.firmware;
+        }
+        plan.assessment = assess(installed(record), wanted, {m_index, m_request.allow_core_mismatch, true});
+        if (record.target.aux && m_request.version.empty() && !m_request.main_file) {
+            plan.notes.emplace_back("An aux needs the version of its main controller. Name that version if it isn't this one: another one blocks ARM.");
+        }
+        plan.items.push_back(std::move(item));
+        if (!plan.refused()) {
+            steps(plan);
+        }
+        return plan;
+    }
+
+    void steps(Plan &plan) const
+    {
+        for (const auto &finding : plan.assessment.findings) {
+            if (finding.reason == Reason::UpdateApp) {
+                plan.steps.push_back({.kind = StepKind::UpdateApp, .text = finding.text});
+            }
+        }
+        if (!m_board) {
+            plan.steps.push_back(lookStep());
+        }
+        addDownload(plan);
+        const auto &item = plan.items.front();
+        const auto found = std::ranges::find_if(m_methods, [&](const auto &method) {
+            const auto id = method->id();
+            return id == Method::SerialRom && has(item.firmware.record.methods, id) && method->takes(m_port);
+        });
+        if (found == m_methods.end()) {
+            plan.steps.insert(plan.steps.begin(), {.kind = StepKind::UseCable,
+                                                   .text = "This DriveLink can't install this firmware over " + m_port + ".", .item = 0});
+            return;
+        }
+        auto step = (*found)->plan(item);
+        step.method = (*found)->id();
+        step.item = 0;
+        plan.steps.push_back(std::move(step));
+    }
+
+    const InstalledApp &m_app;
+    const std::string &m_port;
+    const FoundBoard *m_board;
+    Request m_request;
+    const Index *m_index;
+    const KeptPlan *m_kept = nullptr;
+    Methods m_methods;
+    std::vector<std::string> m_notes;
+};
 } // namespace
 
 const char *stepName(StepKind kind) noexcept
 {
     static constexpr std::array names{"update_app", "restart_agent", "update_loader", "update_main", "update_aux",
-                                      "use_cable",  "download",      "backup",        "install"};
+                                      "use_cable",  "look",          "download",      "backup",        "install"};
     static_assert(names.size() == static_cast<size_t>(StepKind::Install) + 1);
     return names[static_cast<size_t>(kind)];
 }
@@ -367,6 +581,12 @@ bool Plan::usesFiles() const
 Plan makePlan(const InstalledApp &app, const Device &device, const Request &request, const Index *index, Methods methods)
 {
     return Planner(app, device, request, index, methods).make();
+}
+
+Plan planBoard(const InstalledApp &app, const std::string &port, const FoundBoard *board, const Request &request, const Index *index,
+               const KeptPlan *kept, Methods methods)
+{
+    return BoardPlanner(app, port, board, request, index, kept, methods).make();
 }
 
 Plan planDownload(const Index &index, const std::string &version, const std::vector<std::string> &images)

@@ -1203,7 +1203,7 @@ jobs:
           path: ${{ steps.ccache.outputs.dir }}
           key: ${{ steps.ccache.outputs.key }}
 
-  # Four smoke tests on the images of the two jobs above, in Espressif's QEMU
+  # Nine smoke tests on the images of the two jobs above, in Espressif's QEMU
   # (docs/qemu.md). The container has the libraries that QEMU loads.
   qemu-s3:
     name: ESP32-S3 images in QEMU (smoke tests)

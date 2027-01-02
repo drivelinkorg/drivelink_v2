@@ -21,6 +21,10 @@
 #include <map>
 #include <optional>
 #include <algorithm>
+#ifndef _WIN32
+#include <cerrno>
+#include <sys/file.h>
+#endif
 
 namespace drivelink
 {
@@ -397,6 +401,14 @@ struct Session::Impl
             {
                 std::this_thread::sleep_for(std::chrono::milliseconds(25));
                 (void)serial.open(endpoint.substr(9), ec);
+            }
+#else
+            // Linux lets any program open a port that another one has. This lock is shared, so that sessions don't exclude each
+            // other, and a program that flashes the board over its port asks for the whole one. DISARM never waits for it.
+            // It comes before every setting: those belong to the port, so they would change the rate of a program that flashes.
+            if (!ec && ::flock(serial.native_handle(), LOCK_SH | LOCK_NB) != 0 && errno == EWOULDBLOCK && !options.detect_with_disarm)
+            {
+                ec = asio::error_code(EBUSY, asio::error::get_system_category());
             }
 #endif
             if (!ec)

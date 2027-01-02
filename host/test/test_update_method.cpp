@@ -15,7 +15,7 @@ namespace {
 using namespace update_fixture;
 namespace fs = std::filesystem;
 
-// Stands for a cable method, which DU6 adds.
+// Stands for a cable method that needs no port of this computer.
 class Cable final : public UpdateMethod
 {
   public:
@@ -101,8 +101,8 @@ TEST_CASE("update method: every one plans, fails and explains itself in the same
         all.push_back(method.get());
         CHECK(methodOf(methods(), method->id()) == method.get());
     }
-    CHECK(all.size() == 5);
-    CHECK(methodOf(methods(), Method::SerialRom) == nullptr);
+    CHECK(all.size() == 6);
+    CHECK(methodOf(methods(), Method::SerialRom) != nullptr);
 
     const Link nobody{"tcp://127.0.0.1:1", {.timeout = std::chrono::milliseconds(500)}};
     for (const auto *method : all) {
@@ -111,14 +111,15 @@ TEST_CASE("update method: every one plans, fails and explains itself in the same
         const auto step = method->plan(item);
         CHECK(step.text.size() > 10);
         CHECK(step.text.ends_with('.'));
-        CHECK(step.erases.empty() == (!item.aux && method->id() != Method::Dfu));
+        CHECK(step.erases.empty() == (method->id() == Method::Ota || method == &cable));
         CHECK(method->afterFailure(item).ends_with('.'));
         if (method->id() != Method::Dfu) { // a board may be in its loader on this PC
             CHECK((method->find().empty() || method == &cable));
         }
 
+        const bool serial = method->id() == Method::SerialRom && method != &cable; // it opens the port by itself
         auto package = packageFor(method->id());
-        CHECK(outcome([&] { method->run({item, package, nobody}); }) == "connection");
+        CHECK(outcome([&] { method->run({item, package, nobody}); }) == (serial ? "port" : "connection"));
         package.record.files.clear();
         CHECK(outcome([&] { method->run({item, package, nobody}); }) == "package");
     }
@@ -172,7 +173,7 @@ TEST_CASE("update backup: files are named for the device and never replaced")
 
 TEST_CASE("update error: every code has its name and a next step or a message that says it all")
 {
-    for (int i = 0; i <= static_cast<int>(Code::Unverified); ++i) {
+    for (int i = 0; i <= static_cast<int>(Code::Flash); ++i) {
         const auto code = static_cast<Code>(i);
         CHECK(std::string(codeName(code)) != "unknown");
         const auto next = nextStep(code);

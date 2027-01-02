@@ -24,7 +24,7 @@ class Assessor
         const auto &now = m_installed.main;
         common(candidate, now ? &*now : nullptr, std::nullopt);
         core(record);
-        memory(record, now ? *now : InstalledMain{});
+        memory(record, now ? *now : InstalledMain{}, std::nullopt);
         if (now) {
             loader(record, *now);
             settings(record, *now);
@@ -34,8 +34,8 @@ class Assessor
                 keptAux(aux, record);
             }
         }
-        const bool link = now && updates(now->core);
-        result.main_methods = methods(record, link, now ? std::optional(now->core) : std::nullopt, std::nullopt);
+        const auto core = now && now->core != 0 ? std::optional(now->core) : std::nullopt;
+        result.main_methods = methods(record, core && updates(*core), core, std::nullopt);
     }
 
     void aux(const WantedAux &wanted, const std::optional<Candidate> &main)
@@ -45,6 +45,7 @@ class Assessor
         common(wanted.firmware, now == m_installed.auxes.end() ? nullptr : &*now, wanted.instance);
         if (now != m_installed.auxes.end()) {
             wiring(*now, record);
+            memory(record, *now, wanted.instance);
             if (main && now->version.empty()) {
                 // The main would be installed, and then this aux couldn't be.
                 silent(*now, main->record, Verdict::NeedsFirst);
@@ -223,22 +224,23 @@ class Assessor
         return {};
     }
 
-    void memory(const PackageRecord &record, const InstalledMain &now)
+    void memory(const PackageRecord &record, const InstalledController &now, std::optional<uint8_t> aux)
     {
         const bool same_image = now.image == record.target.image;
         const auto &needs = record.needs;
         if (needs.flash_mb && now.flash_mb && *now.flash_mb < *needs.flash_mb) {
             add(Verdict::Refused, Reason::TooLittleFlash,
-                "This firmware needs " + number(*needs.flash_mb) + " MB of flash, and the board has " + number(*now.flash_mb) + " MB.");
+                "This firmware needs " + number(*needs.flash_mb) + " MB of flash, and the board has " + number(*now.flash_mb) + " MB.",
+                aux);
         } else if (needs.flash_mb && !now.flash_mb && !same_image) {
             add(Verdict::FitsWithNote, Reason::FlashUnknown,
-                "This firmware needs " + number(*needs.flash_mb) + " MB of flash. Check that the board has it.");
+                "This firmware needs " + number(*needs.flash_mb) + " MB of flash. Check that the board has it.", aux);
         }
         if (!needs.psram.empty() && now.psram && *now.psram != needs.psram) {
-            add(Verdict::Refused, Reason::OtherPsram, "This firmware needs " + needs.psram + " PSRAM, which the board doesn't have.");
+            add(Verdict::Refused, Reason::OtherPsram, "This firmware needs " + needs.psram + " PSRAM, which the board doesn't have.", aux);
         } else if (!needs.psram.empty() && !now.psram && !same_image) {
             add(Verdict::FitsWithNote, Reason::PsramUnknown,
-                "This firmware starts only on a board with " + needs.psram + " PSRAM. Check that the board has it.");
+                "This firmware starts only on a board with " + needs.psram + " PSRAM. Check that the board has it.", aux);
         }
     }
 

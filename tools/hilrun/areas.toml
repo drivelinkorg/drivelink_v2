@@ -99,6 +99,7 @@ portable = [
     "vendor/stm32_open_pin_data/",
     "vendor/monocypher/",
     "vendor/miniz/",
+    "vendor/esp_serial_flasher/",
     "firmware/test/uart_comm/conftest.py",
     "firmware/test/uart_comm/pytest.ini",
     "firmware/test/uart_comm/requirements.txt",
