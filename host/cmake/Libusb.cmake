@@ -48,4 +48,3 @@ file(CONFIGURE OUTPUT ${CMAKE_BINARY_DIR}/libusb/config.h CONTENT
 " @ONLY)
 target_include_directories(drivelink_libusb SYSTEM PRIVATE ${CMAKE_BINARY_DIR}/libusb PUBLIC ${_libusb})
 target_compile_definitions(drivelink_libusb PRIVATE _WIN32_WINNT=0x0A00)
-target_compile_options(drivelink_libusb PRIVATE $<$<COMPILE_LANGUAGE:C>:-w>)
