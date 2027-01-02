@@ -171,8 +171,10 @@ update or safety code (D-25, with the exception D-31).
 
 ### DU9a — Versions and updates
 
-- **Scope:** design §13: the page, boards, channel, versions, changelog, verdicts, downloads, local files, OTA and aux updates as a set, update mode
-  from the mismatch card, backup and restore (D-14), the buttons on the Device and Aux pages (D-13), the hint to restart an agent.
+- **Plan:** [phase-du9a.md](phase-du9a.md).
+- **Scope:** design §13: the page, boards, channel, versions, changelog, verdicts, downloads, OTA and aux updates as a set, update mode
+  from the mismatch card, the backup (D-14), the buttons on the Device and Aux pages (D-13), the hint to restart an agent. Local files and
+  restoring are DU9c (D-DU9a-2).
 - **Depends on:** DU3, DU4b, DU5.
 - **Notes from earlier phases** (DU5): the update dialog already shows why a confirm was held back (`heldBackMessage()`). **Every robot on v0.2.0 to v0.3.2 with a motor meets it:**
   motors, encoders and servos need their hardware units, and a BNO055 its bus. So the page needs a way to complete the configuration after such an
@@ -194,6 +196,13 @@ update or safety code (D-25, with the exception D-31).
   board, the driver step, erase warnings, continuing after a cut.
 - **Depends on:** DU6, DU7, DU8, DU9a.
 - **Gate:** GUI tests with the fake loaders for each controller and each failure of design §10.
+
+### DU9c — Local files and restoring
+
+- **Scope:** firmware files of this PC on the Firmware page, for the main and the auxes, through the embedded picker; restoring a backup, which
+  shows its differences first and is never automatic (D-14); the removal of the two old image dialogs on the Device and Aux pages.
+- **Depends on:** DU9a.
+- **Gate:** GUI tests on vdev for both. Screenshots of the new states, light and dark.
 
 ## DU10 — App updates
 
@@ -246,7 +255,7 @@ update or safety code (D-25, with the exception D-31).
   Raspberry Pi. The driver step also on a Windows 11 PC that never had ST software (D-41 leaves that open). An ESP32-S3 on the released v0.3.2, flashed by
   cable with its 16 MB partition table, updated over OTA (so far only in QEMU). STM32 packages come from a test index as long as the public channels leave them out. Fixes go into the same PR. The deferred checks of earlier phases, and the
   [open checks](../hardware-checks/README.md) that the same runs prove.
-- **Depends on:** DU8, DU9b, DU10b.
+- **Depends on:** DU8, DU9b, DU9c, DU10b.
 - **Notes from earlier phases** (DU10a): also update a DriveLink for all users from a standard Windows account, with the password of another
   account at the administrator prompt. DU10a tested the prompt only from an administrator's account.
 - **Plan note:** when the check of the S3 aux descriptor has passed, its packages become public (D-37).
