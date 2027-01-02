@@ -42,6 +42,7 @@ The GUI, the CLI and the agent hold no logic for versions, compatibility or flas
 - CI computes the version once for a push to `main` and hands it to every build through `DRIVELINK_VERSION_FULL`,
   which already wins over git. `version.py` and `DriveLinkVersion.cmake` learn the new form.
 - The full commit stands in the package record.
+- **Order:** dpkg and winget sort these forms as wanted, Inno Setup doesn't compare versions at all ([T-1](trials.md#t-1-order-of-versions)).
 - **Aux match.** The device compares MAJOR.MINOR.PATCH only (F-6), and that stays. The host goes further: it offers an
   aux image from the same build as the main's, and the record's aux link version decides what is refused.
 
@@ -156,12 +157,21 @@ The check looks at app, agent, main, auxes, loader and stored configuration, and
 - One table holds what differs for each version, from v12 on: the layouts of STATUS and GET_INFO, the operations it has, and its diag version (F-31).
 - **Identity.** v12 doesn't report MCU or board. Every release with it was for the ESP32-S3 main, so the table
   supplies that, and the check of MCU and board stays as strict as ever. v12 has no REBOOT_TO_LOADER.
-- DU1 finds out which versions the releases before v0.3.2 speak and whether they join.
+- v0.2.0 to v0.3.2 all speak v12, with the same update messages. v0.1.x speaks v10 and stays out (D-40).
+- **Tried** in QEMU ([T-3](trials.md#t-3-v032-over-ota)): v0.3.2 takes a current image and keeps its device name, and confirm and rollback work. After
+  the restart the device speaks the new version, so the host changes its codec in the middle of the update.
+- **A BNO055 saved by v0.3.2** needs its bus added again after the update, and ARM is refused until then. The user is told before the update.
 - **The rule (D-1):** a PR that bumps the core version adds the old one to the table, with recorded frames as tests. It
   goes into `protocol/CLAUDE.md` and `docs/protocol/core.md`. Devices still refuse other versions.
 - A device **newer** than the app gets "update DriveLink first", with the version that fits.
-- **A dropped layout** (F-5) holds back the automatic confirm like an invalid one: the host compares
-  `config_loaded_from_nvs` before and after. This holds for every OTA, not only in update mode.
+- **What holds back the automatic confirm** (D-42), after every OTA and not only in update mode:
+  - an invalid layout, as today;
+  - a lost layout (F-5): the new image reports `ConfigLoadFailed`, or `config_loaded_from_nvs` went from set to clear. The flag alone misses a
+    layout that was saved but never loaded by a restart ([T-4](trials.md#t-4-a-dropped-layout));
+  - a module that fails and ran before: an instance in the state failed, and fewer `running_instances` in GET_INFO than before the update. v12 has
+    that number too.
+
+  The user sees what is missing and keeps the new version or goes back.
 - In update mode the configuration can't be read, so the backup of D-14 isn't possible. The user is told.
 - vdev gets an option to answer as an older version, for tests in the GUI and CLI.
 
@@ -179,6 +189,10 @@ a failure. The user picks the device and confirms. Nothing is flashed because it
 - It writes the separate parts, so settings stay (F-11). A full erase is a choice of its own, with its warning.
 - The generic image is the default. The app suggests a PSRAM image only if the chip reports which PSRAM it has.
 - The MD5 of each part is checked, then the app connects and compares the build ID.
+- It raises the serial rate before it writes: large blocks time out at 115200. The stub failed now and then in QEMU, the ROM loader never
+  ([T-2](trials.md#t-2-s3-by-cable-in-qemu)). On a real port neither failed in eleven flashes
+  ([T-7](trials.md#t-7-the-s3-over-a-real-port)). DU6 decides what a failed part does: again, in smaller blocks, or with the ROM loader.
+- The library's eFuse sources stay out of our build, so that no code of ours can burn one.
 
 **STM32H723 and STM32F411** (`dfu`):
 
@@ -193,7 +207,12 @@ a failure. The user picks the device and confirms. Nothing is flashed because it
 - Verification reads back, starts the app and compares the build ID. The F411 is checked through its main, or by its
   USB console line.
 - **Permissions** (F-15): `drivelink-cli`, which the GUI package depends on, ships udev rules for the serial ports and DFU, in a file of its own. The
-  agent package adds DFU to its rules, for its own user. On Windows, D-18.
+  agent package adds DFU to its rules, for its own user.
+- **The Windows driver** (D-18). Windows 11 has none of its own for the ROM loader ([T-6](trials.md#t-6-the-usb-driver)). With
+  administrator rights the app assigns the "WinUsb Device" driver that Windows has, without a package or certificate of ours, and adds
+  its interface GUID. It does the same over ST's driver of 2012, which Windows Update offers and Memory integrity blocks. With
+  STM32CubeProgrammer's driver, which is WinUSB, it changes nothing. Each board needs the step once. A client clears the DFU error
+  state before it reads or writes: the F411 starts in it.
 
 **After an interruption** the ROM loaders remain. The app keeps the plan, recognises the board in its loader and offers to
 start that plan again.
@@ -260,7 +279,9 @@ what changes a device or the installation.
 - The same installer and `AppId` serve the website, winget and the app, so there is one installation and Windows always shows the right
   version. An all-users installation asks for administrator rights.
 - The installer removes files of the version before, so that an older version can be installed over a newer one.
-- **winget** gets releases only. A release opens the manifest PR; DU1 checks how winget treats an app that updated itself.
+- **winget** gets releases only, and a release opens the manifest PR. It copes with an app that updated itself
+  ([T-5](trials.md#t-5-winget)). `winget upgrade --all` probably moves a Main user to a newer release, while the app's channel setting stays Main.
+- **Before signing,** a setup downloaded in a browser is likely to meet the SmartScreen prompt. The website says so.
 - **Signing** (D-10) needs a code signing policy on the website and an approval for each release.
 
 **Ubuntu** (D-8, D-32): a small helper that runs through polkit, with fixed actions:

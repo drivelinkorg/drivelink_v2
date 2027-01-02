@@ -38,7 +38,8 @@ Phases run with `/phase distribution [id]` under the rules in
 |---|---|
 | Send the pid.codes request. A session drafts it, for two IDs | Now |
 | Apply to SignPath Foundation | Now |
-| A Windows 11 PC that never had ST software, or a yes to a fresh Windows on a spare disk | DU1 |
+| The administrator prompts of the driver trial on the development PC (D-41) | DU1, Part 2 |
+| A Windows 11 PC that never had ST software, or a yes to a fresh Windows on a spare disk | DU12 |
 | Create the keys: index for Release and Main with their spares, apt for Main. A session writes the script | DU3, before the merge |
 | Start the first Main publish | DU3, after the merge |
 | Yes to the first `winget-pkgs` PR | DU11 |

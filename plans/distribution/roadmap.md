@@ -42,6 +42,7 @@ update or safety code (D-25, with the exception D-31).
 - **Depends on:** DU0.
 - **Gate:** each question has an answer with its evidence, or the reason why it stays open and which phase handles that. The
   driver trial and the real port use bare boards: no motor or driver supply, and the [approvals](../../docs/bench.md#approvals) apply.
+- **Plan:** [phase-du1.md](phase-du1.md).
 
 ## DU2 — Versions, package record, index format, packages for all controllers
 
@@ -100,6 +101,11 @@ update or safety code (D-25, with the exception D-31).
 - **Depends on:** DU1.
 - **Gate:** on vdev as v12 and in QEMU with the real v0.3.2 image: update, confirm, and a rollback. Everything outside update mode is
   refused, ARM first of all. A downgrade on vdev that drops the layout stays unconfirmed.
+- **Notes from earlier phases** (DU1): [T-3](trials.md#t-3-v032-over-ota) has the steps that work by hand with both CLIs, in QEMU with a 16 MB flash.
+  The table needs one entry, v12, for v0.2.0 to v0.3.2. No release has another layout format, so the downgrade test needs a
+  stand-in: [T-4](trials.md#t-4-a-dropped-layout) used two formats, chosen by the slot (patch on the trial branch).
+  **Add to the gate** (D-42): a layout that was saved but never loaded by a restart; a BNO055 and changed motor parameters saved by v0.3.2; a
+  module that fails after the update and ran before; one that already failed before it.
 
 ## DU6 — Cable flashing of the ESP32-S3
 
@@ -108,6 +114,11 @@ update or safety code (D-25, with the exception D-31).
 - **Depends on:** DU1, DU4b.
 - **Gate:** in QEMU: a blank flash, settings kept, a full erase, a cut during each part, a wrong chip. A new CI job or a part of
   `qemu-s3`, within the limit of design §15.
+- **Notes from earlier phases** (DU1, [T-2](trials.md#t-2-s3-by-cable-in-qemu)): QEMU in download mode needs the emulated eFuse file, or most starts crash. Our port
+  has to take TCP for QEMU. A whole image takes 21 s with the stub and 45 s with the ROM loader, so few cases should write a
+  whole one. The ROM loader is the steady one there: the stub failed 1 of 20 small flashes and 1 of 3 repairs, so CI would be flaky with it. Decide what the app
+  does when a part fails. QEMU can't show automatic reset. On a real S3 ([T-7](trials.md#t-7-the-s3-over-a-real-port)) automatic
+  reset worked and eleven whole flashes passed; the trial port for Windows is a start for ours.
 - **Notes from earlier phases** (DU2): the S3 aux images are built for 16 MB of flash, the main's for 4 MB: compare the chip's
   flash size with `needs.flash_mb`. `merged` in a record is for an erased board and covers the saved settings; the library writes the other files.
 
@@ -118,6 +129,11 @@ update or safety code (D-25, with the exception D-31).
 - **Depends on:** DU1, DU4b.
 - **Gate:** the fake ROM loader: blank board, update, wrong chip, a cut in each sector, write protection, a lost device. A test
   proves that no request can reach the option bytes. `ci:full`, because the packages change.
+- **Notes from earlier phases** (DU1): read [T-6](trials.md#t-6-the-usb-driver) before planning the WinUSB step. ST's driver package can't be shipped with
+  an open source app, and libwdi adds a root certificate to the user's PC. The WinUSB step works with Windows' own driver;
+  `dfu/winusb_assign.c` on the trial branch does it (`DiInstallDevice` takes Unicode data only). The F411 starts in DFU state
+  `dfuERROR`, so clear the status first. A device can have ST's driver of 2012, which Memory integrity blocks: it then has a
+  service and still can't be opened, so test by opening it, not by whether a driver is there.
 
 ## DU8 — Cable flashing through the agent
 
@@ -154,6 +170,8 @@ update or safety code (D-25, with the exception D-31).
 - **Gate:** CI on Windows builds an installer with an older version number, updates it to the PR's build and goes back. An interrupted
   install, settings kept. `ci:full`.
 - **Plan note:** v0.3.2 has no updater, so its users install the next release by hand once.
+- **Notes from earlier phases** (DU1, [T-5](trials.md#t-5-winget)): the installer leaves files of a newer version behind when an older one goes over it,
+  and it never compares versions. A Main user probably gets a newer release from `winget upgrade --all`.
 
 ### DU10b — Ubuntu
 
@@ -169,12 +187,16 @@ update or safety code (D-25, with the exception D-31).
 - **Depends on:** DU1, DU10a.
 - **Gate:** a local manifest installs, upgrades and removes in CI. The first manifest PR to `winget-pkgs` is public, so it is
   sent after the user's yes. Signing is switched on when SignPath has accepted; the phase doesn't wait for it.
+- **Notes from earlier phases** (DU1, [T-5](trials.md#t-5-winget)): with a local manifest, SmartScreen stops the unsigned installer and winget waits for a
+  click, so the CI check can hang there. Limit its time, and plan how it gets past that without a signature. winget never installed
+  the app completely in DU1. No rule asks for a signature. Check what `winget upgrade --all` does to an installed Main version.
 
 ## DU12 — Hardware acceptance
 
 - **Scope:** a list of cases for the four controllers on Windows and Ubuntu, from the released GUI and CLI: blank board,
   update, downgrade, recovery, cable pulled during a flash, settings kept, automatic reset and buttons, driver step, through the agent on a
-  Raspberry Pi. STM32 packages come from a test index as long as the public channels leave them out. Fixes go into the same PR. The deferred checks of earlier phases, and the
+  Raspberry Pi. The driver step also on a Windows 11 PC that never had ST software (D-41 leaves that open). An ESP32-S3 on the released v0.3.2, flashed by
+  cable with its 16 MB partition table, updated over OTA (so far only in QEMU). STM32 packages come from a test index as long as the public channels leave them out. Fixes go into the same PR. The deferred checks of earlier phases, and the
   [open checks](../hardware-checks/README.md) that the same runs prove.
 - **Depends on:** DU8, DU9b, DU10b.
 - **Plan note:** when the check of the S3 aux descriptor has passed, its packages become public (D-37).
