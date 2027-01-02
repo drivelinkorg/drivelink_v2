@@ -4308,6 +4308,15 @@ groups:
     category: coincidental
     reason: "Surface frame properties from Theme (colour, radius, border) and a padded column; each card or panel lays out different content."
   - kind: renamed
+    tokens: 51
+    files:
+      - host/gui/app/FirmwarePage.qml
+      - host/gui/app/SettingsPage.qml
+    keys:
+      - "8d8edfdd08a0eb52"
+    category: coincidental
+    reason: "A card whose title row has one button"
+  - kind: renamed
     tokens: 61
     files:
       - host/gui/app/IdentifyCards.qml
@@ -4397,6 +4406,15 @@ groups:
       - "af4e7350b54fbe3a"
     category: coincidental
     reason: "Lists of member functions without arguments; each line declares another stage."
+  - kind: renamed
+    tokens: 58
+    files:
+      - host/gui/backend/app_updater.cpp
+      - host/gui/backend/firmware_updater.cpp
+    keys:
+      - "c628486c7f429919"
+    category: coincidental
+    reason: "Two constructors that connect a progress timer to their own job"
   - kind: renamed
     tokens: 58
     files:
@@ -4600,6 +4618,15 @@ groups:
     category: coincidental
     reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
+    tokens: 55
+    files:
+      - host/gui/backend/connection.cpp
+      - host/gui/tests/test_remote.cpp
+    keys:
+      - "99bc7235f6704c2b"
+    category: coincidental
+    reason: "Include lines"
+  - kind: renamed
     tokens: 51
     files:
       - host/gui/backend/connection.cpp
@@ -4717,7 +4744,7 @@ groups:
       - host/gui/backend/connection.hpp
       - host/gui/backend/live_model.hpp
     keys:
-      - "9438753b120fb071"
+      - "6b9a7fd4b67df75f"
     category: coincidental
     reason: "An include list (or a header's opening comment and includes); the files include what each needs."
   - kind: renamed
@@ -4929,6 +4956,24 @@ groups:
       - "3ac7f6186ce8e9be"
     category: coincidental
     reason: "Independent final Qt properties for displaying picker text and navigation/acceptance state."
+  - kind: exact
+    tokens: 67
+    files:
+      - host/gui/backend/firmware_updater.cpp
+      - host/gui/tests/test_firmware_page.cpp
+    keys:
+      - "daa5cca8da176fd6"
+    category: independent-implementation
+    reason: "The stand-in overrides the interface that the library's class implements"
+  - kind: renamed
+    tokens: 51
+    files:
+      - host/gui/backend/firmware_updater.hpp
+      - host/gui/backend/tune_view.hpp
+    keys:
+      - "62859c540fcd5da2"
+    category: coincidental
+    reason: "Include lines and the class head"
   - kind: renamed
     tokens: 50
     files:
@@ -5048,7 +5093,7 @@ groups:
       - host/gui/tests/test_tune.cpp
     keys:
       - "154ebf145259cd27"
-      - "d3018f9db60ebc88"
+      - "27ade825c4323c0e"
       - "d8ec1c22bbc1d749"
     category: coincidental
     reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
@@ -5059,8 +5104,8 @@ groups:
       - host/gui/tests/test_monitor.cpp
       - host/gui/tests/test_tune.cpp
     keys:
-      - "376db456bf81d2ee"
-      - "7f17a96ab96f469b"
+      - "683a52c1c6d40d3b"
+      - "faae56b65a576ffe"
     category: coincidental
     reason: "An #include block: each file includes what it uses; X6 adds no shared include header (code_duplication/D-39)."
   - kind: renamed
@@ -5144,6 +5189,24 @@ groups:
       - "a90fd48ac89f8235"
     category: test-arrange
     reason: "The screenshot scripts each start their own threads and vdev processes, with the waits their scenario needs; each script runs alone, so they share no module."
+  - kind: renamed
+    tokens: 60
+    files:
+      - host/gui/tests/test_app_update.cpp
+      - host/gui/tests/test_firmware_page.cpp
+    keys:
+      - "e32fce2fddf28778"
+    category: test-arrange
+    reason: "Two stand-ins lock their own state"
+  - kind: renamed
+    tokens: 69
+    files:
+      - host/gui/tests/test_app_update.cpp
+      - host/gui/tests/test_firmware_page.cpp
+    keys:
+      - "f157b1198d7c036a"
+    category: test-arrange
+    reason: "Each shell of a test loads with its own models"
   - kind: renamed
     tokens: 51
     files:
@@ -5467,6 +5530,26 @@ groups:
       - "528d652784d2bb19"
     category: coincidental
     reason: "Two include lists."
+  - kind: renamed
+    tokens: 50
+    files:
+      - host/gui/tests/test_firmware_page.cpp
+      - host/gui/tests/test_firmware_page.cpp
+    keys:
+      - "2a69f1baad23fd28"
+    category: test-arrange
+    reason: "Wait and check statements of two tests: one updates an older device through the model, the other watches an installation in the shell; they share no setup."
+  - kind: renamed
+    tokens: 59
+    files:
+      - host/gui/tests/test_firmware_page.cpp
+      - host/gui/tests/test_monitor.cpp
+      - host/gui/tests/test_tune.cpp
+    keys:
+      - "1ec4d8f614638452"
+      - "dc0538d5d8e2c0fe"
+    category: coincidental
+    reason: "Include lines"
   - kind: exact
     tokens: 61
     files:

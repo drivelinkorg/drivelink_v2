@@ -50,12 +50,12 @@ design system and the screens, and
 
 | Topic | Rule |
 |---|---|
-| App shell | A left nav rail (Device, Layout, Tune, Monitor, and Aux when the layout has an aux controller) and a top status bar on every screen |
+| App shell | A left nav rail (Device, Layout, Tune, Monitor, and Aux when the layout has an aux controller; Firmware and Settings at the bottom) and a top status bar on every screen |
 | Status bar | Three zones. Left: the DeviceChip (name, ID, port), with the lease chip beside it in remote mode. Centre: the StateChip with the last-disarm reason, the Arm / Ack fault button, the faults badge and the Unsaved and Pending flags. Right: the red DISARM with Esc. The arm state keeps a fixed place in the middle; in a window too narrow for that, the centre moves left, so nothing covers DISARM. Then these give way, in this order: the device's ID and port, the reason, and the text of the faults and Pending badges (their icons stay) with the unsaved badge beside Save and Revert. The device's name and the lease chip stay |
 | Title bar | The status bar replaces the system title bar on every OS (user decision 2026-12-25). The logo sits above the nav rail. Minimize, maximize and close take the top-right corner, with DISARM left of them behind a divider. They are neutral, also on hover: only DISARM is red |
 | Moving the window | Dragging an empty area of the status bar moves the window; a double-click maximizes or restores it. No control, badge or chip does either, enabled or not, nor does the area around DISARM |
 | DISARM key | Esc, always, on every screen, even while a text field has focus (the field's edit is cancelled too). On Windows it also works while the window is dragged. The exceptions are a drag on Linux, where the window manager takes the key, and a focus inside the embedded file picker, where Esc cancels the picker ([GUI rules](CLAUDE.md#disarm-and-dialogs)) |
-| DISARM availability | While connected, DISARM is always enabled and red, also when the device is already disarmed or in Fault (sending it is harmless). It is disabled only with no link (no device, link lost) |
+| DISARM availability | While connected, DISARM is always enabled and red, also when the device is already disarmed or in Fault (sending it is harmless). It is disabled only with no link (no device, link lost, or an installation from the Firmware page, which needs the link for itself; user decision 2027-01-02) |
 | DISARM over the agent | Any client may disarm, with or without the lease, so DISARM is enabled whenever the device is armed |
 | Modals and DISARM | Dialogs and overlays dim the page with a scrim (`color/bg/scrim`, dark in both modes) that starts under the status bar, so the status bar and DISARM stay live above every modal |
 | Arm blocked by the layout | Shown as ArmButton "Arm disabled" with the reason in the status bar, not as Fault |
@@ -242,6 +242,16 @@ reference (user decisions 2026-11-13).
   calibration actions need the lease (decided 2026-11-14), not inferred from
   live-param permission.
 
+## Firmware
+
+- **Place** (user decision 2027-01-02, from a mockup; it has no Figma frame): an item at the bottom of the rail, above Settings, which also opens
+  without a device.
+- **Layout.** Left: the boards with their versions, then the versions of a channel. Right: the selected version with its verdict, what
+  happens step by step, what is erased, the choices, Install and the changelog.
+- **One confirmation** in the shared update dialog, which then shows the steps, the progress and what was verified.
+- A step that the user has to do first stands in the list of steps in the pending colour, and Install says why it is disabled.
+- A command for the robot has a copy button.
+
 ## Settings
 
 - **Updates** is the first card (user decision 2027-01-02; it has no Figma frame, and doesn't exist where DriveLink can't update itself). It shows the
@@ -273,6 +283,7 @@ The states each area must cover.
 | Live plots | subscription groups used (n of the limit), link budget %, packet loss (counter gap), paused, signal from a stalled loop |
 | Tune session | new and unsaved, saved to a file; per run: visible or hidden, colour, params snapshot, differs from the current params; export to CSV |
 | OTA | choose image, refused while armed, writing (progress, retries), verifying (SHA-256), rebooting, reconnecting, waiting to confirm, confirmed, rolled back, aborted or failed |
+| Firmware page | no device, waiting until it is disarmed or its fault is acknowledged, reading, can't be read, an older device; list loading, none yet, failed, from before (offline); a version fits, fits with a note, needs a step first, doesn't fit, withdrawn, installed, downloaded; downloading, installing, installed, not confirmed (keep or go back), kept, cancelled, failed before or after a change |
 | Aux controller | no aux in either layout (no page), staged (no status, no update), no link, connecting, configuring, running, held in reset, in its bootloader, updating, no fresh sample, a refusal in words; board not chosen, chosen, reported by the aux |
 | Aux update | choose image, wrong image, another version (needs the checkbox), refused while armed, reaching the bootloader, erasing, writing, verifying, starting, done, done with another version (ARM blocked), aborted or failed (before or after the erase), unfinished from another host (continue or abort), being aborted |
 | Safe mode | banner on every screen; allowed: edit layout and params, factory reset, OTA, exit safe mode; ARM unavailable |
@@ -295,6 +306,7 @@ The states each area must cover.
 - **Tune:** controller and gains; test signal and capture; runs and overlay;
   session file; plant identification.
 - **Monitor:** live plots, signal browser, manual command.
+- **Firmware:** boards, versions of a channel, installation; from the bottom of the nav rail.
 - **Aux:** the aux controllers; per aux its live status, settings, board,
   channels and firmware update; shown only when the running or the pending layout
   has one.

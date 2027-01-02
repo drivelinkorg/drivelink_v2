@@ -34,6 +34,8 @@ public:
 };
 // `version` is the running one. A window holds the mark that keeps setups away; a render run is no window.
 std::shared_ptr<AppUpdates> libraryUpdates(const QString &version, bool window);
+// The channel that the user chose in Settings, or the one of `version`; Main for a development build.
+update::Channel updateChannel(const QString &settingsPath, const QString &version);
 
 class AppUpdater : public QObject {
     Q_OBJECT

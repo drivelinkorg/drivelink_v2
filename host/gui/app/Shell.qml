@@ -22,7 +22,7 @@ Basic.ApplicationWindow {
     readonly property bool showConnectedPage: connection.ready || (connection.closing && connection.linked && !connection.loading)
     // The page under the status bar is blocked by a dialog, an overlay or the
     // file picker (modalOpen); DISARM in the status bar stays live above every one.
-    readonly property bool updateDialogOpen: otaDialog.visible || auxUpdateDialog.visible
+    readonly property bool updateDialogOpen: otaDialog.visible || auxUpdateDialog.visible || firmwareDialog.visible
     // An image review stays open under the picker while another image is chosen.
     readonly property bool imageReviewOpen: otaDialog.choosing || auxUpdateDialog.choosing
     // Every dialog and overlay that ends the picker.
@@ -56,7 +56,11 @@ Basic.ApplicationWindow {
         : connection.ota.active === true ? qsTr("Wait for the firmware update.")
         : connection.auxUpdate.active === true ? qsTr("Wait for the aux controller update.")
         : connection.tune.identifying ? qsTr("Wait for Tune to restore the previous mode.")
+        : firmwareInstalling ? qsTr("Wait for the installation of the device's firmware.")
         : connection.closing || connection.loading ? qsTr("Wait for the connection.") : ""
+    // The Firmware page: null in tests without it.
+    readonly property var firmware: typeof firmwareUpdater === "undefined" ? null : firmwareUpdater
+    readonly property bool firmwareInstalling: firmware !== null && firmware.installing
     // "install" or "back" while the device is disconnected for it.
     property string appUpdateWanted
     property bool leavingForUpdate: false
@@ -101,10 +105,12 @@ Basic.ApplicationWindow {
     property alias dialog: dialog
     property alias scrim: scrim
     // The connection sets up the live group only while Layout or the Aux page is shown.
-    // The last page is Settings (the nav rail's footer item), also before connecting.
-    readonly property var pageNames: ["device", "layout", "tune", "monitor", "auxControllers", "settings"]
+    // The last pages are Firmware and Settings (the nav rail's footer items), also before connecting.
+    readonly property var pageNames: ["device", "layout", "tune", "monitor", "auxControllers", "firmware", "settings"]
     readonly property int auxPage: 4
-    readonly property int settingsPage: 5
+    readonly property int firmwarePage: 5
+    readonly property int settingsPage: 6
+    readonly property bool footerPage: page >= firmwarePage
     // Shown while the running or the pending layout has an aux controller.
     readonly property bool hasAux: ((connection.auxControllers || {}).rows || []).length > 0
     // Known only once the device is ready: a reboot into a layout without one leaves the page.
@@ -116,15 +122,21 @@ Basic.ApplicationWindow {
     }
     function openInLayout(node) { connection.selectNode(node); page = 1 }
     property int previousPage: 0
-    // Settings opens over the current page; its item, close button or another
-    // page item leads back.
-    function toggleSettings() {
-        if (page === settingsPage) page = previousPage
-        else { previousPage = page; page = settingsPage }
+    // Firmware and Settings open over the current page; their item, their close
+    // button or another page item leads back.
+    function openFooterPage(target) {
+        if (!footerPage) previousPage = page
+        page = target
     }
+    function toggleFooterPage(target) {
+        if (page === target) page = previousPage
+        else openFooterPage(target)
+    }
+    function completeLayout() { page = 1; layoutDialogs.openAssignAll() }
     onPageChanged: {
         filePicker.cancel()
         connection.setPage(pageNames[page])
+        if (firmware !== null) firmware.setShown(page === firmwarePage)
     }
     Component.onCompleted: {
         safetyKeys.setPickerScope(pickerSurface)
@@ -192,6 +204,7 @@ Basic.ApplicationWindow {
         // Esc closes the image choice; a running update is never aborted by Esc.
         if (otaDialog.choosing) otaDialog.cancel()
         if (auxUpdateDialog.choosing) auxUpdateDialog.cancel()
+        if (firmwareDialog.choosing) firmwareDialog.cancel()
     }
     function notify(message, tone) {
         if (toasts.count >= 4) toasts.remove(0)
@@ -218,6 +231,11 @@ Basic.ApplicationWindow {
         connection.disconnectDevice()
     }
     onClosing: function(event) {
+        if (shell.firmwareInstalling) {
+            event.accepted = false
+            shell.notify(qsTr("Wait until the firmware is installed, or abort it, then close DriveLink again."), DLToast.Info)
+            return
+        }
         if (shell.appUpdateStarting && !shell.leavingForUpdate) {
             event.accepted = false
             return
@@ -254,7 +272,7 @@ Basic.ApplicationWindow {
         target: safetyKeys
         function onEscapeRequested() { shell.cancelOverlay() }
         function onPickerEscapeRequested() { pickerSurface.requestEscape() }
-        function onPageRequested(page) { if (connection.ready && !shell.modalOpen && page < shell.settingsPage) shell.page = page }
+        function onPageRequested(page) { if (connection.ready && !shell.modalOpen && page < shell.firmwarePage) shell.page = page }
     }
     readonly property bool maximized: visibility === Window.Maximized
     function toggleMaximized() { if (maximized) showNormal(); else showMaximized() }
@@ -308,7 +326,8 @@ Basic.ApplicationWindow {
         onLeaseClicked: shell.showClients()
         // While an update runs the centre names its step (G3 frames); remote
         // observers see who drives, or that ARM needs the lease (G6).
-        reason: shell.backend.closing ? qsTr("Disconnecting…")
+        reason: shell.firmwareInstalling ? qsTr("Installing firmware")
+              : shell.backend.closing ? qsTr("Disconnecting…")
               : shell.backend.ota.active === true ? qsTr("Firmware update · %1").arg(shell.backend.ota.phase)
               : shell.backend.auxUpdate.active === true ? qsTr("Aux controller update · %1").arg(shell.backend.auxUpdate.stage)
               : shell.remote && !shell.lease.mine && shell.lease.holderId && shell.backend.armState === 1
@@ -355,7 +374,8 @@ Basic.ApplicationWindow {
             model: [{text: qsTr("Device"), icon: "cpu", objectName: "navDevice"}, {text: qsTr("Layout"), icon: "workflow", objectName: "navLayout"},
                     {text: qsTr("Tune"), icon: "sliders-horizontal", objectName: "navTune"}, {text: qsTr("Monitor"), icon: "chart-line", objectName: "navMonitor"},
                     {text: qsTr("Aux"), icon: "network", objectName: "navAuxControllers", visible: shell.hasAux}]
-            footerModel: [{text: qsTr("Settings"), icon: "settings", objectName: "navSettings", marked: shell.updater !== null && shell.updater.marked}]
+            footerModel: [{text: qsTr("Firmware"), icon: "download", objectName: "navFirmware"},
+                          {text: qsTr("Settings"), icon: "settings", objectName: "navSettings", marked: shell.updater !== null && shell.updater.marked}]
             footerActions: DLReasonHover {
                 id: disconnectHover
                 visible: connection.linked && !connection.loading
@@ -371,7 +391,7 @@ Basic.ApplicationWindow {
                     onClicked: shell.requestDisconnect(false, false)
                 }
             }
-            onActivated: function(index) { if (index === shell.settingsPage) shell.toggleSettings(); else shell.page = index }
+            onActivated: function(index) { if (index >= shell.firmwarePage) shell.toggleFooterPage(index); else shell.page = index }
         }
         Item {
             id: content
@@ -428,14 +448,15 @@ Basic.ApplicationWindow {
                 id: connectPage
                 anchors.fill: parent
                 backend: shell.backend
-                visible: (connection.loading || !connection.linked) && !connection.linkLost && !connection.reconnecting && shell.page !== shell.settingsPage
+                visible: (connection.loading || !connection.linked) && !connection.linkLost && !connection.reconnecting && !shell.footerPage
+                onFirmwareRequested: shell.openFooterPage(shell.firmwarePage)
             }
             // A Boot in place reloads the model on the same link.
             DLCheckItem {
                 objectName: "reloading"
                 anchors.centerIn: parent
                 width: 420
-                visible: connection.linked && !connection.loading && !connection.ready && !connection.closing && shell.page !== shell.settingsPage
+                visible: connection.linked && !connection.loading && !connection.ready && !connection.closing && !shell.footerPage
                 status: DLCheckItem.Active
                 label: qsTr("Reloading the device model")
                 detail: qsTr("The device rebooted; DISARM stays available.")
@@ -450,14 +471,27 @@ Basic.ApplicationWindow {
                     updater: shell.updater
                     updateBlocked: shell.appUpdateBlocked
                     onInstallRequested: function(back) { shell.installAppUpdate(back) }
-                    onCloseRequested: shell.toggleSettings()
+                    onCloseRequested: shell.toggleFooterPage(shell.settingsPage)
                     onCopied: function(what) { shell.notify(qsTr("%1 copied").arg(what), 1) }
+                }
+            }
+            Loader {
+                anchors.fill: parent
+                anchors.topMargin: content.bannersHeight
+                active: shell.page === shell.firmwarePage && shell.firmware !== null
+                sourceComponent: FirmwarePage {
+                    firmware: shell.firmware
+                    backend: shell.backend
+                    onInstallRequested: firmwareDialog.ask()
+                    onSettingsRequested: shell.openFooterPage(shell.settingsPage)
+                    onAssignAllRequested: shell.completeLayout()
+                    onCloseRequested: shell.toggleFooterPage(shell.firmwarePage)
                 }
             }
             Item {
                 anchors.fill: parent
                 anchors.topMargin: content.bannersHeight
-                visible: shell.showConnectedPage && shell.page !== shell.settingsPage
+                visible: shell.showConnectedPage && !shell.footerPage
                 DevicePage {
                     id: devicePage
                     anchors.fill: parent
@@ -470,6 +504,7 @@ Basic.ApplicationWindow {
                     // A loop is an instance of the built-in loop type (0x05).
                     onLoopRequested: function(loopId) { shell.layoutLoop = loopId; shell.openInLayout("5:" + loopId) }
                     onUpdateRequested: function(launcher) { shell.chooseFirmware(launcher) }
+                    onFirmwareRequested: shell.openFooterPage(shell.firmwarePage)
                     onTakeLeaseRequested: leaseDialogs.requestTake()
                     onReleaseLeaseRequested: leaseDialogs.requestRelease()
                 }
@@ -500,6 +535,7 @@ Basic.ApplicationWindow {
                     backend: shell.backend
                     onUpdateRequested: function(node, launcher) { shell.chooseAuxImage(node, launcher) }
                     onLayoutRequested: function(node) { shell.openInLayout(node) }
+                    onFirmwareRequested: shell.openFooterPage(shell.firmwarePage)
                 }
                 TunePage {
                     anchors.fill: parent
@@ -605,6 +641,13 @@ Basic.ApplicationWindow {
             backend: shell.backend
             onChooseAnother: function(launcher) { shell.chooseAuxImage(node, launcher) }
             onDismissed: connection.cancelInspection()
+        }
+        FirmwareDialog {
+            id: firmwareDialog
+            anchors.centerIn: parent
+            firmware: shell.firmware ?? ({plan: {}, job: {}, blocked: "", backup: true})
+            backend: shell.backend
+            onAssignAllRequested: shell.completeLayout()
         }
         FilePicker {
             id: filePicker

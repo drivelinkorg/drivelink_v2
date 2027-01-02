@@ -8,7 +8,9 @@
 #include "safety_keys.hpp"
 #include "test_support.hpp"
 #include "remote_model.hpp"
+#include "hand_over.hpp"
 #include "style.hpp"
+#include <drivelink/protocol/core_codec.hpp>
 #include <drivelink/protocol/gen/registry.hpp>
 #include <drivelink/protocol/link.hpp>
 #include <QElapsedTimer>
@@ -536,6 +538,12 @@ Window { width: 800; height: 1200; visible: true
         QCOMPARE(agentFailure(refusal(defs::Result::NoMemory,defs::Detail::Capacity))["state"].toString(),QString("capacity"));
         auto version=refusal(defs::Result::InvalidArgument,defs::Detail::AgentVersion);version.peer_version=2;
         QCOMPARE(agentFailure(version)["state"].toString(),QString("version"));QCOMPARE(agentFailure(version)["agentVersion"].toInt(),2);
+        // What to do comes from host/update, with the command for the robot.
+        version.agent_version=1;version.agent_core=protocol::core_wire::kVersion;
+        QVERIFY(agentFailure(version)["advice"].toString().contains("drivelink-agent"));
+        QVERIFY(agentFailure(version)["command"].toString().contains("systemctl restart"));
+        version.agent_version=250;
+        QVERIFY(agentFailure(version)["command"].toString().isEmpty());QVERIFY(agentFailure(version)["advice"].toString().contains("newer"));
         Error protocol(ErrorKind::Protocol,"incompatible agent protocol version 4");protocol.peer_version=4;
         QCOMPARE(agentFailure(protocol)["state"].toString(),QString("version"));
     }
@@ -717,6 +725,31 @@ Window { width: 800; height: 1200; visible: true
         QVERIFY(waitFor([&]{return !c.lease()["mine"].toBool() && c.armState()==0;},15000));
         QVERIFY(c.commandGroups().empty());QVERIFY(!c.armEnabled());
         QCOMPARE(c.lease()["chip"].toInt(),int(LeaseChip::Available));QVERIFY(!c.lease()["revoked"].toBool());
+    }
+    // The Firmware page takes the link of a remote window too, but not from under another client.
+    void theLinkIsGivenAwayOnlyWithoutAnotherHolder() {
+        AgentFixture f;Window a("gui-a"),b("gui-b");
+        QVERIFY(a.open(f));QVERIFY(b.open(f));
+        QVERIFY(waitFor([&]{return b.c.handOverBlocked().isEmpty();}));
+        a.c.takeLease();
+        QVERIFY(waitFor([&]{return a.c.lease()["mine"].toBool() && !b.c.handOverBlocked().isEmpty();},15000));
+        QVERIFY(!b.c.prepareHandOver());
+        a.c.releaseLease();
+        QVERIFY(waitFor([&]{return b.c.handOverBlocked().isEmpty();},15000));
+        // Taken while the window still prepares: it keeps its connection.
+        QVERIFY(b.c.prepareHandOver());
+        a.c.takeLease();
+        QVERIFY(waitFor([&]{return b.c.lease()["holderId"].toInt()!=0;},15000));
+        QVERIFY(!b.c.handOver());QVERIFY(!b.c.handingOver());QVERIFY(b.c.ready());
+        a.c.releaseLease();
+        QVERIFY(waitFor([&]{return b.c.handOverBlocked().isEmpty();},15000));
+        QSignalSpy free(&b.c,&LocalConnection::handedOver);
+        QVERIFY(b.c.prepareHandOver() && b.c.handOver());
+        QVERIFY(waitFor([&]{return free.size()==1;}));
+        const auto link=b.c.handOverLink();
+        {Session other(resolveTcpEndpoint(link.endpoint),link.options);QVERIFY(!Client(other).info().firmware_version.empty());}
+        b.c.takeBack(true);
+        QVERIFY(waitFor([&]{return b.c.ready() && b.c.remote();},20000));
     }
     void disconnectFromAgent() {
         initShellResources();

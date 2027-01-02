@@ -2,8 +2,8 @@
 
 `drivelink_update` finds the versions of DriveLink, downloads them, checks them, says whether they fit a device and installs them. It is a
 C++23 library without Qt on top of [libdrivelink](../libdrivelink/README.md), which doesn't know it: the ROS plugin gets none of its HTTP
-or signature code (distribution/D-27). [drivelink-cli](../cli/README.md#versions-and-firmware) uses it for devices, and the GUI and the CLI
-update themselves with it.
+or signature code (distribution/D-27). [drivelink-cli](../cli/README.md#versions-and-firmware) and the
+[GUI](../gui/README.md#firmware-page) use it for devices, and both update themselves with it.
 
 The formats it reads are in [packaging/channels](../../packaging/channels/README.md). The schemas and the public keys there are built
 into it.

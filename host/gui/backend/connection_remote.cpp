@@ -316,7 +316,7 @@ void LocalConnection::startList(bool quiet) {
 }
 
 void LocalConnection::connectAgent(const QString &address,const QString &token,const QString &device,bool rememberToken) {
-    if(m_context || m_closing) {return;}
+    if(m_context || m_closing || handingOver()) {return;}
     const auto endpoint=agentEndpoint(address);
     QString problem;
     if(endpoint.isEmpty()) {problem=tr("Enter the agent as host or host:port");}

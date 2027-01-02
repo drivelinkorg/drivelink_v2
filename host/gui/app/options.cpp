@@ -49,10 +49,10 @@ static void addOptions(QCommandLineParser &parser) {
     parser.addOption({"panel","Layout screens: show the selected instance's custom panel tab (after its first live sample)."});
 }
 
-// Pages first (their index is the nav index plus one; Settings is the last,
-// the rail's footer item), then shell states.
+// Pages first (their index is the nav index plus one; Firmware and Settings are the last,
+// the rail's footer items), then shell states.
 const QStringList &pageNames() {
-    static const QStringList pages={"connect","device","layout","tune","monitor","aux-controllers","settings"};
+    static const QStringList pages={"connect","device","layout","tune","monitor","aux-controllers","firmware","settings"};
     return pages;
 }
 namespace {
@@ -80,7 +80,7 @@ ScreenKind screenKind(const QString &screen,bool onTune) {
     // Choosing an image changes nothing; its other screens start the update.
     k.picker=screen=="update-picker" || screen=="aux-update-picker";
     k.installs=(k.update || k.auxUpdate) && !k.picker && screen!="update" && screen!="aux-update";
-    k.standalone=screen=="connect" || screen=="settings" || k.lobby;
+    k.standalone=screen=="connect" || screen=="firmware" || screen=="settings" || k.lobby;
     return k;
 }
 

@@ -137,6 +137,17 @@ inline QQuickWindow *loadShell(QQmlApplicationEngine &engine,Connection &connect
     engine.loadFromModule("DriveLink.Shell","Shell");
     return engine.rootObjects().isEmpty()?nullptr:qobject_cast<QQuickWindow *>(engine.rootObjects().front());
 }
+// Keeps a picture of the window in both themes in the folder DRIVELINK_TEST_SHOTS; without it only changes the theme.
+inline bool shotInBothThemes(QQmlApplicationEngine &engine,QQuickWindow *window,const char *name) {
+    const auto folder=qEnvironmentVariable("DRIVELINK_TEST_SHOTS");
+    auto *theme=engine.singletonInstance<QObject *>("DriveLink.Style","Theme");
+    for(const bool dark:{false,true}) {
+        theme->setProperty("dark",dark);
+        QTest::qWait(folder.isEmpty()?0:150);
+        if(!folder.isEmpty() && !window->grabWindow().save(QStringLiteral("%1/%2-%3.png").arg(folder,name,dark?"dark":"light"))) {return false;}
+    }
+    return true;
+}
 // Clicks this item once it is shown and enabled.
 inline bool clickItem(QQuickWindow *window,const QString &name) {
     const auto item=[&]() -> QQuickItem * {auto *found=shownItem(window,name);return found && found->isEnabled()?found:nullptr;};
@@ -294,7 +305,7 @@ struct Fixture {
     QByteArray output;
     uint64_t sequence=0;
     explicit Fixture(bool safe=false,bool pty=false,bool bench=false,int linkTrialMs=0,const char *psram=nullptr,
-                     const char *board=nullptr) {
+                     const char *board=nullptr,const QStringList &more={}) {
         QStringList args={"--port","0","--state",directory.path()+"/state","--scenario-file",directory.path()+"/control"};
         if(safe) {args<<"--safe-mode";}
         if(pty) {args<<"--pty";}
@@ -302,6 +313,7 @@ struct Fixture {
         if(linkTrialMs>0) {args<<"--link-trial-ms"<<QString::number(linkTrialMs);}
         if(psram) {args<<"--psram"<<QString::fromUtf8(psram);}
         if(board) {args<<"--board"<<QString::fromUtf8(board);}
+        args<<more;
         process.start(QString::fromUtf8(paths::vdev),args);
         try {
             if(!process.waitForStarted(10000)) {throw std::runtime_error("vdev did not start");}
@@ -312,7 +324,7 @@ struct Fixture {
             if(!process.canReadLine()) {throw std::runtime_error("vdev did not print READY");}
             endpoint=QString::fromUtf8(process.readLine()).trimmed().mid(6);
             if(!endpoint.startsWith("tcp://") && !endpoint.startsWith("serial://")) {throw std::runtime_error("bad vdev endpoint");}
-            if(!safe) {
+            if(!safe && !more.contains("--core-version")) { // an older one takes none of this
                 SessionOptions opts;opts.timeout=std::chrono::milliseconds(5000);
                 Session s(endpoint.toStdString(),opts);Client c(s);auto info=c.info();
                 std::vector<Ref> refs;std::vector<uint32_t> values;

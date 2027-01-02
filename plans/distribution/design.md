@@ -273,18 +273,22 @@ plan is printed and nothing changes (D-DU4b-5). The [CLI's README](../../host/cl
 
 ## 13. Firmware page
 
+- **Place:** an item of the navigation rail above Settings, which opens without a device (D-DU9a-1).
 - **Boards:** the connected device with its auxes, boards in a loader, and ports that may hold one. "Set up a new board"
   and "Recover a board" work without any.
-- **Versions:** channel, list, changelog, downloaded or not, and the verdict of §8 in plain words.
+- **Versions:** channel, list, changelog, downloaded or not, and the verdict of §8 in plain words. The page starts on the channel of
+  Settings and loads the list at most once an hour by itself (D-DU9a-4, D-DU9a-6).
 - **Install:** what happens, what is erased, the backup, one confirmation. Then the steps and progress in the shared
-  update dialog, and at the end what was verified.
-- **Local file** through the embedded picker.
+  update dialog, and at the end what was verified. The window gives its link to `host/update` for it and takes it back afterwards
+  (D-DU9a-3). Without firmware for an aux the user can update the main alone (D-DU9a-5).
+- **Held-back confirm** (D-42): Keep or Go back, then the way to Auto-assign all in Layout.
+- **Local file** through the embedded picker (DU9c).
 - The Device and Aux pages keep their status cards, and a button there opens this page for that board (D-13).
 - The page follows the [GUI rules](../../host/gui/CLAUDE.md): DISARM stays reachable, no modal popups, images only while
   disarmed, an active update blocks ARM. Cable flashing has its own class without a device connection (F-28).
 - The mismatch card on Connect gets a button that opens this page in update mode (F-2).
 - **Backup and restore** (D-14) use the configuration export and apply that exist. A restore shows its differences
-  first and is never automatic.
+  first and is never automatic. Restoring is DU9c (D-DU9a-2).
 
 ## 14. App updates
 

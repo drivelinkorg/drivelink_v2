@@ -137,6 +137,16 @@ For changes to Tune, follow the README's contracts for [runs](README.md#tune),
 - An active update blocks ARM and configuration actions; an unknown or Ready
   OTA state blocks reboots.
 
+## Firmware page
+
+- `host/update` decides what fits and installs it. The GUI adds no rule about versions and has no second way to install a package.
+- It gets this window's link only through `prepareHandOver()` and `handOver()`: disarmed, and no other client holds the lease (user decision
+  2027-01-02, distribution/D-DU9a-3). This is the one time without DISARM while a device is in use; the device refuses ARM meanwhile.
+  Every end of an installation calls `takeBack()`.
+- Nothing else opens a link while it is given away.
+- A build whose confirmation was held back is kept or left only by the user.
+- Texts of the list are plain text, never markup.
+
 ## Updates of DriveLink itself
 
 - `host/update` decides what is offered and installs it. The GUI adds no rule about versions.

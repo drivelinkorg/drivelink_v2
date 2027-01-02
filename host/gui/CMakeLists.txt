@@ -8,7 +8,7 @@ qt_standard_project_setup(REQUIRES 6.10)
 add_subdirectory(style)
 qt_add_library(drivelink_gui_backend STATIC
   backend/connection.cpp backend/connection.hpp backend/device_models.cpp backend/device_models.hpp
-  backend/connection_internal.hpp backend/connection_open.cpp backend/connection_close.cpp backend/connection_loop_stats.cpp backend/connection_ota.cpp backend/connection_layout.cpp backend/connection_live.cpp
+  backend/connection_internal.hpp backend/connection_open.cpp backend/connection_close.cpp backend/connection_loop_stats.cpp backend/connection_handover.cpp backend/hand_over.hpp backend/connection_ota.cpp backend/connection_layout.cpp backend/connection_live.cpp
   backend/layout_model.cpp backend/layout_model.hpp backend/live_model.cpp backend/live_model.hpp
   backend/connection_aux_page.cpp backend/connection_aux_update.cpp backend/aux_update_model.cpp backend/aux_update_model.hpp
   backend/aux_status_model.cpp backend/aux_status_model.hpp
@@ -19,6 +19,7 @@ qt_add_library(drivelink_gui_backend STATIC
   backend/models.cpp backend/models.hpp backend/rows.hpp backend/snapshot_util.hpp backend/ota_model.cpp backend/ota_model.hpp
   backend/safety_keys.cpp backend/safety_keys.hpp backend/app_settings.cpp backend/app_settings.hpp
   backend/settings_file.cpp backend/settings_file.hpp backend/app_updater.cpp backend/app_updater.hpp
+  backend/firmware_updater.cpp backend/firmware_updater.hpp backend/firmware_view.cpp backend/firmware_view.hpp
   backend/file_jobs.cpp backend/file_jobs.hpp backend/picker_filesystem.cpp backend/picker_filesystem.hpp
   backend/connection_remote.cpp backend/remote_model.cpp backend/remote_model.hpp)
 target_include_directories(drivelink_gui_backend PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/backend)

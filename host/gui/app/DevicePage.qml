@@ -18,6 +18,7 @@ Flickable {
     signal faultsRequested()
     signal loopRequested(int loopId)
     signal updateRequested(launcher: Item)
+    signal firmwareRequested()
     // Remote mode (G6): the shell opens the take and release dialogs.
     signal takeLeaseRequested()
     signal releaseLeaseRequested()
@@ -465,6 +466,11 @@ Flickable {
                 Flow {
                     width: parent.width
                     spacing: Theme.space8
+                    DLButton {
+                        objectName: "openFirmwareButton"
+                        text: qsTr("Versions…"); iconName: "download"
+                        onClicked: page.firmwareRequested()
+                    }
                     DLReasonHover {
                         reason: page.backend.firmware.updateBlocked || ""
                         DLButton {

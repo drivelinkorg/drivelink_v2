@@ -179,6 +179,7 @@ LocalConnection::LocalConnection(QObject *parent):Connection(parent),
     m_timer.start();
 }
 LocalConnection::~LocalConnection() {
+    m_handOver=HandOver::None;
     finishClose();
     if(m_lister) {m_lister->wait();m_lister.reset();}
     if(m_browser) {m_browser->wait();m_browser.reset();} // a round ends within ~1.3 s
@@ -212,7 +213,7 @@ QString LocalConnection::reason() const {
 }
 bool LocalConnection::armEnabled() const {
     return ready() && (!m_agent || m_lease.mine()) && m_groupsReady && !m_setupPending && !m_arming && !m_armPending && !m_disarmPending && !m_waitingDisarm && !m_expectReboot &&
-        !(m_ota && m_ota->active()) && auxHold().isEmpty() && !linkTrialActive() && !m_imagePickerOpen &&
+        !(m_ota && m_ota->active()) && auxHold().isEmpty() && !linkTrialActive() && !m_imagePickerOpen && !handingOver() &&
         (!m_observingArmed || m_explicitDisarmAcknowledged) &&
         !safeMode() && m_snapshot->status && armState()==0 && !(m_snapshot->status->flags&2) &&
         !(m_snapshot->status->flags&4);
@@ -232,6 +233,7 @@ QString LocalConnection::armBlockedReason() const {
     if(m_ota && m_ota->active()) {return tr("A firmware update is in progress");}
     if(const auto why=auxHold();!why.isEmpty()) {return why;}
     if(m_imagePickerOpen) {return tr("Choose an image or close the file picker first");}
+    if(handingOver()) {return tr("Firmware is being installed");}
     if(m_observingArmed && !m_explicitDisarmAcknowledged) {return tr("Press DISARM before taking command ownership");}
     if(m_arming || m_armPending || m_disarmPending || m_waitingDisarm) {return tr("Waiting for arm/disarm confirmation");}
     if(!m_groupsReady) {return m_blocked.isEmpty()?tr("Preparing command keepalives"):m_blocked;}
@@ -251,7 +253,7 @@ void LocalConnection::report(const Error &e) {
     emit changed();
 }
 void LocalConnection::connectTo(const QString &endpoint,int baud,int lastBaud) {
-    if(m_context || m_closing || endpoint.trimmed().isEmpty() || baud<0) {return;}
+    if(m_context || m_closing || handingOver() || endpoint.trimmed().isEmpty() || baud<0) {return;}
     // A direct connection (serial, or TCP to vdev): no agent.
     m_agent.reset();m_lease.clear();m_agentFailure.clear();
     open(endpoint,baud,lastBaud);
@@ -282,6 +284,9 @@ void LocalConnection::refresh(const std::shared_ptr<Context> &c,bool metadataEve
     }
     followStatus();
     if(ready() && (!m_recorded || m_recordedName!=deviceName())) {recordDevice();}
+    // The first status of a connection, which can come after the metadata: without unsaved changes the device
+    // restarted while this window had no link, as for an installation, and the changes made here are gone.
+    if(ready() && m_snapshot->status && !std::exchange(m_changesChecked,true) && !unsaved()) {forgetChanges(deviceId());}
     if(ready() && m_snapshot) {followLinkTrial();}
     setUpDueGroups(*c);
     otaRefresh();auxRefresh();
@@ -810,6 +815,7 @@ QVariantList LocalConnection::armChecks() const {
         checks<<check(tr("No serial link trial active"),"fail",tr("Confirm the serial link on the Device page, or wait for it to revert"));
     }
     if(const auto why=auxHold();!why.isEmpty()) {checks<<check(tr("No aux controller update active"),"fail",why);}
+    if(handingOver()) {checks<<check(tr("No firmware is being installed"),"fail",tr("Wait for the installation, or cancel it"));}
     if(m_imagePickerOpen) {checks<<check(tr("No image file picker open"),"fail",tr("Choose an image or close the file picker"));}
     if(m_agent) {
         checks<<check(tr("This window holds the control lease"),m_lease.mine()?"pass":"fail",
@@ -824,6 +830,7 @@ QString LocalConnection::deviceBusy() const {
     if(!ready()) {return tr("Wait for the device to finish loading");}
     if(m_ota && m_ota->active()) {return tr("A firmware update is in progress");}
     if(!m_configAction.isEmpty()) {return tr("Wait for the current configuration action to finish");}
+    if(handingOver()) {return tr("Firmware is being installed");}
     return {};
 }
 QString LocalConnection::commonBlock() const {
