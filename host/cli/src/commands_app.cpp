@@ -2,11 +2,11 @@
 #include "commands_app.hpp"
 #include "interrupt.hpp"
 #include "output.hpp"
+#include "version.hpp"
 #include "drivelink/update/app_update.hpp"
 #include "drivelink/update/channel.hpp"
 #include "drivelink/update/error.hpp"
 #include "drivelink/update/package.hpp"
-#include "drivelink_version.hpp"
 #include <algorithm>
 #include <iostream>
 namespace cli
@@ -25,7 +25,7 @@ struct AppOptions
 AppOptions parse(const std::vector<std::string> &args)
 {
     AppOptions options;
-    if (const auto own = up::channelOf(DRIVELINK_VERSION_FULL); own != up::Channel::Dev) { options.channel = own; }
+    if (const auto own = up::channelOf(buildVersion()); own != up::Channel::Dev) { options.channel = own; }
     for (size_t i = 2; i < args.size(); ++i)
     {
         if (args[i] == "--yes" && args[1] != "check") { options.yes = true; }
@@ -71,7 +71,7 @@ void needYes(const AppOptions &options, const std::string &plan)
 
 std::optional<up::AppOffer> find(up::Channel channel)
 {
-    const up::Installed installed{{DRIVELINK_VERSION_FULL, up::ownSpeaks(), system()}, {}, {}, {}};
+    const up::Installed installed{{buildVersion(), up::ownSpeaks(), system()}, {}, {}, {}};
     const up::ChannelStore store(up::userFolders().state);
     return up::newestApp(store.refresh(channel, stopped), installed);
 }
@@ -90,7 +90,7 @@ Json offerJson(const std::optional<up::AppOffer> &offer)
 Json check(const AppOptions &options)
 {
     const auto copy = up::ownAppCopy();
-    return {{"version", DRIVELINK_VERSION_FULL}, {"channel", up::channelName(options.channel)},
+    return {{"version", buildVersion()}, {"channel", up::channelName(options.channel)},
             {"can_update", copy.has_value()}, {"previous", copy && !copy->previous.empty() ? Json(copy->previous) : Json()},
             {"available", offerJson(find(options.channel))}};
 }
@@ -98,8 +98,8 @@ Json install(const AppOptions &options, bool json)
 {
     const auto copy = ownCopy();
     const auto offer = find(options.channel);
-    if (!offer) { return {{"version", DRIVELINK_VERSION_FULL}, {"started", false}, {"available", nullptr}}; }
-    needYes(options, std::string(DRIVELINK_VERSION_FULL) + " with " + offer->version + (offer->older ? ", which is older" : ""));
+    if (!offer) { return {{"version", buildVersion()}, {"started", false}, {"available", nullptr}}; }
+    needYes(options, std::string(buildVersion()) + " with " + offer->version + (offer->older ? ", which is older" : ""));
     const auto folders = up::userFolders();
     uint64_t shown = 0;
     const auto setup = up::Cache(folders.cache).fetch(offer->setup, [&](uint64_t done, uint64_t size) {
@@ -112,7 +112,7 @@ Json install(const AppOptions &options, bool json)
     }, stopped);
     const up::AppInstaller installer(copy, folders.state);
     installer.install(*offer, setup, false, stopped);
-    return {{"from", DRIVELINK_VERSION_FULL}, {"to", offer->version}, {"started", true}, {"log", installer.log().string()}};
+    return {{"from", buildVersion()}, {"to", offer->version}, {"started", true}, {"log", installer.log().string()}};
 }
 Json rollback(const AppOptions &options)
 {
@@ -124,17 +124,6 @@ Json rollback(const AppOptions &options)
     return {{"from", copy.version}, {"to", copy.previous}, {"started", true}, {"log", installer.log().string()}};
 }
 
-const char *nextStep(up::Code code)
-{
-    switch (code)
-    {
-    case up::Code::Network:
-    case up::Code::Server: return "Nothing was changed. Check the connection to the internet, then run the command again.";
-    case up::Code::InUse: return "Nothing was changed. Do that, then run the command again.";
-    case up::Code::Setup: return "Nothing was changed. The setup from DriveLink's website installs any copy by hand.";
-    default: return "Nothing was changed. Run the command again.";
-    }
-}
 int exitCode(up::Code code)
 {
     switch (code)
@@ -157,7 +146,7 @@ int runApp(const std::vector<std::string> &args, bool json)
     }
     const auto options = parse(args);
     const InterruptScope scope;
-    const auto fail = [json](const std::string &text, const char *code, const char *next, int exit)
+    const auto fail = [json](const std::string &text, const char *code, const std::string &next, int exit)
     {
         if (json)
         {
@@ -177,7 +166,9 @@ int runApp(const std::vector<std::string> &args, bool json)
     }
     catch (const up::UpdateError &error)
     {
-        return fail(error.what(), up::codeName(error.code), nextStep(error.code), exitCode(error.code));
+        const auto next = up::nextStep(error.code);
+        return fail(error.what(), up::codeName(error.code), next.empty() ? "Nothing was changed. Run the command again." : next,
+                    exitCode(error.code));
     }
 }
 } // namespace cli

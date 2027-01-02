@@ -55,6 +55,15 @@ void emit(const Json &j, bool json, const Json &diag)
         readable(j);
     }
 }
+std::filesystem::path localPath(const std::string &utf8)
+{
+    return std::filesystem::path(std::u8string(utf8.begin(), utf8.end()));
+}
+std::string shownPath(const std::filesystem::path &path)
+{
+    const auto text = path.u8string();
+    return {text.begin(), text.end()};
+}
 int exitCode(const Error &error)
 {
     switch (error.kind)

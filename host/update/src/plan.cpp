@@ -1,0 +1,409 @@
+#include "drivelink/update/plan.hpp"
+
+#include <algorithm>
+#include <array>
+
+#include "drivelink/protocol/aux_update_codec.hpp"
+#include "drivelink/update/error.hpp"
+#include "drivelink/update/method.hpp"
+#include "record_json.hpp"
+
+namespace drivelink::update {
+namespace {
+constexpr char kRestartAgent[] = "sudo systemctl restart drivelink-agent";
+
+bool has(const std::vector<Method> &list, Method method) { return std::ranges::find(list, method) != list.end(); }
+
+// The image fits how the aux is wired. A bus that isn't known fits nothing: a wrong image can't be reached afterwards.
+bool fits(const std::optional<AuxBus> &wired, const PackageRecord &record)
+{
+    return wired && record.target.bus && fitsBus(*wired, *record.target.bus);
+}
+
+std::string nameOf(const Index &index) { return "the channel " + std::string(channelName(index.channel)); }
+
+// Throws UpdateError(NoVersion).
+const IndexVersion &versionOf(const Index &index, const std::string &version)
+{
+    const auto *const entry = index.version(version);
+    if (!entry) {
+        throw UpdateError(Code::NoVersion, nameOf(index) + " has no version " + version);
+    }
+    return *entry;
+}
+
+Item itemOf(const IndexVersion &entry, const IndexPackage &package)
+{
+    if (!package.record) {
+        throw UpdateError(Code::NoVersion, entry.version + " has a package that this DriveLink can't read: " + package.name);
+    }
+    // The index's own rule: a firmware package has one download.
+    return {std::nullopt, {}, Candidate{*package.record, false, entry.withdrawn}, package.downloads.at(0), nullptr};
+}
+Item itemOf(const std::shared_ptr<const FirmwarePackage> &file)
+{
+    return {std::nullopt, {}, Candidate{file->record, true, std::nullopt}, std::nullopt, file};
+}
+
+void addDownload(Plan &plan)
+{
+    uint64_t size = 0;
+    for (const auto &item : plan.items) {
+        size += item.download ? item.download->size : 0;
+    }
+    if (size != 0) {
+        plan.steps.push_back({.kind = StepKind::Download, .text = "Download " + std::to_string((size + 1023) / 1024) + " KB and check it."});
+    }
+}
+
+class Planner
+{
+  public:
+    Planner(const InstalledApp &app, const Device &device, const Request &request, const Index *index, Methods methods)
+        : m_installed(installedOn(app, device)), m_device(device), m_request(request), m_index(index), m_methods(methods)
+    {
+    }
+
+    Plan make()
+    {
+        if (m_request.main_file || (m_request.recover && m_request.aux_files.contains(*m_request.recover))) {
+            return finish(nullptr); // files alone
+        }
+        if (!m_index) {
+            throw UpdateError(Code::NoVersion, "there is no list of versions to choose from");
+        }
+        const auto wanted = m_request.version.empty() && m_request.recover ? versionOfMain() : m_request.version;
+        if (!wanted.empty()) {
+            return named(wanted);
+        }
+        return newest();
+    }
+
+  private:
+    Plan named(const std::string &version) const
+    {
+        const auto &entry = versionOf(*m_index, version);
+        if (!offers(entry)) {
+            throw UpdateError(Code::NoVersion, version + " has no firmware for this board");
+        }
+        return finish(&entry);
+    }
+
+    // The newest that this program can operate (distribution/D-DU4b-3). Without one, the plan for the newest says why. Never
+    // an older one than the device has, unless that was withdrawn (distribution/D-DU4b-8).
+    Plan newest() const
+    {
+        const auto &now = m_device.info.firmware_version;
+        const auto *const installed = m_index->version(now);
+        const bool back = installed && installed->withdrawn;
+        const IndexVersion *first = nullptr;
+        bool older = false;
+        for (const auto &entry : m_index->versions) {
+            if (entry.withdrawn || !offers(entry)) {
+                continue;
+            }
+            if (!back && isOlder(entry.version, now)) {
+                older = true;
+                continue;
+            }
+            first = first ? first : &entry;
+            auto plan = finish(&entry);
+            if (!plan.refused() && !plan.assessment.find(Reason::UpdateApp)) {
+                return plan;
+            }
+        }
+        if (!first && older) {
+            auto plan = finish(nullptr);
+            plan.notes.push_back("The device has " + now + ", which is newer than " + nameOf(*m_index) +
+                                 ". Name a version to go back to it.");
+            return plan;
+        }
+        if (!first) {
+            throw UpdateError(Code::NoVersion, nameOf(*m_index) + " has no firmware for this board");
+        }
+        return finish(first);
+    }
+
+    // A recovered aux needs the version of its main.
+    std::string versionOfMain() const
+    {
+        const auto &now = m_device.info.firmware_version;
+        if (m_index->version(now)) {
+            return now;
+        }
+        for (const auto &entry : m_index->versions) {
+            if (!entry.withdrawn && sameNumbers(entry.version, now)) {
+                return entry.version;
+            }
+        }
+        throw UpdateError(Code::NoVersion, "the list has no version that fits the main controller's " + now +
+                                               ": name one, or use a file of that version");
+    }
+
+    bool offers(const IndexVersion &entry) const
+    {
+        return m_request.recover ? auxPackage(entry, *m_device.aux(*m_request.recover)) != nullptr : mainPackage(entry) != nullptr;
+    }
+
+    // The image that the main runs now, or the one for its board that needs nothing special.
+    const IndexPackage *mainPackage(const IndexVersion &entry) const
+    {
+        const auto &info = m_device.info;
+        const auto *const same = info.image.empty() ? nullptr : entry.package(info.image);
+        if (same && same->record && !same->record->target.aux) {
+            return same;
+        }
+        const auto found = std::ranges::find_if(entry.packages, [&info](const IndexPackage &package) {
+            const auto &record = package.record;
+            return record && record->kind == Kind::Firmware && !record->target.aux && record->needs.psram.empty() &&
+                   record->target.mcu.id == info.platform.mcu_kind &&
+                   findBy(record->target.boards, info.platform.board_id, &NamedId::id);
+        });
+        return found == entry.packages.end() ? nullptr : &*found;
+    }
+
+    // By its board and wiring. An aux that doesn't answer has no board: only a recovery takes that risk.
+    const IndexPackage *auxPackage(const IndexVersion &entry, const AuxNode &node) const
+    {
+        const auto board = node.installed.board;
+        const auto found = std::ranges::find_if(entry.packages, [&](const IndexPackage &package) {
+            const auto &record = package.record;
+            return record && record->kind == Kind::Firmware && record->target.aux && fits(node.installed.bus, *record) &&
+                   (board != 0 ? findBy(record->target.boards, board, &NamedId::id) != nullptr
+                               : m_request.recover && has(record->methods, Method::AuxRecover));
+        });
+        return found == entry.packages.end() ? nullptr : &*found;
+    }
+
+    std::vector<Item> itemsOf(const IndexVersion *entry) const
+    {
+        std::vector<Item> items;
+        if (m_request.main_file) {
+            items.push_back(itemOf(m_request.main_file));
+        } else if (entry && !m_request.recover && (m_request.reinstall || entry->version != m_device.info.firmware_version)) {
+            items.push_back(itemOf(*entry, *mainPackage(*entry)));
+        }
+        for (const auto &node : m_device.auxes) {
+            if (auto item = auxItem(entry, node)) {
+                item->aux = node.installed.instance;
+                item->label = node.label;
+                items.push_back(std::move(*item));
+            }
+        }
+        return items;
+    }
+
+    std::optional<Item> auxItem(const IndexVersion *entry, const AuxNode &node) const
+    {
+        const auto instance = node.installed.instance;
+        if (m_request.recover && *m_request.recover != instance) {
+            return std::nullopt;
+        }
+        if (const auto file = m_request.aux_files.find(instance); file != m_request.aux_files.end()) {
+            return itemOf(file->second);
+        }
+        const auto *const package = entry && !m_request.main_only && !m_request.main_file ? auxPackage(*entry, node) : nullptr;
+        if (!package) {
+            return std::nullopt;
+        }
+        // HELLO has only the numbers, which name a release completely and a Main build not.
+        const bool current = !node.bootloader && channelOf(entry->version) == Channel::Release &&
+                             sameNumbers(node.installed.version, entry->version);
+        if (current && !m_request.reinstall && !m_request.recover) {
+            return std::nullopt;
+        }
+        return itemOf(*entry, *package);
+    }
+
+    Plan finish(const IndexVersion *entry) const
+    {
+        Plan plan;
+        plan.version = entry ? entry->version : "";
+        plan.items = itemsOf(entry);
+        plan.device = m_device.info.device_id;
+        Wanted wanted;
+        for (const auto &item : plan.items) {
+            if (item.aux) {
+                wanted.auxes.push_back({*item.aux, item.firmware});
+            } else {
+                wanted.main = item.firmware;
+            }
+        }
+        plan.assessment = assess(m_installed, wanted,
+                                 {m_index, m_request.allow_core_mismatch, m_request.main_only});
+        if (!plan.refused() && !plan.items.empty()) {
+            usersSteps(plan);
+            ownSteps(plan);
+        }
+        notes(plan);
+        return plan;
+    }
+
+    static std::optional<StepKind> usersStep(Reason reason)
+    {
+        switch (reason) {
+        case Reason::UpdateApp: return StepKind::UpdateApp;
+        case Reason::RestartAgent: return StepKind::RestartAgent;
+        case Reason::UpdateLoader: return StepKind::UpdateLoader;
+        case Reason::UpdateMain: return StepKind::UpdateMain;
+        case Reason::UpdateAux: return StepKind::UpdateAux;
+        default: return std::nullopt;
+        }
+    }
+
+    static void usersSteps(Plan &plan)
+    {
+        for (const auto &finding : plan.assessment.findings) {
+            const auto kind = finding.level == Verdict::NeedsFirst ? usersStep(finding.reason) : std::nullopt;
+            if (kind) {
+                plan.steps.push_back({.kind = *kind, .text = finding.text,
+                                      .command = *kind == StepKind::RestartAgent ? kRestartAgent : "", .aux = finding.aux});
+            }
+        }
+    }
+
+    // The ways that one controller needs, in their order. Empty when this program has none of them.
+    std::vector<const UpdateMethod *> ways(const Plan &plan, size_t item) const
+    {
+        const auto &aux = plan.items[item].aux;
+        // The assessment lists the auxes in the order of the plan, without the main.
+        const auto &possible = aux ? plan.assessment.aux_methods.at(item - (plan.items[0].aux ? 0 : 1)) : plan.assessment.main_methods;
+        const auto way = [&](Method method) { return has(possible, method) ? methodOf(m_methods, method) : nullptr; };
+        if (m_request.recover) {
+            const auto *const recover = way(Method::AuxRecover);
+            const auto *const update = way(Method::AuxUpdate);
+            // A single bootloader image has no app beside it.
+            return !recover ? std::vector<const UpdateMethod *>{} : update ? std::vector{recover, update} : std::vector{recover};
+        }
+        for (const auto &method : m_methods) {
+            if (method->id() != Method::AuxRecover && has(possible, method->id())) {
+                return {method.get()};
+            }
+        }
+        return {};
+    }
+
+    void ownSteps(Plan &plan) const
+    {
+        std::vector<Step> installs;
+        for (size_t i = 0; i < plan.items.size(); ++i) {
+            const auto &item = plan.items[i];
+            const auto found = ways(plan, i);
+            if (found.empty()) {
+                plan.steps.push_back({.kind = StepKind::UseCable,
+                                      .text = "This DriveLink can't install this firmware on " +
+                                              (item.aux ? "aux " + item.label : std::string("the main controller")) +
+                                              ": it needs a cable, which isn't supported yet, or another file.",
+                                      .item = i, .aux = item.aux});
+            }
+            for (const auto *const method : found) {
+                auto step = method->plan(item);
+                step.kind = StepKind::Install;
+                step.method = method->id();
+                step.item = i;
+                step.aux = item.aux;
+                installs.push_back(std::move(step));
+            }
+        }
+        addDownload(plan);
+        plan.backup = m_request.backup && !m_device.info.update_only;
+        if (plan.backup) {
+            plan.steps.push_back({.kind = StepKind::Backup, .text = "Save the configuration of the device to a file."});
+        }
+        plan.steps.insert(plan.steps.end(), installs.begin(), installs.end());
+    }
+
+    void notes(Plan &plan) const
+    {
+        if (m_device.info.update_only) {
+            plan.notes.push_back(otaOlderWarning(m_device.info));
+            plan.notes.emplace_back("Auxes can't be seen before the main controller is updated. Look for their updates afterwards.");
+        }
+        const bool restarts = std::ranges::any_of(plan.items, [](const Item &item) { return !item.aux; });
+        if (restarts && m_device.unsaved) {
+            plan.notes.push_back("The device has changes that aren't saved. Its restart drops them" +
+                                 std::string(plan.backup ? "; the backup has them." : "."));
+        }
+        for (const auto &node : m_device.auxes) {
+            // With a new main, the assessment says it.
+            if (!restarts && std::ranges::find(plan.items, node.installed.instance, &Item::aux) == plan.items.end() &&
+                !sameNumbers(node.installed.version, m_device.info.firmware_version)) {
+                plan.notes.push_back(node.installed.version.empty()
+                                         ? "Aux " + node.label + " doesn't answer, so it may need an update or a recovery."
+                                         : "Aux " + node.label + " has " + node.installed.version +
+                                               " and the main controller another version: ARM is blocked until they match.");
+            }
+        }
+    }
+
+    Installed m_installed;
+    const Device &m_device;
+    const Request &m_request;
+    const Index *m_index;
+    Methods m_methods;
+};
+} // namespace
+
+const char *stepName(StepKind kind) noexcept
+{
+    static constexpr std::array names{"update_app", "restart_agent", "update_loader", "update_main", "update_aux",
+                                      "use_cable",  "download",      "backup",        "install"};
+    static_assert(names.size() == static_cast<size_t>(StepKind::Install) + 1);
+    return names[static_cast<size_t>(kind)];
+}
+
+const Step *Plan::usersStep() const
+{
+    const auto found = std::ranges::find_if(steps, &Step::byUser);
+    return found == steps.end() ? nullptr : &*found;
+}
+
+bool Plan::usesFiles() const
+{
+    return std::ranges::any_of(items, [](const Item &item) { return item.firmware.local; });
+}
+
+Plan makePlan(const InstalledApp &app, const Device &device, const Request &request, const Index *index, Methods methods)
+{
+    return Planner(app, device, request, index, methods).make();
+}
+
+Plan planDownload(const Index &index, const std::string &version, const std::vector<std::string> &images)
+{
+    const auto newest = std::ranges::find_if(index.versions, [](const IndexVersion &entry) { return !entry.withdrawn; });
+    if (version.empty() && newest == index.versions.end()) {
+        throw UpdateError(Code::NoVersion, nameOf(index) + " has no version");
+    }
+    const auto &entry = version.empty() ? *newest : versionOf(index, version);
+    Plan plan;
+    plan.version = entry.version;
+    for (const auto &image : images) {
+        const auto *const package = entry.package(image);
+        if (!package || !package->record || package->record->kind != Kind::Firmware) {
+            throw UpdateError(Code::NoVersion, entry.version + " has no firmware image " + image);
+        }
+        plan.items.push_back(itemOf(entry, *package));
+    }
+    addDownload(plan);
+    return plan;
+}
+
+Plan planForAgent(const InstalledApp &app, const InstalledAgent &agent)
+{
+    Plan plan;
+    plan.assessment.verdict = Verdict::NeedsFirst;
+    const auto newer = [](uint8_t theirs, const std::optional<uint8_t> &own) { return own && theirs > *own; };
+    if (newer(agent.agent, app.speaks.agent) || newer(agent.core, app.speaks.core)) {
+        plan.steps.push_back({.kind = StepKind::UpdateApp, .text = "The agent on the robot is newer than this DriveLink. Update DriveLink on this computer first."});
+    } else {
+        plan.steps.push_back({.kind = StepKind::RestartAgent,
+                              .text = "The agent on the robot runs an older version. Update the package drivelink-agent there and restart it. "
+                                      "An upgrade alone doesn't restart it. The restart disarms every device.",
+                              .command = kRestartAgent});
+    }
+    const auto &step = plan.steps.front();
+    plan.assessment.findings.push_back({Verdict::NeedsFirst, step.kind == StepKind::UpdateApp ? Reason::UpdateApp : Reason::RestartAgent,
+                                        step.text, {}, {}});
+    return plan;
+}
+} // namespace drivelink::update

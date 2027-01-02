@@ -187,18 +187,20 @@ agent::HelloAccepted performHello(asio::io_context &io,asio::ip::tcp::socket &tc
     const auto op=static_cast<uint8_t>(p::defs::AgentOp::Hello);
     if(response.version!=agent::kVersion) {
         Error e(ErrorKind::Protocol,"incompatible agent protocol version "+std::to_string(response.version));
-        e.peer_version=response.version;throw e;
+        e.peer_version=e.agent_version=response.version;throw e;
     }
     if(response.result!=static_cast<uint8_t>(p::defs::Result::Ok)) {
         std::string why="agent refused the connection";
-        uint8_t peer=0;
+        agent::VersionRefusal versions;uint8_t peer=0;
         if(response.detail==static_cast<uint8_t>(p::defs::Detail::AgentVersion)) {
             if(auto v=agent::decodeVersionRefusal(response.body)) {
+                versions=*v;
                 peer=v->agent_version!=agent::kVersion?v->agent_version:v->core_version;
                 why+=": it speaks agent v"+std::to_string(v->agent_version)+" and core v"+std::to_string(v->core_version);
             }
         }
-        DeviceError e(why,response.result,response.detail,0,op);e.peer_version=peer;throw e;
+        DeviceError e(why,response.result,response.detail,0,op);e.peer_version=peer;
+        e.agent_version=versions.agent_version;e.agent_core=versions.core_version;throw e;
     }
     auto accepted=agent::decodeHelloAccepted(response.body);
     if(!accepted) {throw accepted.error();}

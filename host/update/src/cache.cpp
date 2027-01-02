@@ -81,11 +81,12 @@ Folders userFolders()
     if (local.empty()) {
         throw UpdateError(Code::Storage, "Windows names no folder for local application data");
     }
-    const auto folder = local / "DriveLink" / "update";
-    return {folder / "cache", folder / "state"};
+    const auto folder = local / "DriveLink";
+    return {folder / "update" / "cache", folder / "update" / "state", folder / "backups"};
 #else
     return {xdgFolder("XDG_CACHE_HOME", ".cache") / "drivelink" / "update",
-            xdgFolder("XDG_STATE_HOME", ".local/state") / "drivelink" / "update"};
+            xdgFolder("XDG_STATE_HOME", ".local/state") / "drivelink" / "update",
+            xdgFolder("XDG_DATA_HOME", ".local/share") / "drivelink" / "backups"};
 #endif
 }
 

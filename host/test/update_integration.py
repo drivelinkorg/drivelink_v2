@@ -136,7 +136,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.answer(302, b'elsewhere', Location=self.server.targets[self.path])
 
     def get_file(self, _):
-        self.answer(200, self.server.files[self.path])
+        first = self.server.first.get(self.path)
+        body = first.pop(0) if first else self.server.files.get(self.path)
+        self.answer(404) if body is None else self.answer(200, body)
 
 
 class Server(http.server.ThreadingHTTPServer):
@@ -145,6 +147,7 @@ class Server(http.server.ThreadingHTTPServer):
     def __init__(self, tls=None):
         super().__init__(('127.0.0.1', 0), Handler)
         self.seen, self.files, self.targets = [], {}, {}
+        self.first = {}  # path -> answers that come before the one of `files`
         self.lock, self.released = threading.Lock(), threading.Event()
         if tls:
             self.socket = tls.wrap_socket(self.socket, server_side=True)

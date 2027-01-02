@@ -5,7 +5,7 @@
 | [libdrivelink](libdrivelink/README.md) | Typed C++ client sessions, service calls and discovered device state. |
 | [CLI](cli/README.md) | Command-line access to a device over serial, TCP or an agent connection. |
 | [Configuration file library](config_yaml/README.md) | YAML and JSON configuration files and descriptor-driven editor schemas. |
-| [Update library](update/README.md) | Finds, downloads and checks versions of DriveLink, and says whether they fit a device. |
+| [Update library](update/README.md) | Finds, downloads and checks versions of DriveLink, says whether they fit a device, and installs them. |
 | [Virtual device](vdev/README.md) | Runs the firmware core and simulated modules for host integration tests. |
 | [Desktop GUI](gui/README.md) | Operator interface with direct serial/TCP and remote agent connections. |
 | [Linux agent](agent/README.md) | Owns device links and arbitrates command leases across clients. |

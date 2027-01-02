@@ -468,6 +468,54 @@ reboots, verifies the running image and confirms it.
 Recovery steps are in the [host overview](../README.md#ota) and
 [OTA](../../docs/protocol/ota.md#safety-recovery-and-host-behavior).
 
+## Versions and firmware
+
+`versions` and the `firmware` commands use the [update library](../update/README.md). They find DriveLink's signed list,
+download and check firmware, back up the configuration and install a main with its auxes as one set.
+
+```sh
+drivelink-cli --endpoint serial://COM3 firmware check
+drivelink-cli --endpoint serial://COM3 firmware install --yes
+```
+
+| Command | Does |
+|---|---|
+| `versions` | Lists the versions of a channel. With `--endpoint`, also what each means for that device |
+| `firmware find` | Lists the serial ports and the boards in a loader, and with `--endpoint` the device with its auxes |
+| `firmware download` | Fills the cache, for the device or for each `--image NAME` |
+| `firmware check` | Prints the verdict and the plan |
+| `firmware install` | Runs the plan |
+| `firmware recover NODE` | Rewrites an aux's lost bootloader, then installs its app |
+
+- **No command asks a question.** Without `--yes`, `install` and `recover` print the plan, change nothing and exit with 2 (`needs_yes`).
+- **The version** is the newest that fits, from the channel of this CLI's own build: a release takes Release, any other
+  build Main. `--channel` and `--version` choose another. A version's name tells its channel. A device that is newer than the
+  list stays as it is, unless its version was withdrawn: to go back, name the version.
+- **Without a network** the last list that was read is used, and the output says so (`offline`). Files in the cache need no download.
+- **Files.** `--file` takes a package or a single image for the main, `--aux LABEL=FILE` one for an aux. They aren't from
+  DriveLink's list, so installing them also needs `--trust-file`. A file for another bus or bus clock than the aux's is refused.
+- **Auxes.** If an aux has no firmware in the version, or doesn't answer, it would block ARM after the main's update. Then nothing is installed
+  (`needs_first`). Give its file with `--aux`, bring it back, or leave the auxes alone with `--main-only`.
+- **Backup.** The configuration goes to a new file in DriveLink's [data folder](../update/README.md#folders), or to `--backup FILE`. If that fails, nothing is
+  flashed. `--no-backup` skips it. `config apply FILE` restores it. A device of an older core version can't be backed up.
+- **`--allow-core-mismatch`** installs firmware of a core version that this CLI can't operate. Nothing lifts the check of the MCU and the board.
+- **Through an agent** no other client may hold the lease, and `--lease` is refused, as for `ota-upload`.
+- **With `--json`** each progress report is an envelope `{"ok":true,"data":{"progress":...}}`, and the last envelope is the result. In it
+  `step` is an index into `plan.steps`. A failure adds `code`, `next` (what to do, in words), `step` where one had begun, and in `data`
+  the plan, what was `done` and the `backup`.
+
+| Exit | Codes |
+|---|---|
+| 1 | `storage`, `backup`, `internal` (an error of this program) |
+| 2 | `usage`, `needs_yes`, `needs_trust` |
+| 3 | `network`, `server`, `connection` |
+| 4 | `timeout` |
+| 5 | `no_version`, `refused`, `needs_first`, `armed`, `other_device`, `no_group`, `rejected` |
+| 6 | The others: a list, package or image that isn't right, `held_back`, `cancelled`, `protocol` |
+
+`drivelink-cli-test` is the same program for the tests. It reads the address of its list, its keys and the permission for plain HTTP from the
+environment, and is never installed (distribution/D-DU4b-1). `drivelink-cli` has no such option.
+
 ## Aux updates
 
 `aux-update NODE IMAGE [--allow-version-mismatch]` updates the firmware of an

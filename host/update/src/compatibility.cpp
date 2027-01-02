@@ -13,20 +13,6 @@ namespace {
 
 std::string number(unsigned value) { return std::to_string(value); }
 
-bool isOlder(const std::string &version, const std::string &than)
-{
-    const auto a = parseVersion(version);
-    const auto b = parseVersion(than);
-    return a && b && compareVersions(*a, *b) < 0;
-}
-
-bool sameNumbers(const std::string &a, const std::string &b)
-{
-    const auto left = parseVersion(a);
-    const auto right = parseVersion(b);
-    return left && right && left->sameNumbers(*right);
-}
-
 class Assessor
 {
   public:
@@ -57,9 +43,18 @@ class Assessor
         const auto &record = wanted.firmware.record;
         const auto now = std::ranges::find(m_installed.auxes, wanted.instance, &InstalledAux::instance);
         common(wanted.firmware, now == m_installed.auxes.end() ? nullptr : &*now, wanted.instance);
-        if (main) {
+        if (now != m_installed.auxes.end()) {
+            wiring(*now, record);
+            if (main && now->version.empty()) {
+                // The main would be installed, and then this aux couldn't be.
+                silent(*now, main->record, Verdict::NeedsFirst);
+            }
+        }
+        // Only the app's version has to be the main's.
+        const bool bootloader = record.methods == std::vector{Method::AuxRecover};
+        if (main && !bootloader) {
             besideMain(wanted.instance, record, main->record.version, main->record.speaks.aux_link);
-        } else if (m_installed.main) {
+        } else if (m_installed.main && !bootloader) {
             besideMain(wanted.instance, record, m_installed.main->version, auxLinkOf(*m_installed.main));
         }
         // An aux comes after the main, so the main that is installed first decides whether it can be reached.
@@ -303,14 +298,40 @@ class Assessor
         }
     }
 
+    // The main compares the same, but only once it runs.
+    void wiring(const InstalledAux &now, const PackageRecord &record)
+    {
+        const auto wired = now.bus;
+        const auto built = record.target.bus;
+        if (wired && built && !fitsBus(*wired, *built)) {
+            const auto text = [](const AuxBus &bus) {
+                return bus.i2c ? "I2C" + (bus.clock_hz == 0 ? std::string() : " with " + number(bus.clock_hz / 1000) + " kHz") : std::string("SPI");
+            };
+            add(Verdict::Refused, Reason::OtherBus,
+                "This firmware is for an aux on " + text(*built) + ", and aux " + number(now.instance) + " is on " + text(*wired) + ".",
+                now.instance);
+        }
+    }
+
+    void silent(const InstalledAux &aux, const PackageRecord &main, Verdict level)
+    {
+        add(level, Reason::UpdateAux,
+            "Aux " + number(aux.instance) + " doesn't answer, so it can't be updated with the main controller. ARM is blocked until it has " +
+                main.version + ".",
+            aux.instance, main.version);
+    }
+
     // An aux that isn't part of this installation: another version than the main's blocks ARM.
     void keptAux(const InstalledAux &aux, const PackageRecord &main)
     {
         // Main builds between two releases have the same numbers, but the aux link may have changed between them.
         const auto link = m_installed.main ? auxLinkOf(*m_installed.main) : std::nullopt;
         const bool other_link = link && main.speaks.aux_link && *link != *main.speaks.aux_link;
-        if (aux.version.empty() || !sameNumbers(aux.version, main.version) || other_link) {
-            add(Verdict::NeedsFirst, Reason::UpdateAux,
+        const auto level = m_options.keep_auxes ? Verdict::FitsWithNote : Verdict::NeedsFirst;
+        if (aux.version.empty()) {
+            silent(aux, main, level);
+        } else if (!sameNumbers(aux.version, main.version) || other_link) {
+            add(level, Reason::UpdateAux,
                 "Aux " + number(aux.instance) + " has to be updated to " + main.version + " too: ARM is blocked until it is.",
                 aux.instance, main.version);
         } else if (!aux.exact_version ? channelOf(main.version) != Channel::Release : aux.version != main.version) {
@@ -395,7 +416,7 @@ const char *verdictName(Verdict verdict) noexcept
 
 const char *reasonName(Reason reason) noexcept
 {
-    static constexpr std::array names{"other_mcu", "other_board", "other_system", "core_newer", "core_older",
+    static constexpr std::array names{"other_mcu", "other_board", "other_bus", "other_system", "core_newer", "core_older",
                                       "too_little_flash", "other_psram", "withdrawn", "no_method", "update_app",
                                       "restart_agent", "update_loader", "update_main", "update_aux",
                                       "core_mismatch_allowed", "core_unknown", "confirm_board", "cable_only", "other_image",
@@ -409,6 +430,11 @@ const char *reasonName(Reason reason) noexcept
 const Finding *Assessment::find(Reason reason) const
 {
     return findBy(findings, reason, &Finding::reason);
+}
+
+bool fitsBus(const AuxBus &wired, const AuxBus &built) noexcept
+{
+    return wired.i2c == built.i2c && (built.clock_hz == 0 || built.clock_hz == wired.clock_hz);
 }
 
 InstalledMain installedMain(const DeviceInfo &info)

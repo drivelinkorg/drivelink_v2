@@ -202,7 +202,8 @@ def run_case(cli, command, json_mode, interrupt_readiness=None, *, pending_readi
                     else:
                         raise AssertionError((family, op, data.hex()))
                     peer.sendall(encode_frame(65, bytes([V, data[1], family, op, 0, 0]) + body))
-                    if (family, op) == (1, 1) and command[0] in ('events', 'status'):
+                    # Boot cases already sent their events before this GET_INFO reply.
+                    if (family, op) == (1, 1) and not boots and command[0] in ('events', 'status'):
                         for kind, event in (EVENTS if command[0] == 'events' else EVENTS[:1]):
                             peer.sendall(encode_frame(kind, event))
                     if (family, op) == (3, 2) and command[0] in ('sub-stream', 'sub-csv'):

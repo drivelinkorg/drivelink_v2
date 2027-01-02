@@ -234,7 +234,7 @@ OtaUpdateResult otaUpdate(const std::string &endpoint,const SessionOptions &sess
             reconnect_options.timeout=std::min(options.timeout,std::chrono::milliseconds(1500));
             session=std::make_unique<Session>(endpoint,reconnect_options);client=std::make_unique<Client>(*session);
             const auto result=confirmOtaCandidate(*client,candidate,update.confirm,cancelled);
-            const bool left_by_choice=result.verdict==OtaBoot::HeldBack && !update.confirm;
+            const bool left_by_choice=result.verdict==OtaBoot::HeldBack && (!update.confirm || update.return_held);
             if (const auto problem=otaBootProblem(result.verdict,result.holds);!problem.empty() && !left_by_choice) { throw Error(ErrorKind::Protocol,problem); }
             out.status=result.status;out.rebooted=true;out.confirmed=result.confirmed;out.holds=result.holds;
             return out;

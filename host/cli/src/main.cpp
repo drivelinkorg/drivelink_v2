@@ -1,6 +1,7 @@
 #include "commands.hpp"
 #include "commands_app.hpp"
 #include "config_command.hpp"
+#include "firmware_command.hpp"
 #include "drivelink/protocol/defs.hpp"
 #include "drivelink/protocol/gen/registry.hpp"
 #include <algorithm>
@@ -33,6 +34,16 @@ constexpr const char *kHelp = R"(drivelink-cli --endpoint tcp://127.0.0.1:8765|s
   agent-clients                Through an agent: list the device's clients and the lease holder (needs --device)
   agent-browse                 Find agents on the local network (mDNS); --timeout-ms N (default 1500)
   time-ping | time-sync [DURATION_S]
+  versions [--channel release|main]     Published versions, and with --endpoint what each means for this device
+  firmware find                         The serial ports, and with --endpoint the device with its auxes
+  firmware download [CHOICE] [--image NAME]...   Fill the cache for this device, or for the named images
+  firmware check [CHOICE]               What an install would do; changes nothing
+  firmware install [CHOICE] --yes       Download, check, back up the configuration, install, main and auxes as a set
+  firmware recover NODE [CHOICE] --yes  Rewrite an aux's lost bootloader, then its app
+    CHOICE: [--channel release|main] [--version VERSION]   (default: the newest that fits)
+            [--file PACKAGE|IMAGE] [--aux LABEL=FILE]... [--trust-file]   files that aren't from DriveLink's list
+            [--main-only] [--reinstall] [--allow-core-mismatch] [--backup FILE | --no-backup]
+    Without --yes the plan is printed, nothing changes, and the exit code is 2.
   ota-status | ota-abort | ota-confirm
   ota-upload IMAGE [--upload-only | --no-confirm] [--window 1..4]
   ota-begin SIZE SHA256_HEX | ota-write OFFSET CHUNK_HEX | ota-finish
@@ -93,7 +104,8 @@ A device of an older core version (v12, firmware v0.2.0 to v0.3.2) takes only in
 and reboot: ota-upload brings it up to date.
 JSON is one envelope per command or one per watched event (NDJSON). A command's
 envelope adds "diag", the device's diag records that arrived while it ran; a failed
-command waits 250 ms for them.
+command waits 250 ms for them. The firmware commands print {"progress": ...} envelopes before
+the last one, and a failure has a fixed "code" and the "next" step.
 Through an agent: --endpoint tcp://HOST:47620 --device ALIAS|ID --token TOKEN.
 The token may come from DRIVELINK_AGENT_TOKEN; --client-name defaults to drivelink-cli.
 --lease takes the device's control lease (preempting a holder) before the command; it
@@ -405,7 +417,8 @@ int run(Options options, bool json, Attempt &attempt)
         return runApp(args, json);
     }
     const bool config_plan = args.size() >= 2 && args[0] == "config" && args[1] == "plan";
-    if (args.empty() || (options.endpoint.empty() && !config_plan)) { usage("--endpoint and COMMAND required; use --help"); }
+    const bool firmware = !args.empty() && (args[0] == "versions" || args[0] == "firmware");
+    if (args.empty() || (options.endpoint.empty() && !config_plan && !firmware)) { usage("--endpoint and COMMAND required; use --help"); }
     if (!options.have_token)
     {
         // The environment is only a fallback for an absent option.
@@ -423,6 +436,10 @@ int run(Options options, bool json, Attempt &attempt)
         if (!options.tcp()) { usage("--device needs a tcp:// agent endpoint"); }
         if (options.token.empty()) { usage("--device needs --token or DRIVELINK_AGENT_TOKEN"); }
         options.session.agent = AgentHello{options.token, options.device, options.client_name, kClientKind};
+    }
+    if (firmware)
+    {
+        return runFirmware(args, options.endpoint, options.session, options.lease, json);
     }
     if (args[0] == "ota-upload")
     {

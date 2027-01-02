@@ -12,9 +12,10 @@ struct Folders
 {
     std::filesystem::path cache; // can be deleted at any time
     std::filesystem::path state; // what a reader remembers: without it an old index could pass as new
+    std::filesystem::path backups; // configurations of devices; nothing removes them
 };
-// Windows: below %LOCALAPPDATA%\DriveLink\update. Linux: $XDG_CACHE_HOME and $XDG_STATE_HOME, or ~/.cache and
-// ~/.local/state, below drivelink/update. Throws UpdateError(Storage) when the user has no such folder.
+// Windows: below %LOCALAPPDATA%\DriveLink. Linux: below drivelink in $XDG_CACHE_HOME, $XDG_STATE_HOME and
+// $XDG_DATA_HOME, or in ~/.cache, ~/.local/state and ~/.local/share. Throws UpdateError(Storage) when the user has no such folder.
 Folders userFolders();
 
 struct CacheOptions

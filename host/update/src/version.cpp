@@ -99,6 +99,20 @@ std::optional<Version> parseVersion(std::string_view text)
     return version;
 }
 
+bool sameNumbers(std::string_view a, std::string_view b)
+{
+    const auto left = parseVersion(a);
+    const auto right = parseVersion(b);
+    return left && right && left->sameNumbers(*right);
+}
+
+bool isOlder(std::string_view version, std::string_view than)
+{
+    const auto a = parseVersion(version);
+    const auto b = parseVersion(than);
+    return a && b && compareVersions(*a, *b) < 0;
+}
+
 Channel channelOf(std::string_view version)
 {
     const auto parsed = parseVersion(version);

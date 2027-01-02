@@ -3,10 +3,12 @@
 #include "drivelink/update/channel.hpp"
 #include "drivelink/update/error.hpp"
 #include "drivelink/update/package.hpp"
+#include "drivelink/update/updater.hpp"
 #include <fstream>
 #include <iostream>
 #include <iterator>
 #include <map>
+#include <memory>
 #include <nlohmann/json.hpp>
 
 // Public-API consumer of drivelink/update/, for update_integration.py. It prints one line of JSON: a test
@@ -27,6 +29,7 @@ constexpr const char *kUsage =
     "  app-copy COPY                     what COPY/setup/kept.ini says\n"
     "  app-result FOLDER VERSION         what the last update did\n"
     "  app-window                        holds the mark of an open window until its input ends\n"
+    "  last-check ENDPOINT               Updater::run() for another device and for this one, with a method that writes nothing\n"
     "--http 0 refuses plain http, --stall MS and --connect MS are its time limits.\n";
 
 std::string slurp(const std::string &path)
@@ -37,6 +40,24 @@ std::string slurp(const std::string &path)
     }
     return {std::istreambuf_iterator<char>(file), {}};
 }
+
+// Says that it ran.
+class Nothing final : public UpdateMethod
+{
+  public:
+    explicit Nothing(bool &ran) : m_ran(ran) {}
+    Method id() const override { return Method::Ota; }
+    Step plan(const Item &) const override { return {}; }
+    std::string run(const Job &) const override
+    {
+        m_ran = true;
+        return "ran";
+    }
+    std::string afterFailure(const Item &) const override { return "x"; }
+
+  private:
+    bool &m_ran;
+};
 
 class Probe
 {
@@ -91,6 +112,9 @@ class Probe
             std::cout << Json{{"others", mark.othersOpen()}}.dump() << std::endl;
             std::cin.get();
             return {{"closed", true}};
+        }
+        if (command == "last-check") {
+            return lastCheck();
         }
         throw std::runtime_error(kUsage);
     }
@@ -195,6 +219,34 @@ class Probe
             files[name] = bytes.size();
         }
         return {{"name", package.record.name}, {"files", files}};
+    }
+
+    Json lastCheck() const
+    {
+        const Link link{m_arguments.at(1), {}};
+        Plan plan;
+        {
+            drivelink::Session session(link.endpoint, link.options);
+            drivelink::Client client(session);
+            plan.device = client.info().device_id;
+        }
+        plan.items.push_back({});
+        plan.steps.push_back({.kind = StepKind::Install, .text = "x", .method = Method::Ota, .item = 0});
+        bool ran = false;
+        const std::array<std::unique_ptr<const UpdateMethod>, 1> methods{std::make_unique<Nothing>(ran)};
+        const Updater updater(ownApp("0.0.0"), {}, {}, methods);
+        const auto outcome = [&](const Plan &given) -> std::string {
+            ran = false;
+            try {
+                (void)updater.run(given, std::vector<FirmwarePackage>(1), link, {});
+            } catch (const UpdateError &error) {
+                return ran ? "ran" : codeName(error.code);
+            }
+            return ran ? "ran" : "nothing";
+        };
+        auto other = plan;
+        other.device = {1, 2, 3};
+        return {{"other", outcome(other)}, {"same", outcome(plan)}};
     }
 
     std::map<std::string, std::string> m_options;

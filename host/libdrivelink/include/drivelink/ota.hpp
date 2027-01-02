@@ -133,6 +133,8 @@ struct OtaUpdateOptions
     bool confirm = true;
     uint8_t window = 4;
     std::chrono::milliseconds reconnect_window{30000};
+    // A candidate that lost something (OtaHold) is returned unconfirmed, with its `holds`. Otherwise that throws.
+    bool return_held = false;
     // Called before the upload with otaImageWarning() and with otaOlderWarning(), when they are set.
     std::function<void(const std::string &)> warning{};
 };
