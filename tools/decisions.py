@@ -25,7 +25,7 @@ INDEX = f'{INDEX_DIR}/index.generated.md'
 COMMAND = 'python tools/decisions.py'
 
 LEGACY_ID = r'D-\d+[a-z]?'
-PHASE = r'[A-Z]+(?:[0-9]+[a-z]?)?'
+PHASE = r'[A-Z]+[0-9]*[a-z]?'
 PHASE_ID = rf'D-{PHASE}-[1-9][0-9]*'
 ROW_ID = re.compile(rf'{LEGACY_ID}|{PHASE_ID}')
 QUALIFIED = re.compile(rf'(?<![\w/.-])([a-z][a-z0-9_]*)/({ROW_ID.pattern})(?![\w-]|\.\d)')
@@ -93,7 +93,11 @@ class DecisionLogError(ValueError):
 # --- Reading the logs ---------------------------------------------------------
 
 def split_cells(line: str) -> list:
-    """The cells of a Markdown table row, stripped; escaped pipes stay in their cell."""
+    """Accept Markdown rows with or without outer pipes."""
+    if not line.startswith('|'):
+        line = '|' + line
+    if not line.endswith('|') or line.endswith('\\|'):
+        line += '|'
     return phases.split_cells(line)
 
 
@@ -130,7 +134,7 @@ def parse_log(initiative: str, path: str, text: str, frozen: bool, phase: str = 
             heading_date = dates.group(0) if dates else ''
             columns = None
             continue
-        if not stripped.startswith('|'):
+        if '|' not in stripped:
             columns = None
             continue
         cells = split_cells(stripped)

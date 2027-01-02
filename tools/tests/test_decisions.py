@@ -80,6 +80,14 @@ class RowTest(unittest.TestCase):
         self.assertEqual(str(caught.exception), 'plans/alpha/decisions.md:11: '
                          f'duplicate decision ID {cite("alpha", 1)} (first defined on line 5)')
 
+    def test_duplicate_rows_without_outer_pipes_are_rejected(self):
+        decision = ident('DU4a-1')
+        text = ('Id | Date | Area | Decision\n--- | --- | --- | ---\n'
+                f'| {decision} | 2026-12-20 | Gate | First. |\n'
+                f'{decision} | 2026-12-21 | Gate | Second.\n')
+        with self.assertRaisesRegex(decisions.DecisionLogError, 'duplicate decision ID .*first defined on line 3'):
+            decisions.parse_log('alpha', 'plans/alpha/decisions/DU4a.md', text, False, 'DU4a')
+
 
 class SupersessionTest(unittest.TestCase):
     """Wording taken from real rows."""
@@ -264,18 +272,19 @@ class IndexTest(unittest.TestCase):
         with self.assertRaisesRegex(decisions.DecisionLogError, f'{path}:5: .*belongs in a different log'):
             decisions.load_logs(self.tree.root)
 
-    def test_single_letter_phase_uses_a_distinct_id_from_legacy(self):
-        phase = 'D'
-        first, missing = ident(f'{phase}-1'), ident(f'{phase}-2')
-        path = f'plans/beta/decisions/{phase}.md'
-        self.tree.write(path, log(f'| {first} | 2026-12-21 | Gate | Build. |'))
-        self.tree.write('src/phase.cpp', f'// beta/{first}\n')
-        self.assertEqual(self.run_main('--check'), (0, ''))
-        self.tree.write('src/phase.cpp', f'// {first} and beta/{missing}\n')
-        code, output = self.run_main('--check')
-        self.assertEqual(code, 1)
-        self.assertIn(f'bare decision ID {first} (in beta)', output)
-        self.assertIn(f'no row {missing} in {path}', output)
+    def test_letter_only_phases_and_subphases_have_distinct_ids_from_legacy(self):
+        for phase in ('D', 'Da'):
+            with self.subTest(phase=phase):
+                first, missing = ident(f'{phase}-1'), ident(f'{phase}-2')
+                path = f'plans/beta/decisions/{phase}.md'
+                self.tree.write(path, log(f'| {first} | 2026-12-21 | Gate | Build. |'))
+                self.tree.write('src/phase.cpp', f'// beta/{first}\n')
+                self.assertEqual(self.run_main('--check'), (0, ''))
+                self.tree.write('src/phase.cpp', f'// {first} and beta/{missing}\n')
+                code, output = self.run_main('--check')
+                self.assertEqual(code, 1)
+                self.assertIn(f'bare decision ID {first} (in beta)', output)
+                self.assertIn(f'no row {missing} in {path}', output)
 
     def test_site_decisions(self):
         data = decisions.site_decisions(self.tree.root)

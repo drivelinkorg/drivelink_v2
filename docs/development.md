@@ -911,7 +911,8 @@ cells.
 
 **What CI selects.** `python tools/validate.py --affected origin/main` prints it for
 the commits of the branch. A change only in `plans/` or the skills selects just
-`docs` (and `dup`, `lint` and `codeql`, for code there). Otherwise `gen` always runs, and `native` too, unless the change is only
+`docs` (and `dup`, `lint` and `codeql`, for code there). Decision-log changes
+under `plans/` also select `guide`. Otherwise `gen` always runs, and `native` too, unless the change is only
 docs or guide. `tools` runs on Linux and Windows for a change to `tools/`,
 `.github/` or another file its tests read, this page and [setup.md](setup.md)
 among them. `dup` runs for any change to code
