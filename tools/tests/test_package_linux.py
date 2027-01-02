@@ -98,7 +98,7 @@ class DependsTest(unittest.TestCase):
 
     def test_the_agent_and_cli_depends(self):
         self.assertEqual(package_linux.all_depends(AGENT, ['libc6'], 'v'), ['libc6', 'passwd'])
-        self.assertEqual(package_linux.all_depends(CLI, ['libc6'], 'v'), ['libc6'])
+        self.assertEqual(package_linux.all_depends(CLI, ['libc6', 'libcurl4t64'], 'v'), ['libc6', 'libcurl4t64', 'ca-certificates'])
 
 
 class ControlTest(unittest.TestCase):
@@ -130,6 +130,11 @@ class ControlTest(unittest.TestCase):
         agent = fields_of(package_linux.control(AGENT, '1', 'amd64', ['libc6'], 1))
         self.assertEqual(agent['Recommends'], 'drivelink-cli')
         self.assertNotIn('Replaces', agent)
+
+    def test_no_test_program_is_shipped(self):
+        # drivelink-cli-test takes another index and other keys (distribution/D-51).
+        for package in package_linux.PACKAGES:
+            self.assertFalse([name for name in package.programs if 'test' in name], package.name)
 
     def test_no_two_packages_ship_one_file(self):
         owned = {}
