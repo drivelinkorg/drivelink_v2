@@ -29,28 +29,29 @@ static void show(HDEVINFO set, SP_DEVINFO_DATA *dev)
     property(set, dev, SPDRP_COMPATIBLEIDS, "compatible id");
 }
 // The driver node of the inbox winusb.inf whose hardware ID is USB\MS_COMP_WINUSB. The name is translated, the ID isn't.
-static BOOL find_driver(HDEVINFO set, SP_DEVINFO_DATA *dev, SP_DRVINFO_DATA_A *found)
+// Unicode: DiInstallDevice has no ANSI form, and refuses an SP_DRVINFO_DATA_A with ERROR_INVALID_PARAMETER.
+static BOOL find_driver(HDEVINFO set, SP_DEVINFO_DATA *dev, SP_DRVINFO_DATA_W *found)
 {
-    SP_DEVINSTALL_PARAMS_A params = {.cbSize = sizeof params};
-    if (!SetupDiGetDeviceInstallParamsA(set, dev, &params)) { fail("get install params"); return FALSE; }
-    GetWindowsDirectoryA(params.DriverPath, MAX_PATH); strcat(params.DriverPath, "\\INF\\winusb.inf");
+    SP_DEVINSTALL_PARAMS_W params = {.cbSize = sizeof params};
+    if (!SetupDiGetDeviceInstallParamsW(set, dev, &params)) { fail("get install params"); return FALSE; }
+    GetWindowsDirectoryW(params.DriverPath, MAX_PATH); wcscat(params.DriverPath, L"\\INF\\winusb.inf");
     params.Flags |= DI_ENUMSINGLEINF; params.FlagsEx |= DI_FLAGSEX_ALLOWEXCLUDEDDRVS;
-    if (!SetupDiSetDeviceInstallParamsA(set, dev, &params)) { fail("set install params"); return FALSE; }
+    if (!SetupDiSetDeviceInstallParamsW(set, dev, &params)) { fail("set install params"); return FALSE; }
     if (!SetupDiBuildDriverInfoList(set, dev, SPDIT_CLASSDRIVER)) { fail("build driver list"); return FALSE; }
     BOOL ok = FALSE;
     for (DWORD i = 0;; ++i) {
-        SP_DRVINFO_DATA_A drv = {.cbSize = sizeof drv};
-        if (!SetupDiEnumDriverInfoA(set, dev, SPDIT_CLASSDRIVER, i, &drv)) { break; }
-        union { SP_DRVINFO_DETAIL_DATA_A d; char room[4096]; } detail = {0}; detail.d.cbSize = sizeof detail.d;
-        SetupDiGetDriverInfoDetailA(set, dev, &drv, &detail.d, sizeof detail, NULL);
-        printf("driver node: %s | %s | %s | %s\n", drv.Description, drv.ProviderName, detail.d.HardwareID, detail.d.InfFileName);
-        if (!_stricmp(detail.d.HardwareID, "USB\\MS_COMP_WINUSB") || !_stricmp(detail.d.HardwareID + strlen(detail.d.HardwareID) + 1, "USB\\MS_COMP_WINUSB")) { *found = drv; ok = TRUE; }
+        SP_DRVINFO_DATA_W drv = {.cbSize = sizeof drv};
+        if (!SetupDiEnumDriverInfoW(set, dev, SPDIT_CLASSDRIVER, i, &drv)) { break; }
+        union { SP_DRVINFO_DETAIL_DATA_W d; char room[8192]; } detail = {0}; detail.d.cbSize = sizeof detail.d;
+        SetupDiGetDriverInfoDetailW(set, dev, &drv, &detail.d, sizeof detail, NULL);
+        printf("driver node: %ls | %ls | %ls | %ls\n", drv.Description, drv.ProviderName, detail.d.HardwareID, detail.d.InfFileName);
+        if (!_wcsicmp(detail.d.HardwareID, L"USB\\MS_COMP_WINUSB") || !_wcsicmp(detail.d.HardwareID + wcslen(detail.d.HardwareID) + 1, L"USB\\MS_COMP_WINUSB")) { *found = drv; ok = TRUE; }
     }
     return ok;
 }
 int main(int argc, char **argv)
 {
-    SP_DRVINFO_DATA_A drv = {.cbSize = sizeof drv};
+    SP_DRVINFO_DATA_W drv = {.cbSize = sizeof drv};
     if (argc == 2 && !strcmp(argv[1], "--list")) {
         HDEVINFO set = SetupDiCreateDeviceInfoList(&USB_DEVICE_CLASS, NULL);
         BOOL ok = find_driver(set, NULL, &drv); printf("inbox WinUSB driver: %s\n", ok ? "found" : "NOT found"); return !ok;
@@ -70,7 +71,7 @@ int main(int argc, char **argv)
         if (!SetupDiSetDeviceRegistryPropertyA(set, &dev, SPDRP_CLASSGUID, (BYTE *)guid, (DWORD)strlen(guid) + 1)) { fail("set class"); return 2; }
         if (!find_driver(set, &dev, &drv)) { puts("no inbox WinUSB driver"); return 2; }
         BOOL reboot = FALSE;
-        if (!DiInstallDevice(NULL, set, &dev, &drv, 0, &reboot)) { fail("DiInstallDevice"); return 2; }
+        if (!DiInstallDevice(NULL, set, &dev, (PSP_DRVINFO_DATA)&drv, 0, &reboot)) { fail("DiInstallDevice"); return 2; }
         printf("installed, reboot needed: %d\n", reboot);
         HKEY key = SetupDiOpenDevRegKey(set, &dev, DICS_FLAG_GLOBAL, 0, DIREG_DEV, KEY_SET_VALUE);
         if (key == INVALID_HANDLE_VALUE) { fail("open device key"); return 2; }
