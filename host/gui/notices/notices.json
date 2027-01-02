@@ -641,6 +641,30 @@
       ],
       "note": "IMU orientation filter (the AHRS part), compiled into drivelink-vdev.",
       "dll_patterns": []
+    },
+    {
+      "name": "Monocypher",
+      "version": "4.0.3",
+      "license": "BSD-2-Clause",
+      "copyright": "Copyright (c) 2017-2023, Loup Vaillant; Copyright (c) 2017-2019, Michael Savage; Copyright (c) 2017-2023, Fabio Scotoni",
+      "url": "https://github.com/LoupVaillant/Monocypher/tree/4.0.3",
+      "license_files": [
+        "licenses/BSD-2-Clause.txt"
+      ],
+      "note": "Checks the signature of the list of versions, compiled into drivelink-cli. Dual-licensed BSD-2-Clause or CC0-1.0; DriveLink uses the first.",
+      "dll_patterns": []
+    },
+    {
+      "name": "miniz",
+      "version": "3.1.2",
+      "license": "MIT",
+      "copyright": "Copyright 2013-2014 RAD Game Tools and Valve Software; Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC",
+      "url": "https://github.com/richgel999/miniz/tree/3.1.2",
+      "license_files": [
+        "licenses/MIT.txt"
+      ],
+      "note": "Reads the zips of firmware packages, compiled into drivelink-cli.",
+      "dll_patterns": []
     }
   ]
 }
